@@ -1,0 +1,40 @@
+import {useState} from 'react'
+import {character,round} from './character'
+import {previewHit} from './damage'
+import type {Library} from './plans'
+import {skills} from './gems'
+import {partsOf} from './mechanics'
+import {elementalSocket} from './runes'
+
+export function RunePreview({state,id}:{state:Library,id:number}){
+  const [open,toggle]=useState(false)
+  const [line,edit]=useState('')
+  const plan=state.plans[state.active],source=state.items[id]
+  if(plan.gear.主手!==id&&plan.gear.副手!==id)return null
+  const socket=elementalSocket(source)
+  if(!socket)return null
+  const trial=open&&socket.replace(line)
+  function results(item:typeof source){
+    const before=character(state),after=character({...state,items:state.items.map((it,i)=>i===id?item:it)})
+    return before.loadout.groups.flatMap((g,index)=>{
+      if(!g.enabled)return []
+      const skill=skills.get(g.id)!
+      return partsOf(g.id).flatMap((part,i)=>{
+        const a=previewHit(g,before,i),b=previewHit(g,after,i)
+        if(a?.reason!==null||b?.reason!==null||!a.attack)return []
+        const diff=round((b.dps??b.average)-(a.dps??a.average))
+        return <div className="line" key={index+'-'+i}>
+          <span>{skill.name} · {part.name} {a.dps==null?'平均击中':'秒伤'}</span>
+          <strong>{a.dps??a.average} → {b.dps??b.average}</strong>
+          <small className={diff<0?'loss':'gain'}>{diff>0?'+':''}{diff}</small>
+        </div>
+      })
+    })
+  }
+  return <details className="runeTrial" onToggle={e=>toggle(e.currentTarget.open)}>
+    <summary>镶嵌符文试算 · {socket.current||'空槽'}</summary>
+    <small>输入火焰、冰霜或闪电点伤词缀，留空试算空槽。仅对比攻击技能面板，不修改原件。</small>
+    <input aria-label="符文词缀" placeholder="附加 1 - 10 闪电伤害" value={line} onChange={e=>edit(e.target.value)}/>
+    {trial?results(trial):open&&<em>请输入完整的元素点伤词缀。</em>}
+  </details>
+}

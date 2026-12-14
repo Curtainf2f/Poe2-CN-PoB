@@ -5,6 +5,7 @@ import {JSDOM} from 'jsdom'
 import regular from '../data/references.json' with {type:'json'}
 import {parseStat,special} from '../src/affixes.ts'
 import {parseItem} from '../src/parser.ts'
+import {elementalSocket} from '../src/runes.ts'
 import {character,round,movementSpeed,displayMovement} from '../src/character.ts'
 import {battle} from '../src/battle.ts'
 import {defaults,ids,flagStats,supplies,warcry} from '../src/battleRules.ts'
@@ -277,6 +278,73 @@ test('裂地斩的裂缝与国服实机一致，喷发、充能不分配独立�
   for(const index of [1,2])assert.equal(previewHit(g,p,index).dps,null)
   const charged=previewHit(p.loadout.groups[0],p)
   assert.deepEqual([charged.average,charged.time,charged.dps],[80.88,0.54,null])
+})
+function uniqueExample(){
+  const lib=panelExample()
+  lib.items[0]=parseItem(`物品类别: 单手剑
+稀有度: 传奇
+赤红短刃
+短剑
+--------
+物理伤害: 22-33 (augmented)
+闪电伤害: 1-10 (lightning)
+暴击率: 10.00% (augmented)
+每秒攻击次数: 1.71 (augmented)
+--------
+插槽: S
+--------
+物品等级: 8
+--------
+附加 1 - 10 闪电伤害 (rune)
+--------
+{ 传奇属性 — 伤害, 物理, 攻击 }
+附加 16 (13-16) - 24 (21-24) 物理伤害
+{ 传奇属性 — 攻击, 暴击 }
+暴击几率 +5%
+{ 传奇属性 — 攻击, 速度 }
+攻击速度提高 10%
+{ 传奇属性 }
+若你在过去 20 秒内曾达到低血，则仍被视为处于低血
+{ 传奇属性 — 伤害 }
+伤害在低血时提高 100%
+--------
+“第一行
+第二行”
+— 署名`)
+  return decode(encode(lib))
+}
+test('赤红短刃的符文和传奇局部词缀只计一次，双持对照国服面板',()=>{
+  const lib=uniqueExample(),sword=lib.items[0],p=character(lib)
+  assert.deepEqual(sword.unmatched,[])
+  assert.equal(sword.flavour.length,3)
+  assert.deepEqual(sword.mods.map(m=>m.type),['rune',...Array(5).fill('unique')])
+  assert.equal(p.excluded.filter(e=>e.slot==='主手'&&e.code==='condition').length,2)
+  const h=previewHit(p.loadout.groups[2],p),charged=previewHit(p.loadout.groups[0],p)
+  assert.deepEqual([h.time,h.rate,h.average,h.dps],[0.55,1.83,39.26,71.85])
+  assert.deepEqual(h.hands.map(w=>[w.min,w.max,w.crit]),[[22,48,12.7],[22,51,7.05]])
+  assert.deepEqual([charged.time,charged.average,charged.dps],[0.52,90.86,null])
+  assert.deepEqual(charged.hands.map(w=>[w.min,w.max]),[[55,125],[44,106]])
+  const socket=elementalSocket(sword)
+  assert.equal(socket.replace('').damage.闪电,undefined)
+  assert.equal(socket.replace('附加 2 - 5 火焰伤害').damage.火焰.max,5)
+  assert.equal(socket.replace('攻击速度提高 10%'),undefined)
+  assert.equal(sword.damage.闪电.max,10)
+  const mixed=item('单手剑',['元素伤害: 1-10 (lightning), 1-10 (fire)','{ runeMods }','附加 1 - 10 闪电伤害'])
+  assert.deepEqual(mixed.unknownElements,[])
+  assert.equal(mixed.damage.火焰.max,10)
+  assert.equal(mixed.mods[0].type,'rune')
+})
+test('离线传奇装备框和符文试算',async t=>{
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://test.local',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  const d=w.document,wait=()=>new Promise(r=>setTimeout(r,120))
+  w.localStorage.setItem(storageKey,encode(uniqueExample()))
+  w.eval(d.querySelector('script').textContent)
+  await wait()
+  for(const selector of ['.row.unique','.slots .unique','article.unique','.mod b.rune'])assert.ok(d.querySelector(selector),selector)
+  d.querySelector('.runeTrial summary').click()
+  await wait()
+  assert.match(d.querySelector('.runeTrial').textContent,/71.85 →/)
 })
 test('武器局部命中分手计算，角色等级会影响对同级目标的预期命中',()=>{
   const lib=panelExample(),g=lib.plans[0].skills.groups[1]

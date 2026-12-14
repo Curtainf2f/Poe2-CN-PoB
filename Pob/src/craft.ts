@@ -17,7 +17,7 @@ export const mods=new Map((data.mods as Affix[]).map(m=>[m.id,m]))
 const pools:Record<string,Record<string,number>>=data.pools
 export const sourceVersion=data.version+' / '+data.snapshot+' / '+data.commit.slice(0,10)
 export const limits:Record<string,number>={'普通':0,'魔法':1,'稀有':3}
-export const types={prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式',other:'其他'}
+export const types={prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式',unique:'传奇',rune:'符文',other:'其他'}
 export type Value=number|null
 export type Roll={id:string,group:string,tier:number,values:Value[][]}
 export type Draft={

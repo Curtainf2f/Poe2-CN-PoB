@@ -77,6 +77,15 @@ label.row[data-locked=false]:hover{filter:brightness(1.18)}
 .row.gold,.slots .gold{background:#383126}
 .slots .blue{border-color:#596792}
 .slots .gold{border-color:#927544}
+.row.unique,.slots .unique,article.unique{color:#ffab6b;background:linear-gradient(120deg,#30201a,#452919,#291e1a);border:1px solid #bf6b35}
+.unique h3,.flavour{color:#ffa566}
+.flavour{white-space:pre-line;font-style:italic}
+.mod b.unique{color:#ffaf77;background:#512d18}
+.mod b.rune{color:#9fe6dc;background:#1b4345}
+.runeTrial{background:#17282c;border-bottom:1px solid #315054}
+.runeTrial summary{color:#9fe6dc}
+.runeTrial input{display:block;width:100%;margin:10px 0;padding:8px;background:#13191f;color:inherit;border:1px solid #45676b}
+.runeTrial .line{font-size:13px;padding:4px 0}
 .row[aria-pressed=true],.slots [aria-pressed=true]{box-shadow:inset 0 0 0 2px #dce9f5}
 .actions,.tools{display:flex;gap:8px;padding:16px;flex-wrap:wrap}
 .actions small{width:100%;margin-bottom:4px}

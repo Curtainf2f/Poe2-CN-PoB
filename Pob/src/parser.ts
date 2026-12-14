@@ -1,4 +1,4 @@
-import {elements,parseStat,type Element} from './affixes.ts'
+import {damageIds,elements,parseStat,type Element} from './affixes.ts'
 
 type Damage={min:number,max:number,augmented:boolean}
 function readDamage(text:string):Damage|null{
@@ -8,7 +8,7 @@ function readDamage(text:string):Damage|null{
 
 type Mod = {
   header: string
-  type: 'prefix' | 'suffix' | 'implicit' | 'explicit' | 'other'
+  type: 'prefix' | 'suffix' | 'implicit' | 'explicit' | 'unique' | 'rune' | 'other'
   name: string | null
   tier: number | null
   tags: string[]
@@ -35,10 +35,11 @@ export function parseItem(raw: string) {
     criticalChance: null as number | null, attacksPerSecond: null as number | null,
     skills: [] as string[], flask: null as Flask | null,
     defences: {} as Record<string, number>,
-    mods: [] as Mod[], unmatched: [] as string[]
+    mods: [] as Mod[], unmatched: [] as string[], flavour: [] as string[]
   }
   let current: Mod | undefined
   let heading = true
+  let inQuote = false
   const names: string[] = []
   for (const original of lines) {
     const line = original.trim().replace(/\\$/, '').replace(/^\\(?=-{4,}$)/,'').trim()
@@ -46,6 +47,12 @@ export function parseItem(raw: string) {
     if (/^-{4,}$/.test(line)) {
       heading = false
       current = undefined
+      inQuote = false
+      continue
+    }
+    if(item.rarity==='传奇'&&!heading&&!current&&(inQuote||/^“/.test(line)||item.flavour.length&&/^—/.test(line))){
+      item.flavour.push(line)
+      inQuote=!line.includes('”')&&!line.startsWith('—')
       continue
     }
     if (line.startsWith('{')) {
@@ -54,13 +61,22 @@ export function parseItem(raw: string) {
       current = {
         header: original,
         type: /^\{\s*前缀/.test(line) ? 'prefix' : /^\{\s*后缀/.test(line) ? 'suffix' :
-          /^\{\s*基底词缀/.test(line) ? 'implicit' : /^\{\s*显式词缀\s*\}$/.test(line) ? 'explicit' : 'other',
+          /^\{\s*基底词缀/.test(line) ? 'implicit' : /^\{\s*传奇(?:属性|词缀)/.test(line) ? 'unique' :
+          /^\{\s*(?:符文|runeMods)/i.test(line) ? 'rune' :
+          /^\{\s*显式词缀\s*\}$/.test(line) ? (item.rarity==='传奇'?'unique':'explicit') : 'other',
         name: line.match(/["“]([^"”]+)["”]/)?.[1] ?? null,
         tier: Number(line.match(/等阶\s*[:：]\s*(\d+)/)?.[1]) || null,
         tags: tagText?.split(/[,，、]/).map(s => s.trim()).filter(Boolean) ?? [],
         stats: []
       }
       item.mods.push(current)
+      continue
+    }
+    const rune=line.match(/^(.+?)\s*[(（]rune[)）]$/i)
+    if(rune){
+      const stat={...parseStat(rune[1]),raw:original}
+      if(current?.type==='rune')current.stats.push(stat)
+      else item.mods.push({type:'rune',name:null,header:'',tier:null,tags:[],stats:[stat]})
       continue
     }
     if (current) {
@@ -86,7 +102,7 @@ export function parseItem(raw: string) {
     if(!heading && !/^获得技能\s*[:：]/.test(line)){
       const stat=parseStat(line)
       if(stat.statId){
-        item.mods.push({type:'explicit',name:null,header:'',tier:null,tags:[],stats:[{...stat,raw:original}]})
+        item.mods.push({type:item.rarity==='传奇'?'unique':'explicit',name:null,header:'',tier:null,tags:[],stats:[{...stat,raw:original}]})
         continue
       }
     }
@@ -99,15 +115,25 @@ export function parseItem(raw: string) {
     const [, key, value] = field
     const clean=value.normalize('NFKC').replace(/\s*\((?:augmented|已增强)\)$/i,'').trim()
     const element=elements.find(el=>key===el+'伤害')
-    const damage=readDamage(value.normalize('NFKC'))
-    const ranges=key==='元素伤害'?value.normalize('NFKC').split(/\s*[,、]\s*/).map(readDamage):[]
+    const normalized=value.normalize('NFKC')
+    const damage=readDamage(element?normalized.replace(new RegExp('\\s*\\('+damageIds[element]+'\\)$','i'),''):normalized)
+    const ranges=key==='元素伤害'?normalized.split(/\s*[,、]\s*/).map(part=>{
+      const tag=part.match(/\s*\((fire|cold|lightning)\)$/i)
+      return {el:elements.find(e=>damageIds[e]===tag?.[1].toLowerCase()),damage:readDamage(tag?part.slice(0,tag.index):part)}
+    }):[]
     const saveProperty=()=>item.properties.push(original)
     if(element&&damage){
       item.damage[element]=damage
       if(element==='物理') item.physicalDamage=damage
       else saveProperty()
     }
-    else if(ranges.length && ranges.every(d=>d!==null)){item.unknownElements.push(...ranges);saveProperty()}
+    else if(ranges.length && ranges.every(r=>r.damage)){
+      for(const r of ranges){
+        if(r.el&&!item.damage[r.el])item.damage[r.el]=r.damage!
+        else item.unknownElements.push(r.damage!)
+      }
+      saveProperty()
+    }
     else if (['暴击率','暴击几率'].includes(key) && /^\d+(?:\.\d+)?%$/.test(clean)) item.criticalChance=parseFloat(clean)
     else if (key === '每秒攻击次数' && /^\d+(?:\.\d+)?$/.test(clean)) item.attacksPerSecond=Number(clean)
     else if (key === '获得技能') item.skills.push(value)

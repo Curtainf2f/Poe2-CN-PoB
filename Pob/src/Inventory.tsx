@@ -4,7 +4,7 @@ import {slots,targets,type Item} from './equipment'
 import type {Library} from './plans'
 
 export function color(item?:Item){
-  return item?.rarity==='魔法'?'blue':item?.rarity==='稀有'?'gold':item?'white':'empty'
+  return item?.rarity==='传奇'?'unique':item?.rarity==='魔法'?'blue':item?.rarity==='稀有'?'gold':item?'white':'empty'
 }
 
 export type Selection={ids:ReadonlySet<number>,allowWorn:boolean}

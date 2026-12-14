@@ -6,6 +6,7 @@ import {Comparison} from './SwapPanel'
 import {Summary} from './Summary'
 import {Catalog} from './Catalog'
 import {Card} from './Card'
+import {RunePreview} from './RunePreview'
 import {Icon} from './Icon'
 import {parseItems} from './parser'
 import {slots,type Item} from './equipment'
@@ -105,6 +106,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
         <button onClick={toggleLock}>{visible.locked?'解锁':'上锁'}</button>
         <button className="loss" disabled={visible.locked} title={visible.locked?'请先解锁装备':undefined} onClick={()=>remove(new Set([id]))}>删除装备</button></>}</nav>
       {visible ? <>{!trialFirst&&<Card item={visible}/>}
+      {!importing&&!selection&&(hover??id)===id&&<RunePreview key={id} state={state} id={id}/>}
       {importing&&visible.category&&<Comparison draft items={previewItems} gear={gear} plan={plans[active]} id={items.length}/>}
       {!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={hover??id}
         draft={!!selection} apply={selection || (hover!=null && hover!==id) ? undefined : next=>set({...state,plans:plans.map((p,i)=>i===active?{...p,gear:next}:p)})}/>}

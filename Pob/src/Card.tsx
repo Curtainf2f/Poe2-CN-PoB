@@ -18,7 +18,7 @@ export function Card({item,compact=false}:{item:Item,compact?:boolean}) {
   const pending = stats.length - count + item.unmatched.length + item.mods.filter(m => !m.stats.length).length
 
   return <>
-      <article className={item.rarity==='魔法'?'magic':item.rarity==='普通'?'normal':''}>
+      <article className={item.rarity==='传奇'?'unique':item.rarity==='魔法'?'magic':item.rarity==='普通'?'normal':''}>
         <small>{[item.rarity,item.category].filter(Boolean).join('　/　') || '未识别装备类型'}</small>
         <h3>{item.name || item.base || '名称未知'}</h3>{item.name && item.base}
         <div className="metrics">{Object.entries(metrics).filter(([,v])=>v!=null).map(([k,v])=><div key={k}>{k}<strong>{v ?? '—'}</strong></div>)}</div>
@@ -35,7 +35,7 @@ export function Card({item,compact=false}:{item:Item,compact?:boolean}) {
       </details>}
       {!compact&&<nav><h2>词缀明细</h2><small>已识别 {count} 条属性</small>{pending>0 && <em>待确认 {pending} 项</em>}</nav>}
       {item.mods.map((m,i)=><div className="mod" key={i}>
-        <div className="line"><b className={m.type}>{({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
+        <div className="line"><b className={m.type}>{({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',unique:'传奇属性',rune:'镶嵌符文',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
         {m.type==='implicit' ? '固有属性' : m.type==='other' ? (m.header.includes('utilityMods')?'使用效果':m.header) : m.name}<small>{m.tags.join(' · ')}</small></div>
         {!m.stats.length && <em>缺少属性描述</em>}
         {m.stats.map((s,j)=><div className="stat" key={j}>{s.unit==='text'?<span>{s.raw}</span>:s.statId ? <>
@@ -44,6 +44,7 @@ export function Card({item,compact=false}:{item:Item,compact?:boolean}) {
             <strong>{s.low.value} – {s.high.value}</strong></> : <><small>{s.min!=null && s.min+' – '+s.max}</small><strong>{(s.value??0)>0 && '+'}{s.value}{s.unit==='percent' && '%'}</strong></>}
         </> : <em>未识别　{s.raw}</em>}</div>)}
       </div>)}
+      {!!item.flavour.length&&<div className="mod flavour">{item.flavour.join('\n')}</div>}
       {!!item.unmatched.length && <div className="mod"><em>未识别文本</em><pre>{item.unmatched.join('\n')}</pre></div>}
 
   </>

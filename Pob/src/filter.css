@@ -12,6 +12,8 @@
 .filterToolbar .filterLine{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:8px 14px}
 .filterToolbar .primary{padding:5px 22px;font-size:14px}
 .filterToolbar label{justify-self:start}
+.filterStrategy{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.filterStrategy small{flex:1 1 300px}
 .dropStats small{margin-left:auto}
 .filterSwitch{display:flex;gap:3px;padding:3px;border-radius:7px;background:#10171d}
 .filterSwitch button{flex:auto;padding-block:3px;min-height:30px;background:transparent;color:#a7b7c6;border-color:transparent;white-space:nowrap}

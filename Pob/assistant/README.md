@@ -46,19 +46,19 @@ node Pob/pob.mjs help swap
 | `detail` | 传入搜索所得 `key`。常规词缀可传 `pool` 和 `itemLevel`，如「手套（力智）」和 5。主动宝石用 `level` 选等级，用 `related` 筛选兼容宝石 |
 | `build` | 读取角色、当前穿戴、技能组及形态。传 `passives: true` 展开节点和武器组归属 |
 | `items` | 按 `query` 搜装备库，传 `item` 单查物品原文及未识别行 |
-| `filter` | 按磁盘方案生成只高亮的物品过滤器。`text` 是完整的 UTF-8 文件内容，`targets` 是推荐理由。传 `preview: true` 附带模拟命中，不写文件 |
+| `filter` | 按磁盘方案生成物品过滤器。`text` 是完整的 UTF-8 文件内容，`targets` 是推荐理由。传 `preview: true` 附带模拟命中，不写文件 |
 | `battle` | `panel` 对应单个形态，`rotation` 对应主目标实战循环，`phase` 给出分段伤害与魔力 |
 | `gains` | `kind` 选 `trial` 试加单条属性或 `equipped` 反推当前词条贡献。各行独立计算，不可相加 |
 | `supports` | 指定 `skill`，试加一个辅助或用 `replace` 指定要替换的辅助序号。支持 `maxTier`。传入 `query` 还会列出匹配但被排除的辅助及原因 |
 | `swap` | 传 `item` 或一件装备的完整 `raw` 原文，逐槽比较。对已穿戴物品执行移位会腾空原槽 |
 | `upgrades` | 逐槽扫描未穿戴的库存，按综合分列出单件正收益候选。过滤需求不满足、评分缺项和新增一击风险，保留有取舍的选项 |
-| `tree` | 传入点数 `points`，默认推荐加点或比较指定路线。用 `action: "refund"` 比较退回指定点数的损失。只预览，不写入方案 |
+| `tree` | 传入点数 `points`，默认推荐加点或比较指定路线。用 `action: "cluster"` 规划长期大点组合，或用 `action: "refund"` 比较退点损失。只预览，不写入方案 |
 
 符文与传奇均可用 `first` 指定部位（如单手剑、手套或胸甲），`maxLevel` 过滤明确超出角色等级的记录。未标等级时 `level` 为空。符文的 `second` 可选符文、灵核、雕像、遗产或其他增幅器，`tag` 可选镶嵌效果或羁绊效果。搜索只列筛选范围内的效果，详情返回所有部位。传奇的 `second` 可选武器、防具、副手、首饰、药剂、咒符或珠宝。详情将原版词条、隐藏字段和独立变体分列。估算试穿仍需使用装备库实物或完整原文。
 
 ## 生成物品过滤器
 
-`pob_filter` 支持 `file`、`plan`、`mode` 和 `skill`。省略技能时按默认连招或首个启用的攻击、法术选择。网页中的自定义连招和关注列表不会自动同步。用 `preset` 指定自动、开荒或成型，`minLevel` 限制自动推荐的最低物等（1–100），`sound: false` 关闭额外提示音。手动关注 `watch` 和移出推荐 `skip` 均使用[基底目录](../data/filterBases.json)里的完整中英文名，中文重名时指定英文。`watch` 优先，移出推荐仍可命中通用规则。
+`pob_filter` 支持 `file`、`plan`、`mode` 和 `skill`。省略技能时按默认连招或首个启用的攻击、法术选择。网页中的自定义连招和关注列表不会自动同步。用 `strategy` 指定自动、基底优先或直接换装优先。自动按章节和实际穿戴判断，`hiddenGroups` 中的类别隐藏白蓝装，手动关注除外。用 `preset` 指定自动、开荒或成型，`minLevel` 限制自动推荐的最低物等（1–100），`sound: false` 关闭额外提示音。手动关注 `watch` 和移出推荐 `skip` 均使用[基底目录](../data/filterBases.json)里的完整中英文名，中文重名时指定英文。`watch` 优先，移出推荐仍可命中通用规则。
 
 导出时只把 `text` 的值写入新的 `.filter` 文件。返回的 JSON 外壳、引号和转义序列不属于过滤器。规则按首条命中生效，样本用于核对条件，国服客户端加载效果待实测。
 
@@ -90,6 +90,18 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 
 ## 预览接下来几步天赋
 
+### 大点规划
+
+~~~powershell
+node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"cluster","points":3,"horizon":30,"spacing":7,"limit":3}'
+~~~
+
+普通共享或武器组天赋可用 `cluster`。支持综合、输出、生存和跑图目标，不能与 `nodes`、`keep`、`requirements` 或升华一起使用。`horizon` 是全程的新增点数上限（默认 30），包含本阶段 `points`。`spacing` 是每个后续目标到组内任一已有目标的连线步数上限（1–10，默认 7）。不经过已点亮的节点判定邻近关系。
+
+先筛查远期上限内可达的普通核心。只有对当前目标有可量化提升的核心才能成组。每组 2–5 个大点，平均每个最多花 8 点，每个大点实际贡献至少达到组内最高值的 10%。跳过基石和特殊费用路线。`search.scanned` 记录筛查数，`positive` 是单独生效的核心数，`linked` 是有有效邻点的核心数，`compared` 为进入逐步复核的组合数。每轮每个起点保留两条延伸路线，最多复核 128 组，不保证全局最优。
+
+每条路线的 `cluster.milestones` 给出目标 `id`、到达的 `step` 和该步相对上一步的评分增量 `gain`（百分点）。按 `steps[step-1]` 查实际名称和效果。默认 `sort: "notables"` 按 `cluster.efficiency` 排序，即这些增量之和除以完整点数。也可按完整路线的 `perPoint` 或 `total` 排序。顶层 `score` 和 `perPoint` 与 `stage` 一致，超出本阶段时完整收益见 `full`。不同组从原方案分别试算，不可叠加。
+
 ### 退点规划
 
 传 `action: "refund"`，`points` 为要退回的点数（1–999）。沿用加点的 `allocation`、`goal`、`weights`、`limit` 和战斗条件。可用 `keep` 列出当前分组必须保留的节点编号或唯一名称。退点不使用 `nodes`、`attribute`、`choices` 或 `sort`。
@@ -105,4 +117,4 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - 单项目标可选 `damage` 综合输出（`weights.area:0` 只看秒伤）、`defence` 生存、`travel` 跑图，或用 `requirements` 补齐已穿装备的三维缺口 `attributeGaps`。自动推荐只比较附近有限数量的可达节点，跳过经过基石或特殊费用的路线。可以手动指定更远的目标。
 - `sort` 可选 `perPoint` 每点收益优先或 `total` 总收益优先，默认每点收益优先，装备补缺默认总收益优先。指定目标按输入顺序返回。路线的 `cost` 为全程新增点数，包含过路点。`stage` 和 `full` 各自列出投入 `cost`、总收益 `score` 和每点收益 `perPoint`。收益用百分比表示，装备补缺用属性点表示。投入为零或无法评分时，每点收益为空。
 - `allocation` 可选 `shared`、`weapon1`、`weapon2`、`ascendancy`。专用点按对应武器组比较。升华需要已有升华职业。沿途属性可用 `attribute` 指定力量、敏捷或智慧。单个节点用 `choices` 传节点 ID 到选项 ID 的映射。属性选项 0、1、2 分别对应力量、敏捷、智慧。
-- `available` 为考虑原方案预算后本阶段能用的点数。`steps` 列出完整顺序，前 `availableSteps` 步是本阶段路线，收益见 `stage`。点数不足时还会返回缺少的点数 `shortfall` 和完整路线收益 `full`。两者均相对原方案计算。
+- 普通天赋的 `available` 等于本阶段填写的 `points`，升华另受剩余点数限制。`steps` 列出完整顺序，前 `availableSteps` 步是本阶段路线，收益见 `stage`。点数不足时还会返回缺少的点数 `shortfall` 和完整路线收益 `full`。两者均相对原方案计算。

@@ -1,7 +1,7 @@
 import {useContext,useMemo,useState} from 'react'
 import {Scenario} from './BattlePanel'
 import {byEnglish,filterBases,filterBuild,requirement,type FilterBase} from './filterBuild'
-import {baseDrop,generateFilter,inspectDrop,rarities,replayItem,samples,settings,
+import {baseDrop,generateFilter,inspectDrop,rarities,replayItem,samples,settings,strategies,
   type Drop,type Filter,type FilterSettings,type Rarity} from './itemFilter'
 import type {Library} from './plans'
 import './filter.css'
@@ -29,11 +29,11 @@ function Level({label,value,placeholder,onChange}:{label:string,value?:number,pl
 }
 
 function DropLabel({filter,drop}:{filter:Filter,drop:Drop}){
-  const {rule:{style}}=inspectDrop(filter,drop)
+  const {rule:{style,hide}}=inspectDrop(filter,drop)
   const color={普通:'#d6d6d6',魔法:'#9898ff',稀有:'#ffff77',传奇:'#e68d55'}[drop.rarity]
   return <span className="dropLabel" style={style?{
     color:'rgb('+style.text+')',background:'rgb('+style.bg+')',borderColor:'rgb('+style.border+')',fontSize:style.size*.4
-  }:{color}}>{drop.name}</span>
+  }:{color}}>{hide?'隐藏 · ':''}{drop.name}</span>
 }
 
 function Preview({filter,library,selected,select,level,watch,replay}:{
@@ -44,14 +44,15 @@ function Preview({filter,library,selected,select,level,watch,replay}:{
   const unknown=inventory.flatMap((d,i)=>d?[]:['#'+(i+1)+' '+(library.items[i].base||library.items[i].name)])
   const drops=replay?inventory:simulated
   const known=drops.filter((d):d is Drop=>!!d)
-  const count=known.filter(d=>inspectDrop(filter,d).rule.style).length
+  const rules=known.map(d=>inspectDrop(filter,d).rule)
+  const count=rules.filter(r=>r.style).length,hidden=rules.filter(r=>r.hide).length
   const focus=selected??known.find(d=>d.rarity==='稀有')??known[0]
   const base=focus?.en?byEnglish.get(focus.en):undefined
   const hit=focus&&inspectDrop(filter,focus)
   return <>
     <div className="dropStats">
-      <span><strong>{count}</strong> 高亮</span><span>{known.length-count} 原样</span>
-      <span className="gain">0 隐藏</span>
+      <span><strong>{count}</strong> 高亮</span><span>{known.length-count-hidden} 原样</span>
+      <span>{hidden} 隐藏</span>
       <small>{replay?'按库内原物等回放':'点选标签查看命中原因'}</small>
     </div>
     <div className="dropField">
@@ -127,8 +128,18 @@ export function FilterPage({library}:{library:Library}){
         <button className="filterReset" onClick={()=>{change(settings());search('');select(undefined)}}>恢复默认</button>
         <button className="primary" onClick={()=>download(filter)}>导出 .filter</button>
       </div>
-      <small>{preset==='开荒'?'开荒会额外标记稀有装备和可升级的药剂。':'成型只标记推荐防具中的稀有装备，目标基底、武器和首饰不限稀有度。'}
-        传奇、通货和手动关注不受物等限制。所有掉落均保留。{failed&&<em> 当前设置未能保存到浏览器。</em>}
+      <div className="filterStrategy">
+        <label>拾取策略<select value={prefs.strategy} onChange={e=>change({strategy:e.target.value as FilterSettings['strategy']})}>
+          {strategies.map(s=><option key={s} value={s}>{s==='自动'?'自动 · '+filter.strategy:s}</option>)}
+        </select></label>
+        <small>{build.level?build.level+' 级 · ':''}{build.stage} · {prefs.strategy==='自动'&&
+          (build.pastStart?'按稀有或传奇穿戴情况筛选，双持和双戒需两件都达标。':'起步阶段保留全部基底。')}
+          {filter.hiddenGroups.length===0?'全部掉落可见。':filter.keepGroups.length?
+            '隐藏白蓝装备的部位有 '+filter.hiddenGroups.join('、')+'。':'隐藏武器、副手、防具、首饰和腰带的白装与蓝装。'}
+          {!!filter.hiddenGroups.length&&'含带孔和品质装备。药剂、咒符及手动关注保留。'}</small>
+      </div>
+      <small>{preset==='开荒'?'开荒会额外标记稀有装备和可升级的药剂。':'成型只标记推荐防具中的稀有装备，不额外标记药剂升级。'}
+        传奇、通货和手动关注不受物等限制。{failed&&<em> 当前设置未能保存到浏览器。</em>}
         {build.level&&minLevel>build.level&&<em> 最低物等高于角色等级，可能错过当前区域的推荐提示。</em>}
       </small>
     </section>

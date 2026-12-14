@@ -7,6 +7,7 @@ function readDamage(text:string):Damage|null{
 }
 
 type Mod = {
+  fractured?: boolean
   header: string
   type: 'prefix' | 'suffix' | 'implicit' | 'explicit' | 'unique' | 'rune' | 'other'
   name: string | null
@@ -63,12 +64,18 @@ export function parseItem(raw: string) {
       inQuote=!line.includes('”')&&!line.startsWith('—')
       continue
     }
+    if (!heading && !current && line==='分裂之物') {
+      item.panel.状态=line
+      continue
+    }
     if (line.startsWith('{')) {
       heading = false
+      const affix=line.match(/^\{\s*(破碎的\s*)?(前缀|后缀)/)
       const tagText = line.match(/[—–-]\s*([^}]*)}/)?.[1]
       current = {
         header: original,
-        type: /^\{\s*前缀/.test(line) ? 'prefix' : /^\{\s*后缀/.test(line) ? 'suffix' :
+        ...(affix?.[1]?{fractured:true}:{}),
+        type: affix?.[2]==='前缀' ? 'prefix' : affix?.[2]==='后缀' ? 'suffix' :
           /^\{\s*基底词缀/.test(line) ? 'implicit' : /^\{\s*传奇(?:属性|词缀)/.test(line) ? 'unique' :
           /^\{\s*(?:符文|runeMods)/i.test(line) ? 'rune' :
           /^\{\s*显式词缀\s*\}$/.test(line) ? (item.rarity==='传奇'?'unique':'explicit') : 'other',

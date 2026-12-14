@@ -71,7 +71,7 @@ test('首条命中优先，关注、静音、物等边界与稀有度只影响�
   const build=filterBuild(example())
   const weapon=build.suggestions.find(s=>s.topic==='weapon').base.en
   const armour=build.suggestions.find(s=>s.topic==='armour').base.en
-  const f=generateFilter(build,{preset:'成型',minLevel:30,sound:false,watch:['Ruby Ring','Ruby Ring'],skip:['Topaz Ring']})
+  const f=generateFilter(build,{strategy:'基底优先',preset:'成型',minLevel:30,sound:false,watch:['Ruby Ring','Ruby Ring'],skip:['Topaz Ring']})
   assert.equal(result(f,weapon,'魔法',29).rule.name,'原样显示')
   assert.equal(result(f,weapon,'魔法',30).rule.name,'武器与副手')
   assert.equal(result(f,armour,'魔法',30).rule.name,'原样显示')
@@ -85,7 +85,7 @@ test('首条命中优先，关注、静音、物等边界与稀有度只影响�
   assert.ok(!f.text.includes('PlayAlertSound'))
   assert.equal(inspectDrop(f,{en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'重点通货')
   assert.equal(inspectDrop(f,{en:'Exalted Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'常规通货')
-  const early=generateFilter(build,{minLevel:30})
+  const early=generateFilter(build,{strategy:'基底优先',minLevel:30})
   assert.equal(result(early,weapon,'稀有',29).rule.name,'其他稀有装备')
   assert.equal(result(early,weapon,'普通',29).misses.length,1)
   const replay=replayItem(parseItem('物品类别: 戒指\n稀有度: 魔法\n精巧的 黄玉戒指\n--------\n未鉴定'))
@@ -108,9 +108,9 @@ test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',
 test('不信任存档、装备词缀和浏览器设置中的任意文本',()=>{
   const lib=example(),bad='攻击"\r\nHide\r\n  Rarity Unique'
   lib.plans[0].name=bad
-  const before=generateFilter(filterBuild(lib))
+  const before=generateFilter(filterBuild(lib),{strategy:'基底优先'})
   lib.items.push(item('手套',bad,'移动速度提高 35%'))
-  assert.equal(generateFilter(filterBuild(lib),{watch:[bad],minLevel:bad}).text,before.text)
+  assert.equal(generateFilter(filterBuild(lib),{strategy:'基底优先',watch:[bad],minLevel:bad}).text,before.text)
   assert.deepEqual(settings({sound:3,preset:3,watch:123,skip:[null],minLevel:101}),settings())
   assert.doesNotMatch(before.text,/Hide|HasExplicitMod|Identified|Continue|SetFontSize 0/)
   assert.match(before.text,/\r\nShow\r\n$/)
@@ -122,7 +122,7 @@ function compile(text){
   for(const raw of text.split(/\r?\n/)){
     const line=raw.trim()
     if(!line||line.startsWith('#'))continue
-    if(line==='Show'){rules.push([]);continue}
+    if(line==='Show'||line==='Hide'){rules.push([]);continue}
     const rule=rules.at(-1)
     const [,key,tail]=line.match(/^(\w+) (.+)$/)
     if(key==='Class'||key==='BaseType'){
@@ -133,8 +133,9 @@ function compile(text){
       assert.match(tail,/^>= [1-9]\d{0,2}$/)
       rule.push(d=>d.level>=Number(tail.slice(3)))
     }else if(key==='Rarity'){
-      assert.ok(['Unique','Rare'].includes(tail))
-      rule.push(d=>d.rarity===(tail==='Unique'?'传奇':'稀有'))
+      const labels={Unique:'传奇',Rare:'稀有',Normal:'普通',Magic:'魔法'}
+      assert.ok(labels[tail])
+      rule.push(d=>d.rarity===labels[tail])
     }else if(/^Set(Text|Border|Background)Color$/.test(key)){
       assert.match(tail,/^\d+ \d+ \d+$/)
       assert.ok(tail.split(' ').every(n=>+n<=255))
@@ -151,12 +152,38 @@ test('导出文本独立回读，两个预设对所有目录基底的首条命�
   const build=filterBuild(example())
   assert.equal(filterBases.length,960)
   assert.equal(byEnglish.size,filterBases.length)
-  for(const preset of ['开荒','成型']){
-    const filter=generateFilter(build,{preset,minLevel:28,watch:filterBases.slice(0,28).map(b=>b.en)})
+  for(const preset of ['开荒','成型'])for(const strategy of ['自动','直接换装优先','基底优先']){
+    const filter=generateFilter(build,{preset,strategy,minLevel:28,watch:filterBases.slice(0,28).map(b=>b.en)})
     const run=compile(filter.text)
     const rows=samples(filter,22)
     for(const b of filterBases)for(const r of rarities)for(const n of [27,28])rows.push(baseDrop(b,r,n))
     for(const d of rows)assert.equal(run(d),inspectDrop(filter,d).index,JSON.stringify(d))
+  }
+})
+
+test('自动拾取以章节优先，缺剧情才按等级，双戒均达标才隐藏，手动策略可覆盖',()=>{
+  const plan=group('电弧',24)
+  const ring={...item('戒指','黄玉戒指'),rarity:'稀有'}
+  const lib={items:[ring,{...ring,rarity:'传奇'}],plans:[plan],active:0}
+  const auto=()=>generateFilter(filterBuild(lib))
+  plan.gear={左戒:0,右戒:1}
+  plan.campaign={stage:1}
+  assert.equal(auto().strategy,'基底优先')
+  plan.campaign.stage=2
+  plan.skills.level=18
+  assert.deepEqual(auto().hiddenGroups,['戒指'])
+  assert.match(auto().text,/Hide\r\n    Class == "Rings"\r\n    Rarity Magic/)
+  delete plan.campaign
+  assert.equal(auto().strategy,'基底优先')
+  plan.skills.level=20
+  assert.ok(result(auto(),'Ruby Ring','魔法').rule.hide)
+  lib.items[1].rarity='魔法'
+  assert.equal(auto().strategy,'基底优先')
+  const strict=generateFilter(filterBuild(lib),{strategy:'直接换装优先',watch:['Topaz Ring']})
+  assert.equal(result(strict,'Topaz Ring','普通').rule.name,'手动关注')
+  for(const b of filterBases)for(const r of rarities){
+    const hide=['普通','魔法'].includes(r)&&!['Charms','Life Flasks','Mana Flasks'].includes(b.cls)&&b.en!=='Topaz Ring'
+    assert.equal(!!result(strict,b.en,r).rule.hide,hide,b.en)
   }
 })
 
@@ -193,6 +220,8 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.filterMatches button'))
   el('.filterMatches button:last-child').click()
   await wait(()=>el('.filterPins'))
+  change('.filterStrategy select','直接换装优先')
+  await wait(()=>el('.dropField').textContent.includes('隐藏 · '))
   click('成型')
   await wait(()=>el('.filterToolbar').textContent.includes('成型只标记'))
   click('装备库回放')
@@ -202,6 +231,7 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   click('规则文件')
   await wait(()=>el('.filterCode'))
   const text=el('.filterCode').textContent
+  assert.match(text,/Hide/)
   click('导出 .filter')
   assert.match(downloaded,/^PoB-CN-成型-\d+\.filter$/)
   const reader=new w.FileReader()

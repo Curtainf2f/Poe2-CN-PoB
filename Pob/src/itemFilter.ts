@@ -5,7 +5,9 @@ export const rarities=['普通','魔法','稀有','传奇'] as const
 export type Rarity=typeof rarities[number]
 const tokens={普通:'Normal',魔法:'Magic',稀有:'Rare',传奇:'Unique'}
 export type Preset='自动'|'开荒'|'成型'
+export const strategies=['自动','基底优先','直接换装优先'] as const
 export type FilterSettings={
+  strategy:typeof strategies[number]
   preset:Preset,minLevel?:number,sound:boolean,watch:string[],skip:string[]
 }
 export function settings(raw?:unknown):FilterSettings{
@@ -13,6 +15,7 @@ export function settings(raw?:unknown):FilterSettings{
   const level=value?.minLevel
   const list=(v:unknown)=>Array.isArray(v)?[...new Set<string>(v.filter(s=>byEnglish.has(s)))]:[]
   return {
+    strategy:value?.strategy==='基底优先'||value?.strategy==='直接换装优先'?value.strategy:'自动',
     preset:value?.preset==='成型'||value?.preset==='开荒'?value.preset:'自动',
     minLevel:level!==undefined&&Number.isInteger(level)&&level>=1&&level<=100?level:undefined,
     sound:value?.sound!==false,watch:list(value?.watch),skip:list(value?.skip)
@@ -33,15 +36,21 @@ const styles:Record<string,Style>={
 }
 export type Drop={name:string,en?:string,cls?:string,rarity:Rarity,level?:number}
 type Rule={
-  name:string,style?:Style,bases?:string[],classes?:string[],contains?:string[],rarity?:Rarity,minLevel?:number
+  name:string,hide?:boolean,style?:Style,bases?:string[],classes?:string[],contains?:string[],rarity?:Rarity,minLevel?:number
 }
 export type Filter=ReturnType<typeof generateFilter>
 const gearClasses=[...new Set(filterBases.map(b=>b.cls))]
+const gearGroups:Record<string,string[]>={
+  武器与副手:['One Hand Swords','Two Hand Swords','One Hand Maces','Two Hand Maces','Daggers','Spears',
+    'Bows','Crossbows','Traps','Staves','Quarterstaves','Talismans','Wands','Sceptres','Quivers',
+    'Tower Shields','Bucklers','Targes','Crest Shields','Foci'],
+  头盔:['Helmets'],胸甲:['Body Armours'],手套:['Gloves'],鞋子:['Boots'],戒指:['Rings'],项链:['Amulets'],腰带:['Belts']
+}
 const valuable=['Mirror of Kalandra','Divine Orb','Perfect Jeweller\'s Orb','Perfect Exalted Orb','Perfect Chaos Orb']
 const label=(s:string)=>'"'+s+'"'
 function lines(rule:Rule,sound:boolean){
   const {style:s}=rule
-  const rows=['Show']
+  const rows=[rule.hide?'Hide':'Show']
   if(rule.classes)rows.push('Class == '+rule.classes.map(label).join(' '))
   if(rule.bases)rows.push('BaseType == '+rule.bases.map(label).join(' '))
   if(rule.contains)rows.push('BaseType '+rule.contains.map(label).join(' '))
@@ -62,6 +71,11 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const prefs=settings(options)
   const preset=prefs.preset==='自动'?(build.endgame?'成型':'开荒'):prefs.preset
   const leveling=preset==='开荒'
+  const groups=Object.keys(gearGroups)
+  const hiddenGroups=groups.filter(g=>prefs.strategy==='直接换装优先'||
+    (prefs.strategy==='自动'&&build.pastStart&&build.ready.includes(g)))
+  const strategy=!hiddenGroups.length?'基底优先':hiddenGroups.length===groups.length?'直接换装优先':'按部位换装'
+  const keepGroups=groups.filter(g=>!hiddenGroups.includes(g))
   const minLevel=prefs.minLevel??(leveling?1:Math.max(1,Math.min(75,(build.level??1)-5)))
   const watched=prefs.watch.map(en=>byEnglish.get(en)!)
   const targets=build.suggestions.filter(({base})=>!prefs.skip.includes(base.en)&&!prefs.watch.includes(base.en))
@@ -81,6 +95,11 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
     {name:'金币原样显示',bases:['Gold']},
     {name:'常规通货',classes:['Stackable Currency','Incubators'],style:styles.currency}
   )
+  if(hiddenGroups.length){
+    const classes=hiddenGroups.flatMap(g=>gearGroups[g])
+    for(const rarity of ['普通','魔法'] as const)
+      rules.push({name:'隐藏'+rarity+'装备',hide:true,classes,rarity})
+  }
   for(const topic of ['goal','weapon','gap','armour','flask'] as const){
     const bases=targets.filter(t=>t.topic===topic).map(t=>t.base.en)
     if(!bases.length||(!leveling&&topic==='flask'))continue
@@ -91,8 +110,8 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   if(leveling)rules.push({name:'其他稀有装备',classes:gearClasses,rarity:'稀有',style:styles.rare})
   rules.push({name:'原样显示'})
   const blocks=rules.map((r,i)=>'# '+(i+1)+' '+r.name+'\r\n'+lines(r,prefs.sound))
-  const text=['# PoB CN | '+preset+' | BD 最低物等 '+minLevel+' | Show only',...blocks].join('\r\n\r\n')+'\r\n'
-  return {preset,minLevel,watched,targets:targets.filter(t=>leveling||t.topic!=='flask'),rules,blocks,text,sound:prefs.sound}
+  const text=['# PoB CN | '+preset+' | BD 最低物等 '+minLevel+' | '+strategy,...blocks].join('\r\n\r\n')+'\r\n'
+  return {preset,strategy,hiddenGroups,keepGroups,minLevel,watched,targets:targets.filter(t=>leveling||t.topic!=='flask'),rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
@@ -113,7 +132,8 @@ export function inspectDrop(filter:Filter,drop:Drop){
   })
   const index=hits[0],rule=filter.rules[index]
   const target=filter.targets.find(t=>t.base.en===drop.en)
-  const reason=rule.bases&&target?target.reason:rule.name==='手动关注'?'忽略物等与稀有度门槛':
+  const reason=rule.hide?'此类只保留稀有和传奇。手动关注可保留该基底的白装和蓝装。':
+    rule.bases&&target?target.reason:rule.name==='手动关注'?'忽略物等与稀有度门槛':
     rule.name==='传奇优先'?'所有传奇保留独立提示':!rule.style?'保留游戏默认显示':'通用规则'
   return {index,rule,reason,misses,also:hits.slice(1).filter(i=>i!==filter.rules.length-1)}
 }

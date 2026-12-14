@@ -200,6 +200,21 @@ test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin
     assert.equal(tree.structuredContent.routes[0].score,tree.structuredContent.routes[0].stage.travel.walk)
     assert.equal(tree.structuredContent.routes[0].shortfall,0)
     assert.equal(tree.structuredContent.routes[0].name,'交错打击')
+    const argsCluster={file,action:'cluster',points:2,spacing:6,horizon:20,limit:2,goal:'defence'}
+    const clusters=(await call('tree',argsCluster)).structuredContent
+    assert.equal(clusters.sort,'notables')
+    assert.equal(clusters.search.spacing,6)
+    assert.ok(clusters.search.scanned>256)
+    assert.equal(clusters.routes.length,2)
+    for(const path of clusters.routes){
+      assert.ok(path.cost<=20&&path.cluster.milestones.length>=2)
+      assert.equal(path.stage.cost,2)
+      assert.equal(path.full.cost,path.cost)
+      assert.ok(!('route' in path.full))
+      assert.equal(path.cluster.milestones.at(-1).id,path.id)
+    }
+    assert.equal((await call('tree',{...argsCluster,nodes:[56910]})).isError,true)
+    assert.equal((await call('tree',{...argsCluster,action:'add'})).isError,true)
     const refundArgs={file,action:'refund',points:2,keep:['passive:28370'],skill:'浸血之刃'}
     const refund=(await call('tree',refundArgs)).structuredContent
     assert.deepEqual(refund.search,{bounded:false,compared:1})

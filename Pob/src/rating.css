@@ -3,6 +3,11 @@
 .ratingPage section{border-radius:10px}
 .ratingMain{grid-area:1/2/3/3}
 .ratingSide{grid-area:1/3/3/4}
+.ratingCard{min-width:0;overflow-wrap:anywhere}
+.ratingCard .mod{padding:12px 14px}
+.ratingCard :is(.line,.stat,.metrics){gap:6px 10px}
+.ratingCard .stat{font-size:14px}
+.ratingCard .metrics strong{font-size:17px}
 .ratingOverview{grid-area:2/1/3/2;display:grid;gap:12px}
 .ratingPage nav{min-height:47px;padding:9px 15px}
 .ratingPage h2{font-size:15px}

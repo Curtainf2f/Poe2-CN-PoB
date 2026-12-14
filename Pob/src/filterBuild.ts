@@ -57,6 +57,16 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
   const rotation=combo??defaultCombo(groups)
   const current=(slot:Slot)=>items[plan.gear[slot]!]
   const main=category(current('主手')?.category),off=category(current('副手')?.category)
+  const pastStart=stage?stage>=2:(level??0)>=20
+  const hands:Slot[]=!off&&['双手剑','双手锤','战弩','长杖','魔符'].includes(main)?['主手']:['主手','副手']
+  const groupsBySlot:Record<string,Slot[]>={
+    武器与副手:hands,头盔:['头盔'],胸甲:['胸甲'],手套:['手套'],鞋子:['鞋子'],
+    戒指:['左戒','右戒'],项链:['项链'],腰带:['腰带']
+  }
+  const ready=Object.keys(groupsBySlot).filter(name=>groupsBySlot[name].every(slot=>{
+    const item=current(slot)
+    return item&&!item.simulation&&(item.rarity==='稀有'||item.rarity==='传奇')
+  }))
   const notes:string[]=[],suggestions:Suggestion[]=[]
   const add=(base:FilterBase|undefined,topic:Topic,reason:string)=>{
     if(base&&!suggestions.some(s=>s.base===base))suggestions.push({base,topic,reason})
@@ -157,6 +167,6 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
   }
   if(!stage)notes.push('剧情未设置，未扣章节抗性惩罚。')
   if(!types.length&&!main)notes.push('缺少明确的主手方向，可在下方手动关注。')
-  return {level,mode,stage:p.campaign.stage,endgame,attrs,resistances,types,source:names||main||'未设主技能',
+  return {level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source:names||main||'未设主技能',
     suggestions,notes:[...new Set(notes)]}
 }

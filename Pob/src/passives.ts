@@ -69,7 +69,7 @@ export function counts(r:Route){
 }
 
 // Each search has a single domain. Paid nodes already connected to its start are free sources.
-export function paths(r:Route,mode:Mode,ascendancy=false){
+export function paths(r:Route,mode:Mode,ascendancy=false,allow?:(n:Passive)=>boolean){
   const {role,asc}=profession(r)
   const start=ascendancy?asc?.start:role.start
   const selected=new Set(r.ids)
@@ -84,7 +84,7 @@ export function paths(r:Route,mode:Mode,ascendancy=false){
       for(const other of node(id).links){
         if(distance.has(other)||selected.has(other)) continue
         const next=node(other)
-        if(next.kind==='start'||!unlocked(r,next,legal)) continue
+        if(next.kind==='start'||allow&&!allow(next)||!unlocked(r,next,legal)) continue
         if(next.parent&&r.ids.some(k=>node(k).parent===next.parent)) continue
         previous.set(other,id)
         distance.set(other,distance.get(id)!+price(next))
@@ -161,7 +161,7 @@ export function allocate(r:Route,id:number,mode:Mode=0,attr=0,option?:number):Ro
   if(!n||n.kind==='start'||r.ids.includes(id)||!inBranch(r,n)) throw Error('无法分配该节点')
   return paths(r,mode,!!n.branch).extend(id,attr,option)
 }
-function appendPath(r:Route,path:number[],mode:Mode,attr:number,option?:number):Route{
+export function appendPath(r:Route,path:number[],mode:Mode,attr:number,option?:number):Route{
   const choices={...r.choices}, weapons={...r.weapons}
   for(const k of path){
     const step=resolve(r,k)

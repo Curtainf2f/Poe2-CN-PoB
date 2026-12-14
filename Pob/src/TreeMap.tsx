@@ -6,7 +6,7 @@ type Frame={w:number,h:number}
 type Scene={
   route:Route,mode:Mode,nodes:Passive[],start:number,selected:number,trail:number[],
   hits:Set<number>,distance:Map<number,number>,focus:{id:number,fitTrail?:boolean},select:(id:number)=>void,
-  trailAttribute?:number,preview?:{step:number,available:number,choices:Route['choices'],removing?:boolean}
+  trailAttribute?:number,preview?:{step:number,available:number,choices:Route['choices'],removing?:boolean,milestones?:number[]}
 }
 export const attributeColors=['#fc9f92','#9ae4c3','#9fc5fa']
 function choiceFor(scene:Scene,n:Passive){
@@ -159,12 +159,19 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
     ctx.fillStyle=ink;ctx.fillText(title,x,y)
   }
   if(preview){
-    const size=Math.max(8,Math.min(13,Math.round(z*96)))
-    ctx.font='bold '+size+'px Consolas,monospace'
+    const compact=preview.milestones&&z<.13
     for(const [id,step] of order){
       const n=node(id),x=sx(n.x),y=sy(n.y)
       const color=tint(step),current=step===preview.step
       const attrColor=attributeColor(scene,n)
+      const target=preview.milestones?.includes(id)
+      if(compact&&!target&&!current){
+        ring(x,y,4,color,1.5,attrColor??color)
+        continue
+      }
+      const size=Math.max(target?10:8,Math.min(13,Math.round(z*96)))
+      ctx.font='bold '+size+'px Consolas,monospace'
+      if(target)ring(x,y,size+2,'#ffdc8a',1.5,'#362919')
       ring(x,y,size*(step>9?1:.86),current?'#fff3cc':attrColor?color:'#0f1d25',current?2.5:1.5,attrColor??color)
       ctx.fillStyle='#0c1921';ctx.fillText(String(step),x,y+.5)
     }

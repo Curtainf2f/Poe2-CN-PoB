@@ -10,6 +10,7 @@ import {round} from './character'
 import {areaText} from './output'
 import {measures,percent,rate,trials,unidentified,type Preferences} from './rating'
 import {Icon} from './Icon'
+import {Card} from './Card'
 import {ItemInput,titleOf,type Candidate,type Inspect} from './RatingInputs'
 import {RatingSummary,useRating} from './GlobalRating'
 import {PricePanel,useValuation,type Prices} from './PricePanel'
@@ -204,8 +205,11 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
       <AttributeChanges start={start} result={result}/>
     </div>
     <div className="ratingSide">
+      {item&&<section className="ratingCard">
+        <Card item={item} plan={plan}/>
+        <details><summary>装备原文</summary><pre>{item.raw}</pre></details>
+      </section>}
       <PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>
-      {item&&<section><details><summary>装备原文</summary><pre>{item.raw}</pre></details></section>}
       <section><details><summary>计算方法与限制</summary>
         <small>综合变化按输出、防御、跑图的相对变化加权。输出看技能范围与首领秒伤。防御按平均承伤量和所选类型中最低的一击线加权。</small>
         <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，物理随击中大小重算护甲减免。只计常驻属性与副手面板格挡，未计回复、偏转、抗性上限变化及特殊承伤转移。</small>

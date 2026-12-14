@@ -39,7 +39,7 @@ export function Card({item,plan,compact=false}:{item:Item,plan:Plan,compact?:boo
       </details>}
       {!compact&&<nav><h2>词缀明细</h2><small>已识别 {count} 条属性</small>{pending>0 && <em>待确认 {pending} 项</em>}</nav>}
       {item.mods.map((m,i)=><div className="mod" key={i}>
-        <div className="line"><b className={m.type}>{({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',unique:'传奇属性',rune:'镶嵌符文',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
+        <div className="line"><b className={m.type}>{m.fractured&&'破碎'}{({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',unique:'传奇属性',rune:'镶嵌符文',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
         {m.type==='implicit' ? '固有属性' : m.type==='other' ? (m.header.includes('utilityMods')?'使用效果':/veiledMods/i.test(m.header)?'渎灵词缀':m.header) : m.name}<small>{m.tags.join(' · ')}</small></div>
         {!m.stats.length && <em>缺少属性描述</em>}
         {m.stats.map((s,j)=>{

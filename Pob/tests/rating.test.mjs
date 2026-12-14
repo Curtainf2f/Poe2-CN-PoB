@@ -32,6 +32,42 @@ function swap(items,build,patch={},id=items.length-1){
 }
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
 
+test('破碎移速与普通移速等效，分裂之物只标记状态',()=>{
+  const boots=parseItem(`物品类别: 鞋子
+稀有度: 稀有
+恶魔 之途
+线缝便鞋
+--------
+闪避值: 50 (augmented)
+能量护盾: 24 (augmented)
+--------
+需求： 等级 16, 14 敏捷, 14 智慧
+--------
+物品等级: 22
+--------
+{ 破碎的 前缀属性 "短跑的" (等阶：5) — 速度 }
+移动速度提高 15%
+{ 前缀属性 "绿宝石的" (等阶：9) — 魔力 }
++14 (10-14) 魔力上限
+{ 前缀属性 "仙子的" (等阶：3) — 闪避, 能量护盾 }
++15 (11-41) 点闪避值
++9 (9-15) 能量护盾上限
+{ 后缀属性 "冰雹之" (等阶：7) — 元素, 闪电, 抗性 }
+闪电抗性 +13 (11-15)%
+{ 后缀属性 "学徒之" (等阶：7) — 属性 }
++9 (9-12) 智慧
+--------
+分裂之物`)
+  assert.deepEqual(boots.unmatched,[])
+  assert.equal(boots.panel.状态,'分裂之物')
+  assert.equal(boots.mods[0].type,'prefix')
+  assert.equal(boots.mods[0].fractured,true)
+  const [trial]=swap([item('鞋子','移动速度提高 15%'),boots],plan({鞋子:0}))
+  assert.equal(trial.after.travel.walk,115)
+  assert.equal(trial.rating.travel,0)
+  assert.equal(item('鞋子','{ 破碎的 后缀属性 }','+9 智慧').mods[0].type,'suffix')
+})
+
 test('一击线按原始击中反解护甲，平均承伤单独考虑闪避格挡，混沌双倍消耗护盾',()=>{
   for(const armour of [0,150,3000,1e7]){
     const limit=physicalThreshold(500,armour)
@@ -217,10 +253,13 @@ test('成品网页实时评估仅预览，点击装备后入库并只更新当�
   el('.ratingTabs button').click()
   await waitFor(()=>el('.totalScore span').textContent!==first)
   send(line(ring.raw))
-  const boots=item('鞋子','移动速度提高 20%')
+  const boots=item('鞋子','{ 破碎的 前缀属性 "短跑的" (等阶：5) — 速度 }','移动速度提高 20%','--------','分裂之物')
   const bytes=new TextEncoder().encode(line(boots.raw))
   events.enqueue(bytes.slice(0,13));events.enqueue(bytes.slice(13))
   await waitFor(()=>el('.ratingHero').textContent.includes('测试鞋子'))
+  assert.equal(el('.ratingCard .prefix').textContent,'破碎前缀 T5')
+  assert.equal(el('.ratingCard .stat strong').textContent,'+20%')
+  assert.equal(el('.ratingCard pre').textContent,boots.raw)
   assert.equal(el('.totalScore span').textContent,'+3%')
   assert.equal(el('.ratingPage .weightLine'),null)
   click('评分权重')

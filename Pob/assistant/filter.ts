@@ -11,23 +11,25 @@ function baseName(value:string){
   if(found.length>1)throw Error('同名基底，请指定英文名 '+found.map(b=>b.en).join('、'))
   return found[0].en
 }
-export const filter=tool('按磁盘 BD 生成只高亮的 PoE2 过滤器文本与命中预览，不写入文件或游戏目录。',{
+export const filter=tool('按磁盘 BD 生成 PoE2 过滤器文本与命中预览，不写入文件或游戏目录。',{
+  strategy:z.enum(['自动','基底优先','直接换装优先']).optional(),
   ...buildInput,skill:numberOrName.optional().describe('指定启用的技能组。省略时跟随默认连招或第一个输出技能'),
   preset:z.enum(['自动','开荒','成型']).optional(),
   minLevel:z.int().min(1).max(100).optional().describe('自动推荐的最低物品等级'),
   watch:z.array(name).max(100).optional().describe('固定关注的完整中文或英文基底名，优先于 skip'),
-  skip:z.array(name).max(100).optional().describe('移出自动推荐的基底名，不隐藏掉落'),
+  skip:z.array(name).max(100).optional().describe('移出自动推荐的基底名，仍受拾取策略影响'),
   sound:z.boolean().optional(),preview:z.boolean().optional().describe('附带模拟掉落及命中规则')
 },args=>{
   const {library,source,g}=selection(args)
   const build=filterBuild(library,g,g?{enabled:false,steps:[]}:undefined)
-  const result=generateFilter(build,{preset:args.preset,minLevel:args.minLevel,sound:args.sound,
+  const result=generateFilter(build,{strategy:args.strategy,preset:args.preset,minLevel:args.minLevel,sound:args.sound,
     watch:args.watch?.map(baseName),skip:args.skip?.map(baseName)})
   const preview=args.preview?samples(result,build.level??1).map(drop=>{
     const {rule,misses,also}=inspectDrop(result,drop)
-    return {...drop,rule:rule.name,misses,also:also.map(i=>result.rules[i].name)}
+    return {...drop,rule:rule.name,hidden:!!rule.hide,misses,also:also.map(i=>result.rules[i].name)}
   }):undefined
   return {source,skill:build.source,types:build.types,stage:build.stage,preset:result.preset,minLevel:result.minLevel,
     watch:result.watched.map(b=>b.en),targets:result.targets.map(({base:b,reason})=>({name:b.name,en:b.en,reason})),
-    notes:[...build.notes,'仅高亮，未鉴定物品不判断词缀，国服客户端加载效果待实测。'],preview,text:result.text}
+    strategy:result.strategy,hiddenGroups:result.hiddenGroups,keepGroups:result.keepGroups,
+    notes:[...build.notes,'隐藏类别包含带孔和品质白蓝装，手动关注优先。未鉴定物品不判断词缀，国服客户端加载效果待实测。'],preview,text:result.text}
 })

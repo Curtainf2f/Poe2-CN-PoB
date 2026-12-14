@@ -1,0 +1,66 @@
+import raw from '../data/mechanics.json' with {type:'json'}
+import {skills,socketed,type Link} from './gems.ts'
+import {elements,damageIds,type Element} from './affixes.ts'
+
+type Series=number|number[]
+export type StatSet={label:string,stats:Record<string,Series>,flags:string[],baseMultiplier?:Series,addedAttackTimeMs?:number}
+type Effect={sets:StatSet[],baseMultiplier?:Series,attackSpeedMultiplier?:Series,critChance?:Series,cooldown?:Series}
+type GemInfo=Effect&{Mana?:Series,ManaPerMinute?:Series,Life?:Series,Rage?:Series,RagePerMinute?:Series,
+  attackTime?:Series,storedUses?:Series,quality:Record<string,number>,extra:(Effect&{id:string})[],lines?:[string,string[]][]}
+export const mechanics=raw.gems as unknown as Record<string,GemInfo>
+export const combat=raw.combat
+export function at(s:Series|undefined,level:number){return (Array.isArray(s)?s[level-1]:s)??0}
+export function qualityStat(g:Link,key:string){
+  return (mechanics[g.id].quality[key]??0)*g.quality
+}
+export function skillValue(g:Link,set:StatSet,level:number,key:string){
+  const total=at(set.stats[key],level)+qualityStat(g,key)
+  return key==='number_of_chains'?Math.floor(total):total
+}
+export function effectiveLevel(g:Link,mods:Map<string,number>){
+  const s=skills.get(g.id)!
+  let level=g.level+(mods.get('技能等级:')??0)
+  for(const tag of s.tags){
+    level+=mods.get('技能等级:'+tag)??0
+    if(s.tags.includes('法术')&&elements.includes(tag as Element))level+=mods.get('技能等级:'+tag+'法术')??0
+  }
+  for(const support of socketed(g))for(const [key,value] of Object.entries(mechanics[support.id].sets[0].stats))
+    if(/^supported_\w+_skill_gem_level_\+$/.test(key))level+=at(value,1)
+  return level
+}
+const translated:Record<string,string>={Base:'基本',Projectile:'投射物',Projectiles:'投射物',Explosion:'爆炸',Impact:'冲击',
+  Strike:'打击',Strikes:'打击',Fissures:'裂缝',Aftershock:'余震',Shockwave:'震波',Eruption:'喷发','Charged Blades':'充能之刃',
+  'Readied Spin':'就绪回旋','Sand Disks':'沙盘','Damage over Time':'持续伤害', 'Final Strike':'最后一击',
+  'Normal Strikes':'普通打击',Beam:'光束',Wave:'波动','War Banner':'战旗'}
+export type Part={name:string,set:StatSet,effect:Effect,triggered:boolean,attack?:Series,spell:Element[]}
+// The snapshot does not change during a session. Each rotation reads a part
+// many times (per hand, target and affix); only its level-dependent values vary.
+const partCache=new Map<string,readonly Part[]>()
+export function partsOf(id:string):readonly Part[]{
+  const cached=partCache.get(id)
+  if(cached)return cached
+  const info=mechanics[id],skill=skills.get(id)!
+  const parts:Part[]=[]
+  for(const effect of [info,...info.extra])for(const [i,set] of effect.sets.entries()){
+    const spell=elements.filter(el=>set.stats['spell_minimum_base_'+damageIds[el]+'_damage']!=null&&
+      at(set.stats['spell_maximum_base_'+damageIds[el]+'_damage'],skill.tier)>0)
+    if(id==='EarthrendPlayer'&&effect===info&&i===1)continue // Display the actual triggered blade instead.
+    const attack=set.baseMultiplier??(!i?effect.baseMultiplier:undefined)
+    if(!attack&&!spell.length||set.flags.includes('base_deal_no_damage')||['Damage over Time','Ignited Ground','Wall','Blood Ground'].includes(set.label))continue
+    const name=translated[set.label]??(set.label===skill.en?'基本':set.label)
+    parts.push({name,set,effect,triggered:effect!==info&&skill.weapon!=='Crossbow',attack,spell})
+  }
+  partCache.set(id,parts)
+  return parts
+}
+export const gemLines=(id:string)=>mechanics[id].lines?.flatMap(([title,lines])=>[title,...lines])??[]
+export function statLines(id:string,level:number){
+  const info=mechanics[id]
+  const lines:string[]=[]
+  for(const group of [info,...info.extra]) for(const set of group.sets){
+    const rows=Object.entries(set.stats).map(([key,val])=>key+' = '+at(val,level))
+    if(rows.length||set.flags.length)lines.push('〔'+set.label+'〕',...rows,...set.flags)
+  }
+  if(Object.keys(info.quality).length)lines.push('〔每 1% 品质〕',...Object.entries(info.quality).map(([k,n])=>k+' = '+n))
+  return lines
+}

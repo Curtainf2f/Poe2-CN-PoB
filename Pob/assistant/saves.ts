@@ -1,0 +1,126 @@
+import {readdirSync,readFileSync,statSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {z} from 'zod'
+import {decode} from '../src/plans.ts'
+import {skills,socketed,type Link} from '../src/gems.ts'
+import {effectiveLevel,partsOf} from '../src/mechanics.ts'
+import {movementSkills} from '../src/rating.ts'
+import {active,counts,nodeText,resolve as passive} from '../src/passives.ts'
+import {slots,targets,type Item} from '../src/equipment.ts'
+import {character,round} from '../src/character.ts'
+import {gearRequirements} from '../src/assessment.ts'
+import {name,numberOrName,page,paging,select,tool} from './common.ts'
+
+const root=fileURLToPath(new URL('../../',import.meta.url))
+// Only accept actual directory entries. A tool argument is never used as a path.
+function files(prefix=''){
+  if(prefix==='saves/'&&!readdirSync(root,{withFileTypes:true}).some(f=>f.name==='saves'&&f.isDirectory()))return []
+  return readdirSync(resolve(root,prefix),{withFileTypes:true})
+    .filter(f=>f.isFile()&&/\.json$/i.test(f.name)&&!['tsconfig.json','package.json'].includes(f.name))
+    .map(f=>prefix+f.name)
+}
+function read(file:string){
+  const path=resolve(root,file)
+  const stat=statSync(path)
+  if(stat.size>32*1024*1024)throw Error('文件超过 32 MiB，未读取')
+  try{
+    const library=decode(readFileSync(path,'utf8'))
+    return {library,source:{file,modified:stat.mtime.toISOString()}}
+  }catch(err){
+    if(err instanceof SyntaxError)throw Error('不是有效 JSON')
+    throw err
+  }
+}
+function saveFiles(){
+  const main=files(),saved=files('saves/')
+  const all=[...main,...saved,...files('Pob/'),...files('Pob/examples/')]
+  const defaults=main.length?main:saved
+  return {all,primary:defaults.length===1?defaults[0]:undefined}
+}
+export function listSaves(){
+  return saveFiles().all.map(file=>{
+    try{
+      const {source,library:{plans,items,active}}=read(file)
+      return {...source,items:items.length,active:active+1,plans:plans.map((p,i)=>({plan:i+1,name:p.name,level:p.skills?.level}))}
+    }catch(err){return {file,error:(err as Error).message}}
+  })
+}
+export const save={
+  file:name.optional().describe('pob_list 返回的文件名。根目录有唯一存档时可省略，根目录无存档时使用 saves/ 中的唯一存档'),
+  plan:numberOrName.optional().describe('方案编号从 1 开始，或完整名称。省略取存档选中方案')
+}
+export const buildInput={...save,mode:z.union([z.literal(1),z.literal(2)]).optional().describe('临时指定武器组')}
+export function openSave(args:{file?:string,plan?:number|string,mode?:1|2}){
+  const {all,primary}=saveFiles()
+  const file=args.file??primary
+  if(!file||!all.includes(file))throw Error('请用 pob_list 查看存档并指定 file')
+  const {library,source}=read(file)
+  const index=args.plan==null?library.active:select(library.plans,args.plan,'方案',p=>[p.name])
+  const plan=library.plans[index]
+  if(args.mode){
+    if(!plan.skills)throw Error('方案未设置角色和武器组')
+    plan.skills={...plan.skills,mode:args.mode}
+  }
+  library.active=index
+  return {library,plan,source:{...source,plan:index+1,name:plan.name,level:plan.skills?.level??null,mode:plan.skills?.mode??1}}
+}
+
+export function itemInfo(item:Item,id?:number){
+  return {item:id==null?undefined:id+1,name:item.name,base:item.base,category:item.category,rarity:item.rarity,
+    requiredLevel:item.requiredLevel,requirements:item.requirements,simulated:item.simulation?.status,locked:item.locked}
+}
+export function groupInfo(g:Link,index:number){
+  const s=skills.get(g.id)!
+  return {group:index+1,name:s.name,id:g.id,enabled:g.enabled,level:g.level,quality:g.quality,count:g.count,
+    supports:socketed(g).map(s=>s.name),parts:partsOf(g.id).map(p=>p.name)}
+}
+export function stats(p:ReturnType<typeof character>){
+  return {stats:Object.fromEntries(p.rows.map(r=>[r.name,r.value])),spirit:{total:p.spiritTotal,...p.spirit,fixed:!!p.loadout.spirit},
+    stage:p.campaign.stage,elementalPenalty:p.campaign.penalty}
+}
+export function omissions(p:ReturnType<typeof character>){
+  return {gear:p.excluded.filter(e=>['unknown','missing','unverified','condition','unsupported'].includes(e.code))
+    .map(({slot,raw,reason})=>({slot,raw,reason})),passives:p.extra,campaign:p.campaign.notes}
+}
+export const build=tool('读取磁盘方案的角色、属性、装备编号、技能组及形态、天赋和未计入效果。', {
+  ...buildInput,passives:z.boolean().optional().describe('展开各天赋及武器组归属')
+},args=>{
+  const {library,plan,source}=openSave(args)
+  const p=character(library),r=p.route
+  const movement=movementSkills(p.loadout)
+  const requirements=gearRequirements(library.items,plan,p)
+  return {source,role:p.role.name,ascendancy:p.asc?.name,...stats(p),lifeRegen:round(p.regen),
+    gear:slots.flatMap(slot=>{
+      const i=plan.gear[slot]
+      if(i==null)return []
+      const item=library.items[i]
+      return [{slot,item:i+1,name:item.name,base:item.base}]
+    }),skills:p.loadout.groups.map((g,i)=>({...groupInfo(g,i),effectiveLevel:effectiveLevel(g,p.skillStats),
+      movementKey:movement.find(s=>s.index===i)?.key})),points:{...counts(r),budget:r.budget},
+    gearIssues:requirements.issues,attributeGaps:plan.skills?requirements.gaps:null,
+    passives:args.passives?r.ids.map(id=>{
+      const n=passive(r,id)
+      return {id,name:n.name,stats:nodeText(n,r.choices[id]),mode:r.weapons[id]??0,active:active(r,id,p.loadout.mode)}
+    }):undefined,omitted:omissions(p),notes:[...requirements.notes,!plan.skills?'按 1 级估算':'',!plan.route?'无天赋，按默认职业估算':''].filter(Boolean)}
+})
+
+export const items=tool('按关键词搜装备库。指定 item 返回单件原文、面板、未识别行与可用槽位。',{
+  ...save,...paging,query:name.optional(),item:z.int().positive().optional().describe('装备库编号，从 1 开始')
+},args=>{
+  const {library,plan,source}=openSave(args)
+  const equipped=(i:number)=>slots.find(slot=>plan.gear[slot]===i)
+  if(args.item!=null){
+    const i=args.item-1,it=library.items[i]
+    if(!it)throw Error('找不到装备 #'+args.item)
+    return {source,...itemInfo(it,i),slot:equipped(i),targets:targets(it),damage:it.damage,defences:it.defences,
+      raw:it.raw,unmatched:it.unmatched,unknownElements:it.unknownElements,review:it.simulation?.review}
+  }
+  const tokens=args.query?.toLowerCase().split(/\s+/)??[]
+  const result=library.items.flatMap((it,i)=>{
+    const slot=equipped(i)
+    const text=[it.raw,slot,it.simulation?'模拟':'','#'+(i+1)].join(' ').toLowerCase()
+    return tokens.every(t=>text.includes(t))?[{...itemInfo(it,i),slot}]:[]
+  })
+  return {source,...page(result,args)}
+})

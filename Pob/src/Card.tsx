@@ -1,0 +1,50 @@
+import type {Item} from './equipment'
+export function Card({item,compact=false}:{item:Item,compact?:boolean}) {
+  const {physicalDamage: damage, flask} = item
+  const metrics = {
+    '物品等级':item.itemLevel, '需求等级':item.requiredLevel, ...item.defences, ...item.panel,
+    '品质':item.quality==null?null:item.quality+'%',
+    ...Object.fromEntries(Object.entries(item.requirements).map(([k,v])=>['需求'+k,v])),
+    ...Object.fromEntries(Object.entries(item.damage).filter(([k])=>k!=='物理').map(([k,d])=>[k+'伤害',d.min+'–'+d.max])),
+    '待分辨元素':item.unknownElements.map(d=>d.min+'–'+d.max).join('、')||null,
+    '物理伤害':damage && damage.min+'–'+damage.max+(damage.augmented?' ↑':''),
+    '暴击率':item.criticalChance!=null ? item.criticalChance.toFixed(2)+'%' : null,
+    '每秒攻击次数':item.attacksPerSecond, '获得技能':item.skills.join('、') || null,
+    '回复生命':flask?.life, '回复魔力':flask?.mana, '持续秒数':flask?.seconds, '当前充能':flask?.charges,
+    '充能上限':flask?.capacity, '每次消耗':flask?.cost
+  }
+  const stats = item.mods.flatMap(m => m.stats)
+  const count = stats.filter(s => s.statId).length
+  const pending = stats.length - count + item.unmatched.length + item.mods.filter(m => !m.stats.length).length
+
+  return <>
+      <article className={item.rarity==='魔法'?'magic':item.rarity==='普通'?'normal':''}>
+        <small>{[item.rarity,item.category].filter(Boolean).join('　/　') || '未识别装备类型'}</small>
+        <h3>{item.name || item.base || '名称未知'}</h3>{item.name && item.base}
+        <div className="metrics">{Object.entries(metrics).filter(([,v])=>v!=null).map(([k,v])=><div key={k}>{k}<strong>{v ?? '—'}</strong></div>)}</div>
+        {damage?.augmented && <small>↑ 面板已增强，附加伤害无需重复相加</small>}
+        {flask?.description && <small>{flask.description}</small>}
+      </article>
+      {item.simulation&&<details className="simInfo">
+        <summary>模拟装备 · {item.simulation.review?'需复核':item.simulation.status==='pending'?'待确认':'已通过已知规则'}</summary>
+        {item.simulation.review&&<em>{item.simulation.review}</em>}
+        {item.simulation.notes.map(n=><div key={n}>{n}</div>)}
+        {item.simulation.draft.sampleMatch&&<div>等阶和数值区间来自匹配的本地实物样本。</div>}
+        <small>数据版本 {item.simulation.version}</small>
+        {item.simulation.draft.sourceRaw&&<details><summary>复制时的实物原文</summary><pre>{item.simulation.draft.sourceRaw}</pre></details>}
+      </details>}
+      {!compact&&<nav><h2>词缀明细</h2><small>已识别 {count} 条属性</small>{pending>0 && <em>待确认 {pending} 项</em>}</nav>}
+      {item.mods.map((m,i)=><div className="mod" key={i}>
+        <div className="line"><b className={m.type}>{({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
+        {m.type==='implicit' ? '固有属性' : m.type==='other' ? (m.header.includes('utilityMods')?'使用效果':m.header) : m.name}<small>{m.tags.join(' · ')}</small></div>
+        {!m.stats.length && <em>缺少属性描述</em>}
+        {m.stats.map((s,j)=><div className="stat" key={j}>{s.unit==='text'?<span>{s.raw}</span>:s.statId ? <>
+          <span>{s.label}</span>{s.low && s.high ? <>
+            <small>{[s.low,s.high].map(r=>r.min==null?'—':r.min+'–'+r.max).join(' / ')}</small>
+            <strong>{s.low.value} – {s.high.value}</strong></> : <><small>{s.min!=null && s.min+' – '+s.max}</small><strong>{(s.value??0)>0 && '+'}{s.value}{s.unit==='percent' && '%'}</strong></>}
+        </> : <em>未识别　{s.raw}</em>}</div>)}
+      </div>)}
+      {!!item.unmatched.length && <div className="mod"><em>未识别文本</em><pre>{item.unmatched.join('\n')}</pre></div>}
+
+  </>
+}

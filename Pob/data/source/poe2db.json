@@ -1,0 +1,205 @@
+[
+  {
+    "name": "幼龙之",
+    "group": "FireResistance",
+    "level": 1,
+    "type": 2,
+    "text": "火焰抗性 +(6—10)%"
+  },
+  {
+    "name": "火蜥蜴之",
+    "group": "FireResistance",
+    "level": 12,
+    "type": 2,
+    "text": "火焰抗性 +(11—15)%"
+  },
+  {
+    "name": "火龙之",
+    "group": "FireResistance",
+    "level": 24,
+    "type": 2,
+    "text": "火焰抗性 +(16—20)%"
+  },
+  {
+    "name": "窑炉之",
+    "group": "FireResistance",
+    "level": 36,
+    "type": 2,
+    "text": "火焰抗性 +(21—25)%"
+  },
+  {
+    "name": "炉火之",
+    "group": "FireResistance",
+    "level": 48,
+    "type": 2,
+    "text": "火焰抗性 +(26—30)%"
+  },
+  {
+    "name": "火山之",
+    "group": "FireResistance",
+    "level": 60,
+    "type": 2,
+    "text": "火焰抗性 +(31—35)%"
+  },
+  {
+    "name": "岩浆之",
+    "group": "FireResistance",
+    "level": 71,
+    "type": 2,
+    "text": "火焰抗性 +(36—40)%"
+  },
+  {
+    "name": "提耶须之",
+    "group": "FireResistance",
+    "level": 82,
+    "type": 2,
+    "text": "火焰抗性 +(41—45)%"
+  },
+  {
+    "name": "健壮的",
+    "group": "IncreasedLife",
+    "level": 1,
+    "type": 1,
+    "text": "+(10—19) 生命上限"
+  },
+  {
+    "name": "健康的",
+    "group": "IncreasedLife",
+    "level": 6,
+    "type": 1,
+    "text": "+(20—29) 生命上限"
+  },
+  {
+    "name": "红润的",
+    "group": "IncreasedLife",
+    "level": 16,
+    "type": 1,
+    "text": "+(30—39) 生命上限"
+  },
+  {
+    "name": "强健的",
+    "group": "IncreasedLife",
+    "level": 24,
+    "type": 1,
+    "text": "+(40—59) 生命上限"
+  },
+  {
+    "name": "粗壮的",
+    "group": "IncreasedLife",
+    "level": 33,
+    "type": 1,
+    "text": "+(60—79) 生命上限"
+  },
+  {
+    "name": "健硕的",
+    "group": "IncreasedLife",
+    "level": 38,
+    "type": 1,
+    "text": "+(80—99) 生命上限"
+  },
+  {
+    "name": "丰腴的",
+    "group": "IncreasedLife",
+    "level": 46,
+    "type": 1,
+    "text": "+(100—119) 生命上限"
+  },
+  {
+    "name": "阳刚的",
+    "group": "IncreasedLife",
+    "level": 54,
+    "type": 1,
+    "text": "+(120—139) 生命上限"
+  },
+  {
+    "name": "健将的",
+    "group": "IncreasedLife",
+    "level": 60,
+    "type": 1,
+    "text": "+(140—159) 生命上限"
+  },
+  {
+    "name": "成功之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 1,
+    "type": 2,
+    "text": "每击败一名敌人获得 (4—6) 点生命"
+  },
+  {
+    "name": "胜利之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 11,
+    "type": 2,
+    "text": "每击败一名敌人获得 (7—9) 点生命"
+  },
+  {
+    "name": "凯旋之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 22,
+    "type": 2,
+    "text": "每击败一名敌人获得 (10—18) 点生命"
+  },
+  {
+    "name": "征服之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 33,
+    "type": 2,
+    "text": "每击败一名敌人获得 (19—28) 点生命"
+  },
+  {
+    "name": "称霸之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 44,
+    "type": 2,
+    "text": "每击败一名敌人获得 (29—40) 点生命"
+  },
+  {
+    "name": "勇气之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 55,
+    "type": 2,
+    "text": "每击败一名敌人获得 (41—53) 点生命"
+  },
+  {
+    "name": "荣耀之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 66,
+    "type": 2,
+    "text": "每击败一名敌人获得 (54—68) 点生命"
+  },
+  {
+    "name": "传说之",
+    "group": "LifeGainedFromEnemyDeath",
+    "level": 77,
+    "type": 2,
+    "text": "每击败一名敌人获得 (69—84) 点生命"
+  },
+  {
+    "name": "技巧之",
+    "group": "IncreasedAttackSpeed",
+    "level": 1,
+    "type": 2,
+    "text": "攻击速度提高 (5—7)%"
+  },
+  {
+    "name": "轻松之",
+    "group": "IncreasedAttackSpeed",
+    "level": 22,
+    "type": 2,
+    "text": "攻击速度提高 (8—10)%"
+  },
+  {
+    "name": "成熟之",
+    "group": "IncreasedAttackSpeed",
+    "level": 37,
+    "type": 2,
+    "text": "攻击速度提高 (11—13)%"
+  },
+  {
+    "name": "声望之",
+    "group": "IncreasedAttackSpeed",
+    "level": 60,
+    "type": 2,
+    "text": "攻击速度提高 (14—16)%"
+  }
+]

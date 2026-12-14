@@ -1,0 +1,223 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {JSDOM} from 'jsdom'
+import {decode,encode,storageKey} from '../src/plans.ts'
+import {baseline,assessSwap,damagePreview,compareDamage} from '../src/assessment.ts'
+import {character} from '../src/character.ts'
+import {parseItem} from '../src/parser.ts'
+import {defaults,ids} from '../src/battleRules.ts'
+import {simulateCombo} from '../src/combo.ts'
+import {defaultCombo,makeStep,readCombo} from '../src/comboSteps.ts'
+import {measures,rate,ratingDefaults} from '../src/rating.ts'
+import {battle} from '../assistant/combat.ts'
+import {swap,upgrades} from '../assistant/gear.ts'
+
+const file='Pob/examples/双持测试.json'
+const library=decode(readFileSync('examples/双持测试.json','utf8'))
+const {items,plans,active}=library,plan=plans[active]
+const p=character(library),groups=p.loadout.groups
+const preset=()=>defaultCombo(groups)
+const run=(combo=preset(),c={},profile=p)=>simulateCombo(profile,{...defaults,...c},combo)
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
+const command=(tool,options)=>tool.run(tool.inputSchema.parse({file,...options}))
+
+test('沙暴斩长按经威吓保留就绪，触发震波和回旋，第二次挥砍恢复基本形态',()=>{
+  const combo=preset()
+  assert.equal(combo.enabled,true)
+  const result=run(combo)
+  assert.deepEqual(result.rows.map(r=>r.group),[6,4,3,2])
+  assert.deepEqual(result.timeline.slice(0,3).map(e=>e.label),['沙暴斩 · 长按','威吓','充能挥砍 · 就绪回旋 + 震波'])
+  const [sand,cry,charged,banner]=result.rows
+  assert.ok(sand.casts>=charged.casts&&charged.casts>1)
+  assert.equal(charged.spins,charged.casts)
+  assert.equal(cry.empowered,1)
+  assert.ok(cry.damage>0&&cry.skipped>0)
+  assert.equal(banner.casts,0)
+  assert.match(result.notes.join(' '),/荣耀未满/)
+  near(result.rows.reduce((n,r)=>n+r.damage,0),result.dps*10)
+  combo.steps[2].repeat=2
+  assert.match(run(combo).timeline[3].label,/基本/)
+  combo.steps[0].hold=false
+  const basic=run(combo)
+  assert.equal(basic.rows[2].spins,0)
+  assert.notEqual(basic.dps,result.dps)
+  combo.steps[1].enabled=false
+  const quiet=run(combo,{intimidate:true,banner:2})
+  assert.equal(quiet.rows[1].damage,0)
+  near(quiet.dps,run(combo).dps)
+})
+
+test('荣耀按击中累计，插旗耗时并中断就绪，自动跳过未充满或生效中的战旗',()=>{
+  const [sand,cry,charge,flag]=preset().steps
+  const combo={enabled:true,steps:[sand,flag,charge,cry]}
+  const scarce=run(combo)
+  assert.equal(scarce.rows[1].casts,0)
+  assert.equal(scarce.rows[2].spins,scarce.rows[2].casts)
+  const full=run(combo,{glory:100})
+  assert.equal(full.rows[1].casts,1)
+  near(full.rows[1].elapsed,0.5)
+  near(full.rows[1].uptime,10-full.timeline[1].end)
+  assert.match(full.timeline[2].label,/基本/)
+  assert.equal(full.timeline[1].glory,0)
+  assert.ok(full.rows[1].skipped>0)
+  assert.equal(run(combo,{targets:80}).rows[1].casts,1)
+  const unavailable=run(combo,{glory:100},{...p,spirit:{...p.spirit,left:-1}})
+  assert.equal(unavailable.rows[1].casts,0)
+  assert.match(unavailable.notes.join(' '),/精魂不足/)
+})
+
+test('穿插效果按完成时刻、持续时间与轮次生效，过期不永久叠加',()=>{
+  const [sand]=preset().steps
+  // Pure physical damage isolates increased damage taken from additive shock.
+  const sword=parseItem('物品类别: 单手剑\n稀有度: 普通\n测试剑\n--------\n物理伤害: 10-20\n每秒攻击次数: 1.7\n暴击率: 5%')
+  const basic=character({items:[sword],active:0,plans:[{name:'测试',gear:{主手:0},skills:plan.skills}]})
+  const simulate=(combo,c)=>run(combo,{extraMana:100,...c},basic)
+  const baseline=simulate({enabled:true,steps:[sand]})
+  const effect={...makeStep(groups,'敌人承伤提高'),seconds:12,amount:25}
+  const combo={enabled:true,steps:[effect,sand]}
+  const more=simulate(combo)
+  near(more.dps,baseline.dps*1.25)
+  assert.equal(more.rows[0].casts,1)
+  near(more.rows[0].uptime,10)
+  effect.seconds=0.1
+  effect.every=2
+  const short=simulate(combo)
+  near(short.dps,baseline.dps)
+  assert.deepEqual(short.timeline.filter(e=>!e.index).slice(0,3).map(e=>e.round),[1,3,5])
+  effect.cast=0.4
+  assert.ok(simulate(combo).rows[1].casts<baseline.rows[0].casts)
+  combo.steps[0]={...makeStep(groups,'攻击速度提高'),seconds:10,amount:50}
+  assert.ok(simulate(combo).rows[1].casts>baseline.rows[0].casts)
+  combo.steps[0]={...makeStep(groups,'护甲完全粉碎'),seconds:12}
+  near(simulate(combo).dps,simulate({enabled:true,steps:[sand]},{broken:true}).dps)
+})
+
+test('共享魔力、冷却与同一观察期，不计算未完成的动作及越界的沙盘',()=>{
+  const combo=preset()
+  const short=run(combo,{seconds:2})
+  assert.equal(short.rows[1].damage,0)
+  assert.equal(short.rows[2].casts,0)
+  near(short.dps*2,short.rows[0].damage)
+  const long=run(combo,{seconds:60}),supplied=run(combo,{seconds:60,extraMana:200})
+  assert.ok(long.wait>0&&long.mana>=0&&long.actions<supplied.actions)
+  const cries=supplied.timeline.filter(s=>s.index===1)
+  assert.ok(cries.length>2&&cries.slice(1).every((e,i)=>e.start-cries[i].start>=8-1e-8))
+  const [sand]=combo.steps
+  const disk={enabled:true,steps:[{...sand,frenzy:true}]}
+  const end=short.timeline[0].end
+  const initial=run(disk,{seconds:end})
+  near(initial.damage,run(combo,{seconds:end}).damage)
+  assert.ok(run(disk,{seconds:1}).damage>run(combo,{seconds:1}).damage)
+})
+
+test('换装两侧独立重跑同一连招，评分使用整段秒伤，失去武器不能回退到其他技能',()=>{
+  const combo=preset(),start=baseline(items,plan,defaults,groups[0],0,undefined,combo)
+  assert.equal(start.active,undefined)
+  const same=assessSwap(start,plan.gear)
+  near(same.damage.percent,0)
+  const gear={...plan.gear,副手:undefined}
+  const preview=assessSwap(start,gear)
+  const expected=character({items,plans:[{...plan,gear}],active:0})
+  near(preview.damage.to,run(combo,{},expected).dps)
+  assert.notEqual(preview.damage.percent,0)
+  const view=(p,g)=>measures(p,g,items,start.target.level,ratingDefaults)
+  const score=rate(view(p,plan.gear),view(preview.after,gear),preview,{...ratingDefaults,dps:100,defence:0,travel:0})
+  near(score.score,preview.damage.percent)
+  const unarmed=assessSwap(start,{})
+  assert.equal(unarmed.damage.to,null)
+  assert.equal(unarmed.damage.percent,null)
+  assert.match(unarmed.rotation.error,/武器/)
+  assert.ok(baseline(items,plan,defaults,groups[0]).active)
+})
+
+test('技能组重排仍能识别，失效或歧义步骤明确报告，禁用输出循环不会死循环',()=>{
+  const combo=preset()
+  const change=groups=>({...p,loadout:{...p.loadout,groups}})
+  near(run(combo,{},change([...groups].reverse())).dps,run().dps)
+  const missing=change(groups.filter(g=>g.id!==ids.charged))
+  assert.match(run(combo,{},missing).error,/充能挥砍/)
+  assert.equal(defaultCombo(missing.loadout.groups).enabled,false)
+  assert.match(run(combo,{},change([...groups,groups[5]])).error,/重新选择/)
+  const stale=readCombo({enabled:true,steps:[null]},groups)
+  assert.ok(run(stale).error)
+  assert.equal(run({enabled:true,steps:[combo.steps[1],combo.steps[3]]}).dps,null)
+})
+
+test('综合伤害按同一套连招和目标比较，不把缺少步骤的方案替换成单技能',()=>{
+  const combo=preset()
+  const preview=damagePreview(p,defaults,groups[0],0,combo)
+  near(preview.dps,run().dps)
+  const other={...p,loadout:{...p.loadout,level:80,groups:[...groups].reverse()}}
+  near(compareDamage(preview,other).dps,run(combo,{level:p.loadout.level},other).dps)
+  other.loadout.groups=other.loadout.groups.filter(g=>g.id!==ids.sand)
+  const missing=compareDamage(preview,other)
+  assert.equal(missing.dps,null)
+  assert.match(missing.error,/沙暴斩/)
+  assert.equal(damagePreview(other,defaults,undefined,0,combo).dps,null)
+})
+
+test('MCP、命令行和网页共用连招，支持顺序、单步选项及自定义效果',()=>{
+  const expected=run()
+  near(command(battle,{combo:true}).rotation.dps,expected.dps)
+  near(command(battle,{combo:['沙暴斩',4,3,2]}).rotation.dps,expected.dps)
+  const custom=command(battle,{combo:[{skill:6,hold:false},{effect:'敌人承伤提高',amount:20,seconds:3},3]})
+  assert.equal(custom.rotation.rows[2].spins,0)
+  assert.equal(custom.rotation.rows[1].casts,3)
+  const swapResult=command(swap,{item:4,combo:true})
+  near(swapResult.combo.dps,expected.dps)
+  near(command(swap,{item:4}).combo.dps,expected.dps)
+  assert.equal(command(swap,{item:4,skill:1}).combo,undefined)
+  assert.ok(swapResult.results.some(r=>r.combo?.length===4))
+  near(command(upgrades,{combo:true}).combo.dps,expected.dps)
+  assert.throws(()=>command(battle,{skill:1,combo:true}),/不能同时指定/)
+  assert.throws(()=>command(battle,{combo:[4,2]}),/输出技能/)
+})
+
+async function until(fn){
+  for(let i=0;i<100;i++){
+    if(fn())return
+    await new Promise(r=>setTimeout(r,20))
+  }
+  assert.fail('界面超时 '+fn)
+}
+test('成品评估页可以改连招、切换方案和单技能，不改原始方案',async t=>{
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'http://localhost/#rating',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  const raw=encode({...library,plans:[plan,{...plan,name:'副本',wegame:undefined}],active:0})
+  w.localStorage.setItem(storageKey,raw)
+  const d=w.document,el=s=>d.querySelector(s)
+  w.eval(el('script').textContent)
+  const click=label=>[...d.querySelectorAll('button')].find(b=>b.textContent===label).click()
+  await until(()=>el('.comboStrip'))
+  click('编辑连招')
+  await until(()=>el('.comboStep'))
+  const first=el('.ratingContext').textContent
+  el('.comboStep .comboOptions input[type=checkbox]').click()
+  await until(()=>el('.ratingContext').textContent!==first)
+  assert.match(el('.comboStrip').textContent,/回旋 0 次/)
+  const pick=i=>{el('#plan').value=i;el('#plan').dispatchEvent(new w.Event('change',{bubbles:true}))}
+  pick(1)
+  await until(()=>el('.ratingContext').textContent===first)
+  click('单技能')
+  await until(()=>!el('.comboStrip'))
+  pick(0)
+  await until(()=>el('.comboStrip'))
+  assert.match(el('.comboStrip').textContent,/回旋 0 次/)
+  click('面板')
+  await until(()=>el('.damageOverview'))
+  const combo=preset()
+  combo.steps[0].hold=false
+  const value=()=>el('.damageNumbers strong')?.textContent
+  assert.equal(value(),run(combo).dps.toFixed(2))
+  assert.equal(el('.comboStep,.hitCard,.comboStrip,.skillJump'),null)
+  click('设置技能使用')
+  await until(()=>el('.comboStep'))
+  el('.comboStep .comboOptions input[type=checkbox]').click()
+  await until(()=>value()===run().dps.toFixed(2))
+  assert.equal(el('.damageNumbers div:nth-child(2) strong').textContent,String(Math.round(run().damage*100)/100))
+  click('装备评估')
+  await until(()=>el('.comboStrip'))
+  assert.equal(el('.ratingContext .ratingPair').textContent,run().dps.toFixed(2))
+  assert.equal(w.localStorage.getItem(storageKey),raw)
+})

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "name": "绳索袖带",
+    "english": "Rope Cuffs",
+    "category": "手套",
+    "slot": "手套",
+    "tags": [
+      "armour",
+      "default",
+      "ezomyte_basetype",
+      "gloves",
+      "str_int_armour"
+    ],
+    "requirements": {
+      "level": 5,
+      "str": 6,
+      "int": 6
+    },
+    "implicits": [],
+    "defences": {
+      "Armour": {
+        "min": 13,
+        "max": 13
+      },
+      "EnergyShield": {
+        "min": 6,
+        "max": 6
+      }
+    }
+  }
+]

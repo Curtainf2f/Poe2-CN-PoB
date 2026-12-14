@@ -1,0 +1,253 @@
+import {readCampaign,type Campaign} from './campaign.ts'
+import {parseItem} from './parser.ts'
+import {restore,slots,type Gear,type Item} from './equipment.ts'
+import {findBase,mods,preview,sourceVersion,validate,type Simulation} from './craft.ts'
+import {readRoute,treeVersion,type Route} from './passives.ts'
+
+import {canReserve,emptyLoadout,readLoadout,type Loadout} from './gems.ts'
+
+export type Plan={name:string,gear:Gear,route?:Route,skills?:Loadout,campaign?:Campaign,wegame?:{id:string,label:string}}
+export type Library={items:Item[],plans:Plan[],active:number}
+export const storageKey='pob.cn.plans.1'
+
+export function removeItem(state:Library,id:number):Library{
+  return removeItems(state,new Set([id]))
+}
+
+export function removeItems(state:Library,ids:ReadonlySet<number>):Library{
+  if(!ids.size)return state
+  // 槽位存的是库内下标。一次建立新旧编号对照，保留原顺序和同名物品。
+  const items:Item[]=[],indices=new Map<number,number>()
+  state.items.forEach((item,i)=>{
+    if(ids.has(i)&&!item.locked)return
+    indices.set(i,items.length)
+    items.push(item)
+  })
+  if(items.length===state.items.length)return state
+  const plans=state.plans.map(plan=>{
+    const gear:Gear={}
+    for(const slot of slots){
+      const index=plan.gear[slot]
+      const next=index==null?undefined:indices.get(index)
+      if(next!=null)gear[slot]=next
+    }
+    return {...plan,gear}
+  })
+  return {...state,items,plans}
+}
+
+export function unique(plans:Plan[],base:string){
+  let name=base
+  for(let i=2;plans.some(p=>p.name===name);i++) name=base+' ('+i+')'
+  return name
+}
+
+export function encode({items,plans,active}:Library){
+  const routes=plans.some(p=>p.route)
+  const skills=plans.some(p=>p.skills)
+  const linked=plans.some(p=>p.wegame)
+  const campaign=plans.some(p=>p.campaign)||linked
+  if(!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active})
+  return JSON.stringify({format:'pob-cn',version:linked?6:campaign?5:skills?4:routes?3:2,
+    entries:items.map(({raw,simulation,locked})=>({raw,simulation,locked})),plans,active})
+}
+
+function invalid():never { throw new Error('方案文件不完整、版本不支持或装备槽位无效。') }
+function readSimulation(item:Item,sim:Simulation){
+  const d=sim?.draft
+  if(!d || typeof sim.version!=='string'||!['pending','checked'].includes(sim.status)||
+    !Array.isArray(sim.notes)||sim.notes.some(n=>typeof n!=='string')||
+    typeof d.baseId!=='string'||typeof d.rarity!=='string'||typeof d.title!=='string'||
+    !Number.isSafeInteger(d.level)||(d.implicit!==null&&!Number.isFinite(d.implicit))||
+    (d.sourceRaw!==null&&typeof d.sourceRaw!=='string')||!Array.isArray(d.locked)||
+    !Array.isArray(d.rolls)||d.rolls.some(r=>!r||typeof r.id!=='string'||typeof r.group!=='string'||
+      !Number.isSafeInteger(r.tier)||!Array.isArray(r.values)||
+      r.values.some(v=>!Array.isArray(v)||v.some(n=>!Number.isFinite(n))))) invalid()
+  const original=d.sourceRaw===null?null:parseItem(d.sourceRaw)
+  if(d.locked.some(i=>!Number.isInteger(i)||!original?.mods[i])||new Set(d.locked).size!==d.locked.length) invalid()
+  // Historical snapshots are authoritative. Never reroll an unknown tier on import.
+  if(sim.version!==sourceVersion||!findBase(d.baseId)||d.rolls.some(r=>!mods.has(r.id))){
+    return {...sim,review:'目录版本或词缀 ID 已变化，保留原数值，请重新核对'}
+  }
+  const check=validate(d)
+  if(check.errors.length || sim.status!==check.status) invalid()
+  const current=preview(d)
+  if(current.raw!==item.raw){
+    // Pre-0.9.1 new-base drafts omitted attribute requirements. Only accept an
+    // exact reproduction of the old text, keeping the saved raw snapshot intact.
+    if(preview(d,true).raw!==item.raw)invalid()
+    item.requirements=current.requirements
+  }
+  return {version:sim.version,draft:d,status:sim.status,notes:check.notes}
+}
+export class SnapshotMismatch extends Error{}
+type ImportReport={migrated:string[],skipped:string[]}
+const gemVersion=emptyLoadout().version
+
+// Only try earlier snapshots of the same data series. Full node, route,
+// skill and support validation still runs against the current catalogue.
+function earlier(source:string,target:string){
+  return /^\d+\.\d+-\d{8}$/.test(source)&&source.split('-')[0]===target.split('-')[0]&&source<target
+}
+function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
+  const data=JSON.parse(text.replace(/^\uFEFF/,''))
+  if(!data) invalid()
+  const entries=legacy||data.version===1 ?
+    (Array.isArray(data.raw)?data.raw.map((raw:unknown)=>({raw})):null):data.entries
+  if(!Array.isArray(entries)||(legacy&&!entries.length)) invalid()
+  const items:Item[]=entries.map(entry=>{
+    if(typeof entry?.raw!=='string') invalid()
+    const item:Item=parseItem(entry.raw)
+    if(!item.category || !(item.name||item.base)) invalid()
+    if(entry.simulation!==undefined) item.simulation=readSimulation(item,entry.simulation)
+    if(entry.locked!==undefined&&typeof entry.locked!=='boolean')invalid()
+    if(entry.locked)item.locked=true
+    return item
+  })
+  if(legacy) return {items,plans:[{name:'默认方案',gear:restore(items,data.gear??{})}],active:0}
+  const {format,version,plans,active}=data
+  if(format!=='pob-cn'||![1,2,3,4,5,6].includes(version)||!Array.isArray(plans)||!Number.isInteger(active)||!plans[active]) invalid()
+  const names=new Set<string>(),roles=new Set<string>()
+  const checked:Plan[]=[]
+  let selected=0
+  for(const [index,p] of plans.entries()){
+    if(typeof p?.name!=='string'||!p.name.trim()||names.has(p.name.trim())||
+      !p.gear||typeof p.gear!=='object'||Array.isArray(p.gear)) invalid()
+    names.add(p.name.trim())
+    const gear=restore(items,p.gear)
+    if(Object.keys(gear).length!==Object.keys(p.gear).length) invalid()
+    if((p.route!==undefined&&version<3)||(p.skills!==undefined&&version<4)||(p.campaign!==undefined&&version<5)) invalid()
+    const w=p.wegame
+    if(w!==undefined){
+      if(version<6||typeof w?.id!=='string'||!w.id.trim()||w.id.length>256||roles.has(w.id)||
+        typeof w.label!=='string'||!w.label.trim()||w.label.length>512)invalid()
+      roles.add(w.id)
+    }
+    const plan:Plan={name:p.name.trim(),gear}
+    if(w)plan.wegame={id:w.id,label:w.label}
+    if(p.campaign!==undefined)plan.campaign=readCampaign(p.campaign)
+    const oldTree=typeof p.route?.version==='string'&&p.route.version!==treeVersion
+    const oldGems=typeof p.skills?.version==='string'&&p.skills.version!==gemVersion
+    const changed=oldTree||oldGems
+    const fields=[oldTree&&'天赋',oldGems&&'技能'].filter(Boolean).join('、')
+    const label=plan.name+'（'+fields+'）'
+    if(changed&&!report)throw new SnapshotMismatch(label+'数据版本不同，请用「导入方案」检查可恢复的副本。')
+    if(p.route!==undefined&&!oldTree)plan.route=readRoute(p.route)
+    if(p.skills!==undefined&&!oldGems)plan.skills=readLoadout(p.skills)
+    if(changed&&report){
+      try{
+        if(oldTree){
+          if(!earlier(p.route.version,treeVersion))invalid()
+          plan.route=readRoute({...p.route,version:treeVersion})
+        }
+        if(oldGems){
+          if(!earlier(p.skills.version,gemVersion))invalid()
+          plan.skills=readLoadout({...p.skills,version:gemVersion})
+        }
+      }catch{
+        report.skipped.push(label)
+        continue
+      }
+      report.migrated.push(label)
+    }
+    if(index===active)selected=checked.length
+    checked.push(plan)
+  }
+  if(!checked.length)throw new SnapshotMismatch('没有可恢复的方案，版本或条目不兼容 · '+report?.skipped.join('、'))
+  return {items,plans:checked,active:selected}
+}
+export function decode(text:string,legacy=false):Library{
+  return readLibrary(text,legacy)
+}
+// Only explicit append imports can opt into recovery. Opening, autosaving
+// and refreshing a bound file must never drop an incompatible plan.
+export function prepareImport(text:string){
+  const report:ImportReport={migrated:[],skipped:[]}
+  const library=readLibrary(text,false,report)
+  return {library,...report}
+}
+
+// 同一原文可能对应多件装备，按出现顺序一对一匹配。
+export function merge(state:Library,incoming:Library):Library{
+  const items=[...state.items]
+  const available=new Map<string,number[]>()
+  function identity({raw,simulation}:Item){
+    if(!simulation) return JSON.stringify([raw])
+    const {version,draft:d,status}=simulation
+    return JSON.stringify([raw,version,status,d.sourceRaw,d.baseId,d.implicit,d.locked,!!d.sampleMatch,
+      d.rolls.map(r=>[r.id,r.group,r.tier,r.values])])
+  }
+  items.forEach((item,i)=>{
+    const key=identity(item)
+    if(!available.has(key)) available.set(key,[])
+    available.get(key)!.push(i)
+  })
+  const ids=incoming.items.map(item=>available.get(identity(item))?.shift() ?? items.push(item)-1)
+  ids.forEach((id,i)=>{
+    if(incoming.items[i].locked&&!items[id].locked)items[id]={...items[id],locked:true}
+  })
+  const plans=[...state.plans]
+  for(const plan of incoming.plans){
+    const gear:Gear={}
+    for(const slot of slots){
+      const id=plan.gear[slot]
+      if(id!=null) gear[slot]=ids[id]
+    }
+    const added={...plan,name:unique(plans,plan.name),gear}
+    if(plan.wegame&&plans.some(p=>p.wegame?.id===plan.wegame!.id))delete added.wegame
+    plans.push(added)
+  }
+  return {items,plans,active:state.plans.length+incoming.active}
+}
+
+type ReadStatus={gear:boolean,route:boolean,groups:boolean,spirit:boolean}
+
+// Only live imports refresh a linked plan. File merges and copies stay independent.
+export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=false){
+  const source=incoming.plans[incoming.active]
+  const w=source.wegame
+  const index=w?state.plans.findIndex(p=>p.wegame?.id===w.id):-1
+  const target=index<0&&bind&&w&&!state.plans[state.active].wegame?state.active:index
+  const next=merge(state,incoming)
+  const notes:string[]=[]
+  if(target<0){
+    notes.push('请在「剧情」中设置主线进度和奖励')
+    return {library:next,updated:false,notes}
+  }
+  const old=state.plans[target],fresh=next.plans[next.active]
+  const plan:Plan={...old,wegame:w}
+  if(old.name===old.wegame?.label||old.name===source.name)
+    plan.name=unique(state.plans.filter((_,i)=>i!==target),source.name)
+  if(read.gear)plan.gear=fresh.gear
+  else notes.push('装备识别不完整，保留原穿戴')
+  if(fresh.route&&(read.route||!old.route)){
+    const r=fresh.route
+    const jewels=Object.fromEntries(Object.entries(old.route?.jewels??{}).filter(([id])=>r.ids.includes(Number(id))))
+    plan.route={...r,budget:old.route?.budget??r.budget,jewels}
+  }else if(old.route)notes.push('天赋读取不完整，保留原路线')
+  if(fresh.skills){
+    const previous=old.skills
+    const skills={...fresh.skills}
+    if(previous){
+      skills.mode=previous.mode
+      if(!read.spirit){skills.spirit=previous.spirit;notes.push('保留原精魂总量')}
+      if(!read.groups){
+        skills.groups=previous.groups
+        notes.push('技能读取不完整，保留原技能组')
+      }else{
+        const pool=[...previous.groups]
+        skills.groups=skills.groups.map(g=>{
+          const i=pool.findIndex(s=>s.id===g.id)
+          if(i<0)return g
+          const [saved]=pool.splice(i,1)
+          return {...g,enabled:saved.enabled,count:saved.count,
+            ...(saved.override!==undefined&&canReserve(g)?{override:saved.override}:{})}
+        })
+      }
+    }
+    plan.skills=skills
+  }
+  notes.push(old.campaign?'已保留剧情设置':'请在「剧情」中设置主线进度和奖励')
+  const library={items:next.items,plans:state.plans.map((p,i)=>i===target?plan:p),active:target}
+  return {library,updated:true,notes}
+}

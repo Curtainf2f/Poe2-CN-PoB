@@ -1,0 +1,120 @@
+{
+  "format": "pob-cn",
+  "version": 4,
+  "entries": [
+    {
+      "raw": "物品类别: 单手剑\n稀有度: 普通\n练习剑\n--------\n物理伤害: 12-24\n每秒攻击次数: 1.35\n暴击率: 5%"
+    },
+    {
+      "raw": "物品类别: 单手剑\n稀有度: 普通\n练习剑\n--------\n物理伤害: 9-15\n每秒攻击次数: 1.35\n暴击率: 5%"
+    },
+    {
+      "raw": "物品类别: 头盔\n稀有度: 普通\n训练头盔\n--------\n护甲: 40"
+    },
+    {
+      "raw": "物品类别: 戒指\n稀有度: 魔法\n训练戒指\n--------\n+15 生命上限"
+    },
+    {
+      "raw": "物品类别: 戒指\n稀有度: 魔法\n训练戒指\n--------\n攻击速度提高 10%\n冰霜抗性 +20%"
+    }
+  ],
+  "plans": [
+    {
+      "name": "双持连招测试",
+      "gear": {
+        "主手": 0,
+        "副手": 1,
+        "左戒": 4,
+        "右戒": 3,
+        "头盔": 2
+      },
+      "route": {
+        "version": "1.0-20261213",
+        "role": "Duelist",
+        "asc": "",
+        "ids": [
+          2455,
+          8092,
+          13081,
+          28370,
+          41210,
+          43578,
+          44605,
+          47893,
+          48588,
+          49657,
+          50273,
+          57774,
+          59028,
+          59915,
+          63526
+        ],
+        "choices": {
+          "28370": 0,
+          "49657": 1,
+          "63526": 2
+        },
+        "weapons": {},
+        "jewels": {},
+        "budget": 123
+      },
+      "skills": {
+        "version": "1.0-20261213",
+        "mode": 1,
+        "level": 25,
+        "spirit": 60,
+        "groups": [
+          {
+            "id": "ChannelledBloodiedBladePlayer",
+            "level": 1,
+            "quality": 0,
+            "count": 1,
+            "enabled": true,
+            "supports": []
+          },
+          {
+            "id": "WarBannerReservationPlayer",
+            "level": 4,
+            "quality": 0,
+            "count": 1,
+            "enabled": true,
+            "supports": []
+          },
+          {
+            "id": "ChargedSlashPlayer",
+            "level": 4,
+            "quality": 0,
+            "count": 1,
+            "enabled": true,
+            "supports": []
+          },
+          {
+            "id": "IntimidatePlayer",
+            "level": 3,
+            "quality": 0,
+            "count": 1,
+            "enabled": true,
+            "supports": []
+          },
+          {
+            "id": "EarthrendPlayer",
+            "level": 3,
+            "quality": 0,
+            "count": 1,
+            "enabled": true,
+            "supports": []
+          },
+          {
+            "id": "ChannelledSandScourPlayer",
+            "level": 2,
+            "quality": 0,
+            "count": 1,
+            "enabled": true,
+            "supports": []
+          }
+        ]
+      }
+    }
+  ],
+  "active": 0
+}

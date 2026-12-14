@@ -1,0 +1,1686 @@
+[
+  {
+    "id": "FireResist1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "幼龙之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 1,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 6,
+            "max": 10,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 8,
+    "sampleVerified": true
+  },
+  {
+    "id": "FireResist2",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "火蜥蜴之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 12,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 11,
+            "max": 15,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 7,
+    "sampleVerified": false
+  },
+  {
+    "id": "FireResist3",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "火龙之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 24,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 16,
+            "max": 20,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 6,
+    "sampleVerified": false
+  },
+  {
+    "id": "FireResist4",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "窑炉之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 36,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 21,
+            "max": 25,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 5,
+    "sampleVerified": false
+  },
+  {
+    "id": "FireResist5",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "炉火之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 48,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 26,
+            "max": 30,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 4,
+    "sampleVerified": false
+  },
+  {
+    "id": "FireResist6",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "火山之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 60,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 31,
+            "max": 35,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 3,
+    "sampleVerified": false
+  },
+  {
+    "id": "FireResist7",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "岩浆之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 71,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 36,
+            "max": 40,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 2,
+    "sampleVerified": false
+  },
+  {
+    "id": "FireResist8",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "FireResistance",
+    "name": "提耶须之",
+    "type": "suffix",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "minLevel": 82,
+    "rules": [
+      {
+        "tag": "armour",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "fire_resistance",
+        "scope": "global",
+        "unit": "percent",
+        "label": "火焰抗性",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 41,
+            "max": 45,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 1,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "健壮的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 1,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 10,
+            "max": 19,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 9,
+    "sampleVerified": true
+  },
+  {
+    "id": "IncreasedLife2",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "健康的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 6,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 20,
+            "max": 29,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 8,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife3",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "红润的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 16,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 30,
+            "max": 39,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 7,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife4",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "强健的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 24,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 40,
+            "max": 59,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 6,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife5",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "粗壮的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 33,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 60,
+            "max": 79,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 5,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife6",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "健硕的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 38,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 80,
+            "max": 99,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 4,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife7",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "丰腴的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 46,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 100,
+            "max": 119,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 3,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife8",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "阳刚的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 54,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 120,
+            "max": 139,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 2,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedLife9",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedLife",
+    "name": "健将的",
+    "type": "prefix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 60,
+    "rules": [
+      {
+        "tag": "body_armour",
+        "allowed": true
+      },
+      {
+        "tag": "shield",
+        "allowed": true
+      },
+      {
+        "tag": "helmet",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "boots",
+        "allowed": true
+      },
+      {
+        "tag": "belt",
+        "allowed": true
+      },
+      {
+        "tag": "amulet",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "maximum_life",
+        "scope": "global",
+        "unit": "flat",
+        "label": "生命上限",
+        "template": "+{0} 生命上限",
+        "values": [
+          {
+            "min": 140,
+            "max": 159,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 1,
+    "sampleVerified": false
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "成功之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 1,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 4,
+            "max": 6,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 8,
+    "sampleVerified": true
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath2",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "胜利之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 11,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 7,
+            "max": 9,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 7,
+    "sampleVerified": false
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath3",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "凯旋之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 22,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 10,
+            "max": 18,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 6,
+    "sampleVerified": false
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath4",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "征服之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 33,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 19,
+            "max": 28,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 5,
+    "sampleVerified": false
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath5",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "称霸之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 44,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 29,
+            "max": 40,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 4,
+    "sampleVerified": false
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath6",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "勇气之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 55,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "ring",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 41,
+            "max": 53,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 3,
+    "sampleVerified": false
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath7",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "荣耀之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 66,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 54,
+            "max": 68,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 2,
+    "sampleVerified": false
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath8",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "LifeGainedFromEnemyDeath",
+    "name": "传说之",
+    "type": "suffix",
+    "tags": [
+      "生命"
+    ],
+    "minLevel": 77,
+    "rules": [
+      {
+        "tag": "weapon",
+        "allowed": true
+      },
+      {
+        "tag": "wand",
+        "allowed": true
+      },
+      {
+        "tag": "staff",
+        "allowed": true
+      },
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "life_on_kill",
+        "scope": "global",
+        "unit": "flat",
+        "label": "击败获得生命",
+        "template": "每击败一名敌人获得 {0} 点生命",
+        "values": [
+          {
+            "min": 69,
+            "max": 84,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 1,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedAttackSpeed1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedAttackSpeed",
+    "name": "技巧之",
+    "type": "suffix",
+    "tags": [
+      "攻击",
+      "速度"
+    ],
+    "minLevel": 1,
+    "rules": [
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "attack_speed_increased",
+        "scope": "global",
+        "unit": "percent",
+        "label": "攻击速度提高",
+        "template": "攻击速度提高 {0}%",
+        "values": [
+          {
+            "min": 5,
+            "max": 7,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 4,
+    "sampleVerified": true
+  },
+  {
+    "id": "IncreasedAttackSpeed2",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedAttackSpeed",
+    "name": "轻松之",
+    "type": "suffix",
+    "tags": [
+      "攻击",
+      "速度"
+    ],
+    "minLevel": 22,
+    "rules": [
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "attack_speed_increased",
+        "scope": "global",
+        "unit": "percent",
+        "label": "攻击速度提高",
+        "template": "攻击速度提高 {0}%",
+        "values": [
+          {
+            "min": 8,
+            "max": 10,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 3,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedAttackSpeed3",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedAttackSpeed",
+    "name": "成熟之",
+    "type": "suffix",
+    "tags": [
+      "攻击",
+      "速度"
+    ],
+    "minLevel": 37,
+    "rules": [
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "attack_speed_increased",
+        "scope": "global",
+        "unit": "percent",
+        "label": "攻击速度提高",
+        "template": "攻击速度提高 {0}%",
+        "values": [
+          {
+            "min": 11,
+            "max": 13,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 2,
+    "sampleVerified": false
+  },
+  {
+    "id": "IncreasedAttackSpeed4",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "group": "IncreasedAttackSpeed",
+    "name": "声望之",
+    "type": "suffix",
+    "tags": [
+      "攻击",
+      "速度"
+    ],
+    "minLevel": 60,
+    "rules": [
+      {
+        "tag": "gloves",
+        "allowed": true
+      },
+      {
+        "tag": "quiver",
+        "allowed": true
+      },
+      {
+        "tag": "default",
+        "allowed": false
+      }
+    ],
+    "components": [
+      {
+        "statId": "attack_speed_increased",
+        "scope": "global",
+        "unit": "percent",
+        "label": "攻击速度提高",
+        "template": "攻击速度提高 {0}%",
+        "values": [
+          {
+            "min": 14,
+            "max": 16,
+            "step": 1
+          }
+        ]
+      }
+    ],
+    "source": "PoB + PoE2DB",
+    "tier": 1,
+    "sampleVerified": false
+  }
+]

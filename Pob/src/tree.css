@@ -1,0 +1,136 @@
+.pageTabs{display:flex;gap:4px;background:#10171e;padding:4px;border:1px solid #3a4651;border-radius:9px;margin-right:auto;margin-left:22px}
+.pageTabs button{background:transparent;border-color:transparent;min-width:96px;font-weight:600;letter-spacing:1px}
+.pageTabs [aria-pressed=true]{color:#f1cc92;background:#383128;border-color:#7d694a}
+.treePage{width:min(1780px,97%);padding-top:14px}
+.treePage header{margin:0 0 12px;padding:0 3px}
+.treePage .brand{gap:10px}
+.treePage .brand h1{font-size:20px}
+.treePage .plans{padding:9px 14px;margin-bottom:10px}
+.treePage button{font-size:13px;line-height:1.55}
+.treePage select,.treePage input{min-width:0;border:1px solid #3b4958;background:#10171f;font:inherit;color:#e5ecf3;border-radius:6px;padding:6px 10px}
+.treePage select{cursor:pointer}
+.treeControls,.treeControls label,.history,.pointScale{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.treeControls{padding:9px 14px;margin-bottom:12px;gap:15px;font-size:13px}
+.treeControls label{color:#aab8c5}
+.treeControls select{font-size:14px;padding:5px 8px;min-width:100px}
+.treeControls input{width:64px;text-align:center;padding:4px 3px;color:#ddc291}
+.treeControls strong{font:600 18px Consolas,monospace}
+.pointScale{gap:18px;margin-left:4px;padding-left:20px;border-left:1px solid #3a424b}
+.history{margin-left:auto}
+.planner{display:grid;grid-template-columns:clamp(248px,20vw,325px) minmax(0,1fr) clamp(274px,22vw,365px);gap:12px;height:clamp(555px,calc(100dvh - 248px),1250px)}
+.planner>section{min-height:0}
+.planner .segments button{padding:4px;white-space:nowrap}
+.finderTop{padding:14px 13px 9px;border-bottom:1px solid #34404a;background:#19232d}
+.finderTop input{width:100%;margin:12px 0 8px}
+.finderTop .line{margin-top:10px}
+.finderTop small,.inspector small,.treeResults small,.treeTip small{font-size:12px}
+.kindFilter{display:flex;gap:2px;justify-content:space-between}
+.kindFilter button{border:1px solid transparent;padding:3px 5px;background:none;font-size:12px}
+.kindFilter [aria-pressed=true]{border-color:#47736c;background:#213937;color:#9fe3d0}
+.treeResults{overflow:auto;flex:1}
+.treeResults button,.routeList button,.otherEffects button{border:none;border-bottom:1px solid #2e3842;background:transparent;display:flex;align-items:center;text-align:left;border-radius:0;width:100%;padding:11px 14px;gap:10px}
+.treeResults button:hover,.routeList button:hover,.otherEffects button:hover{background:#222e39}
+.treeResults button[aria-pressed=true]{box-shadow:inset 3px 0 #e9c48a;background:#302e2b;color:#f6d199}
+.treeResults button>div{min-width:0;flex:1}
+.treeResults button small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.treeResults button span{font:600 14px Consolas,monospace;color:#92dfc9}
+.treeResults .more{justify-content:center;color:#e9c48a}
+.marker{width:10px;height:10px;border:1px solid #90adcb;border-radius:50%;flex-shrink:0;background:#283749;margin-left:1px}
+.marker.notable,.marker.key{border-color:#d4b47e;background:#625138;box-shadow:0 0 0 2px #1a2228,0 0 0 3px #9b825a}
+.marker.key{transform:rotate(45deg);border-radius:0}
+.marker.socket{border-color:#ccb0fa;background:#44345d}
+.planner .treeMap{position:relative;isolation:isolate;background:radial-gradient(ellipse at 48% 40%,#1e3041b3,#0c131b 74%),#0d141b;overflow:hidden;border-color:#435264}
+.treeMap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.mapTop,.mapZoom,.legend{position:absolute;display:flex;gap:4px;align-items:center;padding:4px;border-radius:8px;background:#0c131bea;border:1px solid #394959}
+.mapTop{left:12px;top:12px}
+.mapZoom{right:12px;top:12px}
+.mapTop button,.mapZoom button{border:0;padding:4px 10px;color:#d5dfea;background:#202c37}
+.mapZoom button{font:bold 16px/20px sans-serif}
+.legend{left:12px;bottom:12px;gap:14px;padding:7px 11px;color:#aab8c7;font-size:12px;pointer-events:none}
+.legend span:before{content:"";display:inline-block;width:8px;height:8px;border:1px solid #ecca88;background:#584426;border-radius:50%;margin-right:6px}
+.legend span:nth-child(2):before{border-color:#8ef3cd;background:#164d40}
+.legend span:nth-child(3):before{border-color:#62dcf9;background:#124053}
+.treeTip{position:absolute;pointer-events:none;width:min(248px,92%);padding:12px 14px;border-radius:7px;background:#10171ef7;box-shadow:0 8px 20px #0009;border:1px solid #8b7959;color:#c4d2df;font-size:13px;line-height:1.7;max-height:48%;overflow:hidden}
+.treeTip strong{font-size:15px;display:block}
+.treeTip small,.guide small{display:block;margin:4px 0}
+.inspector{display:flex;flex-direction:column;overflow:auto}
+.inspector>div{flex-shrink:0}
+.allocation{background:#19232d;padding:14px 14px 10px}
+.allocation button{font-size:12px}
+.allocation .segments span{font-family:Consolas,monospace}
+.allocation button:nth-child(2) span{color:#68d5ed}
+.allocation button:last-child span{color:#ce9efc}
+.allocation small,.allocation em{display:block;margin-top:8px;text-align:center}
+.inspectorTabs{display:flex;border-block:1px solid #36414b}
+.inspectorTabs button{flex:1;border:0;border-radius:0;border-bottom:2px solid transparent;background:#111a22;padding:9px 0;font-weight:600}
+.inspectorTabs button[aria-pressed=true]{border-bottom-color:#e9c48a;color:#f2ce98;background:#232a31}
+.nodeTitle{padding:18px 16px 14px;background:radial-gradient(ellipse at 50% 90%,#413729,#242527);text-align:center;line-height:1.6;border-bottom:1px solid #554939}
+.nodeTitle h3{font-size:20px;letter-spacing:1px;margin:2px 0}
+.nodeTitle small{color:#c2b8a8}
+.nodeActions,.nodeSummary{padding:14px 16px;color:#c8d5df;font-size:13px}
+.nodeActions label,.nodeActions em,.nodeActions small,.nodeActions .segments{display:block;margin-top:10px}
+.nodeActions .segments{display:flex}
+.nodeActions select,.nodeActions input{display:block;width:100%;margin-top:6px}
+.nodeActions .effect{color:#afc6ed;line-height:1.7;margin:0 0 5px;font-size:14px}
+.guide{line-height:1.8}
+.nodeActions .nodeApply{width:100%;margin-top:13px;padding:8px;font-size:14px;font-weight:600}
+.nodeActions .nodeOrigin{text-align:center}
+.originalEffects{padding:8px 0 0;color:#b3c0d0}
+.originalEffects summary{margin:0;font-size:12px}
+.nodeActions .prereq{margin:6px 4px 0 0}
+.routeList{border-top:1px solid #35414d;padding:12px 16px;min-height:105px}
+.routeList h4,.nodeSummary h4{margin:0 0 6px;font-size:14px}
+.routeList button{padding:6px 0;gap:8px}
+.routeList button span{font:12px Consolas;color:#8fa2b6;min-width:17px}
+.routeList button small{margin-left:auto}
+.triad{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0 5px;border:1px solid #313e4b;background:#131a21;border-radius:6px;padding:10px 0;text-align:center}
+.triad strong{display:block;font:600 23px/1.45 Consolas}
+.triad>div+div{border-left:1px solid #34414e}
+.triad>div:nth-child(1) strong{color:#fc9f92}
+.triad>div:nth-child(2) strong{color:#9ae4c3}
+.triad>div:nth-child(3) strong{color:#9fc5fa}
+.triad small:last-child{font-size:11px}
+.nodeSummary h4{margin-top:14px}
+.bonus{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #313b47;padding:6px 0}
+.bonus strong{font:600 15px Consolas;color:#8be0c7}
+.otherEffects{padding:12px 0}
+.otherEffects summary{color:#e1bd88}
+.otherEffects button{display:block;padding:6px 0}
+.otherEffects small{display:block;margin-top:4px}
+.treeNotes{padding:10px 5px;color:#a8b9cd;font-size:13px}
+.treeNotes summary{margin:0 0 6px}
+.treeNotes a{display:inline-block;padding:2px 6px;margin:6px 8px 0 0}
+@media(max-width:1120px){
+ .planner{grid-template-columns:226px minmax(0,1fr) 253px;gap:8px}
+ .finderTop,.allocation{padding:10px 7px}
+ .planner .segments button{padding:4px 2px}
+ .treeControls,.pointScale{gap:10px}
+ .pointScale{padding-left:10px}
+ .treeControls select{min-width:76px}
+ .treePage header .line small{font-size:12px}
+ .kindFilter button{padding-inline:3px}
+}
+@media(max-width:930px){
+ .planner{height:auto;grid-template-columns:minmax(220px,1fr) minmax(0,2fr)}
+ .planner .treeMap,.planner .finder{height:560px}
+ .inspector{grid-column:1/-1;max-height:640px}
+ .pointScale{border:none;padding:0;margin:0}
+ .pageTabs{margin:0 auto 0 0}
+}
+@media(max-width:650px){
+ .planner{display:flex;flex-direction:column}
+ .planner .finder{height:290px}
+ .planner .treeMap{height:440px}
+ .mapTop,.legend{left:6px}
+ .mapZoom{right:6px}
+ .mapTop button,.mapZoom button{padding-inline:7px}
+ .treeControls{gap:8px}
+ .treeControls select{max-width:119px}
+ .history{margin:0}
+ .treePage header{gap:10px}
+ .pageTabs{order:3;width:100%;margin:0}
+ .pageTabs button{flex:1}
+ .inspector{max-height:none}
+ .treePage .brand h1{font-size:18px}
+ .pointScale{flex:1 0 100%}
+}

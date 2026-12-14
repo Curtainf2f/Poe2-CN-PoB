@@ -1,0 +1,207 @@
+import {assessPlan,baseline,gearRequirements} from './assessment.ts'
+import type {Conditions} from './battleRules.ts'
+import {round} from './character.ts'
+import {readLoadout,skills,type Link} from './gems.ts'
+import {partsOf} from './mechanics.ts'
+import {attributes,counts,emptyRoute,node,nodeText,paths,price,profession,prune,readRoute,
+  resolve,tree,type Mode,type Route} from './passives.ts'
+import {unique,type Library,type Plan} from './plans.ts'
+import {measures,preferences,rate,type Preferences} from './rating.ts'
+
+export const treeGoals={weighted:'综合收益',damage:'主技能输出',defence:'生存',travel:'跑图',requirements:'装备属性需求'}
+type Scoring={goal:keyof typeof treeGoals,weights:Preferences}
+export type TreeRequest={
+  points:number,targets?:number[],goal?:keyof typeof treeGoals,
+  weights?:Partial<Preferences>,sort?:'perPoint'|'total',
+  mode?:Mode,ascendancy?:boolean,attr?:0|1|2,choices?:Record<number,number>,limit?:number
+}
+
+export function treeBudget(r:Route,mode:Mode,ascendancy:boolean){
+  const used=counts(r)
+  const ordinary=r.budget+used.granted
+  // Points in the smaller weapon set can catch up without increasing the total.
+  const occupied=mode===1?used.first:mode===2?used.second:Math.max(used.first,used.second)
+  const left=ascendancy?8-used.asc:ordinary-used.shared-occupied
+  return {used,ordinary,left:Math.max(0,left),over:ascendancy?used.asc>8:used.total>ordinary}
+}
+
+function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights}:Scoring,group?:Link,choice=0){
+  const plan=library.plans[library.active],{items}=library
+  const start=baseline(items,plan,c,group,choice,mode||undefined)
+  const {before,target,active}=start
+  const skill=active?{name:skills.get(active.g.id)!.name,index:active.index,
+    part:partsOf(active.g.id)[active.selected]?.name,dps:active.sim.total}:null
+  const effective=before.loadout.mode
+  const gaps=gearRequirements(items,plan,before).gaps
+  const base=measures(before,plan.gear,items,target.level,weights)
+  function evaluate(route:Route,cost:number){
+    const result=assessPlan(start,{...plan,route})
+    const {after,damage,issues,rows,notes}=result
+    const next=measures(after,plan.gear,items,target.level,weights)
+    const rating=rate(base,next,result,weights)
+    const {mean,limit,defence,walk,dash,blink,travel}=rating
+    const missing=result.gaps
+    const filled=attributes.reduce((n,key)=>n+gaps[key]-missing[key],0)
+    const score={weighted:rating.score,damage:rating.dps,defence,travel,requirements:filled}[goal]
+    const perPoint=cost>0&&score!=null?score/cost:null
+    if(goal==='weighted'&&rating.missing)notes.push('部分指标不可计算，仅按可计算项的有效权重评分。')
+    const bonuses:Record<string,number>={}
+    for(const [key,value] of after.totals){
+      const diff=value-(before.totals.get(key)??0)
+      if(diff)bonuses[key]=diff
+    }
+    const omitted=after.extra.filter(e=>!before.route.ids.includes(e.id))
+      .flatMap(e=>e.lines.map(line=>resolve(route,e.id).name+' · '+line))
+    const recent=after.recentKillDamage-before.recentKillDamage
+    if(recent){
+      if(c.recent)bonuses['近期击杀伤害%']=recent
+      else omitted.push('近期击杀伤害 +'+recent+'%（当前条件未开启）')
+    }
+    if(route.ids.slice(before.route.ids.length).some(k=>node(k).specialCost))
+      notes.push('特殊点数规则待核对，暂按每个节点 1 点。')
+    return {route,counts:counts(route),cost,score,perPoint,rows,damage,bonuses,gaps:missing,filled,
+      defence:{gain:defence,mean,limit,weakest:next.survival.weakest.type},
+      travel:{gain:travel,walk,dash,blink},omitted,issues,notes}
+  }
+  return {start,effective,skill,gaps,evaluate,travel:base.travel}
+}
+
+export function planTree(library:Library,c:Conditions,options:TreeRequest,group?:Link,choice=0){
+  const {points,targets,goal='weighted',mode=0,ascendancy=false,attr,choices={},limit=5,
+    sort=goal==='requirements'?'total':'perPoint'}=options
+  const weights=preferences(options.weights)
+  const scoring={goal,weights}
+  if(!Number.isInteger(points)||points<0||points>999)throw Error('新增点数应为 0 到 999 的整数')
+  if(![0,1,2].includes(mode)||ascendancy&&mode)throw Error('升华天赋只能共享，普通天赋请选择共享或武器组')
+  if(attr!=null&&![0,1,2].includes(attr))throw Error('属性选项无效')
+  const r=library.plans[library.active].route??emptyRoute()
+  if(ascendancy&&!profession(r).asc)throw Error('请先选择升华')
+  const budget=treeBudget(r,mode,ascendancy)
+  const available=budget.over?0:Math.min(points,budget.left)
+  const map=paths(r,mode,ascendancy)
+  const {start,effective,skill,gaps,evaluate,travel}=comparison(library,c,mode,scoring,group,choice)
+  const {target}=start
+  const notes:string[]=[]
+  if(start.notice)notes.push(start.notice)
+  if(!skill)notes.push('没有可计算的输出技能，秒伤不参与评分。')
+  const noWeights=goal==='weighted'&&!weights.dps&&!weights.defence&&!weights.travel
+  if(noWeights)notes.push('请至少设置一项大于 0 的评分权重。')
+  if(goal==='travel'||goal==='weighted'&&weights.travel){
+    if(!weights.walk&&!weights.dash&&!weights.blink)notes.push('跑图方式的权重均为 0，请在评分权重中设置。')
+    if(weights.attackSkill&&!travel.chosen)notes.push('原位移组已变更，暂按通用攻速估算。')
+  }
+  if(!library.plans[library.active].skills)notes.push('未设置角色等级，沿用默认基础属性，暂不判断穿戴需求。')
+  if(budget.over)notes.push('原路线已超预算，请先核对已分配点数。')
+  else if(points>available)notes.push(ascendancy?'升华预算仅余 '+available+' 点。':
+    '普通预算仅余 '+available+' 点。可在「手动加点」调整总预算。')
+  const manual=targets!=null
+  function build(id:number){
+    const path=map.to(id)
+    if(!path.length){
+      notes.push('#'+id+(r.ids.includes(id)?' 已点亮':!tree.has(id)?' 节点不存在':' 无法到达，请检查树、武器组和前置天赋。'))
+      return
+    }
+    const route=map.extend(id,attr)
+    const remaining=attributes.map(key=>gaps[key])
+    let spent=0
+    const steps=path.map(k=>{
+      const n=resolve(r,k),cost=price(n)
+      spent+=cost
+      if(n.kind==='attribute'){
+        const auto=goal==='requirements'?remaining.indexOf(Math.max(...remaining)):0
+        const value=choices[k]??attr??auto
+        if(![0,1,2].includes(value))throw Error('#'+k+' 属性选项无效')
+        remaining[value]=Math.max(0,remaining[value]-5)
+        route.choices[k]=value
+      }else if(choices[k]!=null){
+        if(!n.options?.some(o=>o.id===choices[k]))throw Error('#'+k+' 天赋选项无效')
+        route.choices[k]=choices[k]
+      }
+      const choice=route.choices[k]
+      return {id:k,name:n.name,cost,spent,choice,effects:nodeText(n,choice)}
+    })
+    const availableSteps=budget.over?0:steps.filter(s=>s.spent<=available).length
+    const cost=spent,shortfall=Math.max(0,cost-available)
+    const full=evaluate(route,cost)
+    const stage=availableSteps===steps.length?full:
+      evaluate(prefix(route,r.ids.length+availableSteps),steps[availableSteps-1]?.spent??0)
+    const {score,perPoint}=stage
+    const unit=goal==='requirements'?' 属性':'%'
+    const reason=manual?(shortfall?'本阶段可走 '+availableSteps+' 步，还差 '+shortfall+' 点':'可在本阶段到达'):
+      (goal==='requirements'?'装备缺口减少 '+stage.filled+' 点':treeGoals[goal]+' +'+round(score??0)+'%')+
+      (perPoint==null?' · 无需新增点数':' · 每点 +'+round(perPoint)+unit)
+    return {id,name:resolve(r,id).name,steps,cost,shortfall,availableSteps,stage,full,reason,score,perPoint,scoring}
+  }
+  type Candidate=NonNullable<ReturnType<typeof build>>
+  let routes:Candidate[]=[]
+  if(manual){
+    for(const id of new Set(targets)){
+      const route=build(id)
+      if(route)routes.push(route)
+    }
+  }else if(goal==='requirements'&&!Object.values(gaps).some(Boolean)){
+    notes.push('当前没有已识别的装备属性缺口。')
+  }else if(!noWeights&&!budget.over&&(skill||goal!=='damage')){
+    // A bounded nearby search leaves the UI responsive even with endgame budgets.
+    const candidates=[...map.distance].filter(([id,cost])=>cost<=available&&node(id).kind!=='start'&&
+      !r.ids.includes(id)&&!map.to(id).some(k=>node(k).kind==='key'||node(k).specialCost))
+      .sort((a,b)=>a[1]-b[1]||a[0]-b[0])
+    const cap=256
+    if(candidates.length>cap)notes.push('仅比较最近的 '+cap+' 个可达节点，远处目标可手动指定。')
+    const scores=new Map<number,number>()
+    for(const [id] of candidates.slice(0,cap)){
+      const route=build(id)!
+      const {score}=route
+      if(score==null||score<=0)continue
+      scores.set(id,score)
+      if(route.steps.slice(0,-1).some(s=>(scores.get(s.id)??0)>=score))continue
+      routes.push(route)
+    }
+    // Positive free choices come first in efficiency mode, without exposing an infinite ratio.
+    routes.sort((a,b)=>{
+      if(sort==='perPoint'&&a.perPoint!==b.perPoint){
+        if(a.perPoint==null)return -1
+        if(b.perPoint==null)return 1
+        return b.perPoint-a.perPoint
+      }
+      return (b.score??0)-(a.score??0)||a.cost-b.cost||a.full.omitted.length-b.full.omitted.length||a.id-b.id
+    })
+    // Different travel corridors can produce identical effects. Leave room
+    // for alternatives instead of filling every row with the same +5 nodes.
+    const seen=new Set<string>()
+    routes=routes.filter(({full})=>{
+      const key=JSON.stringify([Object.entries(full.bonuses).sort(),full.omitted,full.rows,full.damage?.to])
+      if(seen.has(key))return false
+      seen.add(key)
+      return true
+    }).slice(0,limit)
+    if(!routes.length)notes.push('本阶段没有找到可量化的提升，可增加点数或手动指定目标。')
+  }
+  return {goal,weights,sort,mode:effective,target:{name:target.name,level:target.level},seconds:c.seconds,skill,gaps,checkGear:!!start.plan.skills,
+    budget,available,notes,routes}
+}
+export type TreeResult=ReturnType<typeof planTree>
+export type TreeCandidate=TreeResult['routes'][number]
+
+function prefix(route:Route,length:number){
+  return prune({...route,ids:route.ids.slice(0,length)})
+}
+
+export function previewStep(library:Library,c:Conditions,candidate:TreeCandidate,step:number,
+  mode:Mode,group?:Link,choice=0){
+  if(step===candidate.availableSteps)return candidate.stage
+  if(step===candidate.steps.length)return candidate.full
+  const route=candidate.full.route
+  const cost=candidate.steps[step-1]?.spent??0
+  return comparison(library,c,mode,candidate.scoring,group,choice)
+    .evaluate(prefix(route,route.ids.length-candidate.steps.length+step),cost)
+}
+
+export function copyTreePlan(library:Library,route:Route,mode:Mode,label:string):Library{
+  const source=library.plans[library.active]
+  const name=unique(library.plans,source.name+' · '+label)
+  const copy:Plan={name,gear:{...source.gear},route:readRoute(route)}
+  if(source.skills)copy.skills=readLoadout({...source.skills,mode:mode||source.skills.mode})
+  if(source.campaign)copy.campaign={...source.campaign}
+  return {...library,active:library.plans.length,plans:[...library.plans,copy]}
+}

@@ -1,0 +1,20 @@
+.battleBox{margin:16px 0 8px;padding:13px 14px 15px;background:#131f27;border:1px solid #355361;border-radius:8px;font-size:14px}
+.battleTitle,.battleActions,.battleFields label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.battleTitle b{color:#f4ddaf;font-size:16px}
+.battleTitle span,.battleBox small,.battleMetrics{color:#a6beca;font-size:12px;line-height:1.6}
+.battleBox .battleMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(97px,1fr));gap:8px;margin-top:12px}
+.battleMetrics div{min-width:0;background:#0d161e;padding:7px 9px;border-radius:5px}
+.battleMetrics strong{display:block;color:#90dfd0;font-size:17px;line-height:1.4;overflow-wrap:anywhere}
+.battleBox h5{font-size:13px;color:#dfceac;margin:12px 0 4px}
+.skillPage .battleBox details>summary{color:#abd7e5;font-size:14px;cursor:pointer}
+.skillPage .battleBox details[open]>summary{margin-bottom:7px}
+.battleBox .breakdownRow{font-size:13px;padding:4px 5px}
+.battleBox .breakdownRow strong{font-size:14px;white-space:normal;text-align:right;overflow-wrap:anywhere}
+.battleFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:6px 15px}
+.battleFields label{color:#c4d1d5;font-size:13px}
+.battleFields .battleCheck{justify-content:flex-start;gap:1px}
+.battleBox .battleFields input[type=number]{width:82px;margin-left:0}
+.battleBox .battleActions button{font-size:12px;padding:4px 6px}
+.battleActions{margin-bottom:10px}
+.skillPage .battleSettings[open]{padding-bottom:12px;border-bottom:1px solid #345362}
+@media(max-width:600px){.battleBox{padding:10px}.battleMetrics strong{font-size:15px}}

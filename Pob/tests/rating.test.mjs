@@ -1,0 +1,247 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {once,EventEmitter} from 'node:events'
+import {PassThrough} from 'node:stream'
+import {JSDOM} from 'jsdom'
+import {app} from '../server.mjs'
+import {baseline} from '../src/assessment.ts'
+import {mitigatedPhysical} from '../src/battle.ts'
+import {defaults,ids} from '../src/battleRules.ts'
+import {emptyLoadout,skills,link} from '../src/gems.ts'
+import {parseItem} from '../src/parser.ts'
+import {decode,encode,storageKey} from '../src/plans.ts'
+import {measures,physicalThreshold,preferences,rate,ratingDefaults,readCandidate,trials,weighted} from '../src/rating.ts'
+import {fingerprint,importListings,lifetime,manualQuotes,valuation} from '../src/valuation.ts'
+
+const item=(category,...lines)=>parseItem(['物品类别: '+category,'稀有度: 普通','测试'+category,'--------',...lines].join('\n'))
+const sword=(aps=1.5)=>item('单手剑','物理伤害: 10-20','每秒攻击次数: '+aps,'暴击率: 5%')
+const plan=(gear={},groups=[])=>({name:'基准',gear,skills:{...emptyLoadout(),level:50,spirit:100,groups}})
+const group=id=>link(skills.get(id))
+const settings=patch=>({...ratingDefaults,...patch})
+function swap(items,build,patch={},id=items.length-1){
+  const o=settings(patch)
+  const start=baseline(items,build,defaults)
+  const view=(p,g)=>measures(p,g,items,start.target.level,o)
+  const before=view(start.before,build.gear)
+  return trials(start,id).map(({next,result,slot,blocked})=>{
+    if(blocked)return {blocked}
+    const after=view(result.after,next)
+    return {before,after,next,result,slot,rating:rate(before,after,result,o)}
+  })
+}
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
+
+test('一击线按原始击中反解护甲，平均承伤单独考虑闪避格挡，混沌双倍消耗护盾',()=>{
+  for(const armour of [0,150,3000,1e7]){
+    const limit=physicalThreshold(500,armour)
+    near(mitigatedPhysical(limit,armour,0,0.9),500)
+  }
+  const items=[item('护甲','能量护盾: 100','护甲: 1500'),item('盾牌','闪避值: 9999','格挡几率: 65%')]
+  const run=patch=>swap(items,plan({胸甲:0}),patch)[0]
+  const {before,after,rating}=run({hit:100})
+  const a=before.survival,b=after.survival
+  assert.equal(a.weakest.type,'混沌')
+  assert.equal(a.weakest.limit,a.life+50)
+  assert.equal(b.block,50)
+  assert.ok(b.evade>a.evade&&b.mean>a.mean*2)
+  assert.equal(rating.limit,0)
+  assert.equal(run({avoid:false}).rating.mean,0)
+  const big=run({hit:800,element:'物理',avoid:false}).before.survival
+  assert.equal(big.weakest.limit,a.lines[0].limit)
+  assert.ok(big.mean<run({hit:100,element:'物理',avoid:false}).before.survival.mean)
+  assert.ok(a.lines[0].limit<a.lines[0].pool*100/a.lines[0].taken)
+})
+
+test('抗性封顶、负抗、跨过致命阈值与仅按一击线计分',()=>{
+  const items=[item('戒指','火焰抗性 +120%'),item('戒指','火焰抗性 -20%','闪避值: 99999')]
+  const {before,after,rating}=swap(items,plan({左戒:0}),{element:'火焰',dps:0,travel:0,hit:700,oneShot:100})[0]
+  near(before.survival.weakest.limit,before.survival.life*4)
+  near(after.survival.weakest.limit,after.survival.life/1.2)
+  near(rating.score,rating.limit)
+  assert.ok(rating.score<0&&rating.mean>0)
+  assert.equal(rating.verdict,'有一击风险')
+  assert.equal(rating.lethal[0].type,'火焰')
+})
+
+test('分槽按整套试戴，权重归一，缺主技能不报虚构零伤，需求和冲突单列',()=>{
+  const items=[item('戒指','+30 生命上限'),item('戒指','+10 生命上限'),item('戒指','+20 生命上限')]
+  const build=plan({左戒:0,右戒:1}),original=structuredClone({items,build})
+  const [a,b]=swap(items,build)
+  assert.ok(a.rating.score<0&&b.rating.score>0)
+  assert.equal(a.rating.dps,null)
+  assert.equal(a.rating.verdict,'部分评分')
+  near(b.rating.score,b.rating.defence*35/50)
+  assert.deepEqual({items,build},original)
+  assert.deepEqual(swap(items,build,{},0)[1].next,{右戒:0})
+  assert.equal(swap(items,build,{travel:0,defence:0})[0].rating.score,null)
+  assert.equal(weighted([[null,50],[10,0]]),null)
+  assert.equal(preferences({hit:-5,blink:200,element:'冰冻'}).hit,0)
+  assert.deepEqual(preferences({hit:-5,blink:200,element:'冰冻'}),ratingDefaults)
+  const heavy=item('双手剑','需求: 等级 90')
+  const blocked=swap([heavy,item('盾牌')],plan({主手:0}))[0]
+  assert.match(blocked.blocked,/双手剑/)
+  const future=swap([sword(),sword(),heavy],plan({主手:0,副手:1}))[0]
+  assert.deepEqual(future.next,{主手:2})
+  assert.equal(future.rating.verdict,'暂不可用')
+})
+
+test('跑图区分移速、攻速及冷却回复，双持按间隔平均，局部速度没有叠加两次',()=>{
+  const build=plan({主手:0,副手:1},[group(ids.blood)])
+  const items=[sword(1),sword(2),item('鞋子','移动速度提高 20%','攻击速度提高 10%','冷却回复速度提高 15%')]
+  const {before,rating:r}=swap(items,build,{walk:1,dash:1,blink:2})[0]
+  near(before.travel.dash,4/3)
+  near(r.walk,20);near(r.dash,10);near(r.blink,15);near(r.travel,15)
+  near(r.score,r.dps*0.5+r.travel*0.15)
+  assert.equal(swap(items,build,{dps:0,defence:0,walk:0,dash:0,blink:0})[0].rating.score,null)
+  const local=parseItem(sword(2).raw+'\n攻击速度提高 20%')
+  const v=swap([sword(1),local],plan({主手:0}),{walk:0,dash:1})[0]
+  near(v.rating.travel,100)
+  near(swap([item('腰带','冷却回复速度降低 15%')],plan(),{walk:0,blink:1})[0].rating.travel,-15)
+})
+
+test('位移受自身冷却限制，闪现读取有效等级、距离和辅助',()=>{
+  const blink={...group('BlinkReservationPlayer'),supports:['SupportCooldownRecoveryPlayer']}
+  const build=plan({主手:0},[group('RendingDashPlayer'),blink])
+  const gear=item('手套','攻击速度提高 40%','冷却回复速度提高 20%','所有法术技能等级 +2')
+  const {before,after,rating}=swap([sword(),gear],build,{walk:0,dash:1,blink:1,attackSkill:'0-RendingDashPlayer'})[0]
+  near(rating.dash,20)
+  near(before.travel.cooldown,4.1/1.3)
+  near(before.travel.distance,4.3)
+  near(after.travel.cooldown,4/1.5)
+  near(after.travel.distance,4.4)
+  near(rating.blink,(4.4/after.travel.cooldown*before.travel.cooldown/4.3-1)*100)
+})
+
+test('监听只接受单份完整物品卡，未鉴定不评分，无关文字和大批文本不解析',()=>{
+  const it=item('腰带','+12 生命上限')
+  assert.equal(readCandidate(it.raw.replaceAll('\n','\r\n')).category,'腰带')
+  for(const bad of ['口令','物品类别: 手套',it.raw+'\n'+it.raw,'a'.repeat(32769),it.raw.replace('--------','')])
+    assert.equal(readCandidate(bad),undefined)
+  const unknown=readCandidate(it.raw+'\n未鉴定')
+  assert.deepEqual(trials(baseline([unknown],plan(),defaults),0),[])
+  assert.equal(fingerprint(unknown),null)
+  assert.deepEqual(swap([item('其他')],plan()),[])
+})
+
+test('估价按赛季、模式、同基底同词缀和通货筛选，去重排除旧挂牌和离群值',()=>{
+  const now=Date.now(),m={league:'样本赛季',mode:'普通'}
+  const raw=n=>item('戒指','+'+n+' 生命上限').raw
+  const sample=(id,price,extra={})=>({...m,server:'国服',id,price,currency:'崇高石',at:new Date(now).toISOString(),raw:raw(60),...extra})
+  const match=fingerprint(parseItem(raw(50)))
+  const data=[sample('a',12),sample('b',10),sample('c',8),sample('d',0.5),sample('e',100),
+    sample('b',6,{at:new Date(now-1000).toISOString()}),sample('f',99,{server:'国际服'}),
+    sample('g',2,{at:new Date(now-lifetime-1).toISOString()}),sample('h',1,{currency:'神圣石'}),
+    sample('i',99,{league:'旧赛季'}),sample('j',99,{mode:'专家'}),sample('k',99,{raw:raw(61)}),
+    sample('l',99,{raw:raw(50).replace('生命','魔力')}),sample('m',-5),sample('n',99,{at:'2026-01-01'}),
+    sample('o',99,{raw:raw(50)+'\n已腐化'}),sample('p',99,{raw:raw(50).replace('测试','其他')})]
+  const list=importListings(data)
+  const result=valuation(list,m,match,now)
+  assert.equal(result.expired,1)
+  assert.equal(result.groups.length,2)
+  const [a,b]=result.groups
+  assert.deepEqual(a.estimate,{median:10,low:9,high:11})
+  assert.equal(a.count,3);assert.equal(a.excluded,2);assert.equal(b.estimate,null)
+  const next=manualQuotes(list,m,match,'崇高石','11，12 13',now)
+  const updated=valuation(next,m,match,now).groups
+  assert.equal(updated.find(g=>g.currency==='崇高石').estimate.median,12)
+  assert.equal(updated.find(g=>g.currency==='神圣石').count,1)
+  assert.throws(()=>manualQuotes(next,m,match,'崇高石','1 -3',now))
+  assert.deepEqual(valuation(next,m,match,now+lifetime+1).groups,[])
+  const name=n=>readCandidate(raw(50).replace('普通','传奇\n'+n))
+  assert.notEqual(fingerprint(name('甲')).key,fingerprint(name('乙')).key)
+})
+
+test('本机剪贴板流必须同源主动开启，只传物品卡，断开后释放监听进程',async t=>{
+  const watcher=new EventEmitter(),closed=once(watcher,'stop')
+  watcher.stdout=new PassThrough()
+  watcher.kill=()=>watcher.emit('stop')
+  let count=0
+  const server=app(undefined,null,()=>{count++;return watcher}).listen(0,'127.0.0.1')
+  t.after(()=>{server.closeAllConnections();server.close()})
+  await once(server,'listening')
+  const root='http://127.0.0.1:'+server.address().port
+  const ctrl=new AbortController()
+  const request=(origin,method='POST')=>fetch(root+'/api/gear-stream',{method,signal:ctrl.signal,
+    headers:{origin,'Content-Type':'application/json'}})
+  assert.equal((await request('https://foreign.invalid')).status,403)
+  assert.equal((await request(root,'GET')).status,405)
+  assert.equal(count,0)
+  const response=request(root)
+  for(const data of ['', '无关文本',sword().raw])watcher.stdout.write(Buffer.from(data).toString('base64')+'\n')
+  const reader=(await response).body.getReader()
+  let text=''
+  while(!text.includes('单手剑'))text+=new TextDecoder().decode((await reader.read()).value)
+  assert.equal(text,'{}\n'+JSON.stringify({item:sword().raw})+'\n')
+  ctrl.abort()
+  await closed
+  assert.equal(count,1)
+})
+
+async function waitFor(fn){
+  for(let i=0;i<100;i++){
+    if(fn())return
+    await new Promise(r=>setTimeout(r,20))
+  }
+  assert.fail('界面超时 '+fn)
+}
+test('成品网页实时重算、暂停、切方案、保留偏好，装备和存档不变',async t=>{
+  const page=readFileSync('装备解析器.html','utf8')
+  const {window:w}=new JSDOM(page,{url:'http://127.0.0.1:18742/#rating',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  const raw=encode(decode(encode({items:[sword(),item('戒指','+12 生命上限')],active:0,
+    plans:[plan({主手:0,左戒:1},[group(ids.blood)]),{name:'另一套',gear:{}}]})))
+  w.localStorage.setItem(storageKey,raw)
+  let events,signal
+  w.TextDecoder=TextDecoder
+  w.fetch=async(url,options)=>{
+    assert.equal(url,'/api/gear-stream')
+    signal=options.signal
+    return new Response(new ReadableStream({start(ctrl){events=ctrl}}))
+  }
+  const d=w.document,el=s=>d.querySelector(s)
+  w.eval(el('script').textContent)
+  const click=name=>[...d.querySelectorAll('button')].find(n=>n.textContent===name).click()
+  await waitFor(()=>el('.ratingInput'))
+  assert.equal(events,undefined)
+  click('开启剪贴板监听')
+  await waitFor(()=>events)
+  const send=text=>events.enqueue(new TextEncoder().encode(text))
+  const line=item=>JSON.stringify({item})+'\n'
+  const ring=item('戒指','+20 生命上限')
+  send('{}\n'+line('无关内容')+line(ring.raw))
+  await waitFor(()=>el('.ratingTabs'))
+  assert.equal(d.querySelectorAll('.ratingTabs button').length,2)
+  const first=el('.totalScore span').textContent
+  el('.ratingTabs button').click()
+  await waitFor(()=>el('.totalScore span').textContent!==first)
+  send(line(ring.raw))
+  const boots=item('鞋子','移动速度提高 20%')
+  const bytes=new TextEncoder().encode(line(boots.raw))
+  events.enqueue(bytes.slice(0,13));events.enqueue(bytes.slice(13))
+  await waitFor(()=>el('.ratingHero').textContent.includes('测试鞋子'))
+  assert.equal(el('.totalScore span').textContent,'+3%')
+  assert.equal(el('.ratingPage .weightLine'),null)
+  click('评分权重')
+  await waitFor(()=>el('.ratingDialog'))
+  click('冷却传送')
+  await waitFor(()=>el('.travelModes button:last-child').getAttribute('aria-pressed')==='true')
+  click('应用设置')
+  await waitFor(()=>el('.totalScore span').textContent==='+0.9%')
+  click('暂停监听')
+  await waitFor(()=>signal.aborted)
+  send(line(ring.raw))
+  assert.equal(w.localStorage.getItem(storageKey),raw)
+  const choose=v=>{el('#plan').value=v;el('#plan').dispatchEvent(new w.Event('change',{bubbles:true}))}
+  choose('1')
+  await waitFor(()=>el('.totalScore').textContent.includes('部分评分'))
+  assert.equal(el('.totalScore span').textContent,'+1.8%')
+  choose('0')
+  await waitFor(()=>el('.totalScore span').textContent==='+0.9%')
+  click('装备')
+  await waitFor(()=>!el('.ratingPage'))
+  click('装备评估')
+  await waitFor(()=>el('.ratingPage'))
+  assert.equal(el('.totalScore span').textContent,'+0.9%')
+  assert.equal(w.localStorage.getItem(storageKey),raw)
+})

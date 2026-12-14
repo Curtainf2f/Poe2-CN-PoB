@@ -1,0 +1,167 @@
+# 绳索袖带数据快照
+
+2026-12-13 采集。社区版 PoB 的数据版本以 manifest.json 中的提交为准，游戏补丁和国服样本客户端版本未知。客户端实物原文保存在 ../src/gloves.txt。
+
+- [社区 PoB 基底](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Bases/gloves.lua#L1552) 和 [词缀](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/ModItem.lua) 的原始节选在 source/。社区项目采用 MIT 许可，见 source/LICENSE.txt。物品数据原文件标注版权归 Grinding Gear Games。
+- [PoE2DB 基底](https://poe2db.tw/cn/Rope_Cuffs) 的护甲 13、能量护盾 6、等级 5、力量和智慧各 6 已作为脚本核对值。[力智手套](https://poe2db.tw/cn/Gloves_str_int) 的四组共 29 个等阶的候选摘录在 source/poe2db.json，去除 HTML 并保留词缀组、等级、类型、中文名和描述。
+- 基底标签按顺序匹配词缀的 weightKey 和 weightVal。脚本处理这四组单属性词缀，按上游 ID 映射解析器 statId，再按词缀组和等级与中文候选核对。sourceLevel 来自上游，sampleTier 来自国服原文，均不能单独证明国服最低物等。未收录项仍待确认。
+
+tiers.json 保存生命 9 阶、击败获得生命 8 阶、攻速 4 阶、火抗 8 阶。minLevel 取社区数据与 PoE2DB 一致的等级，tier 由每组物等降序排列得出。sampleVerified 仅代表国服样本名称、类型、标签、显示等阶和区间一致。mods.json 单独保留四条实物对应记录。筛选只判断基底、标签和物等，尚未涉及稀有度及组合冲突。
+
+在 Pob 目录用 Python 3.10 以上执行以下命令。常规构建直接读取已生成的数据，无需 Python 或联网。
+
+~~~powershell
+python scripts/catalog.py
+python scripts/catalog.py --check
+python tests/test_catalog.py
+pnpm build
+pnpm test
+~~~
+
+更新快照时同步修改脚本中的来源提交、日期和核对值。转换出现冲突时检查 report.json，修正后再构建。
+
+## V0.2.8 目标装备目录
+
+[workbench.json](workbench.json) 是编辑器实际使用的离线快照。原有的 bases、mods、tiers 及 manifest 文件保留给绳索袖带样本核对页。两个目录共用同一上游提交和许可，提交及采集日期也记在新目录中。
+
+| 数据范围 | 参考页 | 收录基底数 |
+| --- | --- | ---: |
+| 力智手套 | [Gloves](https://poe2db.tw/cn/Gloves_str_int) | 6 |
+| 戒指 | [Rings](https://poe2db.tw/cn/Rings) | 6 |
+| 项链 | [Amulets](https://poe2db.tw/cn/Amulets) | 5 |
+| 敏智鞋子 | [Boots](https://poe2db.tw/cn/Boots_dex_int) | 6 |
+| 力敏胸甲 | [Body Armours](https://poe2db.tw/cn/Body_Armours_str_dex) | 8 |
+| 力量头盔 | [Helmets](https://poe2db.tw/cn/Helmets_str) | 11 |
+| 短剑 | [One Hand Swords](https://poe2db.tw/cn/One_Hand_Swords) | 1 |
+
+[scripts/workbench.py](../scripts/workbench.py) 从社区 PoB 的 Bases 和 ModItem.lua 提取基底 ID、属性需求、面板、标签、词缀 ID 及适用权重。PoE2DB 提供中文名、描述、标签及各类型的常规词缀池。只转换脚本明确列出的属性。候选须按词缀组、等级、前后缀、数值及基底权重唯一匹配。显示等阶按各池物等降序排列，同一词缀 ID 在不同池的 T 级可能不同。21 组共 168 个独立词缀 ID，基底与可用等阶共有 3817 个组合。skipped 记录纳入转换范围却无法匹配的条目。
+
+[稀有度](https://poe2db.tw/cn/Item_Rarity)按常规装备检查前后缀数量，特殊机制尚未接入。物品等级与穿戴需求分开显示。短剑只核对了原始 6–9 和附加 1–5 后为 7–14 的样本。对应局部物伤按基底与附加值分别相加，面板不符时保留原值。护甲、能量护盾、闪避或武器攻速的局部修正不开放编辑。再生量步长暂按 0.1。数据来自不同来源，不能据此确认国服可制作性或推断未收录的词缀。
+
+常规运行和测试使用 JSON，无需重新下载。更新时用 Python 3.10 以上运行以下命令。第一条会拉取固定提交及当时的中文页面，缓存放在项目根目录的 .tmp/craft。第二条使用这份缓存复查。重新采集时请同步更新目录的采集日期和数据版本，复核来源差异与 skipped，再更新示例和测试。
+
+~~~powershell
+python scripts/workbench.py --fetch
+python scripts/workbench.py --check
+pnpm build
+pnpm test
+~~~
+
+实物存档沿用 v1 格式，包含模拟装备时自动输出 v2。每件模拟装备均保留可重新解析的文本快照、原始实物原文（如有）、草稿数值、目录版本和校验状态。导入时若遇历史版本或失效 ID，按历史快照展示并要求复核。如果移除或更改规则，务必更新数据版本。
+
+## V0.3.0 天赋数据
+
+[passives.json](passives.json) 由 [passives.py](../scripts/passives.py) 生成，采集日期为 2026-12-13，目录版本为 1.0-20261213。原始文件的 SHA-256 指纹见快照 sources。使用与装备数据相同的[社区 PoB 提交](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/TreeData/1_0)核对节点 ID、内部名称及变体前置，参考 [PassiveSpec](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Classes/PassiveSpec.lua) 的连通性和计点方式。社区项目许可见 [LICENSE.txt](source/LICENSE.txt)。游戏基础数据归 Grinding Gear Games 所有。
+
+[PoE2DB 天赋树](https://poe2db.tw/cn/passive-skill-tree/)的 1.0 数据用于坐标、连接、职业替换和词条。当前 data_cn.json 为英文，data_tw.json 提供繁中。职业及升华按[简中职业页](https://poe2db.tw/cn/Ascendancy_class)核对。[核心天赋](https://poe2db.tw/cn/Notable)和[基石天赋](https://poe2db.tw/cn/Keystone)按英文名称与数值匹配，唯一命中时采用简中条目。其他节点采用繁中转简，少量描述按英文翻译，并在界面注明。树版本号不能证明国服同步。点数分组参考[武器组天赋点](https://poe2db.tw/cn/Weapon_Set_Passive_Skill_Points)。
+
+快照共 4960 个节点，含 32 个起点、3220 个小型、1304 个核心、305 个属性、61 个珠宝孔和 38 个基石。保留 5665 条双向连接。忽略未开放职业占位、装饰性中心节点、仅涂油的孤立节点和已由变体替代的空白节点。为避免穿越其他职业或升华，不在图上连通不同升华与普通天赋。
+
+~~~powershell
+python scripts/passives.py --fetch
+python scripts/passives.py --check
+pnpm build
+pnpm test
+~~~
+
+第一次执行会使用网络，缓存放在项目根目录的 .tmp/tree。已有缓存时可省略 --fetch。Windows 使用系统繁简转换，其他系统需要 Python 的 OpenCC，结果可能有异体字差异。更新时先核对来源与版本、更新快照版本和示例并安排旧 ID 迁移，再发布单文件。
+
+## V0.5.0 技能和面板数据
+
+[gems.json](gems.json) 由 [gems.py](../scripts/gems.py) 生成。保留社区 PoB 的 [Gems.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Gems.lua) 中有明确等阶、能匹配[技能数据](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills)和中文条目的记录。只读取数据字段，不执行外部 Lua。未收录没有等阶的特殊条目。社区项目许可见 [LICENSE.txt](source/LICENSE.txt)，游戏基础数据归 Grinding Gear Games 所有。
+
+名称和标签参考 PoE2DB 的[技能宝石](https://poe2db.tw/cn/Skill_Gems)、[辅助宝石](https://poe2db.tw/cn/Support_Gems)和[精魂宝石](https://poe2db.tw/cn/Spirit_Gems)。6 个法术使用各自简中页面等级表的第一组击中伤害，并逐级交叉检查魔力消耗。数据日期为 2026-12-13，URL 及 SHA-256 在快照 sources 内。中文页面可能与客户端存在差异。
+
+属性常量、表达式筛选与精魂算法参考相同提交的 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua) 和 [CalcSetup、CalcPerform、CalcTools、CalcDefence](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules)。初版实现范围见 [V0.5 计算约定](../../Pob计划/归档/V0.4-技能与V0.5-属性计算.md)，当前范围见[计算边界](../README.md#计算边界)。
+
+首次下载用 `python scripts/gems.py --fetch`，已有缓存时运行 `python scripts/gems.py --check` 复查结构化数据和版本。缓存位于项目根目录的 .tmp/skills。站点 HTML 可能变化，指纹只记录生成当日的原始来源。若语义发生变化，更新版本、迁移和示例，再构建离线文件并执行测试。
+
+## V0.6.0 分类词条库
+
+[references.py](../scripts/references.py) 生成独立的 [references.json](references.json)，[reference.ts](../src/reference.ts) 将其与已有天赋、装备、宝石快照关联。参考数据不能扩大模拟器可用的词缀或伤害计算范围。
+
+- [PoE2DB 词缀目录](https://poe2db.tw/cn/Modifiers)下的 59 个装备及属性分类只读取常规前后缀。按生成类型、词缀组与简中数值模板分为 346 组。8,190 条部位与等阶记录含重复出现的词缀。生命药剂、魔力药剂和咒符的普通池都未提供正权重，保留参考记录并提示，不能据此推断可获得性。附魔、腐化等特殊池尚未收录。
+- 只有部位、前后缀、词缀名称、最低物等、数值均能对应现有做装目录的记录可试做。21 组、168 条可模拟等阶在各部位共匹配 600 次。试做使用所选基底和已验证等阶。未映射的记录展示来源数值，不推算 T 级。
+- 天赋取本地 1.0 快照的 4,928 个非起点节点，以节点编号区分同名效果，职业和升华替换单列。天赋树仍包含 32 个起点。
+- 简中宝石卡片与已有[主动宝石](https://poe2db.tw/cn/Skill_Gems)和[辅助宝石](https://poe2db.tw/cn/Support_Gems)快照按条目链接和中文名匹配。燃烧铭文和钙质碎片缺少中文卡片描述，按配套社区 PoB 数据翻译。部分辅助常数按已知内部属性转换为中文，其余留空。兼容列表按单独一对宝石初筛，将辅助连接到当前方案时还会检查已有连接。
+- 收藏使用单独的浏览器存储键，不改动存档格式。在线条目仅在主动点击对应链接时打开。
+
+本次快照日期为 2026-12-13。原始词缀目录与各分类页面的 SHA-256 见快照 hashes。重新生成时先准备上文的宝石和做装缓存，运行 `python scripts/references.py --fetch` 补齐缺失的分类页面。缓存位于项目根目录 .tmp/codexlib。已有缓存时运行 `python scripts/references.py --check` 校验结构化内容。刷新某个来源需先另行保留旧快照并替换对应缓存。生成新数据后运行 `pnpm build` 和 `pnpm test`。
+
+## V0.7.0 装备识别和技能扩展
+
+[extended.py](../scripts/extended.py) 延用现有 1.0 快照和上游许可，补充页面采集日期为 2026-12-14。先准备 references 和 gems 的缓存，再运行 `python scripts/extended.py --fetch`。新增缓存保存在项目根目录 .tmp/extended。运行 `python scripts/extended.py --check` 可离线复核结构化结果，页面指纹用于溯源。发布前运行 `pnpm build` 和 `pnpm test`。
+
+- [special.json](special.json) 收录 [PoE2DB 词缀目录](https://poe2db.tw/cn/Modifiers) 59 个分类中有数据的其他词缀池及物品卡，另补充 [手套](https://poe2db.tw/cn/Gloves)、[鞋子](https://poe2db.tw/cn/Boots)、[头盔](https://poe2db.tw/cn/Helmets)、[护甲](https://poe2db.tw/cn/Body_Armours)、[珠宝](https://poe2db.tw/cn/Jewels)。按来源类型、名称、文本、来源等级和词缀组合并相同记录并保留分类，18,615 条合为 5,742 条。其中 2,411 条来自传奇显式效果，1,336 条来自固有属性。含部分未翻译或隐藏的来源字段，不代表国服可以获得或模拟制作。
+- [affixes.ts](../src/affixes.ts) 使用常规与特殊目录的完整行模板，不凭数字猜等阶。高级词缀中的实值和范围分开保存，零数值或多参数效果保留全文。只把有明确作用域的属性用于合计，其他条目可查阅。国服「咒符栏」和数据库「咒符位」统一匹配。
+- [mechanics.json](mechanics.json) 从 [社区 PoB 技能数据](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills) 提取主效果、附加效果、形态、每级倍率、消耗、冷却、常数、品质字段、标记与直接数值列。省略的单级基础倍率按 100% 补全。旧版六法术逐级对照原命中表。中文技能说明补充参考 [充能挥砍](https://poe2db.tw/cn/Charged_Slash)、[闪电协调](https://poe2db.tw/cn/Lightning_Attunement)、[元素军械 I](https://poe2db.tw/cn/Elemental_Armament_I)、[战旗](https://poe2db.tw/cn/War_Banner) 等页面。数据库详情、原始字段和实际计算分开显示。
+- [damage.ts](../src/damage.ts) 以每个形态的单次直接击中为单位，按成品面板、额外点伤、转化与额外获得、提高与总增、暴击期望计算。双持规则参考 [双持](https://poe2db.tw/cn/Dual_Wielding)。当前精度约定见下文。
+- [extended.test.mjs](../tests/extended.test.mjs) 覆盖两类词条的原文、上下限和高级显示格式、两份 WeGame 示例、未知文字保留、双持截图、技能变更、形态和离线界面。
+
+## V0.7.1 国服双持面板校准
+
+- [浸血之刃](https://poe2db.tw/cn/Bloodied_Blade) 的 90% 基础攻速来自技能表。锁定的社区 PoB 数据缺少[演示版技能提示](https://lockit.gg/poe2/1-0/duelist/)中的额外攻击时间，生成脚本仅对打击补入 500 毫秒。先给武器间隔加上额外时间，再应用速度倍率。双持的武器间隔取两把武器每秒攻击次数的倒数的平均值。
+- 每只手先将各伤害类型的上下限四舍五入到整数，再相加并按面板暴击率算该手期望。各手期望分别保留两位小数后才取平均。攻击频率保留两位小数，攻击时间取其倒数并保留两位，秒伤乘法也使用该频率。以上为样本推定，国服等级 16 双持的浸血之刃打击、裂地斩裂缝、充能挥砍基本形态分别复现平均击中 59.98、36.15、80.88。技能表要求只显示平均伤害的形态不列每秒伤害。触发和隐藏使用数据的独立形态不推算频率。
+- 生成数据还需同一提交的 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua)，由 extended.py --fetch 下载到 .tmp/skills。提取同级普通怪物闪避和异常门槛、命中及点燃常量。命中值基础取 (等级 − 1) × 6 + [敏捷](https://poe2db.tw/cn/Dexterity) × 6，武器局部固定命中仅计入对应手。按[命中距离惩罚](https://poe2db.tw/cn/Accuracy)与 [CalcDefence](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcDefence.lua) 估算几率。近战展示 0 与 2.3 米，其他攻击展示 0 与 9 米，均为举例距离。
+- [点燃](https://poe2db.tw/cn/Ignite)展示单次非暴击的基础值。易燃强度按火焰伤害除以异常门槛再乘 20 估算百分比，每秒点燃伤害取火焰伤害的 20%，基础持续 5 秒。不累计点燃和易燃，不模拟目标防御与条件增益。测得的主副手命中值、距离命中率和点燃分项只在浸血之刃本次样本上逐项核对。
+
+## V0.8.0 移动速度、击中与击败效果
+
+- [基础移动速度](../src/character.ts)优先按 422 个中文基底匹配，未知基底按需求、防御和类别推定。胸甲与盾牌的基础惩罚先相加，忽略惩罚的装备或天赋可免除两项。依据 [护甲移动速度惩罚](https://poe2db.tw/cn/Armour_Movement_Penalties)、[覆皮之铠](https://poe2db.tw/cn/Fur_Plate) 和社区 PoB 的 [CalcDefence](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcDefence.lua)，以百分数为单位，取整前修正为 (100 − 惩罚) × (100 + 总提高) ÷ 100 − 100。
+- 国服 16 级样本中，装备和天赋合计提高 18%，胸甲惩罚 5%，未取整为 +12.1%，实机显示 +12.0%。当前实现对提高部分取整再扣基础惩罚，保留混合盾牌的 1.5% 惩罚。该取整顺序仅按这组截图推定，界面同时列出取整前数值。奔跑、技能动作、敌方减速和特殊替换规则不作常驻加成。
+- [晕眩积蓄](../src/damage.ts)按手和类型计算。基础倍率为 1 加适用提高之和，乘技能与辅助倍率。物理与玩家近战各乘 1.5，显示相对基础值的百分比修正。参考 [近战](https://poe2db.tw/cn/Melee) 和 [Stun](https://www.poe2wiki.net/wiki/Stun)。武器上的局部提高仅影响对应手。掉落物品稀有度按常驻修正计入，识别明确的提高、降低和禁止提高效果，不推算实际掉落数量。
+
+## V0.8.0 实战估算
+
+[battleRules.ts](../src/battleRules.ts) 处理目标、药剂、资源、战旗和威吓，[battle.ts](../src/battle.ts) 按各伤害来源的每秒击中次数求和。游戏面板沿用 V0.7.1 的单次击中规则。战斗条件只保存在当前页面，默认不触发药剂、咒符、近期击杀、招架、消耗球和战旗。目标的默认防御取自同级普通怪物表，抗性默认 0%，稀有度单独影响充能与荣耀。
+
+- 直接伤害对普通和暴击的物理均值分别计算[护甲减伤](https://www.poe2wiki.net/wiki/Armour)，元素与混沌按抗性减免。感电与易燃以平均击中和有效期内的预计次数计算，多个点燃或流血取有效的最强一层。参考[异常状态](https://poe2db.tw/cn/Ailments)、[元素异常状态阈值](https://poe2db.tw/cn/Elemental_Ailment_Threshold)与[流血](https://poe2db.tw/cn/Bleeding)。群体直击包含主目标，持续伤害只计主目标。
+- [就绪姿态](https://poe2db.tw/cn/Ready_Stance)、刀刃和沙盘重叠、招架与充能条件由使用者指定。浸血之刃双持的额外一次按主手计，爆炸以被击中的敌人数为限。裂地斩默认单把刀刃只充能一次。充能挥砍按可联动刀刃数估算覆盖。战旗按光环外命中频率计算荣耀，再用放置覆盖时间对光环内外结果加权。威吓单独计算冷却和可强化次数，联动时未模拟技能间争用时间与魔力。
+- [药剂](https://poe2db.tw/cn/Flasks)以成品回复量为起点，再应用角色提供的回复量和速度。按同种药剂效果结束后再使用、观察期内均匀获得充能估算。按[英文词条](https://poe2db.tw/us/Gain)将本样本生命药剂的击杀几率解释为药剂额外充能。咒符只在设定的受击时刻判定，未触发时不改变常驻抗性。
+- 估算采用连续使用的平均频率，忽略逐帧起手、动作中断、位置变化、敌人格挡和晕眩衰减。起始满魔并按期间总魔力约束频率。不同来源的触发顺序、同时命中的判定和其他技能的特殊消耗仍有误差。未支持的辅助、天赋或装备可在技能卡的「未计算的条目」核对。
+
+数据沿用同一提交的 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua) 与 [Bases](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Bases)。重新生成前先准备 workbench、gems 和 references 缓存，运行 `python scripts/extended.py --fetch` 补齐盾牌等来源，再运行 `python scripts/extended.py --check`、`pnpm build` 和 `pnpm test`。正常使用无需网络。
+
+## V0.9.0 怪物设置与词条收益
+
+2026-12-14 采集的简中 [PoE2DB 怪物表](https://poe2db.tw/cn/Monster)和 9 个具名首领页面生成 [monsters.json](monsters.json)。按 Metadata 区分剧情、地图和不同形态，共 17 项。使用首领本体抗性，避开下方幽魂保留和召唤物抗性。数值用作国服参考，未查到能逐项验证国服版本的官方怪物表。
+
+| 自动项 | 来源与实现 |
+| --- | --- |
+| 等级 | 通用怪跟随角色，上限 85。通用地图首领以 80 级为例，巅峰首领默认 82 级。具名目标取各页首个对应等级，吉恩诺狼形沿用同区域人形。选择的是怪物等级，不再按区域或掉落物等加级 |
+| 生命和护盾 | 等级基础生命乘形态生命倍率。普通、魔法、稀有、传奇的生命倍率依次为 1、2.48、8、29。护盾按未乘稀有度的形态生命乘资料中的护盾占比，再分别乘 1、1.21、2、5。仅作单阶段参考，未计入隐藏阶段倍率、额外词缀、地图和队伍人数 |
+| 护甲和闪避 | 沿用 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua) 等级表，乘以形态加成后取整。PoE2DB 总表的护甲列与详情页不同。例如 80 级总表列出 6867，按 PoB 的 4803 加 [吉恩诺伯爵](https://poe2db.tw/cn/Count_Geonor)人形 100% 得到 9606，与地图人形详情一致 |
+| 威力 | [威力](https://poe2db.tw/cn/Monster_Power)按一般怪基础 1 计算，依稀有度为 1、2、5、20，用于战吼、荣耀和药剂等。特殊怪物可覆盖 |
+| 两类阈值 | 异常阈值沿用独立等级表。晕眩和冻结阈值乘 1、1.26、2.25、6。参考 [PoB 配置](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/ConfigOptions.lua)，地图首领再乘 3.13、巅峰再乘 9.38。后两者是共用估算倍率 |
+| 抗性 | 通用怪不臆测额外抗性。通用地图与巅峰首领参考 PoB 的 30% 和 50% 三元素抗性，混沌为 0%。具名目标用本体数据替代，例如[惩罚者](https://poe2db.tw/cn/The_Executioner)、[亚曼拉](https://poe2db.tw/cn/Jamanra%2C_the_Abomination)、[灰烬仲裁官](https://poe2db.tw/cn/The_Arbiter_of_Ash) |
+
+物理直击按每手、每段的非暴击和暴击均值分别计算。[护甲减免](https://www.poe2wiki.net/wiki/Armour)为护甲 ÷（护甲 + 10 × 物理击中），与额外物理减免合计按怪物表上限 75% 处理。[护甲完全粉碎](https://poe2db.tw/cn/Armour_Break)清零护甲且物理击中承伤提高 25%，和感电等提高承伤相加。流血仅受额外物理减免影响，不吃护甲或完全粉碎增伤。承伤总降独立作用于直击和持续伤害。
+
+[曝露](https://poe2db.tw/cn/Exposure)先扣抗，魔法、稀有、传奇效果分别总降 15%、30%、50%。之后应用怪物 75% 抗性上限，再计算[穿透](https://poe2db.tw/cn/Resistance_Penetration)。默认穿透至多使正抗降到 0%，原有负抗保留。穿透不直接改变点燃伤害。普通装备与天赋的无条件全局穿透、限攻击穿透、武器限定穿透和[元素穿透辅助](https://poe2db.tw/cn/Elemental_Penetration)按来源分别处理。另计入已识别的对稀有或传奇击中、攻击、暴击伤害和异常几率词条。未模拟特殊负穿透、抗性反转或复杂条件。
+
+[火焰曝露](https://poe2db.tw/cn/Fire_Exposure)与[闪电曝露](https://poe2db.tw/cn/Lightning_Exposure)按本技能施加点燃、感电的概率和辅助持续时间估算覆盖，[冰霜曝露](https://poe2db.tw/cn/Cold_Exposure)按每秒冻结积蓄乘辅助持续时间近似，忽略冻结后的免疫窗口。手动勾选视为外部常驻曝露，和自动来源取较强值。以施加前的触发率估算，按有无曝露分别封顶、穿透后加权。感电按减免后闪电击中、易燃按减免前火焰击中估算，沿用 [CalcOffence](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcOffence.lua) 的区分。
+
+击杀时间按观察期的均值外推。[流血](https://poe2db.tw/cn/Bleeding)直接扣生命，[混沌伤害](https://poe2db.tw/cn/Chaos_Damage)以双倍消耗护盾。未模拟首击时点、阶段切换、无敌、终结、能量护盾充能或长时间魔力不足。每条词条试算都会重新检查命中、异常、魔力和战旗覆盖等。武器局部加成在简单情形下从成品数值反推，保留取整误差标记。多行词缀按行拆分测算。
+
+在 Pob 目录运行 `python scripts/monsters.py --fetch` 补齐项目根目录 `.tmp/monsters` 的资料缓存。已有缓存时 `python scripts/monsters.py --check` 校验结构化内容。原始页面的 SHA-256 保存在快照内。重新生成后运行 `pnpm build` 和 `pnpm test`。启动器直接读取更新后的单文件。
+
+## V0.10.0 装备评估
+
+[rating.ts](../src/rating.ts) 对每个合法槽位沿用 [assessment.ts](../src/assessment.ts) 的完整试穿结果。三个分项都以当前角色为基准，取相对变化百分比，乘以各自权重后除以参与计算的权重总和。分母为零时不报分。没有主技能时防御和跑图仍可比较，主技能因试穿失效时提示复核。
+
+- [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua) 的 1–100 级怪物命中、基础击中伤害和角色基础上限由 [extended.py](../scripts/extended.py) 提取。单击只按目标等级举例，未假定任何具体首领招式。怪物命中玩家参照 [CalcDefence.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcDefence.lua) 的 monsterHitChance。命中率按 1 − 0.95 × 闪避值 ÷（闪避值 + 4 × 命中值）取整到百分点。按副手面板格挡和已识别的天赋提高估算，基础上限 50%。
+- [平均承伤](https://poe2db.tw/cn/Evasion)按多次独立单属性击中估算。对每一类型用减免后单击伤害除以生命与护盾之和，[混沌](https://poe2db.tw/cn/Chaos_Damage)只计一半护盾。对所选类型取平均消耗比例，可再乘命中率和未格挡率。单击原伤除以平均消耗比例得到等效承伤量。忽略回复、伤害转移、偏转、特殊格挡、暴击、持续伤害以及多种伤害混合击中时的护盾结算顺序。
+- 一击线以满血满盾、没有闪避或格挡时恰好耗尽为界。非物理取有效生命池除以 1 − 有效抗性，抗性上限按 75%，保留负抗。物理按护甲 ÷（护甲 + 10 × 原伤）和玩家 90% 减免上限求解临界原伤。五类等概率时取其中最低一击线，分类型列出下降和跨过测试伤害的风险。结果未经国服逐项实测。
+- 跑图用移速倍率、攻击位移频率和冷却传送的相对变化加权。通用攻击按双持的平均间隔和全局速度估算。选定攻击位移组后按技能面板频率、自身冷却和已录入的最短使用时间取限制最严的一项。传送默认用冷却回复速度，启用[闪现](https://poe2db.tw/cn/Blink)时用 BlinkPlayer 的距离除以实际冷却。已计入冷却回复辅助，未模拟地图障碍、充能释放、资源、特定距离附加动作和技能间互相占用时间。
+- [valuation.ts](../src/valuation.ts) 只使用用户提供的国服样本。同赛季同模式下按挂牌 ID 去重，保留最近一次。严格匹配类别、稀有度、基底、传奇名称、已解析词缀组合和未匹配文字。面板攻速、暴击、品质、防御、伤害区间和各词缀数值允许相差 20%。同通货内剔除低于中位数三分之一或高于三倍的挂牌，剩余至少三条且上四分位数不超过下四分位数三倍才报价。样本筛选范围和评分权重都是项目估算规则。
+
+更新快照后可运行 `python scripts/extended.py --check`。Windows 剪贴板辅助进程与启动器共用 [Launcher.cs](../scripts/Launcher.cs)，修改后需运行 `powershell -File scripts/build-launcher.ps1`。自动回归见 [rating.test.mjs](../tests/rating.test.mjs)。
+
+## V0.11.0 技能连招
+
+[combo.ts](../src/combo.ts) 对每套试穿方案从同一初始条件重新排出动作。主目标秒伤等于观察期内完成的直击、震波、沙盘和持续伤害之和除以秒数。攻速、施放速度及自身增益在动作开始时取值，命中与敌人减益在结束时结算。每次使用扣除魔力，回复按当前战斗条件的平均每秒值计算，上限为角色魔力。普通输出动作等冷却和魔力。威吓与战旗跳过不可用的轮次。动作尚未结束也会消费魔力。
+
+- [沙暴斩](https://poe2db.tw/cn/Sand_Scour)和浸血之刃长按后按[就绪姿态](https://poe2db.tw/cn/Ready_Stance)计算，暂不另加长按或走位耗时。[充能挥砍](https://poe2db.tw/cn/Charged_Slash)按施放时姿态二选一，回旋与投射物共用本次动作时间。沙盘逐次排入时间线，狂怒球由使用者保证供应。未模拟埋藏之刃持续电击。
+- [威吓](https://poe2db.tw/cn/Intimidate)占用战吼时间并保留就绪，按技能等级、威力和目标数计算强化次数。震波由后续近战动作的命中触发，伤害列入威吓。敌人承伤提高与感电相加。按正常冷却，不消耗耐力球跳过冷却。此处只评估输出，敌人伤害暂降不计入常驻一击线。
+- [战旗](https://poe2db.tw/cn/War_Banner)按攻击命中期望值累计荣耀，放置时间取 [WarBannerPlayer](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills/act_str.lua#L21060) 的 0.5 秒基础值。假设放置打断就绪，持续期间角色在光环内。自定义效果在施放完成后生效，同类不叠加，有施放耗时则按打断就绪处理。
+- [comboHits.ts](../src/comboHits.ts) 在步骤间保留致盲、感电、点燃、流血、曝露等状态，按命中与触发概率估算，各类持续伤害取最强的有效来源。一次动作的多段同时结算，忽略段间间隔、投射物飞行、实际移动和目标死亡。战斗数据为本地模型估算，未在游戏中逐帧校验。回归样例见 [combo.test.mjs](../tests/combo.test.mjs)。

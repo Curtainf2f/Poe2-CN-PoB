@@ -1,0 +1,188 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js'
+import {search,detail} from '../assistant/reference.ts'
+import {build,items} from '../assistant/saves.ts'
+import {battle,gains} from '../assistant/combat.ts'
+import {swap,upgrades} from '../assistant/gear.ts'
+import {links} from '../assistant/supports.ts'
+import {planning} from '../assistant/tree.ts'
+import {decode} from '../src/plans.ts'
+import {baseline,assessSwap} from '../src/assessment.ts'
+import {defaults} from '../src/battleRules.ts'
+import {preset} from '../src/monster.ts'
+
+const run=(tool,args)=>tool.run(tool.inputSchema.parse(args))
+const script=fileURLToPath(new URL('../pob.mjs',import.meta.url))
+const file='Pob/examples/双持测试.json',example='Pob/examples/技能对比示例.json'
+const read=()=>readFileSync(new URL('../examples/双持测试.json',import.meta.url),'utf8')
+const ring='物品类别: 戒指\n稀有度: 普通\n测试戒指\n--------\n+50 生命上限'
+
+test('助手按部位、物等查询，详情按等级读宝石和兼容列表',()=>{
+  const mod={pool:'手套（力智）',itemLevel:5}
+  const r=run(search,{category:'mod',query:'生命上限',...mod})
+  const {tables}=run(detail,{key:r.rows[0].key,...mod})
+  assert.deepEqual(tables[0].rows.map(v=>v.name),['健壮的'])
+  assert.match(tables[0].rows[0].text,/10.*19/)
+  const arc=run(search,{category:'skill',query:'Arc',limit:1})
+  assert.equal(arc.rows[0].name,'电弧')
+  const gem=run(detail,{key:arc.rows[0].key,level:5,related:'快速施法',limit:1})
+  assert.equal(gem.requiredLevel,14)
+  assert.equal(gem.compatible.next,1)
+  assert.equal(gem.compatible.rows[0].name,'快速施法 I')
+  assert.throws(()=>run(detail,{key:arc.rows[0].key,level:1}),/最低等级/)
+  assert.throws(()=>run(search,{category:'mod',pool:'不存在'}),/未知属性分类/)
+})
+
+test('只打开项目存档，方案、装备编号从 1 开始，旧方案不会推断需求',()=>{
+  assert.throws(()=>run(build,{file:'Pob/../Pob/examples/双持测试.json'}),/pob_list/)
+  assert.throws(()=>run(build,{file:'Pob/package.json'}),/pob_list/)
+  assert.throws(()=>run(build,{file,plan:9}),/找不到方案/)
+  const second=run(build,{file:example,plan:2,passives:true})
+  assert.equal(second.stats.能量护盾上限,10)
+  assert.equal(second.passives.length,4)
+  assert.equal(run(build,{file:example,plan:second.source.name}).source.plan,2)
+  const found=run(items,{file,query:'戒指',limit:1})
+  assert.equal(found.total,2)
+  assert.equal(found.rows[0].item,4)
+  assert.equal(run(items,{file,item:4}).slot,'右戒')
+  const old=run(swap,{file:'Pob/examples/手套对比示例.json',item:2})
+  assert.equal(old.skill,null)
+  assert.equal(old.attributeGaps,null)
+  assert.equal(old.results[0].changes.find(r=>r.name==='生命上限').delta,8)
+  assert.match(old.results[0].notes.join(' '),/等级未设置/)
+})
+
+test('指定形态与首领复用相同循环，拒绝同名首领、无法计算的组与无效条件',()=>{
+  const args={file,skill:'充能挥砍',part:'投射物',target:'剧情 亚曼拉',conditions:{projectiles:2,seconds:25}}
+  const result=run(battle,args)
+  const lib=decode(read()),plan=lib.plans[lib.active]
+  const c={...defaults,...preset('PerennialKing'),...args.conditions}
+  const base=baseline(lib.items,plan,c,plan.skills.groups[2],2)
+  assert.equal(result.rotation.dps,base.active.sim.total)
+  assert.equal(result.target.level,31)
+  assert.equal(result.skill.part,'投射物')
+  const rows=run(gains,{...args,kind:'trial',amount:3,limit:3}).rows
+  assert.ok(rows.length===3&&rows[0].delta>=rows[1].delta)
+  assert.ok(run(gains,{...args,kind:'equipped'}).total>0)
+  assert.throws(()=>run(battle,{file,target:'亚曼拉'}),/目标不唯一/)
+  assert.throws(()=>run(battle,{file,skill:'战旗'}),/没有可计算/)
+  assert.throws(()=>run(battle,{...args,part:10}),/找不到技能形态/)
+  for(const conditions of [{seconds:0},{seconds:true},{grade:3},{armour:-1},{misspelled:true}])
+    assert.throws(()=>run(battle,{file,conditions}),/战斗条件/)
+})
+
+test('辅助试算排除同组冲突，单独替换与原组对比',()=>{
+  const args={file:example,skill:'电弧',query:'快速施法'}
+  const add=run(links,args)
+  assert.equal(add.total,0)
+  assert.match(add.excluded.rows.find(s=>s.name==='快速施法 II').reason,/同组/)
+  const next=run(links,{...args,replace:1,maxTier:4})
+  assert.equal(next.replacing,'快速施法 I')
+  assert.equal(next.rows[0].name,'快速施法 II')
+  assert.equal(next.rows[0].delta,next.rows[0].dps-add.skill.dps)
+  assert.throws(()=>run(links,{...args,replace:2}),/找不到/)
+  assert.deepEqual(run(build,{file:example}).skills[0].supports,['快速施法 I'])
+})
+
+test('试穿原文逐槽重算，保留装备需求、评分、冲突与连带变化，不改库和存档',()=>{
+  const original=read(),lib=decode(original),plan=lib.plans[lib.active]
+  const {results}=run(swap,{file,raw:ring,skill:1,resistGoal:50})
+  assert.deepEqual(results.map(t=>t.slot),['左戒','右戒'])
+  assert.notEqual(results[0].damage.to,results[1].damage.to)
+  assert.equal(results[0].affected[0].to,'候选')
+  assert.equal(results[0].gaps.冰霜抗性,50-results[0].changes.find(r=>r.name==='冰霜抗性').to)
+  const high=run(swap,{file,raw:ring+'\n需求: 等级 90\n需求: 力量 80'})
+  assert.ok(high.results.every(r=>r.rating.verdict==='暂不可用'))
+  assert.ok(high.results.every(r=>r.attributeGaps.力量===80-high.stats.力量))
+  const two=run(swap,{file,raw:'物品类别: 双手剑\n稀有度: 普通\n测试\n--------\n物品等级: 1'})
+  assert.equal(two.results[0].affected.find(r=>r.slot==='副手').to,null)
+  assert.equal(two.results[0].damage.to,null)
+  const worn=run(swap,{file,item:4,slot:'左戒',skill:1})
+  const start=baseline(lib.items,plan,defaults,plan.skills.groups[0])
+  const gear={...plan.gear,左戒:3}
+  delete gear.右戒
+  assert.equal(worn.results[0].damage.to,assessSwap(start,gear).damage.to)
+  assert.throws(()=>run(swap,{file,raw:ring+'\n未鉴定'}),/未鉴定/)
+  assert.throws(()=>run(swap,{file,raw:ring+'\n'+ring}),/完整/)
+  assert.throws(()=>run(swap,{file,raw:ring,item:1}),/选择一项/)
+  assert.throws(()=>run(swap,{file,item:4,slot:'主手'}),/槽位/)
+  assert.equal(run(upgrades,{file,skill:1}).total,0) // This example has no spare items.
+  assert.equal(read(),original)
+})
+
+test('规划按武器组、技能形态和本阶段预算筛选，目标支持目录原名、职业名及 ID',()=>{
+  const original=read()
+  const query={file,skill:'充能挥砍',part:'投射物',target:'剧情 亚曼拉'}
+  const args={...query,points:1,allocation:'weapon2'}
+  const plan=run(planning,{...args,nodes:['交错打击','固守战场']})
+  assert.equal(plan.source.mode,2)
+  assert.equal(plan.skill.group,3)
+  assert.equal(plan.skill.dps,run(battle,{...query,mode:2}).rotation.dps)
+  assert.equal(plan.routes.length,2)
+  const [cross,defence]=plan.routes
+  assert.deepEqual(cross.steps.map(s=>s.id),[4377,45488])
+  assert.equal(cross.availableSteps,1)
+  assert.equal(cross.shortfall,1)
+  assert.equal(cross.stage.damage.from,plan.skill.dps)
+  assert.equal(cross.stage.counts.second,1)
+  assert.equal(cross.full.counts.second,2)
+  assert.ok(!('route' in cross.full)&&!('route' in cross.stage))
+  assert.equal(defence.name,'无法触及')
+  for(const key of [56910,'passive:56910','Untouchable','无法触及'])
+    assert.deepEqual(run(planning,{...args,nodes:[key]}).routes[0],defence)
+  const full=run(planning,{...args,points:2,nodes:[45488]}).routes[0]
+  assert.deepEqual(full.stage,cross.full)
+  assert.equal(full.full,undefined)
+  assert.equal(plan.goal,'weighted')
+  assert.equal(plan.sort,'manual')
+  assert.equal(cross.stage.cost,1)
+  assert.equal(cross.full.cost,2)
+  assert.equal(cross.full.perPoint,cross.full.score/2)
+  assert.ok(!('scoring' in cross))
+  const auto=run(planning,{file,points:2,limit:1,goal:'damage',skill:'浸血之刃'})
+  assert.equal(auto.routes.length,1)
+  assert.ok(auto.routes[0].stage.damage.percent>0)
+  assert.throws(()=>run(planning,{...args,weights:{dps:-1}}))
+  assert.throws(()=>run(planning,{...args,weights:{attackSkill:'不存在'}}),/位移组/)
+  assert.throws(()=>run(planning,{...args,sort:'perStep'}))
+  assert.throws(()=>run(planning,{...args,nodes:['攻击速度']}),/同名/)
+  assert.throws(()=>run(planning,{...args,nodes:['固守战场',56910]}),/重复/)
+  assert.throws(()=>run(planning,{...args,nodes:[999999]}),/无效天赋编号/)
+  assert.throws(()=>run(planning,{...args,mode:1}),/相同武器组/)
+  assert.throws(()=>run(planning,{...args,allocation:'ascendancy'}),/升华/)
+  assert.throws(()=>run(planning,{...args,skill:'战旗',part:undefined}),/无法计算/)
+  assert.equal(read(),original)
+})
+
+test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin 一致',async()=>{
+  const client=new Client({name:'pob-query-tests',version:'1'})
+  const args={file:example,plan:1,skill:'电弧'}
+  const cmd=spawnSync(process.execPath,[script,'battle','-'],{input:JSON.stringify(args),encoding:'utf8',windowsHide:true})
+  assert.equal(cmd.status,0,cmd.stderr)
+  try{
+    await client.connect(new StdioClientTransport({command:process.execPath,args:[script,'--mcp']}))
+    const {tools}=await client.listTools()
+    assert.equal(tools.length,11)
+    assert.ok(tools.every(t=>t.annotations.readOnlyHint&&!t.annotations.openWorldHint))
+    const call=(name,args)=>client.callTool({name:'pob_'+name,arguments:args})
+    assert.ok((await call('list',{})).structuredContent.saves.some(s=>s.file===example))
+    assert.equal((await call('battle',{...args,unknown:true})).isError,true)
+    assert.equal((await call('build',{file:'../private.json'})).isError,true)
+    const output=await call('battle',args)
+    assert.deepEqual(output.structuredContent,JSON.parse(cmd.stdout))
+    assert.equal(output.structuredContent.panel.panelDps.toFixed(2),'38.86')
+    assert.equal((await call('build',{file,mode:2})).structuredContent.source.mode,2)
+    assert.equal((await call('build',{file})).structuredContent.source.mode,1)
+    const tree=await call('tree',{file,points:2,weights:{dps:0,defence:0,travel:100},sort:'total',skill:'浸血之刃'})
+    assert.equal(tree.structuredContent.sort,'total')
+    assert.equal(tree.structuredContent.weights.travel,100)
+    assert.equal(tree.structuredContent.routes[0].score,tree.structuredContent.routes[0].stage.travel.walk)
+    assert.equal(tree.structuredContent.routes[0].shortfall,0)
+    assert.equal(tree.structuredContent.routes[0].name,'交错打击')
+  }finally{await client.close()}
+})

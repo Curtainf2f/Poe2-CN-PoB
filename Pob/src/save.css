@@ -1,0 +1,20 @@
+.saveArea{border-bottom:1px solid #343f4b;padding:0 0 10px;margin-bottom:10px}
+.saveLine,.saveInfo,.saveButtons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.saveLine{justify-content:space-between}
+.saveInfo{min-width:0;max-width:100%;color:#c8d3dd}
+.saveInfo strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(42vw,420px)}
+.saveInfo .saveKind{font-weight:600}
+.saveInfo .saveLamp{width:8px;height:8px;background:#80d4b4;box-shadow:0 0 0 3px #254238;border-radius:50%;margin:0 5px 0 4px}
+.saveLamp.dirty{background:#ebc78c;box-shadow:0 0 0 3px #4f402a}
+.saveLamp.error{background:#ff988d;box-shadow:0 0 0 3px #54302b}
+.plans .saveInfo small{margin:0 0 0 4px}
+.saveButtons .primary{min-width:70px}
+.saveArea .saveNotice{color:#edc88a}
+.slotForm{margin-top:10px}
+@media(max-width:650px){
+ .saveButtons{width:100%}
+ .saveButtons button{flex:auto;padding-inline:9px}
+ .saveInfo strong{max-width:55vw}
+ .saveButtons button:first-child:nth-last-child(4){order:4;flex-basis:100%}
+}
+.saveArea .saveNotice button{margin-left:6px;font-size:12px;padding:2px 8px}

@@ -1,0 +1,288 @@
+import {useMemo,useState} from 'react'
+import {campaignBonus} from './campaign'
+import {TreeMap} from './TreeMap'
+import {TreeRoutes} from './TreeRoutes'
+import {active,allocate,attributes,bonuses,changeAsc,changeRole,chooseEffect,counts,emptyRoute,kinds,
+  node,nodeText,paths,profession,prune,refund,resolve,roles,tree,treeVersion,
+  type Mode,type Passive,type Route} from './passives'
+import type {Library} from './plans'
+import {weapons} from './equipment'
+import {summarize} from './totals'
+import './tree.css'
+
+const modes=['共享','武器组 Ⅰ','武器组 Ⅱ']
+const filters=['全部','核心','基石','珠宝','已点亮']
+const normalize=(s:string)=>s.toLowerCase().replace(/\s+/g,'')
+const modeName=(r:Route,id:number)=>node(id).branch?'升华':modes[r.weapons[id]??0]
+
+function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Library,locate:(id:number)=>void}){
+  const {totals,extra}=bonuses(route,mode,weapons(library.items,library.plans[library.active].gear))
+  const {role}=profession(route)
+  const gear=summarize(library.items,library.plans[library.active].gear).totals
+  const {mods}=campaignBonus(library.plans[library.active].campaign)
+  const stats=[gear.strength,gear.dexterity,gear.intelligence]
+  return <div className="nodeSummary">
+    <div className="line"><h2>属性小计</h2><small>{modes[mode]}</small></div>
+    <div className="triad">{attributes.map((key,i)=>{
+      const base=role.attributes[i],bonus=totals.get(key)??0,story=mods[key]??0
+      return <div key={key} title={'基础 '+base+'，装备 '+stats[i]+'，天赋 '+bonus+'，剧情 '+story}>
+        <small>{key}</small><strong>{base+stats[i]+bonus+story}</strong>
+        <small>{base} + {stats[i]} + {bonus} + {story}</small>
+      </div>
+    })}</div>
+    <small>基础 + 装备 + 固定天赋，未套用倍率</small>
+    <h4>天赋加成</h4>
+    {!totals.size&&<small>暂无可直接相加的属性</small>}
+    {[...totals].map(([key,n])=><div className="bonus" key={key}>
+      {key.replace(/%$/,'')}<strong>{n>0?'+':''}{n}{key.endsWith('%')?'%':''}</strong>
+    </div>)}
+    {!!extra.length&&<details className="otherEffects">
+      <summary>含未计入效果的节点 · {extra.length}</summary>
+      {extra.map(e=><button key={e.id} onClick={()=>locate(e.id)}>{resolve(route,e.id).name}
+        <small>{e.lines.join('，')}</small></button>)}
+    </details>}
+  </div>
+}
+
+export function TreePlanner({library,update,initialNode,saveCopy}:{
+  library:Library,update:(route:Route)=>void,initialNode?:number,saveCopy:(next:Library)=>void
+}){
+  const plan=library.plans[library.active]
+  const r=useMemo(()=>plan.route??emptyRoute(),[plan.route])
+  const {role,asc}=profession(r)
+  const [branch,setBranch]=useState(!!(initialNode&&node(initialNode).branch===asc?.branch&&asc))
+  const ascView=branch&&!!asc
+  const start=ascView?asc.start:role.start
+  const [mode,setMode]=useState<Mode>((initialNode&&r.weapons[initialNode])||0)
+  const [query,setQuery]=useState('')
+  const [filter,setFilter]=useState('全部')
+  const [limit,more]=useState(40)
+  const [picked,pick]=useState<number|undefined>(initialNode)
+  const [attr,attribute]=useState(0)
+  const [option,setOption]=useState<number>()
+  const [focus,center]=useState({id:initialNode??0})
+  const [past,undo]=useState<Route[]>([])
+  const [future,redo]=useState<Route[]>([])
+  const [panel,tab]=useState<'detail'|'summary'>('detail')
+  const [planning,planRoutes]=useState(false)
+  const amount=counts(r)
+  const selected=new Set(r.ids)
+  const map=useMemo(()=>paths(r,mode,ascView),[r,mode,ascView])
+  const nodes=useMemo(()=>[...tree.values()].filter(n=>
+    n.branch===(ascView?asc.branch:undefined)&&(!n.variant||r.choices[n.variant[0]]===n.variant[1])
+  ).map(n=>resolve(r,n.id)),[r,ascView,asc])
+  const search=normalize(query)
+  const results=useMemo(()=>{
+    const list=nodes.filter(n=>{
+      if(n.kind==='start') return false
+      if(filter==='已点亮'&&!r.ids.includes(n.id)) return false
+      if(filter!=='全部'&&filter!=='已点亮'&&filter!==kinds[n.kind])return false
+      if(!search) return filter!=='全部'||n.kind==='notable'||n.kind==='key'
+      return normalize([n.name,n.en,node(n.id).name,node(n.id).en,...n.stats,...n.englishStats??[],kinds[n.kind],r.jewels[n.id]??'',
+        ...(n.options??[]).flatMap(o=>o.stats),String(n.id)].join(' ')).includes(search)
+    })
+    const rank=(n:Passive)=>search?([n.name,n.en,node(n.id).name,node(n.id).en].some(s=>normalize(s)===search)?0:normalize(n.name).includes(search)?1:2):0
+    return list.sort((a,b)=>rank(a)-rank(b)||(map.distance.get(a.id)??9999)-(map.distance.get(b.id)??9999)||a.id-b.id)
+  },[nodes,filter,search,map,r])
+  const hits=useMemo(()=>new Set(search||filter!=='全部'&&filter!=='已点亮'?results.map(n=>n.id):[]),[results,filter,search])
+  const current=nodes.find(n=>n.id===picked)??resolve(r,start)
+  const id=current.id,lit=selected.has(id),trail=map.to(id)
+  const isRoot=current.kind==='start'
+  const cost=map.distance.get(id)
+  const afterRefund=lit?refund(r,id):null
+  const removed=afterRefund?r.ids.filter(i=>!afterRefund.ids.includes(i)):[]
+  const listed=trail.length?trail:lit?removed:r.ids.filter(k=>!!node(k).branch===ascView)
+  const intermediate=trail.filter(i=>resolve(r,i).options&&i!==id)
+  const attributeCount=trail.filter(i=>node(i).kind==='attribute').length
+  const over=amount.total>r.budget+amount.granted
+  function select(id:number,move=false){
+    pick(id);setOption(undefined);tab('detail')
+    if(move)center({id})
+  }
+  function locate(id:number){
+    if(node(id).branch&&!asc)return
+    if(r.weapons[id])setMode(r.weapons[id])
+    setBranch(!!node(id).branch);select(id,true)
+  }
+  function resetUI(asc=false){
+    pick(undefined);center({id:0});setQuery('');setFilter('全部');setOption(undefined)
+    more(40);setBranch(asc);tab('detail')
+  }
+  function commit(next:Route){
+    undo([...past.slice(-49),r]);redo([]);update(next)
+  }
+  function history(back:boolean){
+    const from=back?past:future
+    if(!from.length)return
+    const next=from.at(-1)!
+    undo(back?past.slice(0,-1):[...past,r])
+    redo(back?[...future,r]:future.slice(0,-1))
+    update(next);resetUI(ascView&&!!next.asc)
+  }
+  function changeClass(value:string){
+    if(r.ids.length&&!window.confirm('切换职业会清空当前天赋路线，保留装备。可撤销。'))return
+    commit(changeRole(r,value));setMode(0);resetUI()
+  }
+  function ascend(value:string){
+    const next=changeAsc(r,value)
+    if(next.ids.length<r.ids.length&&!window.confirm('切换升华将移除 '+(r.ids.length-next.ids.length)+' 个相关节点。可撤销。'))return
+    commit(next);resetUI(!!value)
+  }
+  function choose(value:number){
+    if(!lit){setOption(value);return}
+    const next=chooseEffect(r,id,value)
+    if(next.ids.length<r.ids.length&&!window.confirm('更换选项会移除依赖原选项的节点，继续吗？'))return
+    commit(next)
+  }
+  function toggle(){
+    if(afterRefund)commit(afterRefund)
+    else if(trail.length)commit(allocate(r,id,mode,attr,option))
+  }
+  function clear(){
+    const kept=prune({...r,ids:r.ids.filter(k=>!!node(k).branch!==ascView)})
+    if(window.confirm('清空当前'+(ascView?'升华':'普通天赋及武器组')+'路线？将移除 '+(r.ids.length-kept.ids.length)+' 个节点，可撤销。')){
+      commit(kept);resetUI(ascView)
+    }
+  }
+  const need=current.requires?.filter(k=>!selected.has(k)||!active(r,k,mode))??[]
+  const locked=need.length?'需先点亮 '+need.map(k=>resolve(r,k).name).join('、'):
+    current.parent?'同一组选项只能选择一个，请先退回其他选项。':'当前路径受前置节点或武器组限制。'
+  const finder=(focused:number,chooseNode:(id:number)=>void)=>(
+      <section className="finder">
+        <div className="finderTop">
+          <div className="segments">
+            <button aria-pressed={!ascView} onClick={()=>resetUI()}>普通天赋</button>
+            <button disabled={!asc} title={asc?'查看当前升华':'先在顶部选择升华'} aria-pressed={ascView} onClick={()=>resetUI(true)}>升华天赋</button>
+          </div>
+          <input type="search" aria-label="搜索天赋" placeholder="名称、效果、英文或编号" value={query}
+            onChange={e=>{setQuery(e.target.value);more(40)}}
+            onKeyDown={e=>{if(e.key==='Enter'&&results.length)chooseNode(results[0].id)}}/>
+          <div className="kindFilter">{filters.map(f=><button key={f} aria-pressed={filter===f}
+            onClick={()=>{setFilter(f);more(40)}}>{f}</button>)}</div>
+          <div className="line"><small>{!search&&filter==='全部'?'附近核心与基石':'匹配节点'} · {results.length}</small><small>新增点数</small></div>
+        </div>
+        <div className="treeResults" key={filter+query+start}>
+          {results.slice(0,limit).map(n=><button key={n.id} data-node={n.id} aria-pressed={n.id===focused} onClick={()=>chooseNode(n.id)}>
+            <i className={'marker '+n.kind}/>
+            <div>{n.name}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small>{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small></div>
+            <span>{selected.has(n.id)?'✓':map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>
+          </button>)}
+          {results.length>limit&&<button className="more" onClick={()=>more(limit+60)}>显示更多</button>}
+          {!results.length&&<div className="quiet">当前树与筛选条件下没有匹配节点</div>}
+        </div>
+      </section>
+  )
+  const switcher=<div className="segments treeSwitch">
+    <button aria-pressed={!planning} onClick={()=>planRoutes(false)}>手动加点</button>
+    <button aria-pressed={planning} onClick={()=>planRoutes(true)}>路线规划</button>
+  </div>
+  if(planning)return <TreeRoutes key={r.role+'-'+r.asc+'-'+start} library={library} r={r} mode={ascView?0:mode}
+    setMode={setMode} start={start} nodes={nodes} distance={map.distance} hits={hits} finder={finder}
+    switcher={switcher} initial={trail.length?id:undefined} attr={attr} option={option} save={saveCopy}/>
+  return <>
+    <section className="treeControls">
+      {switcher}
+      <label>职业<select value={r.role} onChange={e=>changeClass(e.target.value)}>
+        {roles.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>
+      <label>升华<select value={r.asc} onChange={e=>ascend(e.target.value)}>
+        <option value="">未选择</option>
+        {role.asc.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+      </select></label>
+      <div className="pointScale">
+        <label>普通 <strong className={over?'loss':''}>{amount.total}</strong> /
+          <input type="number" aria-label="普通天赋预算" min="1" max="999" key={r.budget} defaultValue={r.budget}
+            onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+            onBlur={e=>{
+              const n=e.target.valueAsNumber
+              if(Number.isInteger(n)&&n>=1&&n<=999&&n!==r.budget)commit({...r,budget:n})
+              else e.target.value=String(r.budget)
+            }}/>
+        </label>
+        {!!amount.granted&&<small>+{amount.granted}</small>}
+        <label>升华 <strong className={amount.asc>8?'loss':''}>{amount.asc}</strong> / 8</label>
+        <label>珠宝孔 <strong>{amount.sockets}</strong></label>
+      </div>
+      <div className="history">
+        <button disabled={!past.length} onClick={()=>history(true)}>撤销</button>
+        <button disabled={!future.length} onClick={()=>history(false)}>重做</button>
+        <button disabled={!r.ids.some(i=>!!node(i).branch===ascView)} onClick={clear}>清空{ascView?'升华':'路线'}</button>
+      </div>
+    </section>
+    <div className="planner">
+      {finder(id,locate)}
+      <TreeMap route={r} mode={mode} nodes={nodes} start={start} selected={id} hits={hits} trail={trail}
+        focus={focus} distance={map.distance} select={i=>select(i)}/>
+      <section className="inspector">
+        <div className="allocation">
+          <div className="segments">{modes.map((name,i)=><button key={name}
+            disabled={ascView&&i!==0} aria-pressed={i===(ascView?0:mode)} onClick={()=>setMode(i as Mode)}>
+            {name} <span>{[amount.shared,amount.first,amount.second][i]}</span></button>)}</div>
+          <small>{ascView?'升华由两个武器组共享':'普通点数 = 共享 + 较多的武器组点数'}</small>
+          {(over||amount.asc>8)&&<em>已超出规划预算</em>}
+        </div>
+        <div className="inspectorTabs">
+          <button aria-pressed={panel==='detail'} onClick={()=>tab('detail')}>节点详情</button>
+          <button aria-pressed={panel==='summary'} onClick={()=>tab('summary')}>属性汇总</button>
+        </div>
+        {panel==='summary'?<Results route={r} mode={ascView?0:mode} library={library} locate={locate}/>:<>
+          <div className="nodeTitle">
+            <small>{kinds[current.kind]}{lit?' · '+modeName(r,id):''}　#{id}</small>
+            <h3>{current.name}</h3><small>{current.en}</small>
+          </div>
+          <div className="nodeActions">
+            {isRoot?<div className="guide">
+              {id===start?'从搜索结果或图中选择一个节点，预览新增路线。':'其他职业的起点不能作为途经节点。'}
+              <small>拖动画布平移，滚轮缩放。「路线」可以查看整条规划路径。</small>
+            </div>:<>
+              {nodeText(current,r.choices[id]??option??current.options?.[0].id).map((text,i)=><div className="effect" key={i}>{text}</div>)}
+              {current.options&&<label>节点选项
+                <select aria-label="节点选项" value={r.choices[id]??option??current.options[0].id} onChange={e=>choose(+e.target.value)}>
+                  {current.options.map((o,i)=><option key={o.id} value={o.id}>{i+1} · {o.stats.join('，')}</option>)}
+                </select></label>}
+              {current.kind==='socket'&&<label>珠宝备注
+                <input key={id+':'+(r.jewels[id]??'')} aria-label="珠宝备注" disabled={!lit} maxLength={120} defaultValue={r.jewels[id]??''}
+                  placeholder={lit?'填写名称或计划词缀':'点亮后可记录珠宝'} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+                  onBlur={e=>{
+                    if(e.currentTarget.value.trim()===(r.jewels[id]??''))return
+                    commit({...r,jewels:{...r.jewels,[id]:e.currentTarget.value.trim()}})
+                  }}/></label>}
+              {(!!attributeCount||lit&&current.kind==='attribute')&&<>
+                <small>{lit?'此节点的属性':'沿途 '+attributeCount+' 个属性节点，每个 +5'}</small>
+                <div className="segments">{attributes.map((key,i)=><button key={key} aria-pressed={(lit?r.choices[id]:attr)===i}
+                  onClick={()=>lit?choose(i):attribute(i)}>{key}</button>)}</div>
+              </>}
+              {current.specialCost&&<em>此节点的特殊点数规则待核对，暂按 1 点计。</em>}
+              {!!intermediate.length&&<small>沿途的多选节点默认采用第一项，点亮后可逐个调整。</small>}
+              {!lit&&cost===undefined?<em>{locked}</em>:<>
+                {lit&&removed.length>1&&<em>将一并退回 {removed.length-1} 个依赖节点</em>}
+                <button className={lit?'nodeApply loss':'nodeApply primary'} onClick={toggle}>
+                  {lit?'退回 '+removed.length+' 个节点':'点亮路线 · +'+cost+' 点'}</button>
+                {!!trail.length&&<button className="nodeApply" onClick={()=>planRoutes(true)}>规划此路线</button>}
+              </>}
+              <small className="nodeOrigin">{current.kind==='socket'||current.kind==='attribute'?'通用节点':current.cn?'PoE2DB 简中':current.fallback?'英文参考译文 · 待核对':'繁中转简 · 译名待核对'}</small>
+              {!!current.englishStats?.length&&<details key={id} className="originalEffects"><summary>英文效果</summary>
+                {nodeText(current,r.choices[id]??option??current.options?.[0].id,true).map((s,i)=><div key={i}>{s}</div>)}
+              </details>}
+              {need.map(k=><button className="prereq" key={k} onClick={()=>locate(k)}>定位 · {resolve(r,k).name}</button>)}
+            </>}
+          </div>
+          <div className="routeList">
+            <h4>{trail.length?'预览路线':lit?'将退回':'本树已点亮'} · {listed.length}</h4>
+            {listed.map((k,i)=><button key={k} onClick={()=>locate(k)}>
+              <span>{i+1}</span>{resolve(r,k).name}{node(k).kind==='attribute'?' · '+attributes[r.choices[k]??attr]:''}
+              <small>{node(k).branch?'升华':r.weapons[k]?modes[r.weapons[k]]:kinds[node(k).kind]}</small>
+            </button>)}
+            {!r.ids.length&&!trail.length&&<small>天赋路线将跟随当前方案保存。</small>}
+          </div>
+        </>}
+      </section>
+    </div>
+    <details className="treeNotes"><summary>数据范围与点数说明 · 天赋树 {treeVersion} · {tree.size.toLocaleString()} 个节点（含起点）</summary>
+      <div>节点与职业差异取自社区 PoB 和 PoE2DB 的 1.0 数据。部分译名由繁中转换，国服版本待核对。点数预算可改，超额只提示。起点与升华互斥子选项不重复计点。</div>
+      <div>武器组仅规划天赋分支。暂未校验角色任务、特殊点数转换、额外武器组或分组资格。珠宝只记录插槽备注。属性汇总只计算已识别加成，未应用条件、转化、特殊倍率和珠宝效果。</div>
+      <a href="https://poe2db.tw/cn/passive-skill-tree/" target="_blank" rel="noreferrer">天赋数据</a>
+      <a href="https://poe2db.tw/cn/Ascendancy_class" target="_blank" rel="noreferrer">升华数据</a>
+    </details>
+  </>
+}

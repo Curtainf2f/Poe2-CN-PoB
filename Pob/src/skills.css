@@ -1,0 +1,115 @@
+.skillPage{font-variant-numeric:tabular-nums}
+.skillPage .movementNote{padding:11px 16px;background:#192730;line-height:1.6}
+.movementStat strong,.movementNote strong{color:#91dfcf;white-space:nowrap}
+.skillPage input,.skillPage select{background:#101820;color:#f1d399;padding:6px 9px;border:1px solid #5c574d;border-radius:6px;color-scheme:dark;font:inherit;max-width:100%}
+.skillPage input[type=number]{width:78px;margin-left:8px}
+.skillPage input[type=checkbox]{accent-color:#e4be7a;margin-right:6px}
+.skillPage label{color:#b3c1cb;cursor:pointer}
+.skillPage details small,.skillPage .gemIntro small,.skillPage .gemRow span small,.skillPage .hitCard>small,.reserveBox small{display:block;margin-top:4px}
+.skillPage .skillTools{flex-direction:row}
+.spiritBar b{font:inherit;color:#afdcf0;background:none;padding:0}
+.skillTools{padding:13px 18px;margin-bottom:14px;gap:20px;background:linear-gradient(95deg,#26272a,#1c242d 55%,#182833)}
+.skillTools strong{font-size:17px;margin-right:auto}
+.spiritBar{width:clamp(240px,27vw,440px);max-width:100%;margin-left:12px}
+.spiritBar .line{justify-content:space-between}
+.spiritBar>div+div{height:5px;background:#0d131c;border-radius:3px;margin-top:7px}
+.spiritBar i{display:block;border-radius:3px;height:100%;background:#6dc5d7;transition:width .2s}
+.skillGrid{display:grid;grid-template-columns:minmax(225px,.77fr) 1.45fr 1.12fr;gap:14px;align-items:start}
+.skillPage button:disabled{opacity:.6}
+.skillPage .gemRow{width:100%;display:flex;align-items:center;text-align:left;gap:14px;padding:12px 18px;border:0;border-bottom:1px solid #303b46;border-radius:0;background:#192029;color:#dae3ee}
+.gemRow>span:nth-child(2){flex:1;min-width:0}
+.skillPage .gemRow>small{max-width:42%}
+.gemRow>button{font-size:12px}
+.skillPage button[aria-pressed=true]{background:#373027;border-color:#957449;color:#f1cf91}
+.skillPage .gemRow[aria-pressed=true]{box-shadow:inset 3px 0 #e7c07a}
+.gemIcon{display:inline-block;flex:0 0 15px;height:19px;clip-path:polygon(50% 0,100% 36%,78% 82%,50% 100%,20% 82%,0 36%);background:conic-gradient(from -30deg,#fff8,currentColor,#10141a66,currentColor,#fff8),currentColor}
+.gemIcon.hollow{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);height:16px;display:flex;align-items:center;justify-content:center}
+.hollow:after{content:"";background:#18222e;width:6px;height:6px;transform:rotate(45deg)}
+.gemIcon.c1{color:#ee7562}.gemIcon.c2{color:#60d8a8}.gemIcon.c3{color:#619eea}
+.skillPage .pending{color:#edc47d}
+.skillPage .groupList .skillSummary{color:#acbfff;font-variant-numeric:tabular-nums}
+.hitCard details.pending{padding:5px 8px;background:#dec28d0b;border-left:2px solid #806745}
+.hitCard details.pending small{line-height:1.55;color:#d6c7ad}
+.gemIntro,.reserveBox,.hitCard{padding:14px 19px;background:#151c24;border-bottom:1px solid #33404d}
+.gemIntro .line{margin:13px 0}
+.reserveBox{background:#1a2b33}
+.reserveBox .line{margin-bottom:5px}
+.hitCard{background:linear-gradient(120deg,#29282a,#19212c 67%);border-top:1px solid #394550}
+.hitCard{background:linear-gradient(130deg,#171b20,#11171d 80%);font-variant-numeric:tabular-nums}
+.hitCard>.line{justify-content:space-between}
+.hitCard>.line select{max-width:min(100%,210px)}
+.breakdown{margin:14px 0 12px}
+.breakdown h4,.skillData h4{color:#efd8a6;font-size:16px;margin:0 0 5px;padding:0 0 4px;border-bottom:1px solid #665739}
+.breakdownRow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 8px;color:#d9c9a9;font-size:14px;line-height:1.45}
+.breakdownRow:nth-child(odd){background:#d4c3950a}
+.breakdownRow strong{color:#acbfff;font:600 15px Consolas,monospace;white-space:nowrap}
+.critical .breakdownRow strong{color:#efd395}
+.skillData h4{font-size:14px;margin-top:10px}
+.skillData small{display:block;margin:5px 0;white-space:pre-line}
+.skillData pre{max-height:290px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 Consolas,monospace;color:#bfceda}
+.skillData details{margin:8px 0}
+.skillData summary{cursor:pointer}
+.skillPage section,.refDetail{min-width:0}
+main.treePage .plans select{width:min(400px,32vw);min-width:0}
+@media(max-width:840px){main.treePage .plans select{width:min(300px,70vw)}}
+.hitCard details{padding:11px 0 0}
+.hitCard summary,.skillPage summary{margin:0;color:#d7b87f}
+.skillPage .dbLink{display:inline-block;font-size:13px;background:none;border:0;padding:0;color:#a5c8e4}
+.filterBox{padding:12px 16px;background:#10171e;border-bottom:1px solid #303c49}
+.filterBox input[type=search]{width:100%;outline-color:#a78456}
+.filterBox label{display:block;margin-top:8px;font-size:13px}
+.gemScroll,.groupList{overflow-y:auto;max-height:clamp(320px,100vh - 410px,780px);scrollbar-color:#4f6375 #171e26;scrollbar-width:thin}
+.groupList{max-height:clamp(370px,100vh - 280px,910px)}
+.groupList nav{background:#191f26;position:sticky;top:0;z-index:1}
+.gemFinder nav{padding:12px 15px;gap:6px}
+.gemFinder nav small{margin-left:auto}
+.panelGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.damageOverview,.damageNumbers{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
+.damageOverview{padding:14px 18px;justify-content:space-between}
+.damageOverview small{display:block;margin-top:3px}
+.damageOverview .line{gap:8px;font-size:13px}
+.damageNumbers>div{padding-left:22px;border-left:1px solid #3b4856}
+.damageNumbers strong{font:600 22px/1.4 Consolas,monospace}
+.damageNumbers>div:first-child strong{color:#efcd94}
+.damageNumbers>div:nth-child(3) strong{font-size:17px}
+.damagePreview footer{padding-top:0;color:#edc392}
+.ratingPage.usageSettings{display:block;border-top:1px solid #37414d;padding:14px 4px}
+.usageSettings .comboPanel>.line{padding:0 14px}
+.usageSettings .comboPanel>.line label{max-width:100%}
+.usageSettings .comboPanel>.line select{min-width:88px}
+.usageSettings .comboPanel input[type=number]{margin:0;width:74px}
+@media(min-width:1120px){
+ .usageSettings .comboStep{display:grid;grid-template-columns:minmax(355px,35%) minmax(0,1fr);align-items:center;gap:20px}
+ .usageSettings .comboHead+.comboOptions{margin-top:0}
+ .usageSettings .comboAdd{max-width:520px}
+}
+.characterStats{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}
+.characterStats th,.characterStats td{font-weight:400;padding:8px 12px;border-bottom:1px solid #2c3541}
+.characterStats th:first-child,.characterStats td:first-child{text-align:left;padding-left:18px}
+.characterStats th,.characterStats tr:nth-child(2n){color:#b8c7d4;background:#151b22}
+.statScroll{overflow-x:auto}
+@media(max-width:1060px){
+ .skillGrid{grid-template-columns:1fr 1fr}
+ .groupList{grid-column:1/-1;max-height:196px}
+ .groupList button.gemRow{display:inline-flex;width:50%}
+ .spiritBar{margin:0;flex:auto}
+ .skillTools{gap:12px}
+ .pageTabs{margin-left:0}
+ header .pageTabs button{min-width:0}
+}
+@media(max-width:740px){
+ .damageOverview{padding:12px}
+ .damageNumbers{flex-basis:100%;gap:8px 18px}
+ .damageNumbers>div{padding-left:0;border:0}
+ .damageNumbers strong{font-size:19px}
+ .skillGrid{grid-template-columns:1fr}
+ .groupList button.gemRow{width:100%}
+ .skillPage nav{gap:8px;padding:12px}
+ .skillTools{padding:14px}
+ header .pageTabs{order:3;flex-basis:100%;width:100%;margin:0}
+ header .pageTabs button{flex:auto;min-width:0;padding-inline:4px}
+ .gemScroll{max-height:365px}
+ .skillPage .gemRow{padding:12px}
+ .skillPage footer{padding:12px}
+ .skillPage .characterStats :is(td,th){padding:7px 10px}
+}

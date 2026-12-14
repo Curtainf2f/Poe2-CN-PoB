@@ -1,0 +1,77 @@
+[
+  {
+    "id": "FireResist1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "name": "幼龙之",
+    "group": "FireResistance",
+    "type": "suffix",
+    "statId": "fire_resistance",
+    "label": "火焰抗性",
+    "tags": [
+      "元素",
+      "火焰",
+      "抗性"
+    ],
+    "sampleTier": 8,
+    "sourceLevel": 1,
+    "min": 6,
+    "max": 10,
+    "unit": "percent",
+    "description": "火焰抗性 +(6—10)%"
+  },
+  {
+    "id": "IncreasedLife1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "name": "健壮的",
+    "group": "IncreasedLife",
+    "type": "prefix",
+    "statId": "maximum_life",
+    "label": "生命上限",
+    "tags": [
+      "生命"
+    ],
+    "sampleTier": 9,
+    "sourceLevel": 1,
+    "min": 10,
+    "max": 19,
+    "unit": "flat",
+    "description": "+(10—19) 生命上限"
+  },
+  {
+    "id": "LifeGainedFromEnemyDeath1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "name": "成功之",
+    "group": "LifeGainedFromEnemyDeath",
+    "type": "suffix",
+    "statId": "life_on_kill",
+    "label": "击败获得生命",
+    "tags": [
+      "生命"
+    ],
+    "sampleTier": 8,
+    "sourceLevel": 1,
+    "min": 4,
+    "max": 6,
+    "unit": "flat",
+    "description": "每击败一名敌人获得 (4—6) 点生命"
+  },
+  {
+    "id": "IncreasedAttackSpeed1",
+    "baseId": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+    "name": "技巧之",
+    "group": "IncreasedAttackSpeed",
+    "type": "suffix",
+    "statId": "attack_speed_increased",
+    "label": "攻击速度提高",
+    "tags": [
+      "攻击",
+      "速度"
+    ],
+    "sampleTier": 4,
+    "sourceLevel": 1,
+    "min": 5,
+    "max": 7,
+    "unit": "percent",
+    "description": "攻击速度提高 (5—7)%"
+  }
+]

@@ -1,0 +1,125 @@
+import {battle} from './battle.ts'
+import type {Conditions,Profile} from './battleRules.ts'
+import {character,round} from './character.ts'
+import {skills,type Link} from './gems.ts'
+import {slots,type Item} from './equipment.ts'
+import {elements,type Stat} from './affixes.ts'
+import type {Library} from './plans.ts'
+import {affectsDamage} from './totals.ts'
+
+type Simulation=ReturnType<typeof battle>
+export type Gain={label:string,delta:number,percent:number|null,local?:boolean}
+function gain(label:string,before:number,after:number,local=false):Gain{
+  const delta=after-before
+  return {label,delta,percent:before>0?delta*100/before:null,local}
+}
+
+// Every candidate starts from the same profile, including resource limits,
+// per-hand rounding, banner coverage and ailment uptime.
+export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simulation,amount:number){
+  if(!sim.base)return []
+  const attack=sim.base.hit.attack,kind=attack?'攻击':'法术'
+  const result:Gain[]=[]
+  function test(label:string,profile:Profile){
+    const next=battle(g,profile,c,choice)
+    if(next.base)result.push(gain(label,sim.total,next.total))
+  }
+  const inc=(name:string,n=amount,unit='%')=>{
+    const skillStats=new Map(p.skillStats),key=name+unit
+    skillStats.set(key,(skillStats.get(key)??0)+n)
+    test(name+' +'+n+unit,{...p,skillStats})
+  }
+  inc('伤害')
+  const gem=skills.get(g.id)!
+  if(sim.base.hit.level<40){
+    const tag=gem.tags.includes('近战')?'近战':gem.tags.includes(kind)?kind:''
+    const key='技能等级:'+tag
+    const skillStats=new Map(p.skillStats)
+    skillStats.set(key,(skillStats.get(key)??0)+1)
+    test('所有'+tag+'技能等级 +1',{...p,skillStats})
+  }
+  inc(kind+'速度')
+  inc('暴击率')
+  inc('暴击伤害加成')
+  if(attack){
+    inc('命中值')
+    inc('命中值',amount*10,'')
+  }
+  const types=sim.byType.map(d=>d.element)
+  if(types.some(e=>e!=='物理'&&e!=='混沌')){
+    inc('元素伤害')
+    inc('元素穿透')
+  }
+  if(types.includes('闪电'))inc('感电几率')
+  if(c.grade>=2)inc('对稀有或传奇击中伤害')
+  if(c.grade===3)inc('对传奇暴击伤害加成')
+  for(const el of types){
+    inc(el+'伤害')
+    if(el!=='物理'&&el!=='混沌')inc(el+'穿透')
+  }
+  inc('冷却回复速度')
+  for(const element of elements){
+    const roll={value:amount,min:null,max:null}
+    const stat:Stat={statId:'trial',raw:'',element,scope:attack?'attack':'spell',low:roll,high:roll,unit:'range'}
+    test(kind+'附加 '+amount+' '+element+'伤害',{...p,equipment:{...p.equipment,added:[...p.equipment.added,stat]}})
+  }
+  return result.sort((a,b)=>b.delta-a.delta)
+}
+
+// Local weapon affixes are already baked into the imported panel. Invert
+// only simple cases, and mark those estimates separately from global stats.
+function undoLocal(item:Item,s:Stat){
+  const id=s.statId,stats=item.mods.flatMap(m=>m.stats)
+  if(s.scope==='weapon'&&s.element&&s.low&&s.high){
+    const d=item.damage[s.element]
+    if(!d||item.unknownElements.length||item.quality||stats.some(a=>a.statId==='mod:'+s.element+'伤害提高#%'))return false
+    const min=d.min-s.low.value,max=d.max-s.high.value
+    if(min<0||min>max)return false
+    item.damage[s.element]={...d,min,max}
+    if(s.element==='物理')item.physicalDamage=item.damage.物理!
+    if(!max)delete item.damage[s.element]
+    return true
+  }
+  if(!s.value||stats.filter(a=>a.statId===id).length!==1)return false
+  const mult=1+s.value/100
+  if(mult<=0)return false
+  if(id==='attack_speed_increased'&&item.attacksPerSecond)item.attacksPerSecond=round(item.attacksPerSecond/mult)
+  else if(id==='critical_chance_increased'&&item.criticalChance)item.criticalChance=round(item.criticalChance/mult)
+  else if(id==='mod:物理伤害提高#%'&&item.damage.物理&&!item.quality){
+    const d=item.damage.物理
+    item.damage.物理=item.physicalDamage={...d,min:Math.round(d.min/mult),max:Math.round(d.max/mult)}
+  }else return false
+  return true
+}
+
+export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,choice:number,sim:Simulation){
+  const rows:Gain[]=[],skipped:string[]=[]
+  const gear=library.plans[library.active].gear
+  const excluded=new Map(p.excluded.map(e=>[e.stat,e.code]))
+  for(const slot of slots){
+    const index=gear[slot],item=index==null?undefined:library.items[index]
+    if(index==null||!item||item.flask)continue
+    for(const m of item.mods)for(const s of m.stats){
+      const label=slot+' · '+s.raw.trim()
+      const reason=excluded.get(s)
+      const local=reason==='damage'||reason==='weapon'
+      // Leave non-offensive stats out, but show supported zero gains (e.g. capped accuracy).
+      if(!affectsDamage(s)){
+        if(reason==='unknown')skipped.push(label)
+        continue
+      }
+      const copy={...item,damage:{...item.damage}}
+      if(local?!undoLocal(copy,s):!!reason||!s.statId){
+        skipped.push(label)
+        continue
+      }
+      copy.mods=item.mods.map(mod=>mod===m?{...mod,stats:mod.stats.filter(a=>a!==s)}:mod)
+      const items=library.items.slice()
+      items[index]=copy
+      const next=battle(g,character({...library,items}),c,choice)
+      if(next.base)rows.push(gain(label,next.total,sim.total,local))
+      else skipped.push(label)
+    }
+  }
+  return {rows:rows.sort((a,b)=>b.delta-a.delta),skipped}
+}

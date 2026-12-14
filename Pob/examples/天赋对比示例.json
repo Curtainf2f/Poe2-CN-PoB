@@ -1,0 +1,48 @@
+{
+  "format": "pob-cn",
+  "version": 3,
+  "entries": [],
+  "plans": [
+    {
+      "name": "决斗者 · 防御 5 点",
+      "gear": {},
+      "route": {
+        "version": "1.0-20261213",
+        "role": "Duelist",
+        "asc": "",
+        "ids": [
+          59779,
+          97,
+          52442,
+          34061,
+          56910
+        ],
+        "choices": {},
+        "weapons": {},
+        "jewels": {},
+        "budget": 5
+      }
+    },
+    {
+      "name": "决斗者 · 攻击 5 点",
+      "gear": {},
+      "route": {
+        "version": "1.0-20261213",
+        "role": "Duelist",
+        "asc": "",
+        "ids": [
+          59915,
+          97,
+          14254,
+          13081,
+          44605
+        ],
+        "choices": {},
+        "weapons": {},
+        "jewels": {},
+        "budget": 5
+      }
+    }
+  ],
+  "active": 0
+}

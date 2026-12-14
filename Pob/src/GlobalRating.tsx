@@ -1,0 +1,182 @@
+import {createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
+import {Scenario} from './BattlePanel'
+import {elements} from './affixes'
+import {emptyLoadout,type Loadout} from './gems'
+import {combat} from './mechanics'
+import {resolveMonster} from './monster'
+import {movementSkills,preferences,ratingDefaults,type Preferences} from './rating'
+import './globalRating.css'
+
+const key='pob.cn.rating.2'
+const legacy='pob.cn.rating.1.'
+type Stored=Omit<Preferences,'attackSkill'>&{attackSkills:Record<string,string>}
+function read(k:string){
+  try{
+    const value=JSON.parse(localStorage.getItem(k)??'null')
+    if(value&&typeof value==='object'&&!Array.isArray(value))return value
+  }catch{}
+}
+function load(planKey:string){
+  const saved=read(key)
+  let old
+  if(!saved){
+    old=read(legacy+planKey)
+    // The active build may have never been rated. Keep an existing custom
+    // preset in that case, without copying its skill selection to this build.
+    if(!old)try{
+      for(const k of Object.keys(localStorage).sort()){
+        if(k.startsWith(legacy)&&(old=read(k)))break
+      }
+    }catch{}
+  }
+  const {attackSkill,...shared}=preferences(saved??old)
+  const attackSkills:Record<string,string>={}
+  for(const [id,value] of Object.entries(saved?.attackSkills??{})){
+    if(id.startsWith('[')&&typeof value==='string')attackSkills[id]=value
+  }
+  return {value:{...shared,attackSkills},migrate:!!old}
+}
+
+const Rating=createContext({opts:ratingDefaults,open:()=>{},failed:false})
+export const useRating=()=>useContext(Rating)
+
+export function RatingProvider({children,loadout}:{children:ReactNode,loadout?:Loadout}){
+  const {planKey,c}=useContext(Scenario)
+  const [initial]=useState(()=>load(planKey))
+  const [saved,set]=useState<Stored>(initial.value)
+  const [failed,fail]=useState(false)
+  const [editing,edit]=useState(false)
+  const opts=useMemo(()=>{
+    const {attackSkills,...shared}=saved
+    const attackSkill=attackSkills[planKey]??preferences(read(legacy+planKey)).attackSkill
+    return {...shared,attackSkill}
+  },[saved,planKey])
+  function persist(value:Stored){
+    try{localStorage.setItem(key,JSON.stringify(value));fail(false)}catch{fail(true)}
+  }
+  useEffect(()=>{
+    if(initial.migrate)persist(initial.value)
+  },[initial])
+  useEffect(()=>{
+    function sync(event:StorageEvent){
+      if(event.key!==key&&event.key!==null)return
+      set(load(planKey).value)
+      fail(false)
+    }
+    window.addEventListener('storage',sync)
+    return ()=>window.removeEventListener('storage',sync)
+  },[planKey])
+  function apply(next:Preferences){
+    const {attackSkill,...shared}=preferences(next)
+    const attackSkills=attackSkill===opts.attackSkill?saved.attackSkills:{...saved.attackSkills,[planKey]:attackSkill}
+    const value={...shared,attackSkills}
+    set(value)
+    persist(value)
+    edit(false)
+  }
+  return <Rating.Provider value={{opts,failed,open:()=>edit(true)}}>
+    {children}
+    {editing&&<Settings key={planKey} loadout={loadout??emptyLoadout()} apply={apply} close={()=>edit(false)}
+      hit={combat.monsterDamage[resolveMonster(loadout?.level??1,c).level-1]}/>}
+  </Rating.Provider>
+}
+
+const axes=[['dps','输出'],['defence','生存'],['travel','跑图']] as const
+function Ratio({o}:{o:Preferences}){
+  return <span className="scoreRatio" aria-hidden="true">
+    {axes.map(([k])=><span key={k} className={k} style={{flex:o[k]}}/>)}
+  </span>
+}
+
+export function RatingButton(){
+  const {opts,open,failed}=useRating()
+  return <button className="ratingButton" aria-haspopup="dialog" onClick={open}
+    title={failed?'本次修改未保存':axes.map(([k,name])=>name+' '+opts[k]).join(' · ')}>
+    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+      <path d="M2 5h4m4 0h8M2 15h8m4 0h4"/><circle cx="8" cy="5" r="2"/><circle cx="12" cy="15" r="2"/>
+    </svg>评分权重{failed&&<em>未保存</em>}
+  </button>
+}
+
+export function RatingSummary(){
+  const {opts,open,failed}=useRating()
+  return <div className="ratingSummary">
+    <span>全局权重</span>
+    {axes.map(([k,name])=><span className={k} key={k}>{name} {opts[k]}</span>)}
+    <Ratio o={opts}/>
+    <button aria-haspopup="dialog" onClick={open}>调整权重</button>
+    {failed&&<em>存储不可用，设置仅在本次打开期间有效。</em>}
+  </div>
+}
+
+function Settings({hit,loadout,apply,close}:{hit:number,loadout:Loadout,apply:(o:Preferences)=>void,close:()=>void}){
+  const {opts}=useRating()
+  const [o,set]=useState(opts)
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const el=dialog.current!
+    if(el.showModal)el.showModal()
+    else el.open=true
+    return ()=>el.close?.()
+  },[])
+  function change(patch:Partial<Preferences>){set(current=>({...current,...patch}))}
+  const choices=movementSkills(loadout)
+  const modes=[['步行',100,0,0],['攻击位移',30,70,0],['冷却传送',30,0,70]] as const
+  const total=o.dps+o.defence+o.travel,travel=o.walk+o.dash+o.blink
+  function slider(key:'dps'|'defence'|'travel'|'oneShot'|'walk'|'dash'|'blink',label:string){
+    const update=(n:number)=>change({[key]:Math.max(0,Math.min(100,Math.round(n)))})
+    return <div key={key} className={'weightLine '+key}>
+      <label htmlFor={'score-'+key}>{label}</label>
+      <input id={'score-'+key} aria-label={label+'滑块'} type="range" min="0" max="100" value={o[key]}
+        onChange={e=>update(+e.target.value)}/>
+      <input aria-label={label+'权重'} type="number" min="0" max="100" value={o[key]}
+        onFocus={e=>e.target.select()} onChange={e=>update(+e.target.value)}/>
+    </div>
+  }
+  return <dialog ref={dialog} className="ratingDialog" aria-labelledby="ratingTitle" onCancel={close}
+    onClick={e=>{if(e.target===dialog.current)close()}}>
+    <form onSubmit={e=>{e.preventDefault();if(total&&(!o.travel||travel))apply(o)}}>
+      <div className="weightHeading">
+        <h2 id="ratingTitle">全局评分权重</h2>
+        <button type="button" aria-label="关闭评分权重" onClick={close}>×</button>
+      </div>
+      <div className="weightBody">
+        <small>同一浏览器入口下，所有存档和方案的装备评估、天赋树综合推荐共用这些设置。</small>
+        <Ratio o={o}/>
+        {axes.map(([k,name])=>slider(k,name))}
+        {total?<small>按比例加权，无需凑足 100。无法计算的分项不参与评分。</small>:<em role="alert">请至少设置一项正权重。</em>}
+        <div className="weightDetails">
+          <div>
+            <h3>生存条件</h3>
+            {slider('oneShot','一击线')}
+            <small>最低一击线 {o.oneShot}% · 平均承伤 {100-o.oneShot}%</small>
+            <label>伤害类型<select value={o.element} onChange={e=>change({element:e.target.value as Preferences['element']})}>
+              <option value="全部">五类等概率</option>{elements.map(el=><option key={el}>{el}</option>)}
+            </select></label>
+            <label>单击原伤<input type="number" min="1" max="1000000000" placeholder={'自动 '+hit} value={o.hit||''}
+              onChange={e=>change({hit:+e.target.value})}/></label>
+            <label><input type="checkbox" checked={o.avoid} onChange={e=>change({avoid:e.target.checked})}/>平均承伤计入闪避、格挡</label>
+          </div>
+          <div>
+            <h3>跑图方式</h3>
+            <div className="travelModes">{modes.map(([label,walk,dash,blink])=>
+              <button type="button" key={label} aria-pressed={walk===o.walk&&dash===o.dash&&blink===o.blink}
+                onClick={()=>change({walk,dash,blink})}>{label}</button>)}</div>
+            {slider('walk','移动速度')}{slider('dash','攻击速度')}{slider('blink','冷却回复')}
+            {!!o.travel&&!travel&&<em role="alert">请分配跑图方式的权重。</em>}
+            {!!choices.length&&<label>位移技能（仅当前方案）<select value={o.attackSkill} onChange={e=>change({attackSkill:e.target.value})}>
+              <option value="">通用攻速</option>
+              {choices.map(s=><option key={s.key} value={s.key}>{s.name} · 第 {s.index+1} 组</option>)}
+            </select></label>}
+            {o.attackSkill&&!choices.some(s=>s.key===o.attackSkill)&&<em>原位移组已变更，暂按通用攻速估算。</em>}
+          </div>
+        </div>
+      </div>
+      <div className="weightActions">
+        <button type="button" onClick={()=>set(ratingDefaults)}>恢复默认</button>
+        <button type="button" onClick={close}>取消</button>
+        <button className="primary" disabled={!total||!!o.travel&&!travel}>应用设置</button>
+      </div>
+    </form>
+  </dialog>
+}

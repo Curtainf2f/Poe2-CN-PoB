@@ -1,0 +1,279 @@
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {active,kinds,node,nodeText,resolve,type Mode,type Passive,type Route} from './passives'
+
+type View={x:number,y:number,zoom:number}
+type Frame={w:number,h:number}
+type Scene={
+  route:Route,mode:Mode,nodes:Passive[],start:number,selected:number,trail:number[],
+  hits:Set<number>,distance:Map<number,number>,focus:{id:number,fitTrail?:boolean},select:(id:number)=>void,
+  preview?:{step:number,available:number,choices:Route['choices']}
+}
+const modes=['#f4ca80','#68d5ed','#ce9efc']
+const icons=[
+  [/火焰|点燃|燃烧/,'#ff9269','M0 -8 Q9 0 4 5 Q0 9 -5 4 Q-8 0 -4 -4 L-3 0 Q1 -2 0 -8Z'],
+  [/闪电|感电/,'#92cffe','M2 -8 L-6 1 H0 L-2 8 L6 -1 H1Z'],
+  [/冰霜|冻结/,'#86e0f7','M0 -8V8 M-7 -4L7 4 M-7 4L7 -4 M-3 -6L0 -3L3 -6 M-3 6L0 3L3 6'],
+  [/护甲|护盾|格挡|防御/,'#a1c5ea','M-6 -5 L0 -7L6 -5 Q7 3 0 7 Q-7 3 -6 -5Z M0 -5V4'],
+  [/生命|流血|力量/,'#fb8885','M0 -8 Q-10 4 0 7 Q10 4 0 -8Z M-3 2L-1 4'],
+  [/暴击|命中|精准/,'#f5c083','M0 -7L2 -2L7 0L2 2L0 7L-2 2L-7 0L-2 -2Z'],
+  [/中毒|混沌|诅咒|腐蚀/,'#c49ce8','M0 -7 C-8 -7 -8 3 -3 4L-2 7H2L3 4C8 3 8 -7 0 -7Z M-4 -1L-1 1 M4 -1L1 1'],
+  [/闪避|速度|敏捷|投射物|弓/,'#7edcb6','M-6 6L6 -6 M0 -6H6V0 M-2 0L-6 -1 M0 2L1 6'],
+  [/法术|魔力|智慧|元素/,'#8cacf4','M0 -7L6 4L-6 4Z M0 7L-6 -4H6Z'],
+  [/攻击|剑|武器|近战|伤害/,'#e7b894','M-6 6L-3 3L4 -6L7 -7L6 -4L-3 3M-6 0L0 6'],
+  [/.*/,'#c4b699','M0 -7L5 0L0 7L-5 0Z M0 -3V3']
+] as const
+const pathsCache=new Map<string,Path2D>()
+function symbol(ctx:CanvasRenderingContext2D,n:Passive,x:number,y:number,size:number,color:string){
+  const [,tint,path]=icons.find(([re])=>re.test(n.name+' '+n.stats.join(' ')))!
+  const shape=n.kind==='attribute'?'M-5 0H5 M0 -5V5':n.kind==='socket'?'M0 -7L7 0L0 7L-7 0Z':
+    n.kind==='start'?'M0 -8L7 -4V4L0 8L-7 4V-4Z M0 -4L3 0L0 4L-3 0Z':path
+  if(!pathsCache.has(shape)) pathsCache.set(shape,new Path2D(shape))
+  ctx.save()
+  ctx.translate(x,y);ctx.scale(size/10,size/10)
+  ctx.strokeStyle=color||tint
+  ctx.lineWidth=1.45;ctx.lineCap='round';ctx.lineJoin='round'
+  ctx.stroke(pathsCache.get(shape)!)
+  ctx.restore()
+}
+function radius(n:Passive,z:number){
+  const v={start:130,small:42,key:94,notable:72,socket:67,attribute:42}[n.kind]
+  return Math.max(2.1,Math.min(v*z,v*.44))
+}
+function clamp(z:number){return Math.max(.012,Math.min(.88,z))}
+function fit(points:Passive[],frame:Frame,max=.25):View{
+  const xs=points.map(n=>n.x),ys=points.map(n=>n.y)
+  const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys)
+  return {x:(l+r)/2,y:(t+b)/2,zoom:clamp(Math.min(max,(frame.w-110)/(r-l+40),(frame.h-146)/(b-t+40)))}
+}
+function origin(start:number,frame:Frame):View{
+  const n=node(start)
+  if(n.branch) return {x:n.x,y:n.y,zoom:.26}
+  return {x:n.x*1.59,y:n.y*1.59,zoom:Math.min(.21,frame.h/1480*.48)}
+}
+function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:number){
+  const {nodes,selected,start,route,mode,trail,distance,hits,preview}=scene
+  const ctx=canvas.getContext('2d')
+  if(!ctx) return
+  const {w,h}=frame,scale=Math.min(2,window.devicePixelRatio||1),z=view.zoom
+  if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){
+    canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+  }
+  ctx.setTransform(scale,0,0,scale,0,0)
+  ctx.clearRect(0,0,w,h)
+  const sx=(x:number)=>(x-view.x)*z+w/2,sy=(y:number)=>(y-view.y)*z+h/2
+  function ring(x:number,y:number,r:number,color:string,lw=1,fill?:string){
+    ctx!.beginPath();ctx!.arc(x,y,r,0,2*Math.PI)
+    if(fill){ctx!.fillStyle=fill;ctx!.fill()}
+    ctx!.strokeStyle=color;ctx!.lineWidth=lw;ctx!.stroke()
+  }
+  const cx=sx(0),cy=sy(0)
+  if(!node(start).branch){
+    for(const r of [760,1000,1360,2700,4980,7240,9700,11900]) ring(cx,cy,r*z,'#6383a01e')
+    ctx.strokeStyle='#7698b512';ctx.beginPath()
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12
+      ctx.moveTo(cx,cy);ctx.lineTo(cx+13200*z*Math.sin(a),cy+13200*z*Math.cos(a))
+    }
+    ctx.stroke()
+  }
+  const on=new Set([start,...route.ids]),next=new Set(trail),index=new Set(nodes.map(n=>n.id))
+  const order=new Map(trail.map((id,i)=>[id,i+1]))
+  const tint=(step:number)=>!preview?'#85f2cb':step>preview.available?'#e59e86':step<=preview.step?'#85f2cb':'#8dc3ef'
+  const visible=nodes.filter(n=>Math.abs(n.x-view.x)*z<w/2+100&&Math.abs(n.y-view.y)*z<h/2+80)
+  const lines=new Map<string,Path2D>()
+  for(const n of nodes){
+    for(const id of n.links){
+      if(id<n.id||!index.has(id)) continue
+      const b=node(id)
+      const x=sx(n.x),y=sy(n.y),u=sx(b.x),v=sy(b.y)
+      if(Math.max(x,u)<0||Math.max(y,v)<0||Math.min(x,u)>w||Math.min(y,v)>h) continue
+      let color='#34475a'
+      if(on.has(n.id)&&on.has(id)){
+        const a=route.weapons[n.id],c=route.weapons[id]
+        if(!(a&&c&&a!==c)) color=modes[a||c||0]
+      }else if((next.has(n.id)||on.has(n.id)&&active(route,n.id,mode))&&(next.has(id)||on.has(id)&&active(route,id,mode))){
+        color=tint(Math.max(order.get(n.id)??0,order.get(id)??0))
+      }
+      if(!lines.has(color)) lines.set(color,new Path2D())
+      const path=lines.get(color)!
+      path.moveTo(x,y);path.lineTo(u,v)
+    }
+  }
+  for(const [color,path] of lines){
+    ctx.lineWidth=color==='#34475a'?Math.max(.7,Math.min(2.2,z*9)):Math.max(1.8,Math.min(4,z*18))
+    ctx.strokeStyle=color
+    if((color==='#85f2cb'&&!preview)||color==='#e59e86'||color==='#8dc3ef') ctx.setLineDash([6,3])
+    ctx.stroke(path);ctx.setLineDash([])
+  }
+  const labels:{x:number,y:number,title:string,ink:string,priority:number}[]=[]
+  for(const n of visible){
+    const x=sx(n.x),y=sy(n.y),r=radius(n,z),id=n.id
+    const lit=on.has(id),pending=next.has(id),hit=hits.has(id),focus=selected===id||hover===id
+    const major=n.kind==='notable'||n.kind==='key'||n.kind==='start'
+    const normal=n.kind==='socket'?'#b190d7':n.kind==='key'?'#e0ac65':major?'#ad9164':n.kind==='attribute'?'#738ba4':'#5e738a'
+    const color=lit?modes[route.weapons[id]||0]:pending?tint(order.get(id)!):normal
+    const blocked=!lit&&!distance.has(id)
+    if(blocked&&!focus&&!hit) ctx.globalAlpha=.38
+    if(lit||pending||hit||focus){
+      const halo=hit?'#64dfff':focus?'#f7e9ba':color
+      ring(x,y,r+3,halo+'50',5)
+      if(hit||focus) ring(x,y,r+6,halo,focus?2:1.5)
+    }
+    const fill=lit?'#49351b':pending?'#103a35':major?'#272b32':'#172632'
+    ring(x,y,r,color,r>9?1.8:1,r<4&&lit?color:fill)
+    if(r>=8&&major) ring(x,y,r-3,color+'88',1)
+    if(n.kind==='key'||n.kind==='start'){
+      ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4)
+      ctx.strokeStyle=color;ctx.lineWidth=1.4;ctx.strokeRect(-r*.86,-r*.86,r*1.72,r*1.72);ctx.restore()
+    }
+    if(r>=6) symbol(ctx,n,x,y,r*(major?.76:.88),lit||pending?color:'')
+    else if(major||pending||hit) ring(x,y,r*.4,color,1,color)
+    if((major&&z>=(n.kind==='key'?.065:.135))||id===start||focus||(z>.36&&n.kind!=='attribute')||preview&&pending&&z>.14){
+      const choice=route.choices[id]??preview?.choices[id]
+      const title=n.kind==='attribute'&&choice!=null?attributesShort(choice):n.name
+      labels.push({x,y:n.kind==='start'&&n.y>0&&!n.branch?y-r-16:y+r+15,title,ink:focus||lit?'#ffdf9d':pending?'#8ae9d7':major?'#dbc597':'#c2d0dc',priority:focus?4:lit?3:major?2:1})
+    }
+    ctx.globalAlpha=1
+  }
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='12px "Microsoft YaHei",sans-serif'
+  const boxes:{x:number,y:number,d:number}[]=[]
+  for(const {x,y,title,ink,priority} of labels.sort((a,b)=>b.priority-a.priority)){
+    const d=ctx.measureText(title).width/2+6
+    if(priority<4&&boxes.some(b=>Math.abs(b.y-y)<19&&Math.abs(b.x-x)<b.d+d)) continue
+    boxes.push({x,y,d})
+    ctx.fillStyle='#0b111bef';ctx.fillRect(x-d,y-9,d*2,18)
+    ctx.fillStyle=ink;ctx.fillText(title,x,y)
+  }
+  if(preview){
+    const size=Math.max(8,Math.min(13,Math.round(z*96)))
+    ctx.font='bold '+size+'px Consolas,monospace'
+    for(const [id,step] of order){
+      const n=node(id),x=sx(n.x),y=sy(n.y)
+      const color=tint(step),current=step===preview.step
+      ring(x,y,size*(step>9?1:.86),current?'#fff3cc':'#0f1d25',current?2.5:1.5,color)
+      ctx.fillStyle='#0c1921';ctx.fillText(String(step),x,y+.5)
+    }
+  }
+}
+function attributesShort(i:number){return ['力量 +5','敏捷 +5','智慧 +5'][i]}
+
+export function TreeMap(scene:Scene){
+  const {route,nodes,start,focus,select,distance}=scene
+  const ref=useRef<HTMLCanvasElement>(null)
+  const [frame,resize]=useState({w:0,h:0})
+  const [view,move]=useState(()=>origin(start,frame))
+  const [tip,show]=useState<{id:number,x:number,y:number}>()
+  const drag=useRef<{x:number,y:number,view:View,moved:boolean}|null>(null)
+  const allocated=nodes.filter(n=>route.ids.includes(n.id)||n.id===start)
+  const selected=tip?resolve(route,tip.id):null
+  const ready=frame.w>0&&frame.h>0
+  useLayoutEffect(()=>{
+    const canvas=ref.current!
+    function measure(){resize({w:canvas.clientWidth||700,h:canvas.clientHeight||650})}
+    measure()
+    if(typeof ResizeObserver==='undefined') return
+    const observer=new ResizeObserver(measure)
+    observer.observe(canvas)
+    return ()=>observer.disconnect()
+  },[])
+  useLayoutEffect(()=>{
+    if(!ready)return
+    show(undefined)
+    if(focus.fitTrail&&scene.trail.length){
+      const first=node(scene.trail[0])
+      const anchor=first.links.find(k=>k===start||route.ids.includes(k)&&active(route,k,scene.mode))
+      move(fit([...(anchor!=null?[node(anchor)]:[]),...scene.trail.map(node)],frame,.29))
+    }else if(focus.id && focus.id!==start){
+      const n=node(focus.id)
+      move(v=>({x:n.x,y:n.y,zoom:Math.min(.45,Math.max(v.zoom,.21))}))
+    }else if(allocated.length>1) move(fit(allocated,frame))
+    else if(node(start).branch) move(fit(nodes,frame,.32))
+    else move(origin(start,frame))
+  },[focus,start,ready,focus.fitTrail&&frame.w,focus.fitTrail&&frame.h])
+  useLayoutEffect(()=>{
+    if(typeof Path2D==='undefined') return
+    const id=requestAnimationFrame(()=>draw(ref.current!,scene,view,frame,tip?.id))
+    return ()=>cancelAnimationFrame(id)
+  },[scene,frame,view,tip?.id])
+  function zoom(factor:number,dx=0,dy=0){
+    show(undefined)
+    move(v=>{
+      const z=clamp(v.zoom*factor)
+      return {x:v.x+dx*(1/v.zoom-1/z),y:v.y+dy*(1/v.zoom-1/z),zoom:z}
+    })
+  }
+  useEffect(()=>{
+    const canvas=ref.current!
+    function wheel(e:WheelEvent){
+      e.preventDefault()
+      const box=canvas.getBoundingClientRect()
+      zoom(Math.exp(-Math.min(240,Math.max(-240,e.deltaY))*.0022),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2)
+    }
+    canvas.addEventListener('wheel',wheel,{passive:false})
+    return ()=>canvas.removeEventListener('wheel',wheel)
+  },[])
+  function hit(x:number,y:number){
+    const rect=ref.current!.getBoundingClientRect()
+    x-=rect.left;y-=rect.top
+    let best=Infinity,id=0
+    for(const n of nodes){
+      const dx=(n.x-view.x)*view.zoom+frame.w/2-x,dy=(n.y-view.y)*view.zoom+frame.h/2-y
+      const dist=dx*dx+dy*dy
+      if(dist<best && dist<(radius(n,view.zoom)+6)**2){id=n.id;best=dist}
+    }
+    return id?{x,y,id}:undefined
+  }
+  return <section className="treeMap">
+    <canvas ref={ref} aria-label="天赋图，可拖动、滚轮缩放或从左侧搜索定位" tabIndex={0}
+      style={{cursor:tip?'pointer':'grab'}}
+      onKeyDown={e=>{
+        const step=130/view.zoom
+        if(e.key==='+'||e.key==='=') zoom(1.3)
+        else if(e.key==='-') zoom(.77)
+        else if(e.key.startsWith('Arrow')){
+          e.preventDefault();move({...view,x:view.x+(e.key==='ArrowLeft'?-step:e.key==='ArrowRight'?step:0),
+            y:view.y+(e.key==='ArrowUp'?-step:e.key==='ArrowDown'?step:0)})
+        }
+      }}
+      onPointerDown={e=>{
+        if(e.button!==0)return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current={x:e.clientX,y:e.clientY,view,moved:false}
+        show(undefined)
+      }}
+      onPointerMove={e=>{
+        const d=drag.current
+        if(!d){const target=hit(e.clientX,e.clientY);if(target?.id!==tip?.id) show(target);return}
+        const dx=e.clientX-d.x,dy=e.clientY-d.y
+        if(Math.abs(dx)+Math.abs(dy)>4)d.moved=true
+        if(d.moved) move({x:d.view.x-dx/d.view.zoom,y:d.view.y-dy/d.view.zoom,zoom:d.view.zoom})
+      }}
+      onPointerLeave={()=>show(undefined)}
+      onPointerCancel={()=>{drag.current=null}}
+      onPointerUp={e=>{
+        const d=drag.current
+        drag.current=null
+        if(!d||d.moved)return
+        const target=hit(e.clientX,e.clientY)
+        if(target) select(target.id)
+      }}/>
+    <div className="mapTop">
+      <button onClick={()=>move(origin(start,frame))}>起点</button>
+      <button onClick={()=>move(fit(nodes,frame,.32))}>全图</button>
+      <button onClick={()=>move(fit([...allocated,...scene.trail.map(node)],frame))}>路线</button>
+    </div>
+    <div className="mapZoom">
+      <button aria-label="放大天赋图" onClick={()=>zoom(1.35)}>＋</button>
+      <button aria-label="缩小天赋图" onClick={()=>zoom(1/1.35)}>−</button>
+    </div>
+    {scene.preview?<div className="legend previewLegend"><span>已点亮</span><span>预览至此</span><span>下一步</span>
+      {scene.trail.length>scene.preview.available&&<span>预算外</span>}</div>:
+      <div className="legend"><span>已点亮</span><span>预览路线</span><span>搜索命中</span></div>}
+    {tip&&selected&&<div className="treeTip" style={{
+      left:Math.max(6,Math.min(frame.w-258,tip.x+18)),top:tip.y>frame.h/2?undefined:tip.y+18,
+      bottom:tip.y>frame.h/2?frame.h-tip.y+18:undefined}}>
+      <strong>{selected.name}</strong><small>{kinds[selected.kind]} · {distance.has(tip.id)?'新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
+      {nodeText(selected,route.choices[tip.id]??scene.preview?.choices[tip.id]).map((l,i)=><div key={i}>{l}</div>)}
+    </div>}
+  </section>
+}

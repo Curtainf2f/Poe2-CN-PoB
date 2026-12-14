@@ -1,0 +1,86 @@
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import {resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {fetchPlan} from './wegame.mjs'
+import {spawn} from 'node:child_process'
+import {createInterface} from 'node:readline'
+
+function startWatcher(){
+  return spawn(fileURLToPath(new URL('./装备解析器.exe',import.meta.url)),['--watch-gear'],
+    {windowsHide:true,stdio:['pipe','pipe','ignore']})
+}
+
+function streamItems(res,watch){
+  const child=watch()
+  const lines=createInterface({input:child.stdout})
+  res.writeHead(200,{'Content-Type':'application/x-ndjson', 'X-Content-Type-Options':'nosniff'})
+  lines.on('line',line=>{
+    if(!line)return res.write('{}\n')
+    const item=Buffer.from(line,'base64').toString('utf8')
+    if(item.length<=32768&&/^物品类别[ \t]*[:：].+\r?\n[ \t]*稀有度[ \t]*[:：]/.test(item)&&/^-{4,}\s*$/m.test(item))
+      res.write(JSON.stringify({item})+'\n')
+  })
+  child.once('error',()=>res.end())
+  child.once('close',()=>res.end())
+  res.once('close',()=>{
+    lines.close()
+    child.kill()
+  })
+}
+
+export function app(importRole=fetchPlan,vite=null,watch=startWatcher){
+  return createServer(async(req,res)=>{
+    const host='127.0.0.1:'+req.socket.localPort
+    res.setHeader('Cache-Control','no-store')
+    res.setHeader('X-Frame-Options','DENY')
+    function send(status,body,type='application/json'){
+      const data=type==='application/json'?JSON.stringify(body):body
+      res.writeHead(status,{'Content-Type':type,'Content-Length':Buffer.byteLength(data)})
+      res.end(data)
+    }
+    if(req.headers.host!==host)return send(403,{})
+    if(req.url==='/health'&&req.method==='GET')return send(200,'poe2-cn-pob','text/plain')
+    if(req.url!=='/api/wegame'&&req.url!=='/api/gear-stream'){
+      if(vite)return vite.middlewares(req,res)
+      if(req.url!=='/'||req.method!=='GET')return send(404,{})
+      try{return send(200,await readFile(new URL('./装备解析器.html',import.meta.url)),'text/html; charset=utf-8')}
+      catch{return send(500,'请运行 pnpm build 生成装备解析器。','text/plain; charset=utf-8')}
+    }
+    if(req.headers.origin!=='http://'+host)return send(403,{})
+    if(req.method!=='POST')return send(405,{})
+    if(req.headers['content-type']!=='application/json')return send(415,{})
+    if(!(Number(req.headers['content-length'])<=1024))return send(413,{})
+    if(req.url==='/api/gear-stream'){
+      if(Number(req.headers['content-length'])!==0)return send(400,{})
+      return streamItems(res,watch)
+    }
+    let link
+    try{
+      let raw=''
+      for await(const chunk of req) raw+=chunk
+      link=JSON.parse(raw).link
+    }catch{return send(400,{error:'请求格式错误'})}
+    try{send(200,await importRole(link))}
+    catch(e){
+      if(e.message==='请输入正确的 WeGame 分享链接')return send(400,{error:e.message})
+      send(502,{error:'无法读取 WeGame 角色，请检查网络、分享链接和角色公开状态。现有方案已保留。'})
+    }
+  })
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const dev=process.argv.includes('--dev')
+  const port=dev?5173:18742
+  const vite=dev?await (await import('vite')).createServer({server:{middlewareMode:true}}):null
+  const server=app(fetchPlan,vite)
+  if(process.argv.includes('--tray')){
+    // The launcher owns the write end. Also stop if it unexpectedly disappears.
+    process.stdin.once('end',()=>{
+      server.close()
+      server.closeAllConnections()
+    })
+    process.stdin.resume()
+  }
+  server.listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port+'/'))
+}

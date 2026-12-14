@@ -1,0 +1,193 @@
+import {at,combat,mechanics,partsOf,skillValue} from './mechanics.ts'
+import {skillRotation,type Stream} from './skillRotation.ts'
+import {hitChance} from './damage.ts'
+import {elements,type Element} from './affixes.ts'
+import {hitResistance,timeToKill} from './monster.ts'
+import type {Link} from './gems.ts'
+import {buffed,clamp,defaults,enemy,factor,flagStats,ids,mod,type Conditions,type Profile} from './battleRules.ts'
+
+type Target=ReturnType<typeof enemy>
+type Exposure={element:'火焰'|'冰霜'|'闪电',uptime:number,exposed:number}
+export function effectiveResist(target:Target,element:keyof Target['resist'],pen:number,exposures:Exposure[]){
+  const base=hitResistance(target.resist[element],pen)
+  const e=exposures.find(entry=>entry.element===element)
+  return e?base+(hitResistance(e.exposed,pen)-base)*e.uptime:base
+}
+const coverage=(chance:number,hits:number)=>hits>0?1-(1-clamp(chance))**hits:0
+const average=(low:number,high:number)=>(low+high)/2
+
+export function mitigatedPhysical(amount:number,armour:number,extra=0,cap=0.75){
+  if(amount<=0)return 0
+  return amount*(1-Math.min(cap,extra/100+armour/(armour+10*amount)))
+}
+
+export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Target,blind:number,exposures:Exposure[]=[]){
+  const {hand,hit,g,index,parried}=stream
+  const set=partsOf(g.id)[index].set
+  const val=(key:string)=>skillValue(g,set,hit.level,key)
+  const unblinded=hand.accuracy?hitChance(hand.accuracy.rating,c.distance,target.evasion)/100:1
+  const blinded=hand.accuracy?hitChance(hand.accuracy.rating,c.distance,target.evasion*0.8)/100:1
+  const accuracy=parried?1:unblinded*(1-blind)+blinded*blind
+  const landed=stream.attempts*accuracy
+  const crit=hand.crit/100,critical=factor(hand.criticalBonus)
+  const criticalMean=1+crit*(critical-1)
+  let stun=0,physicalStun=0,freeze=0,fire=0,physical=0,lightning=0
+  const byType=new Map<Element,{raw:number,dealt:number,pen:number}>()
+  for(const [i,r] of hand.ranges.entries()){
+    const base=average(r.min,r.max)
+    const raw=base*criticalMean
+    const pen=hand.penetration[r.element]
+    const dealt=(r.element==='物理'?
+      mitigatedPhysical(base,target.armour,c.extraPhysical)*(1-crit)+mitigatedPhysical(base*critical,target.armour,c.extraPhysical)*crit:
+      raw*factor(-effectiveResist(target,r.element,pen,exposures)))*factor(-c.lessDamage)
+    byType.set(r.element,{raw,dealt,pen})
+    const buildup=dealt*hand.stun[i].mult*combat.stunScale/target.poise
+    stun+=buildup
+    if(r.element==='物理')physicalStun=buildup
+    if(r.element==='物理')physical=raw
+    if(r.element==='火焰'&&hit.canIgnite)fire=raw
+    if(r.element==='闪电'&&!hit.noShock)lightning=dealt
+    if(r.element==='冰霜'&&!hit.noAilments)freeze=dealt*combat.freezeScale/target.poise*
+      factor(mod(p,'冻结积累%'))*factor(val('active_skill_hit_damage_freeze_multiplier_+%_final'))
+  }
+  const shock=clamp(lightning/target.threshold*combat.shockChance/100*factor(val('active_skill_shock_chance_+%_final'))*
+    factor(mod(p,'异常几率%')+mod(p,'感电几率%')))
+  const shockEffect=combat.shockEffect*factor(val('shock_effect_+%')+mod(p,'感电强度%'))
+  const flammable=fire/target.threshold*combat.igniteChance/100*factor(val('active_skill_ignite_chance_+%_final'))*factor(mod(p,'异常几率%'))
+  const ignite=fire*combat.ignitePercentPerMinute/6000*factor(-effectiveResist(target,'火焰',0,exposures))*factor(val('active_skill_ignite_effect_+%_final'))
+  const bleed=set.flags.includes('attacks_inflict_bleeding_on_hit')?
+    physical*combat.bleedPercentPerMinute/6000*factor(val('active_skill_bleeding_effect_+%_final'))*(c.moving?combat.movingBleed:1):0
+  const parryBonus=parried?factor(combat.parryMore):1
+  const packHits=landed+Math.max(0,stream.pack-stream.attempts)*(unblinded*(1-blind)+blinded*blind)
+  return {name:stream.name,hand:hand.name,accuracy,attempts:stream.attempts,landed,packHits,byType,parryBonus,
+    stun:stun*parryBonus,physicalStun:physicalStun*parryBonus,freeze,shock,shockEffect,flammable,ignite,bleed,blind:val('global_chance_to_blind_on_hit_%')/100,
+    igniteSeconds:combat.igniteSeconds*factor(val('active_skill_ignite_duration_+%_final'))}
+}
+
+export function exposureStats(g:Link,p:Profile,target:Target){
+  const stat=(key:string)=>g.supports.reduce((n,id)=>n+at(mechanics[id].sets[0].stats[key],1),0)
+  const amount=(30+mod(p,'额外曝露%'))*factor(stat('exposure_effect_+%')+mod(p,'曝露效果%'))*factor(target.exposureMore)
+  const entry=(element:Exposure['element'],key:string,raw:number)=>({
+    element,seconds:stat(key)/1000,exposed:Math.min(target.resist[element],raw-amount)
+  })
+  return [entry('火焰','inflict_exposure_for_x_ms_on_ignite',target.fire),
+    entry('冰霜','support_apply_exposure_for_X_ms_on_freeze',target.cold),
+    entry('闪电','inflict_exposure_for_x_ms_on_shock',target.lightning)].filter(e=>e.seconds>0)
+}
+
+// Resolve a prepared rotation against the target, including ailments and sustain.
+function rotation(g:Link,p:Profile,c:Conditions,selection:number){
+  const prepared=skillRotation(g,p,c,selection)
+  if(!prepared)return
+  const {hit,target,use,rate,streams,details,detail,intimidation,sand,cry}=prepared
+  // A target can have several concurrent applications, but only the strongest
+  // ignite and bleed deal damage. Integrate the maximum over uptime bands.
+  function strongest(entries:{damage:number,uptime:number}[]){
+    let result=0,free=1
+    for(const e of entries.sort((a,b)=>b.damage-a.damage)){
+      result+=free*e.uptime*e.damage
+      free*=1-e.uptime
+    }
+    return result
+  }
+  const initial=streams.map(s=>armourAndAilments(s,p,c,target,0))
+  const blind=1-initial.reduce((n,s)=>n*(1-coverage(s.blind,s.landed*4)),1)
+  let lines=blind?streams.map(s=>armourAndAilments(s,p,c,target,blind)):initial
+  const sum=(f:(s:typeof lines[number])=>number)=>lines.reduce((n,s)=>n+f(s),0)
+  const applications=sum(s=>s.flammable>0?s.landed:0)
+  const flammable=sum(s=>s.flammable*s.landed)/Math.max(1e-9,applications)*Math.max(1,applications*combat.flammableSeconds)
+  const igniteChance=clamp(flammable)
+  // Estimate application from the supported skill's own hits before exposure.
+  // Weight the exposed and unexposed portions *after* caps and penetration.
+  const exposures:Exposure[]=[]
+  if(!c.disableAutoExposure&&g.supports.length){
+    const own=lines.filter((_,i)=>streams[i].g===g)
+    for(const {element,seconds,exposed} of exposureStats(g,p,target)){
+      const uptime=element==='冰霜'?clamp(own.reduce((n,s)=>n+s.freeze*s.landed,0)*seconds):
+        1-own.reduce((n,s)=>n*(1-coverage(element==='闪电'?s.shock:s.flammable?igniteChance:0,s.landed*seconds)),1)
+      exposures.push({element,uptime,exposed})
+      detail(element+'曝露覆盖率',uptime*100,'%')
+    }
+    if(exposures.some(e=>e.uptime))lines=streams.map(s=>armourAndAilments(s,p,c,target,blind,exposures))
+  }
+  const shock=1-lines.reduce((n,s)=>n*(1-coverage(s.shock,s.landed*combat.shockSeconds)),1)
+  const shockEffect=Math.max(0,...lines.filter(s=>s.shock&&s.landed).map(s=>s.shockEffect))
+  const amp=factor(shock*shockEffect+intimidation*10)
+  const attempts=sum(s=>s.attempts),landed=sum(s=>s.landed),packHits=sum(s=>s.packHits)
+  const ignite=strongest(lines.map(s=>({damage:s.ignite,uptime:coverage(igniteChance,s.landed*s.igniteSeconds)})))*amp*factor(-c.lessDamage)
+  const bleed=strongest(lines.map(s=>({damage:s.bleed,uptime:clamp(s.landed*combat.bleedSeconds)})))*amp*factor(-c.lessDamage)*factor(-c.extraPhysical)
+  const broken=c.broken?0.25:0
+  const stun=sum(s=>(s.stun*amp+s.physicalStun*broken)*s.landed)
+  const freeze=sum(s=>s.freeze*s.landed)*amp
+  // Increased physical hit damage taken from a full break is additive with shock.
+  const byType=new Map<Element,{raw:number,direct:number,pens:Set<number>}>()
+  const sources=lines.map(s=>{
+    let damage=0
+    for(const [el,v] of s.byType){
+      const dealt=v.dealt*(amp+(el==='物理'?broken:0))
+      damage+=dealt
+      if(!s.attempts)continue
+      const b=byType.get(el)??{raw:0,direct:0,pens:new Set<number>()}
+      b.raw+=v.raw*s.landed*s.parryBonus
+      b.direct+=dealt*s.landed*s.parryBonus
+      b.pens.add(v.pen)
+      byType.set(el,b)
+    }
+    const direct=damage*s.landed*s.parryBonus
+    return {...s,direct,pack:direct+damage*(s.packHits-s.landed)}
+  })
+  const direct=sources.reduce((n,s)=>n+s.direct,0)
+  const packDirect=sources.reduce((n,s)=>n+s.pack,0)
+  const total=direct+ignite+bleed
+  const primed=sand&&c.primed&&landed>0
+  if(sand){
+    detail('致盲覆盖率',blind*100,'%')
+    detail('目标平均闪避与命中总降',blind*20,'%')
+    detail('结束姿态',!c.hold?'普通':c.frenzy||primed||(rate>0&&stun/rate>=1)?'沙':'就绪')
+  }
+  if(cry)detail('震波群体直击秒伤',packDirect)
+  const lightning=sources.filter(s=>s.name==='充能之刃')
+  if(lightning.length){
+    const dps=lightning.reduce((n,s)=>n+s.direct,0)
+    detail('刀刃电击秒伤',dps)
+    detail('观察期电击伤害',dps*c.seconds)
+  }
+  const lifeOnHit=hit.attack?mod(p,'击中获得生命')*packHits:0
+  const lifeOnKill=p.equipment.totals.life_on_kill*c.kills/c.seconds
+  const life=lifeOnHit+lifeOnKill+use.supply.life+p.regen
+  const breakdown=new Map<string,{hits:number,damage:number,pack:number}>()
+  for(const s of sources){
+    const b=breakdown.get(s.name)??{hits:0,damage:0,pack:0}
+    b.hits+=s.landed
+    b.damage+=s.direct
+    b.pack+=s.pack
+    breakdown.set(s.name,b)
+  }
+  return {hit,target,use,details,breakdown,byType,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
+    shock,shockEffect,shockChance:landed?sum(s=>s.landed*s.shock)/landed:0,flammable,igniteChance,ignite,bleed,
+    stun,freeze,primed,blind,life,lifeOnHit,lifeOnKill,packDirect,direct,total,
+    firstStun:primed?1/landed:stun?1/stun:null}
+}
+
+export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
+  const banner=g.id===ids.banner?g:p.loadout.groups.find(x=>x.enabled&&x.id===ids.banner)
+  const base=rotation(g,buffed(p,c),c,selection)
+  const landed=base?.hit.attack?base.packHits:g.id===ids.banner?c.driver:0
+  const flag=banner?flagStats(banner,p,c,landed):undefined
+  const available=!!banner&&banner.enabled&&p.spirit.left>=0
+  const active=available&&flag?(c.banner===2?1:c.banner===1?flag.coverage:0):0
+  const boosted=base&&flag&&available&&base.hit.attack?rotation(g,buffed(p,c,flag),c,selection):undefined
+  const phase=boosted??base
+  const total=base&&phase?base.total*(1-active)+phase.total*active:0
+  const gain=base&&phase?phase.total-base.total:0
+  const weighted=(read:(r:NonNullable<typeof base>)=>number)=>base&&phase?read(base)*(1-active)+read(phase)*active:0
+  const byType=elements.map(element=>({element,raw:weighted(r=>r.byType.get(element)?.raw??0),
+    direct:weighted(r=>r.byType.get(element)?.direct??0),pens:[...base?.byType.get(element)?.pens??[]]})).filter(r=>r.raw>0)
+  const bleed=weighted(r=>r.bleed),ignite=weighted(r=>r.ignite)
+  const chaos=byType.find(r=>r.element==='混沌')?.direct??0
+  const ttk=base?timeToKill(base.target.life,base.target.shield,total,bleed,chaos):null
+  const attempts=weighted(r=>r.attempts)
+  const exposures=base?.exposures.map(e=>({...e,uptime:weighted(r=>r.exposures.find(other=>other.element===e.element)?.uptime??0)}))??[]
+  return {base,boosted,flag,active,total,gain,available,byType,bleed,ignite,ttk,
+    exposures,accuracy:attempts?weighted(r=>r.landed)/attempts:0}
+}

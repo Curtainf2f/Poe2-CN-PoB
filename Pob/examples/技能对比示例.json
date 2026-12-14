@@ -1,0 +1,108 @@
+{
+  "format": "pob-cn",
+  "version": 4,
+  "entries": [],
+  "plans": [
+    {
+      "name": "电弧 · 法伤与快速施法",
+      "gear": {},
+      "route": {
+        "version": "1.0-20261213",
+        "role": "Sorceress",
+        "asc": "",
+        "ids": [
+          4739,
+          22419,
+          18407,
+          47555
+        ],
+        "choices": {
+          "18407": 2,
+          "22419": 2,
+          "47555": 2
+        },
+        "weapons": {},
+        "jewels": {},
+        "budget": 4
+      },
+      "skills": {
+        "version": "1.0-20261213",
+        "spirit": 40,
+        "level": 14,
+        "mode": 1,
+        "groups": [
+          {
+            "id": "ArcPlayer",
+            "level": 5,
+            "quality": 0,
+            "enabled": true,
+            "count": 1,
+            "supports": [
+              "SupportRapidCastingPlayer"
+            ]
+          },
+          {
+            "id": "ArcticArmourPlayer",
+            "level": 4,
+            "quality": 0,
+            "enabled": true,
+            "count": 1,
+            "supports": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "电弧 · 护盾与精准破坏",
+      "gear": {},
+      "route": {
+        "version": "1.0-20261213",
+        "role": "Sorceress",
+        "asc": "",
+        "ids": [
+          44871,
+          56216,
+          9485,
+          60685
+        ],
+        "choices": {
+          "9485": 2,
+          "56216": 2,
+          "60685": 2
+        },
+        "weapons": {},
+        "jewels": {},
+        "budget": 4
+      },
+      "skills": {
+        "version": "1.0-20261213",
+        "spirit": 40,
+        "level": 14,
+        "mode": 1,
+        "groups": [
+          {
+            "id": "ArcPlayer",
+            "level": 5,
+            "quality": 0,
+            "enabled": true,
+            "count": 1,
+            "supports": [
+              "SupportControlledDestructionPlayer"
+            ]
+          },
+          {
+            "id": "ArcticArmourPlayer",
+            "level": 4,
+            "quality": 0,
+            "enabled": true,
+            "count": 1,
+            "supports": [
+              "SupportClarityPlayer"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "active": 0
+}

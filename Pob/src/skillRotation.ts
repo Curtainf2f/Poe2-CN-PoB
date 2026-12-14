@@ -1,0 +1,156 @@
+import {combat,effectiveLevel,partsOf,skillValue,qualityStat} from './mechanics.ts'
+import {hitChance,previewHit} from './damage.ts'
+import {round} from './character.ts'
+import type {Link} from './gems.ts'
+import {clamp,duration,enemy,factor,ids,mod,usage,warcry,type Conditions,type Profile} from './battleRules.ts'
+
+type Hit=Extract<ReturnType<typeof previewHit>,{reason:null}>
+type Hand=Hit['hands'][number]
+export type Stream={
+  g:Link,index:number,name:string,hit:Hit,hand:Hand,
+  // Direct attempts per second against the focus target and the whole pack.
+  attempts:number,pack:number,parried:boolean
+}
+const valid=(hit:ReturnType<typeof previewHit>):hit is Hit=>hit?.reason===null
+
+// Model one continuous skill rotation. The original panel remains a single-hit
+// reference. Only effects that actually connect are passed to the encounter.
+export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,perAction=false){
+  const blood=g.id===ids.blood,sand=g.id===ids.sand,charged=g.id===ids.charged,earth=g.id===ids.earth
+  const cry=g.id===ids.cry,ready=c.stance!==0||(charged&&selection>0)
+  const bespoke=blood||sand||charged||earth||cry
+  const index=charged&&ready?1:bespoke?0:selection
+  const hit=previewHit(g,p,index)
+  if(!valid(hit)||!bespoke&&!hit.panelRate)return
+  const target=enemy(p,c)
+  const dual=hit.hands.length===2
+  const stats=(k:Link,i:number,key:string)=>skillValue(k,partsOf(k.id)[i].set,effectiveLevel(k,p.skillStats),key)
+  const val=(i:number,key:string)=>stats(g,i,key)
+  const use=cry?warcry(g,p,c).use:usage(g,p,c,hit.panelRate)
+  // A combo pays the cost and advances its own clock once per action.
+  const rate=perAction?1:use.rate
+  let diskTicks=0,diskGap=0
+  const streams:Stream[]=[]
+  const details:{label:string,value:string}[]=[]
+  const detail=(label:string,v:number|string,unit='')=>details.push({label,value:(typeof v==='number'?round(v):v)+unit})
+  function emit(skill:Link,i:number,perSecond:number,all:number,parried=false,side?:number){
+    if(all<=0)return
+    const h=skill===g&&i===index?hit:previewHit(skill,p,i)
+    if(!valid(h))return
+    const name=partsOf(skill.id)[i].name
+    const hands=side==null?h.hands:[h.hands[side]]
+    // With no secondary targets, excess eruptions cannot hit anything.
+    const pack=c.targets===1?perSecond:Math.max(perSecond,all)
+    for(const hand of hands)streams.push({g:skill,index:i,name,hit:h,hand,attempts:perSecond/hands.length,
+      pack:pack/hands.length,parried})
+  }
+  const parried=c.parry&&hit.attack&&!cry
+  const initialHitChance=hit.hands.reduce((s,h)=>s+(h.accuracy?hitChance(h.accuracy.rating,c.distance,target.evasion)/100:1),0)/hit.hands.length
+  const area=factor(mod(p,'范围效果%')+mod(p,'效果区域%')+qualityStat(g,'base_skill_area_of_effect_+%'))
+  const radius=(n:number)=>Math.floor(n*Math.sqrt(area)+1e-8)/10
+  const stars=['普通','就绪','血','沙']
+  if(bespoke&&!cry)detail('起始姿态',stars[ready?c.stance||1:0])
+  if(blood){
+    const extra=dual?val(0,'display_hits_X_additional_times_while_dual_wielding'):0
+    // Two normal slashes, then the explicitly listed additional main-hand hit.
+    emit(g,0,rate,rate*c.targets,parried,0)
+    emit(g,0,rate,rate*c.targets,false,dual?1:0)
+    if(extra)emit(g,0,rate*extra,rate*extra*c.targets,false,0)
+    const landed=1-(1-initialHitChance)**(2+extra)
+    const sources=c.frenzy?(parried?1+(c.targets-1)*landed:c.targets*landed):parried?1:0
+    const overlaps=Math.min(sources,c.overlap)
+    emit(g,1,rate*overlaps,rate*sources*Math.min(c.targets,c.overlap))
+    detail('每次打击段数',2+extra)
+    detail('其中主手额外击中',extra)
+    detail('每次引发爆炸',sources,' 次')
+    detail('主目标每次承受爆炸',overlaps,' 次')
+    detail('爆炸半径',radius(val(1,'active_skill_base_area_of_effect_radius')),' 米')
+    detail('结束姿态',!c.hold?'普通':c.frenzy||parried?'血':'就绪')
+  }else if(charged&&ready){
+    const strikes=1+(dual?val(1,'display_hits_X_additional_times_while_dual_wielding'):0)
+    emit(g,1,rate*strikes,rate*strikes*c.targets,parried)
+    const arrows=val(2,'base_number_of_projectiles'),chains=val(2,'number_of_chains')
+    const focus=Math.min(arrows,c.projectiles)
+    const first=Math.min(arrows,focus+c.targets-1)
+    let bounces=0
+    for(let n=1;n<=Math.min(chains,c.targets-1);n++)bounces+=first*initialHitChance**n
+    emit(g,2,rate*focus,rate*(first+bounces),parried)
+    detail('每次回旋击中段数',strikes)
+    detail('投射物 / 每枚连锁上限',arrows+' / '+chains)
+    detail('每次主目标投射物重叠',focus)
+    detail('每次额外连锁尝试',bounces)
+  }else if(!cry){
+    const strikes=hit.withBoth?2:1
+    emit(g,index,rate*strikes,rate*strikes*c.targets,parried)
+    if(earth){
+      const count=Math.min(ready?c.blades:1,val(1,'base_maximum_number_of_blade_pillars_allowed'))
+      const overlap=Math.min(count,c.overlap)
+      const all=Math.min(count*Math.min(c.targets,c.overlap),overlap*c.targets)
+      emit(g,1,rate*overlap,rate*all,parried)
+      detail('每次创造刀刃 / 主目标喷发',count+' / '+Math.min(count,c.overlap))
+      detail('喷发半径',radius(val(1,'active_skill_base_area_of_effect_radius')),' 米')
+    }
+    if(sand){
+      const disks=c.frenzy?val(1,'sand_disk_base_number_of_disks_to_create'):0
+      const seconds=val(1,'base_skill_effect_duration')/1000*duration(p)
+      const gap=val(1,'sand_disk_hit_frequency_ms')/1000
+      const ticks=gap?Math.floor(seconds*c.contact/100/gap+1e-8):0
+      diskTicks=ticks
+      diskGap=gap
+      const overlap=Math.min(disks,c.disks)
+      emit(g,1,rate*overlap*ticks,rate*overlap*ticks*c.targets,parried)
+      detail('释放沙盘 / 主目标重叠',disks+' / '+overlap)
+      detail('每盘接触期间击中',ticks,' 次')
+      detail('沙盘合计对主目标击中',ticks*overlap,' 次/用')
+      detail('沙盘初始半径',radius(val(1,'active_skill_base_area_of_effect_radius')),' 米')
+      detail('沙盘最大半径',radius(val(1,'active_skill_base_area_of_effect_radius')*
+        Math.sqrt(factor(val(1,'sand_disk_final_area_of_effect_+%_final')))),' 米')
+    }
+  }
+  if((blood||sand)&&c.frenzy)detail('维持此循环需狂怒球',rate,' 个/秒')
+  if(earth||charged){
+    const blade=earth?g:p.loadout.groups.find(x=>x.enabled&&x.id===ids.earth)
+    if(blade){
+      const get=(key:string)=>stats(blade,2,key)
+      const life=get('base_skill_effect_duration')/1000*duration(p)
+      const charge=Math.min(life,get('base_secondary_skill_effect_duration')/1000*duration(p))
+      const gap=get('blade_pillar_beam_frequency_ms')/1000
+      const cap=get('base_maximum_number_of_blade_pillars_allowed')
+      const perUse=earth?(ready?c.blades:1):0
+      const created=earth?Math.min(cap,perUse*rate*life):cap
+      const reached=Math.min(c.charged,created)
+      const uptime=earth?Math.min(1,charge/life):clamp(rate*initialHitChance*charge)
+      const active=rate>0?reached*uptime:0
+      const zaps=gap?active/gap:0
+      const count=Math.min(c.targets,get('blade_pillar_number_of_beams_to_create'))
+      emit(blade,2,zaps,zaps*count)
+      detail('刀刃寿命 / 单次充能',life+' / '+charge+' 秒')
+      detail('充能覆盖率',reached?uptime*100:0,'%')
+      detail('平均已充能刀刃',active,' 把')
+      detail('持续电击频率',zaps,' 次/秒')
+      detail('电击目标数',reached?count:0)
+    }else detail('埋藏之刃联动','需启用裂地斩')
+  }
+  const shout=cry?g:c.intimidate?p.loadout.groups.find(x=>x.enabled&&x.id===ids.cry):undefined
+  const war=shout?warcry(shout,p,c):undefined
+  let intimidation=0
+  if(shout&&war){
+    const frequency=cry?(perAction?1:war.attacks):hit.melee?Math.min(rate,war.attacks):0
+    // In a combo the driving melee attack supplies the actual trigger chance.
+    const trigger=perAction?1:initialHitChance
+    const waves=frequency*war.maxHits*trigger
+    emit(shout,0,frequency*Math.min(c.overlap,war.maxHits)*trigger,waves*Math.min(c.overlap,c.targets))
+    intimidation=war.coverage
+    detail('威力合计 / 强化次数',war.power+' / '+war.empowered)
+    detail('战吼次数',war.use.rate,' 次/秒')
+    detail('消耗耐力球',war.charges,' 个/秒')
+    detail('触发震波',waves,' 次/秒')
+    detail('威吓覆盖率',intimidation*100,'%')
+    detail('敌人平均造成伤害降低',intimidation*10,'%')
+  }
+  if(parried)detail('被招架窗口',combat.parryMs/1000+mod(p,'被招架减益额外持续（秒）'),' 秒')
+  if(p.recentKillDamage)detail('近期击杀伤害提高',c.recent?p.recentKillDamage:0,'%')
+  if(area!==1)detail('效果范围提高',(area-1)*100,'%')
+
+  return {hit,target,use,rate,streams,details,detail,intimidation,sand,cry,diskTicks,diskGap}
+}

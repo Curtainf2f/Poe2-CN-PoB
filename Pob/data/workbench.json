@@ -1,0 +1,6319 @@
+{
+  "version": "0.2.8",
+  "commit": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
+  "snapshot": "2026-12-13",
+  "bases": [
+    {
+      "id": "Metadata/Items/Armours/Gloves/FourGlovesStrInt1",
+      "name": "绳索袖带",
+      "english": "Rope Cuffs",
+      "category": "手套",
+      "pool": "Gloves_str_int",
+      "requirements": {
+        "level": 5,
+        "str": 6,
+        "int": 6
+      },
+      "defences": {
+        "护甲": 13,
+        "能量护盾": 6
+      },
+      "tags": [
+        "armour",
+        "default",
+        "ezomyte_basetype",
+        "gloves",
+        "str_int_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Gloves/FourGlovesStrInt2",
+      "name": "风霜袖带",
+      "english": "Aged Cuffs",
+      "category": "手套",
+      "pool": "Gloves_str_int",
+      "requirements": {
+        "level": 16,
+        "str": 13,
+        "int": 13
+      },
+      "defences": {
+        "护甲": 27,
+        "能量护盾": 10
+      },
+      "tags": [
+        "armour",
+        "default",
+        "gloves",
+        "maraketh_basetype",
+        "str_int_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Gloves/FourGlovesStrInt3",
+      "name": "金索袖带",
+      "english": "Goldcast Cuffs",
+      "category": "手套",
+      "pool": "Gloves_str_int",
+      "requirements": {
+        "level": 33,
+        "str": 24,
+        "int": 24
+      },
+      "defences": {
+        "护甲": 49,
+        "能量护盾": 15
+      },
+      "tags": [
+        "armour",
+        "default",
+        "gloves",
+        "str_int_armour",
+        "vaal_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Gloves/FourGlovesStrInt4",
+      "name": "卡古兰袖带",
+      "english": "Kalguuran Cuffs",
+      "category": "手套",
+      "pool": "Gloves_str_int",
+      "requirements": {
+        "level": 45,
+        "str": 32,
+        "int": 32
+      },
+      "defences": {
+        "护甲": 64,
+        "能量护盾": 19
+      },
+      "tags": [
+        "armour",
+        "default",
+        "gloves",
+        "karui_basetype",
+        "str_int_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Gloves/FourGlovesStrInt5",
+      "name": "正义袖带",
+      "english": "Righteous Cuffs",
+      "category": "手套",
+      "pool": "Gloves_str_int",
+      "requirements": {
+        "level": 54,
+        "str": 37,
+        "int": 37
+      },
+      "defences": {
+        "护甲": 75,
+        "能量护盾": 21
+      },
+      "tags": [
+        "armour",
+        "default",
+        "gloves",
+        "oriath_basetype",
+        "str_int_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Gloves/FourGlovesStrInt6",
+      "name": "纹饰袖带",
+      "english": "Signet Cuffs",
+      "category": "手套",
+      "pool": "Gloves_str_int",
+      "requirements": {
+        "level": 61,
+        "str": 42,
+        "int": 42
+      },
+      "defences": {
+        "护甲": 84,
+        "能量护盾": 24
+      },
+      "tags": [
+        "armour",
+        "default",
+        "gloves",
+        "str_int_armour",
+        "thebeast_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Rings/FourRing2",
+      "name": "青金戒指",
+      "english": "Lazuli Ring",
+      "category": "戒指",
+      "pool": "Rings",
+      "requirements": {},
+      "defences": {},
+      "tags": [
+        "default",
+        "genesis_tree_caster",
+        "genesis_tree_minion",
+        "ring"
+      ],
+      "implicit": {
+        "statId": "maximum_mana",
+        "label": "魔力上限",
+        "scope": "global",
+        "unit": "flat",
+        "template": "+{0} 魔力上限",
+        "values": [
+          {
+            "min": 20.0,
+            "max": 30.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Rings/FourRing3",
+      "name": "红玉戒指",
+      "english": "Ruby Ring",
+      "category": "戒指",
+      "pool": "Rings",
+      "requirements": {
+        "level": 8
+      },
+      "defences": {},
+      "tags": [
+        "default",
+        "genesis_tree_caster",
+        "genesis_tree_minion",
+        "ring"
+      ],
+      "implicit": {
+        "statId": "fire_resistance",
+        "label": "火焰抗性",
+        "scope": "global",
+        "unit": "percent",
+        "template": "火焰抗性 +{0}%",
+        "values": [
+          {
+            "min": 20.0,
+            "max": 30.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Rings/FourRing4",
+      "name": "蓝玉戒指",
+      "english": "Sapphire Ring",
+      "category": "戒指",
+      "pool": "Rings",
+      "requirements": {
+        "level": 12
+      },
+      "defences": {},
+      "tags": [
+        "default",
+        "genesis_tree_caster",
+        "genesis_tree_minion",
+        "ring"
+      ],
+      "implicit": {
+        "statId": "cold_resistance",
+        "label": "冰霜抗性",
+        "scope": "global",
+        "unit": "percent",
+        "template": "冰霜抗性 +{0}%",
+        "values": [
+          {
+            "min": 20.0,
+            "max": 30.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Rings/FourRing5",
+      "name": "黄玉戒指",
+      "english": "Topaz Ring",
+      "category": "戒指",
+      "pool": "Rings",
+      "requirements": {
+        "level": 16
+      },
+      "defences": {},
+      "tags": [
+        "default",
+        "genesis_tree_caster",
+        "genesis_tree_minion",
+        "ring"
+      ],
+      "implicit": {
+        "statId": "lightning_resistance",
+        "label": "闪电抗性",
+        "scope": "global",
+        "unit": "percent",
+        "template": "闪电抗性 +{0}%",
+        "values": [
+          {
+            "min": 20.0,
+            "max": 30.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Rings/FourRing6",
+      "name": "紫晶戒指",
+      "english": "Amethyst Ring",
+      "category": "戒指",
+      "pool": "Rings",
+      "requirements": {
+        "level": 20
+      },
+      "defences": {},
+      "tags": [
+        "default",
+        "genesis_tree_caster",
+        "genesis_tree_minion",
+        "ring"
+      ],
+      "implicit": {
+        "statId": "chaos_resistance",
+        "label": "混沌抗性",
+        "scope": "global",
+        "unit": "percent",
+        "template": "混沌抗性 +{0}%",
+        "values": [
+          {
+            "min": 7.0,
+            "max": 13.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Rings/FourRing9",
+      "name": "三相戒指",
+      "english": "Prismatic Ring",
+      "category": "戒指",
+      "pool": "Rings",
+      "requirements": {
+        "level": 35
+      },
+      "defences": {},
+      "tags": [
+        "default",
+        "genesis_tree_caster",
+        "genesis_tree_minion",
+        "ring"
+      ],
+      "implicit": {
+        "statId": "all_elemental_resistances",
+        "label": "所有元素抗性",
+        "scope": "global",
+        "unit": "percent",
+        "template": "所有元素抗性 +{0}%",
+        "values": [
+          {
+            "min": 7.0,
+            "max": 10.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Amulets/FourAmulet1",
+      "name": "赤红项链",
+      "english": "Crimson Amulet",
+      "category": "项链",
+      "pool": "Amulets",
+      "requirements": {},
+      "defences": {},
+      "tags": [
+        "amulet",
+        "default"
+      ],
+      "implicit": {
+        "statId": "life_regeneration_per_second",
+        "label": "每秒生命再生",
+        "scope": "global",
+        "unit": "flat",
+        "template": "生命每秒再生 {0}",
+        "values": [
+          {
+            "min": 2.0,
+            "max": 4.0,
+            "step": 0.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Amulets/FourAmulet2",
+      "name": "碧蓝项链",
+      "english": "Azure Amulet",
+      "category": "项链",
+      "pool": "Amulets",
+      "requirements": {},
+      "defences": {},
+      "tags": [
+        "amulet",
+        "default"
+      ],
+      "implicit": {
+        "statId": "mana_regeneration_increased",
+        "label": "魔力再生率",
+        "scope": "global",
+        "unit": "percent",
+        "template": "魔力再生率提高 {0}%",
+        "values": [
+          {
+            "min": 20.0,
+            "max": 30.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Amulets/FourAmulet3",
+      "name": "琥珀项链",
+      "english": "Amber Amulet",
+      "category": "项链",
+      "pool": "Amulets",
+      "requirements": {
+        "level": 8
+      },
+      "defences": {},
+      "tags": [
+        "amulet",
+        "default"
+      ],
+      "implicit": {
+        "statId": "strength",
+        "label": "力量",
+        "scope": "global",
+        "unit": "flat",
+        "template": "+{0} 力量",
+        "values": [
+          {
+            "min": 10.0,
+            "max": 15.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Amulets/FourAmulet4",
+      "name": "翠玉项链",
+      "english": "Jade Amulet",
+      "category": "项链",
+      "pool": "Amulets",
+      "requirements": {
+        "level": 8
+      },
+      "defences": {},
+      "tags": [
+        "amulet",
+        "default"
+      ],
+      "implicit": {
+        "statId": "dexterity",
+        "label": "敏捷",
+        "scope": "global",
+        "unit": "flat",
+        "template": "+{0} 敏捷",
+        "values": [
+          {
+            "min": 10.0,
+            "max": 15.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Amulets/FourAmulet5",
+      "name": "海玉项链",
+      "english": "Lapis Amulet",
+      "category": "项链",
+      "pool": "Amulets",
+      "requirements": {
+        "level": 8
+      },
+      "defences": {},
+      "tags": [
+        "amulet",
+        "default"
+      ],
+      "implicit": {
+        "statId": "intelligence",
+        "label": "智慧",
+        "scope": "global",
+        "unit": "flat",
+        "template": "+{0} 智慧",
+        "values": [
+          {
+            "min": 10.0,
+            "max": 15.0,
+            "step": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "Metadata/Items/Armours/Boots/FourBootsDexInt1",
+      "name": "磨损便鞋",
+      "english": "Frayed Shoes",
+      "category": "鞋子",
+      "pool": "Boots_dex_int",
+      "requirements": {
+        "level": 5,
+        "dex": 7,
+        "int": 7
+      },
+      "defences": {
+        "闪避值": 15,
+        "能量护盾": 10
+      },
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_int_armour",
+        "ezomyte_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Boots/FourBootsDexInt2",
+      "name": "线缝便鞋",
+      "english": "Threaded Shoes",
+      "category": "鞋子",
+      "pool": "Boots_dex_int",
+      "requirements": {
+        "level": 16,
+        "dex": 14,
+        "int": 14
+      },
+      "defences": {
+        "闪避值": 35,
+        "能量护盾": 15
+      },
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_int_armour",
+        "maraketh_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Boots/FourBootsDexInt3",
+      "name": "狩猎便鞋",
+      "english": "Hunting Shoes",
+      "category": "鞋子",
+      "pool": "Boots_dex_int",
+      "requirements": {
+        "level": 33,
+        "dex": 26,
+        "int": 26
+      },
+      "defences": {
+        "闪避值": 65,
+        "能量护盾": 22
+      },
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_int_armour",
+        "vaal_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Boots/FourBootsDexInt4",
+      "name": "钢缘便鞋",
+      "english": "Steelpoint Shoes",
+      "category": "鞋子",
+      "pool": "Boots_dex_int",
+      "requirements": {
+        "level": 45,
+        "dex": 34,
+        "int": 34
+      },
+      "defences": {
+        "闪避值": 86,
+        "能量护盾": 28
+      },
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_int_armour",
+        "karui_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Boots/FourBootsDexInt5",
+      "name": "鹅绒便鞋",
+      "english": "Velour Shoes",
+      "category": "鞋子",
+      "pool": "Boots_dex_int",
+      "requirements": {
+        "level": 54,
+        "dex": 40,
+        "int": 40
+      },
+      "defences": {
+        "闪避值": 102,
+        "能量护盾": 32
+      },
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_int_armour",
+        "oriath_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Boots/FourBootsDexInt6",
+      "name": "嵌刃便鞋",
+      "english": "Bladed Shoes",
+      "category": "鞋子",
+      "pool": "Boots_dex_int",
+      "requirements": {
+        "level": 61,
+        "dex": 45,
+        "int": 45
+      },
+      "defences": {
+        "闪避值": 115,
+        "能量护盾": 35
+      },
+      "tags": [
+        "armour",
+        "boots",
+        "default",
+        "dex_int_armour",
+        "thebeast_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex1",
+      "name": "环锁甲",
+      "english": "Chain Mail",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {},
+      "defences": {
+        "护甲": 25,
+        "闪避值": 16
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "ezomyte_basetype",
+        "str_dex_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex2",
+      "name": "盗贼护甲",
+      "english": "Rogue Armour",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {
+        "level": 11,
+        "str": 13,
+        "dex": 13
+      },
+      "defences": {
+        "护甲": 63,
+        "闪避值": 53
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "ezomyte_basetype",
+        "str_dex_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex3",
+      "name": "漂泊者护甲",
+      "english": "Vagabond Armour",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {
+        "level": 16,
+        "str": 17,
+        "dex": 17
+      },
+      "defences": {
+        "护甲": 83,
+        "闪避值": 71
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "maraketh_basetype",
+        "str_dex_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex4",
+      "name": "披风锁甲",
+      "english": "Cloaked Mail",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {
+        "level": 26,
+        "str": 25,
+        "dex": 25
+      },
+      "defences": {
+        "护甲": 121,
+        "闪避值": 107
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "maraketh_basetype",
+        "str_dex_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex5",
+      "name": "探索者护甲",
+      "english": "Explorer Armour",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {
+        "level": 33,
+        "str": 31,
+        "dex": 31
+      },
+      "defences": {
+        "护甲": 149,
+        "闪避值": 132
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "str_dex_armour",
+        "vaal_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex6",
+      "name": "嵌鳞锁甲",
+      "english": "Scale Mail",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {
+        "level": 37,
+        "str": 34,
+        "dex": 34
+      },
+      "defences": {
+        "护甲": 164,
+        "闪避值": 147
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "str_dex_armour",
+        "vaal_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex7",
+      "name": "骑士护甲",
+      "english": "Knight Armour",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {
+        "level": 45,
+        "str": 41,
+        "dex": 41
+      },
+      "defences": {
+        "护甲": 195,
+        "闪避值": 176
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "karui_basetype",
+        "str_dex_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/BodyArmours/FourBodyStrDex8",
+      "name": "先祖锁甲",
+      "english": "Ancestral Mail",
+      "category": "护甲",
+      "pool": "Body_Armours_str_dex",
+      "requirements": {
+        "level": 50,
+        "str": 44,
+        "dex": 44
+      },
+      "defences": {
+        "护甲": 214,
+        "闪避值": 194
+      },
+      "tags": [
+        "armour",
+        "body_armour",
+        "default",
+        "karui_basetype",
+        "str_dex_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr1",
+      "name": "锈蚀巨盔",
+      "english": "Rusted Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {},
+      "defences": {
+        "护甲": 29
+      },
+      "tags": [
+        "armour",
+        "default",
+        "ezomyte_basetype",
+        "helmet",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr2",
+      "name": "兵卒巨盔",
+      "english": "Soldier Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 12,
+        "str": 19
+      },
+      "defences": {
+        "护甲": 80
+      },
+      "tags": [
+        "armour",
+        "default",
+        "ezomyte_basetype",
+        "helmet",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr3",
+      "name": "裹布巨盔",
+      "english": "Wrapped Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 16,
+        "str": 25
+      },
+      "defences": {
+        "护甲": 99
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "maraketh_basetype",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr4",
+      "name": "螺旋巨盔",
+      "english": "Spired Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 27,
+        "str": 40
+      },
+      "defences": {
+        "护甲": 149
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "maraketh_basetype",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr5",
+      "name": "精锐巨盔",
+      "english": "Elite Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 33,
+        "str": 48
+      },
+      "defences": {
+        "护甲": 177
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "str_armour",
+        "vaal_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr6",
+      "name": "战士巨盔",
+      "english": "Warrior Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 36,
+        "str": 52
+      },
+      "defences": {
+        "护甲": 191
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "str_armour",
+        "vaal_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr7",
+      "name": "军官巨盔",
+      "english": "Commander Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 45,
+        "str": 64
+      },
+      "defences": {
+        "护甲": 233
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "karui_basetype",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr8",
+      "name": "刚烈巨盔",
+      "english": "Fierce Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 51,
+        "str": 73
+      },
+      "defences": {
+        "护甲": 260
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "karui_basetype",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr9",
+      "name": "哨卫巨盔",
+      "english": "Sentinel Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 54,
+        "str": 77
+      },
+      "defences": {
+        "护甲": 274
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "oriath_basetype",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr10",
+      "name": "歌利亚巨盔",
+      "english": "Goliath Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 58,
+        "str": 82
+      },
+      "defences": {
+        "护甲": 293
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "oriath_basetype",
+        "str_armour"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Armours/Helmets/FourHelmetStr11",
+      "name": "守护者巨盔",
+      "english": "Guardian Greathelm",
+      "category": "头盔",
+      "pool": "Helmets_str",
+      "requirements": {
+        "level": 61,
+        "str": 86
+      },
+      "defences": {
+        "护甲": 306
+      },
+      "tags": [
+        "armour",
+        "default",
+        "helmet",
+        "str_armour",
+        "thebeast_basetype"
+      ]
+    },
+    {
+      "id": "Metadata/Items/Weapons/OneHandWeapons/OneHandSwords/FourOneHandSword1",
+      "name": "短剑",
+      "english": "Shortsword",
+      "category": "单手剑",
+      "pool": "One_Hand_Swords",
+      "requirements": {},
+      "defences": {},
+      "tags": [
+        "default",
+        "ezomyte_basetype",
+        "one_hand_weapon",
+        "onehand",
+        "sword",
+        "weapon"
+      ],
+      "weapon": {
+        "min": 6,
+        "max": 9,
+        "criticalChance": 5,
+        "attacksPerSecond": 1.55,
+        "skill": "招架"
+      }
+    }
+  ],
+  "mods": [
+    {
+      "id": "Strength8",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "泰坦之",
+      "minLevel": 74,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 31.0,
+              "max": 33.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Strength7",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "海兽之",
+      "minLevel": 66,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 28.0,
+              "max": 30.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Strength6",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "巨人之",
+      "minLevel": 55,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 25.0,
+              "max": 27.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Strength5",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "大猩猩之",
+      "minLevel": 44,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 24.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Strength4",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "狮子之",
+      "minLevel": 33,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 17.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Strength3",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "熊之",
+      "minLevel": 22,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 13.0,
+              "max": 16.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Strength2",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "摔角手之",
+      "minLevel": 11,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 9.0,
+              "max": 12.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Strength1",
+      "group": "Strength",
+      "type": "suffix",
+      "name": "野蛮之",
+      "minLevel": 1,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "strength",
+          "label": "力量",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 力量",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 8.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity9",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "风之",
+      "minLevel": 81,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 34.0,
+              "max": 36.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity8",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "幻影之",
+      "minLevel": 74,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 31.0,
+              "max": 33.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity7",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "美洲豹之",
+      "minLevel": 66,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 28.0,
+              "max": 30.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity6",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "花豹之",
+      "minLevel": 55,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 25.0,
+              "max": 27.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity5",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "豹之",
+      "minLevel": 44,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 24.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity4",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "猎鹰之",
+      "minLevel": 33,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 17.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity3",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "狐狸之",
+      "minLevel": 22,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 13.0,
+              "max": 16.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity2",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "山猫之",
+      "minLevel": 11,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 9.0,
+              "max": 12.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Dexterity1",
+      "group": "Dexterity",
+      "type": "suffix",
+      "name": "猫鼬之",
+      "minLevel": 1,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "dexterity",
+          "label": "敏捷",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 敏捷",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 8.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence8",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "神技之",
+      "minLevel": 74,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 31.0,
+              "max": 33.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence7",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "大学者之",
+      "minLevel": 66,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 28.0,
+              "max": 30.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence6",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "圣人之",
+      "minLevel": 55,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 25.0,
+              "max": 27.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence5",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "哲学家之",
+      "minLevel": 44,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 24.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence4",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "预言之",
+      "minLevel": 33,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 17.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence3",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "奇才之",
+      "minLevel": 22,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 13.0,
+              "max": 16.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence2",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "学徒之",
+      "minLevel": 11,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 9.0,
+              "max": 12.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence1",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "瞳孔之",
+      "minLevel": 1,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 8.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist8",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "提耶须之",
+      "minLevel": 82,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 41.0,
+              "max": 45.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist7",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "岩浆之",
+      "minLevel": 71,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 36.0,
+              "max": 40.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist6",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "火山之",
+      "minLevel": 60,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 31.0,
+              "max": 35.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist5",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "炉火之",
+      "minLevel": 48,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 26.0,
+              "max": 30.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist4",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "窑炉之",
+      "minLevel": 36,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 25.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist3",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "火龙之",
+      "minLevel": 24,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 16.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist2",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "火蜥蜴之",
+      "minLevel": 12,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 11.0,
+              "max": 15.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "FireResist1",
+      "group": "FireResistance",
+      "type": "suffix",
+      "name": "幼龙之",
+      "minLevel": 1,
+      "tags": [
+        "元素",
+        "火焰",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "fire_resistance",
+          "label": "火焰抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "火焰抗性 +{0}%",
+          "values": [
+            {
+              "min": 6.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist8",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "哈斯特之",
+      "minLevel": 82,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 41.0,
+              "max": 45.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist7",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "寒冰之",
+      "minLevel": 71,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 36.0,
+              "max": 40.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist6",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "北极熊之",
+      "minLevel": 60,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 31.0,
+              "max": 35.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist5",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "海象之",
+      "minLevel": 50,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 26.0,
+              "max": 30.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist4",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "雪人之",
+      "minLevel": 38,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 25.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist3",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "独角鲸之",
+      "minLevel": 26,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 16.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist2",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "企鹅之",
+      "minLevel": 14,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 11.0,
+              "max": 15.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ColdResist1",
+      "group": "ColdResistance",
+      "type": "suffix",
+      "name": "海豹之",
+      "minLevel": 1,
+      "tags": [
+        "元素",
+        "冰霜",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "cold_resistance",
+          "label": "冰霜抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "冰霜抗性 +{0}%",
+          "values": [
+            {
+              "min": 6.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist8",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "艾菲吉之",
+      "minLevel": 82,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 41.0,
+              "max": 45.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist7",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "电之",
+      "minLevel": 71,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 36.0,
+              "max": 40.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist6",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "台风之",
+      "minLevel": 60,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 31.0,
+              "max": 35.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist5",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "暴风雨之",
+      "minLevel": 49,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 26.0,
+              "max": 30.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist4",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "积雨云之",
+      "minLevel": 37,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 25.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist3",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "暴风之",
+      "minLevel": 25,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 16.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist2",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "冰雹之",
+      "minLevel": 13,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 11.0,
+              "max": 15.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightningResist1",
+      "group": "LightningResistance",
+      "type": "suffix",
+      "name": "云朵之",
+      "minLevel": 1,
+      "tags": [
+        "元素",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "lightning_resistance",
+          "label": "闪电抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "闪电抗性 +{0}%",
+          "values": [
+            {
+              "min": 6.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ChaosResist6",
+      "group": "ChaosResistance",
+      "type": "suffix",
+      "name": "巴曼斯之",
+      "minLevel": 81,
+      "tags": [
+        "混沌",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "chaos_resistance",
+          "label": "混沌抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "混沌抗性 +{0}%",
+          "values": [
+            {
+              "min": 24.0,
+              "max": 27.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ChaosResist5",
+      "group": "ChaosResistance",
+      "type": "suffix",
+      "name": "流亡之",
+      "minLevel": 68,
+      "tags": [
+        "混沌",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "chaos_resistance",
+          "label": "混沌抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "混沌抗性 +{0}%",
+          "values": [
+            {
+              "min": 20.0,
+              "max": 23.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ChaosResist4",
+      "group": "ChaosResistance",
+      "type": "suffix",
+      "name": "出境之",
+      "minLevel": 56,
+      "tags": [
+        "混沌",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "chaos_resistance",
+          "label": "混沌抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "混沌抗性 +{0}%",
+          "values": [
+            {
+              "min": 16.0,
+              "max": 19.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ChaosResist3",
+      "group": "ChaosResistance",
+      "type": "suffix",
+      "name": "驱逐之",
+      "minLevel": 44,
+      "tags": [
+        "混沌",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "chaos_resistance",
+          "label": "混沌抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "混沌抗性 +{0}%",
+          "values": [
+            {
+              "min": 12.0,
+              "max": 15.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ChaosResist2",
+      "group": "ChaosResistance",
+      "type": "suffix",
+      "name": "放逐之",
+      "minLevel": 30,
+      "tags": [
+        "混沌",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "chaos_resistance",
+          "label": "混沌抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "混沌抗性 +{0}%",
+          "values": [
+            {
+              "min": 8.0,
+              "max": 11.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ChaosResist1",
+      "group": "ChaosResistance",
+      "type": "suffix",
+      "name": "失落之",
+      "minLevel": 16,
+      "tags": [
+        "混沌",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "chaos_resistance",
+          "label": "混沌抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "混沌抗性 +{0}%",
+          "values": [
+            {
+              "min": 4.0,
+              "max": 7.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife9",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "健将的",
+      "minLevel": 60,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 140.0,
+              "max": 159.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife8",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "阳刚的",
+      "minLevel": 54,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 120.0,
+              "max": 139.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife7",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "丰腴的",
+      "minLevel": 46,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 100.0,
+              "max": 119.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife6",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "健硕的",
+      "minLevel": 38,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 80.0,
+              "max": 99.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife5",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "粗壮的",
+      "minLevel": 33,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 60.0,
+              "max": 79.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife4",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "强健的",
+      "minLevel": 24,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 40.0,
+              "max": 59.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife3",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "红润的",
+      "minLevel": 16,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 30.0,
+              "max": 39.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife2",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "健康的",
+      "minLevel": 6,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 20.0,
+              "max": 29.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife1",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "健壮的",
+      "minLevel": 1,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 19.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana9",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "靛蓝的",
+      "minLevel": 60,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 105.0,
+              "max": 124.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana8",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "龙胆的",
+      "minLevel": 54,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 90.0,
+              "max": 104.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana7",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "乳白色的",
+      "minLevel": 46,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 80.0,
+              "max": 89.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana6",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "水星的",
+      "minLevel": 38,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 65.0,
+              "max": 79.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana5",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "天蓝的",
+      "minLevel": 33,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 55.0,
+              "max": 64.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana4",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "青蓝的",
+      "minLevel": 25,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 35.0,
+              "max": 54.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana3",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "湛蓝的",
+      "minLevel": 16,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 25.0,
+              "max": 34.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana2",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "钴蓝的",
+      "minLevel": 6,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 15.0,
+              "max": 24.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana1",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "绿宝石的",
+      "minLevel": 1,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 14.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage9",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "迸出的",
+      "minLevel": 75,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 12.0,
+              "max": 19.0,
+              "step": 1
+            },
+            {
+              "min": 22.0,
+              "max": 32.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage8",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "锻炼的",
+      "minLevel": 65,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 15.0,
+              "step": 1
+            },
+            {
+              "min": 18.0,
+              "max": 26.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage7",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "锋利的",
+      "minLevel": 60,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 7.0,
+              "max": 11.0,
+              "step": 1
+            },
+            {
+              "min": 14.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage6",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "韧炼的",
+      "minLevel": 54,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 6.0,
+              "max": 10.0,
+              "step": 1
+            },
+            {
+              "min": 12.0,
+              "max": 17.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage5",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "熠熠的",
+      "minLevel": 46,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 7.0,
+              "step": 1
+            },
+            {
+              "min": 9.0,
+              "max": 13.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage4",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "砥砺的",
+      "minLevel": 33,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 4.0,
+              "max": 6.0,
+              "step": 1
+            },
+            {
+              "min": 8.0,
+              "max": 11.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage3",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "抛光的",
+      "minLevel": 16,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 2.0,
+              "max": 4.0,
+              "step": 1
+            },
+            {
+              "min": 5.0,
+              "max": 8.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage2",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "磨光的",
+      "minLevel": 8,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 2.0,
+              "max": 3.0,
+              "step": 1
+            },
+            {
+              "min": 4.0,
+              "max": 6.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AddedPhysicalDamage1",
+      "group": "PhysicalDamage",
+      "type": "prefix",
+      "name": "闪烁的",
+      "minLevel": 1,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "attack_physical_damage",
+          "label": "攻击附加物理伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "攻击附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 1.0,
+              "max": 2.0,
+              "step": 1
+            },
+            {
+              "min": 3.0,
+              "max": 3.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath8",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "传说之",
+      "minLevel": 77,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 69.0,
+              "max": 84.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath7",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "荣耀之",
+      "minLevel": 66,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 54.0,
+              "max": 68.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath6",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "勇气之",
+      "minLevel": 55,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 41.0,
+              "max": 53.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath5",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "称霸之",
+      "minLevel": 44,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 29.0,
+              "max": 40.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath4",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "征服之",
+      "minLevel": 33,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 19.0,
+              "max": 28.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath3",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "凯旋之",
+      "minLevel": 22,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 18.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath2",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "胜利之",
+      "minLevel": 11,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 7.0,
+              "max": 9.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeGainedFromEnemyDeath1",
+      "group": "LifeGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "成功之",
+      "minLevel": 1,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_on_kill",
+          "label": "击败获得生命",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点生命",
+          "values": [
+            {
+              "min": 4.0,
+              "max": 6.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath8",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "同化之",
+      "minLevel": 78,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 36.0,
+              "max": 45.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath7",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "吞噬之",
+      "minLevel": 67,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 28.0,
+              "max": 35.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath6",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "虹吸之",
+      "minLevel": 56,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 27.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath5",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "消耗之",
+      "minLevel": 45,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 15.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath4",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "裹挟之",
+      "minLevel": 34,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 14.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath3",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "灌输之",
+      "minLevel": 23,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 6.0,
+              "max": 9.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath2",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "逆渗透之",
+      "minLevel": 12,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 4.0,
+              "max": 5.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaGainedFromEnemyDeath1",
+      "group": "ManaGainedFromEnemyDeath",
+      "type": "suffix",
+      "name": "吸收之",
+      "minLevel": 1,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_on_kill",
+          "label": "击败获得魔力",
+          "scope": "global",
+          "unit": "flat",
+          "template": "每击败一名敌人获得 {0} 点魔力",
+          "values": [
+            {
+              "min": 2.0,
+              "max": 3.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedAttackSpeed4",
+      "group": "IncreasedAttackSpeed",
+      "type": "suffix",
+      "name": "声望之",
+      "minLevel": 60,
+      "tags": [
+        "攻击",
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "attack_speed_increased",
+          "label": "攻击速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "攻击速度提高 {0}%",
+          "values": [
+            {
+              "min": 14.0,
+              "max": 16.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedAttackSpeed3",
+      "group": "IncreasedAttackSpeed",
+      "type": "suffix",
+      "name": "成熟之",
+      "minLevel": 37,
+      "tags": [
+        "攻击",
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "attack_speed_increased",
+          "label": "攻击速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "攻击速度提高 {0}%",
+          "values": [
+            {
+              "min": 11.0,
+              "max": 13.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedAttackSpeed2",
+      "group": "IncreasedAttackSpeed",
+      "type": "suffix",
+      "name": "轻松之",
+      "minLevel": 22,
+      "tags": [
+        "攻击",
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "attack_speed_increased",
+          "label": "攻击速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "攻击速度提高 {0}%",
+          "values": [
+            {
+              "min": 8.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedAttackSpeed1",
+      "group": "IncreasedAttackSpeed",
+      "type": "suffix",
+      "name": "技巧之",
+      "minLevel": 1,
+      "tags": [
+        "攻击",
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "attack_speed_increased",
+          "label": "攻击速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "攻击速度提高 {0}%",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 7.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes4",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "彗星之",
+      "minLevel": 33,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 11.0,
+              "max": 13.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes3",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "流星之",
+      "minLevel": 22,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 8.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes2",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "天空之",
+      "minLevel": 11,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 7.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes1",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "云端之",
+      "minLevel": 1,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 2.0,
+              "max": 4.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllResistances5",
+      "group": "AllResistances",
+      "type": "suffix",
+      "name": "彩虹之",
+      "minLevel": 68,
+      "tags": [
+        "元素",
+        "火焰",
+        "冰霜",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "all_elemental_resistances",
+          "label": "所有元素抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "所有元素抗性 +{0}%",
+          "values": [
+            {
+              "min": 15.0,
+              "max": 16.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllResistances4",
+      "group": "AllResistances",
+      "type": "suffix",
+      "name": "多彩之",
+      "minLevel": 54,
+      "tags": [
+        "元素",
+        "火焰",
+        "冰霜",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "all_elemental_resistances",
+          "label": "所有元素抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "所有元素抗性 +{0}%",
+          "values": [
+            {
+              "min": 12.0,
+              "max": 14.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllResistances3",
+      "group": "AllResistances",
+      "type": "suffix",
+      "name": "万花筒之",
+      "minLevel": 40,
+      "tags": [
+        "元素",
+        "火焰",
+        "冰霜",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "all_elemental_resistances",
+          "label": "所有元素抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "所有元素抗性 +{0}%",
+          "values": [
+            {
+              "min": 9.0,
+              "max": 11.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllResistances2",
+      "group": "AllResistances",
+      "type": "suffix",
+      "name": "棱镜之",
+      "minLevel": 26,
+      "tags": [
+        "元素",
+        "火焰",
+        "冰霜",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "all_elemental_resistances",
+          "label": "所有元素抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "所有元素抗性 +{0}%",
+          "values": [
+            {
+              "min": 6.0,
+              "max": 8.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllResistances1",
+      "group": "AllResistances",
+      "type": "suffix",
+      "name": "水晶之",
+      "minLevel": 12,
+      "tags": [
+        "元素",
+        "火焰",
+        "冰霜",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "all_elemental_resistances",
+          "label": "所有元素抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "所有元素抗性 +{0}%",
+          "values": [
+            {
+              "min": 3.0,
+              "max": 5.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana12",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "钴蓝的",
+      "minLevel": 75,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 165.0,
+              "max": 179.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana11",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "纯蓝的",
+      "minLevel": 70,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 150.0,
+              "max": 164.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana10",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "深蓝的",
+      "minLevel": 65,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 125.0,
+              "max": 149.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration7",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "康复之",
+      "minLevel": 47,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 13.1,
+              "max": 18.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration6",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "食人之",
+      "minLevel": 35,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 9.1,
+              "max": 13.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration5",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "食人妖之",
+      "minLevel": 26,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 6.1,
+              "max": 9.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration4",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "九头蛇之",
+      "minLevel": 17,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 4.1,
+              "max": 6.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration3",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "海星之",
+      "minLevel": 11,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 3.1,
+              "max": 4.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration2",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "蜥蜴之",
+      "minLevel": 5,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 2.1,
+              "max": 3.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration1",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "蝾螈之",
+      "minLevel": 1,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 1.0,
+              "max": 2.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaRegeneration6",
+      "group": "ManaRegeneration",
+      "type": "suffix",
+      "name": "涅盘之",
+      "minLevel": 79,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 60.0,
+              "max": 69.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaRegeneration5",
+      "group": "ManaRegeneration",
+      "type": "suffix",
+      "name": "幸福之",
+      "minLevel": 55,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 50.0,
+              "max": 59.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaRegeneration4",
+      "group": "ManaRegeneration",
+      "type": "suffix",
+      "name": "极乐之",
+      "minLevel": 42,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 40.0,
+              "max": 49.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaRegeneration3",
+      "group": "ManaRegeneration",
+      "type": "suffix",
+      "name": "兴高采烈之",
+      "minLevel": 29,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 30.0,
+              "max": 39.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaRegeneration2",
+      "group": "ManaRegeneration",
+      "type": "suffix",
+      "name": "喜悦之",
+      "minLevel": 18,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 20.0,
+              "max": 29.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ManaRegeneration1",
+      "group": "ManaRegeneration",
+      "type": "suffix",
+      "name": "兴奋之",
+      "minLevel": 1,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 19.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightRadiusAndManaRegeneration3",
+      "group": "LightRadiusAndManaRegeneration",
+      "type": "suffix",
+      "name": "炉火之",
+      "minLevel": 30,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 18.0,
+              "max": 22.0,
+              "step": 1
+            }
+          ]
+        },
+        {
+          "statId": "light_radius_increased",
+          "label": "照亮范围",
+          "scope": "global",
+          "unit": "percent",
+          "template": "照亮范围提高 {0}%",
+          "values": [
+            {
+              "min": 15.0,
+              "max": 15.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightRadiusAndManaRegeneration2",
+      "group": "LightRadiusAndManaRegeneration",
+      "type": "suffix",
+      "name": "点火之",
+      "minLevel": 15,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 13.0,
+              "max": 17.0,
+              "step": 1
+            }
+          ]
+        },
+        {
+          "statId": "light_radius_increased",
+          "label": "照亮范围",
+          "scope": "global",
+          "unit": "percent",
+          "template": "照亮范围提高 {0}%",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LightRadiusAndManaRegeneration1",
+      "group": "LightRadiusAndManaRegeneration",
+      "type": "suffix",
+      "name": "温暖之",
+      "minLevel": 8,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "mana_regeneration_increased",
+          "label": "魔力再生率",
+          "scope": "global",
+          "unit": "percent",
+          "template": "魔力再生率提高 {0}%",
+          "values": [
+            {
+              "min": 8.0,
+              "max": 12.0,
+              "step": 1
+            }
+          ]
+        },
+        {
+          "statId": "light_radius_increased",
+          "label": "照亮范围",
+          "scope": "global",
+          "unit": "percent",
+          "template": "照亮范围提高 {0}%",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 5.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes9_",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "无限之",
+      "minLevel": 82,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 23.0,
+              "max": 24.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes8",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "多维之",
+      "minLevel": 75,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 22.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes7",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "宇宙之",
+      "minLevel": 66,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 19.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes6",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "银河之",
+      "minLevel": 55,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 17.0,
+              "max": 18.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllAttributes5",
+      "group": "AllAttributes",
+      "type": "suffix",
+      "name": "天堂之",
+      "minLevel": 44,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "all_attributes",
+          "label": "全属性",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 全属性",
+          "values": [
+            {
+              "min": 14.0,
+              "max": 16.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AllResistances6",
+      "group": "AllResistances",
+      "type": "suffix",
+      "name": "博色之",
+      "minLevel": 80,
+      "tags": [
+        "元素",
+        "火焰",
+        "冰霜",
+        "闪电",
+        "抗性"
+      ],
+      "components": [
+        {
+          "statId": "all_elemental_resistances",
+          "label": "所有元素抗性",
+          "scope": "global",
+          "unit": "percent",
+          "template": "所有元素抗性 +{0}%",
+          "values": [
+            {
+              "min": 17.0,
+              "max": 18.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedMana13",
+      "group": "IncreasedMana",
+      "type": "prefix",
+      "name": "群青的",
+      "minLevel": 82,
+      "tags": [
+        "魔力"
+      ],
+      "components": [
+        {
+          "statId": "maximum_mana",
+          "label": "魔力上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 魔力上限",
+          "values": [
+            {
+              "min": 180.0,
+              "max": 189.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration10__",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "不死之",
+      "minLevel": 75,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 29.1,
+              "max": 33.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration9",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "回潮之",
+      "minLevel": 68,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 23.1,
+              "max": 29.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration8_",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "复原之",
+      "minLevel": 58,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 18.1,
+              "max": 23.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MovementVelocity6",
+      "group": "MovementVelocity",
+      "type": "prefix",
+      "name": "地狱的",
+      "minLevel": 82,
+      "tags": [
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "movement_speed_increased",
+          "label": "移动速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "移动速度提高 {0}%",
+          "values": [
+            {
+              "min": 35.0,
+              "max": 35.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MovementVelocity5",
+      "group": "MovementVelocity",
+      "type": "prefix",
+      "name": "猎豹的",
+      "minLevel": 65,
+      "tags": [
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "movement_speed_increased",
+          "label": "移动速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "移动速度提高 {0}%",
+          "values": [
+            {
+              "min": 30.0,
+              "max": 30.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MovementVelocity4",
+      "group": "MovementVelocity",
+      "type": "prefix",
+      "name": "瞪羚的",
+      "minLevel": 46,
+      "tags": [
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "movement_speed_increased",
+          "label": "移动速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "移动速度提高 {0}%",
+          "values": [
+            {
+              "min": 25.0,
+              "max": 25.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MovementVelocity3",
+      "group": "MovementVelocity",
+      "type": "prefix",
+      "name": "种马的",
+      "minLevel": 33,
+      "tags": [
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "movement_speed_increased",
+          "label": "移动速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "移动速度提高 {0}%",
+          "values": [
+            {
+              "min": 20.0,
+              "max": 20.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MovementVelocity2",
+      "group": "MovementVelocity",
+      "type": "prefix",
+      "name": "短跑的",
+      "minLevel": 16,
+      "tags": [
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "movement_speed_increased",
+          "label": "移动速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "移动速度提高 {0}%",
+          "values": [
+            {
+              "min": 15.0,
+              "max": 15.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MovementVelocity1",
+      "group": "MovementVelocity",
+      "type": "prefix",
+      "name": "跑步的",
+      "minLevel": 1,
+      "tags": [
+        "速度"
+      ],
+      "components": [
+        {
+          "statId": "movement_speed_increased",
+          "label": "移动速度提高",
+          "scope": "global",
+          "unit": "percent",
+          "template": "移动速度提高 {0}%",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife13",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "全盛的",
+      "minLevel": 80,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 225.0,
+              "max": 250.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife12",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "狂喜的",
+      "minLevel": 75,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 200.0,
+              "max": 224.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife11",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "蓬勃的",
+      "minLevel": 70,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 180.0,
+              "max": 199.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IncreasedLife10",
+      "group": "IncreasedLife",
+      "type": "prefix",
+      "name": "丰饶的",
+      "minLevel": 65,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "maximum_life",
+          "label": "生命上限",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 生命上限",
+          "values": [
+            {
+              "min": 160.0,
+              "max": 179.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AttackerTakesDamage7",
+      "group": "ThornsPhysicalDamage",
+      "type": "prefix",
+      "name": "锯齿的",
+      "minLevel": 74,
+      "tags": [
+        "伤害",
+        "物理"
+      ],
+      "components": [
+        {
+          "statId": "physical_thorns_damage",
+          "label": "物理荆棘伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "{0} - {1} 物理荆棘伤害",
+          "values": [
+            {
+              "min": 101.0,
+              "max": 151.0,
+              "step": 1
+            },
+            {
+              "min": 152.0,
+              "max": 220.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AttackerTakesDamage6",
+      "group": "ThornsPhysicalDamage",
+      "type": "prefix",
+      "name": "刀锋的",
+      "minLevel": 63,
+      "tags": [
+        "伤害",
+        "物理"
+      ],
+      "components": [
+        {
+          "statId": "physical_thorns_damage",
+          "label": "物理荆棘伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "{0} - {1} 物理荆棘伤害",
+          "values": [
+            {
+              "min": 64.0,
+              "max": 97.0,
+              "step": 1
+            },
+            {
+              "min": 98.0,
+              "max": 145.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AttackerTakesDamage5",
+      "group": "ThornsPhysicalDamage",
+      "type": "prefix",
+      "name": "尖刺的",
+      "minLevel": 48,
+      "tags": [
+        "伤害",
+        "物理"
+      ],
+      "components": [
+        {
+          "statId": "physical_thorns_damage",
+          "label": "物理荆棘伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "{0} - {1} 物理荆棘伤害",
+          "values": [
+            {
+              "min": 40.0,
+              "max": 60.0,
+              "step": 1
+            },
+            {
+              "min": 61.0,
+              "max": 92.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AttackerTakesDamage4",
+      "group": "ThornsPhysicalDamage",
+      "type": "prefix",
+      "name": "凸缘的",
+      "minLevel": 38,
+      "tags": [
+        "伤害",
+        "物理"
+      ],
+      "components": [
+        {
+          "statId": "physical_thorns_damage",
+          "label": "物理荆棘伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "{0} - {1} 物理荆棘伤害",
+          "values": [
+            {
+              "min": 24.0,
+              "max": 35.0,
+              "step": 1
+            },
+            {
+              "min": 36.0,
+              "max": 53.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AttackerTakesDamage3",
+      "group": "ThornsPhysicalDamage",
+      "type": "prefix",
+      "name": "尖刺的",
+      "minLevel": 19,
+      "tags": [
+        "伤害",
+        "物理"
+      ],
+      "components": [
+        {
+          "statId": "physical_thorns_damage",
+          "label": "物理荆棘伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "{0} - {1} 物理荆棘伤害",
+          "values": [
+            {
+              "min": 11.0,
+              "max": 16.0,
+              "step": 1
+            },
+            {
+              "min": 17.0,
+              "max": 23.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AttackerTakesDamage2",
+      "group": "ThornsPhysicalDamage",
+      "type": "prefix",
+      "name": "带刺的",
+      "minLevel": 10,
+      "tags": [
+        "伤害",
+        "物理"
+      ],
+      "components": [
+        {
+          "statId": "physical_thorns_damage",
+          "label": "物理荆棘伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "{0} - {1} 物理荆棘伤害",
+          "values": [
+            {
+              "min": 5.0,
+              "max": 7.0,
+              "step": 1
+            },
+            {
+              "min": 7.0,
+              "max": 10.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AttackerTakesDamage1",
+      "group": "ThornsPhysicalDamage",
+      "type": "prefix",
+      "name": "多刺的",
+      "minLevel": 1,
+      "tags": [
+        "伤害",
+        "物理"
+      ],
+      "components": [
+        {
+          "statId": "physical_thorns_damage",
+          "label": "物理荆棘伤害",
+          "scope": "global",
+          "unit": "range",
+          "template": "{0} - {1} 物理荆棘伤害",
+          "values": [
+            {
+              "min": 1.0,
+              "max": 2.0,
+              "step": 1
+            },
+            {
+              "min": 3.0,
+              "max": 4.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LifeRegeneration11____",
+      "group": "LifeRegeneration",
+      "type": "suffix",
+      "name": "凤凰之",
+      "minLevel": 81,
+      "tags": [
+        "生命"
+      ],
+      "components": [
+        {
+          "statId": "life_regeneration_per_second",
+          "label": "每秒生命再生",
+          "scope": "global",
+          "unit": "flat",
+          "template": "生命每秒再生 {0}",
+          "values": [
+            {
+              "min": 33.1,
+              "max": 36.0,
+              "step": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Intelligence9",
+      "group": "Intelligence",
+      "type": "suffix",
+      "name": "天才之",
+      "minLevel": 81,
+      "tags": [
+        "属性"
+      ],
+      "components": [
+        {
+          "statId": "intelligence",
+          "label": "智慧",
+          "scope": "global",
+          "unit": "flat",
+          "template": "+{0} 智慧",
+          "values": [
+            {
+              "min": 34.0,
+              "max": 36.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage9",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "迸出的",
+      "minLevel": 75,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 26.0,
+              "max": 39.0,
+              "step": 1
+            },
+            {
+              "min": 44.0,
+              "max": 66.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage8",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "锻炼的",
+      "minLevel": 65,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 21.0,
+              "max": 31.0,
+              "step": 1
+            },
+            {
+              "min": 36.0,
+              "max": 53.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage7",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "锋利的",
+      "minLevel": 60,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 16.0,
+              "max": 24.0,
+              "step": 1
+            },
+            {
+              "min": 28.0,
+              "max": 42.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage6",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "韧炼的",
+      "minLevel": 54,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 13.0,
+              "max": 20.0,
+              "step": 1
+            },
+            {
+              "min": 23.0,
+              "max": 35.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage5",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "熠熠的",
+      "minLevel": 46,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 10.0,
+              "max": 15.0,
+              "step": 1
+            },
+            {
+              "min": 18.0,
+              "max": 26.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage4",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "砥砺的",
+      "minLevel": 33,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 8.0,
+              "max": 12.0,
+              "step": 1
+            },
+            {
+              "min": 14.0,
+              "max": 21.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage3",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "抛光的",
+      "minLevel": 16,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 6.0,
+              "max": 9.0,
+              "step": 1
+            },
+            {
+              "min": 11.0,
+              "max": 16.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage2",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "磨光的",
+      "minLevel": 8,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 4.0,
+              "max": 6.0,
+              "step": 1
+            },
+            {
+              "min": 7.0,
+              "max": 11.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LocalAddedPhysicalDamage1",
+      "group": "LocalPhysicalDamage",
+      "type": "prefix",
+      "name": "闪烁的",
+      "minLevel": 1,
+      "tags": [
+        "伤害",
+        "物理",
+        "攻击"
+      ],
+      "components": [
+        {
+          "statId": "added_physical_damage",
+          "label": "附加物理伤害",
+          "scope": "local",
+          "unit": "range",
+          "template": "附加 {0} - {1} 物理伤害",
+          "values": [
+            {
+              "min": 1.0,
+              "max": 2.0,
+              "step": 1
+            },
+            {
+              "min": 4.0,
+              "max": 5.0,
+              "step": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pools": {
+    "Gloves_str_int": {
+      "Strength8": 1,
+      "Strength7": 2,
+      "Strength6": 3,
+      "Strength5": 4,
+      "Strength4": 5,
+      "Strength3": 6,
+      "Strength2": 7,
+      "Strength1": 8,
+      "Dexterity9": 1,
+      "Dexterity8": 2,
+      "Dexterity7": 3,
+      "Dexterity6": 4,
+      "Dexterity5": 5,
+      "Dexterity4": 6,
+      "Dexterity3": 7,
+      "Dexterity2": 8,
+      "Dexterity1": 9,
+      "Intelligence8": 1,
+      "Intelligence7": 2,
+      "Intelligence6": 3,
+      "Intelligence5": 4,
+      "Intelligence4": 5,
+      "Intelligence3": 6,
+      "Intelligence2": 7,
+      "Intelligence1": 8,
+      "FireResist8": 1,
+      "FireResist7": 2,
+      "FireResist6": 3,
+      "FireResist5": 4,
+      "FireResist4": 5,
+      "FireResist3": 6,
+      "FireResist2": 7,
+      "FireResist1": 8,
+      "ColdResist8": 1,
+      "ColdResist7": 2,
+      "ColdResist6": 3,
+      "ColdResist5": 4,
+      "ColdResist4": 5,
+      "ColdResist3": 6,
+      "ColdResist2": 7,
+      "ColdResist1": 8,
+      "LightningResist8": 1,
+      "LightningResist7": 2,
+      "LightningResist6": 3,
+      "LightningResist5": 4,
+      "LightningResist4": 5,
+      "LightningResist3": 6,
+      "LightningResist2": 7,
+      "LightningResist1": 8,
+      "ChaosResist6": 1,
+      "ChaosResist5": 2,
+      "ChaosResist4": 3,
+      "ChaosResist3": 4,
+      "ChaosResist2": 5,
+      "ChaosResist1": 6,
+      "IncreasedLife9": 1,
+      "IncreasedLife8": 2,
+      "IncreasedLife7": 3,
+      "IncreasedLife6": 4,
+      "IncreasedLife5": 5,
+      "IncreasedLife4": 6,
+      "IncreasedLife3": 7,
+      "IncreasedLife2": 8,
+      "IncreasedLife1": 9,
+      "IncreasedMana9": 1,
+      "IncreasedMana8": 2,
+      "IncreasedMana7": 3,
+      "IncreasedMana6": 4,
+      "IncreasedMana5": 5,
+      "IncreasedMana4": 6,
+      "IncreasedMana3": 7,
+      "IncreasedMana2": 8,
+      "IncreasedMana1": 9,
+      "AddedPhysicalDamage9": 1,
+      "AddedPhysicalDamage8": 2,
+      "AddedPhysicalDamage7": 3,
+      "AddedPhysicalDamage6": 4,
+      "AddedPhysicalDamage5": 5,
+      "AddedPhysicalDamage4": 6,
+      "AddedPhysicalDamage3": 7,
+      "AddedPhysicalDamage2": 8,
+      "AddedPhysicalDamage1": 9,
+      "LifeGainedFromEnemyDeath8": 1,
+      "LifeGainedFromEnemyDeath7": 2,
+      "LifeGainedFromEnemyDeath6": 3,
+      "LifeGainedFromEnemyDeath5": 4,
+      "LifeGainedFromEnemyDeath4": 5,
+      "LifeGainedFromEnemyDeath3": 6,
+      "LifeGainedFromEnemyDeath2": 7,
+      "LifeGainedFromEnemyDeath1": 8,
+      "ManaGainedFromEnemyDeath8": 1,
+      "ManaGainedFromEnemyDeath7": 2,
+      "ManaGainedFromEnemyDeath6": 3,
+      "ManaGainedFromEnemyDeath5": 4,
+      "ManaGainedFromEnemyDeath4": 5,
+      "ManaGainedFromEnemyDeath3": 6,
+      "ManaGainedFromEnemyDeath2": 7,
+      "ManaGainedFromEnemyDeath1": 8,
+      "IncreasedAttackSpeed4": 1,
+      "IncreasedAttackSpeed3": 2,
+      "IncreasedAttackSpeed2": 3,
+      "IncreasedAttackSpeed1": 4
+    },
+    "Rings": {
+      "Strength8": 1,
+      "Strength7": 2,
+      "Strength6": 3,
+      "Strength5": 4,
+      "Strength4": 5,
+      "Strength3": 6,
+      "Strength2": 7,
+      "Strength1": 8,
+      "Dexterity8": 1,
+      "Dexterity7": 2,
+      "Dexterity6": 3,
+      "Dexterity5": 4,
+      "Dexterity4": 5,
+      "Dexterity3": 6,
+      "Dexterity2": 7,
+      "Dexterity1": 8,
+      "Intelligence8": 1,
+      "Intelligence7": 2,
+      "Intelligence6": 3,
+      "Intelligence5": 4,
+      "Intelligence4": 5,
+      "Intelligence3": 6,
+      "Intelligence2": 7,
+      "Intelligence1": 8,
+      "AllAttributes4": 1,
+      "AllAttributes3": 2,
+      "AllAttributes2": 3,
+      "AllAttributes1": 4,
+      "FireResist8": 1,
+      "FireResist7": 2,
+      "FireResist6": 3,
+      "FireResist5": 4,
+      "FireResist4": 5,
+      "FireResist3": 6,
+      "FireResist2": 7,
+      "FireResist1": 8,
+      "ColdResist8": 1,
+      "ColdResist7": 2,
+      "ColdResist6": 3,
+      "ColdResist5": 4,
+      "ColdResist4": 5,
+      "ColdResist3": 6,
+      "ColdResist2": 7,
+      "ColdResist1": 8,
+      "LightningResist8": 1,
+      "LightningResist7": 2,
+      "LightningResist6": 3,
+      "LightningResist5": 4,
+      "LightningResist4": 5,
+      "LightningResist3": 6,
+      "LightningResist2": 7,
+      "LightningResist1": 8,
+      "AllResistances5": 1,
+      "AllResistances4": 2,
+      "AllResistances3": 3,
+      "AllResistances2": 4,
+      "AllResistances1": 5,
+      "ChaosResist6": 1,
+      "ChaosResist5": 2,
+      "ChaosResist4": 3,
+      "ChaosResist3": 4,
+      "ChaosResist2": 5,
+      "ChaosResist1": 6,
+      "IncreasedLife8": 1,
+      "IncreasedLife7": 2,
+      "IncreasedLife6": 3,
+      "IncreasedLife5": 4,
+      "IncreasedLife4": 5,
+      "IncreasedLife3": 6,
+      "IncreasedLife2": 7,
+      "IncreasedLife1": 8,
+      "IncreasedMana12": 1,
+      "IncreasedMana11": 2,
+      "IncreasedMana10": 3,
+      "IncreasedMana9": 4,
+      "IncreasedMana8": 5,
+      "IncreasedMana7": 6,
+      "IncreasedMana6": 7,
+      "IncreasedMana5": 8,
+      "IncreasedMana4": 9,
+      "IncreasedMana3": 10,
+      "IncreasedMana2": 11,
+      "IncreasedMana1": 12,
+      "AddedPhysicalDamage9": 1,
+      "AddedPhysicalDamage8": 2,
+      "AddedPhysicalDamage7": 3,
+      "AddedPhysicalDamage6": 4,
+      "AddedPhysicalDamage5": 5,
+      "AddedPhysicalDamage4": 6,
+      "AddedPhysicalDamage3": 7,
+      "AddedPhysicalDamage2": 8,
+      "AddedPhysicalDamage1": 9,
+      "LifeRegeneration7": 1,
+      "LifeRegeneration6": 2,
+      "LifeRegeneration5": 3,
+      "LifeRegeneration4": 4,
+      "LifeRegeneration3": 5,
+      "LifeRegeneration2": 6,
+      "LifeRegeneration1": 7,
+      "ManaRegeneration6": 1,
+      "ManaRegeneration5": 2,
+      "ManaRegeneration4": 3,
+      "ManaRegeneration3": 4,
+      "ManaRegeneration2": 5,
+      "ManaRegeneration1": 6,
+      "LifeGainedFromEnemyDeath6": 1,
+      "LifeGainedFromEnemyDeath5": 2,
+      "LifeGainedFromEnemyDeath4": 3,
+      "LifeGainedFromEnemyDeath3": 4,
+      "LifeGainedFromEnemyDeath2": 5,
+      "LifeGainedFromEnemyDeath1": 6,
+      "ManaGainedFromEnemyDeath6": 1,
+      "ManaGainedFromEnemyDeath5": 2,
+      "ManaGainedFromEnemyDeath4": 3,
+      "ManaGainedFromEnemyDeath3": 4,
+      "ManaGainedFromEnemyDeath2": 5,
+      "ManaGainedFromEnemyDeath1": 6,
+      "LightRadiusAndManaRegeneration3": 1,
+      "LightRadiusAndManaRegeneration2": 2,
+      "LightRadiusAndManaRegeneration1": 3
+    },
+    "Amulets": {
+      "Strength8": 1,
+      "Strength7": 2,
+      "Strength6": 3,
+      "Strength5": 4,
+      "Strength4": 5,
+      "Strength3": 6,
+      "Strength2": 7,
+      "Strength1": 8,
+      "Dexterity8": 1,
+      "Dexterity7": 2,
+      "Dexterity6": 3,
+      "Dexterity5": 4,
+      "Dexterity4": 5,
+      "Dexterity3": 6,
+      "Dexterity2": 7,
+      "Dexterity1": 8,
+      "Intelligence8": 1,
+      "Intelligence7": 2,
+      "Intelligence6": 3,
+      "Intelligence5": 4,
+      "Intelligence4": 5,
+      "Intelligence3": 6,
+      "Intelligence2": 7,
+      "Intelligence1": 8,
+      "AllAttributes9_": 1,
+      "AllAttributes8": 2,
+      "AllAttributes7": 3,
+      "AllAttributes6": 4,
+      "AllAttributes5": 5,
+      "AllAttributes4": 6,
+      "AllAttributes3": 7,
+      "AllAttributes2": 8,
+      "AllAttributes1": 9,
+      "FireResist8": 1,
+      "FireResist7": 2,
+      "FireResist6": 3,
+      "FireResist5": 4,
+      "FireResist4": 5,
+      "FireResist3": 6,
+      "FireResist2": 7,
+      "FireResist1": 8,
+      "ColdResist8": 1,
+      "ColdResist7": 2,
+      "ColdResist6": 3,
+      "ColdResist5": 4,
+      "ColdResist4": 5,
+      "ColdResist3": 6,
+      "ColdResist2": 7,
+      "ColdResist1": 8,
+      "LightningResist8": 1,
+      "LightningResist7": 2,
+      "LightningResist6": 3,
+      "LightningResist5": 4,
+      "LightningResist4": 5,
+      "LightningResist3": 6,
+      "LightningResist2": 7,
+      "LightningResist1": 8,
+      "AllResistances6": 1,
+      "AllResistances5": 2,
+      "AllResistances4": 3,
+      "AllResistances3": 4,
+      "AllResistances2": 5,
+      "AllResistances1": 6,
+      "ChaosResist6": 1,
+      "ChaosResist5": 2,
+      "ChaosResist4": 3,
+      "ChaosResist3": 4,
+      "ChaosResist2": 5,
+      "ChaosResist1": 6,
+      "IncreasedLife9": 1,
+      "IncreasedLife8": 2,
+      "IncreasedLife7": 3,
+      "IncreasedLife6": 4,
+      "IncreasedLife5": 5,
+      "IncreasedLife4": 6,
+      "IncreasedLife3": 7,
+      "IncreasedLife2": 8,
+      "IncreasedLife1": 9,
+      "IncreasedMana13": 1,
+      "IncreasedMana12": 2,
+      "IncreasedMana11": 3,
+      "IncreasedMana10": 4,
+      "IncreasedMana9": 5,
+      "IncreasedMana8": 6,
+      "IncreasedMana7": 7,
+      "IncreasedMana6": 8,
+      "IncreasedMana5": 9,
+      "IncreasedMana4": 10,
+      "IncreasedMana3": 11,
+      "IncreasedMana2": 12,
+      "IncreasedMana1": 13,
+      "LifeRegeneration10__": 1,
+      "LifeRegeneration9": 2,
+      "LifeRegeneration8_": 3,
+      "LifeRegeneration7": 4,
+      "LifeRegeneration6": 5,
+      "LifeRegeneration5": 6,
+      "LifeRegeneration4": 7,
+      "LifeRegeneration3": 8,
+      "LifeRegeneration2": 9,
+      "LifeRegeneration1": 10,
+      "ManaRegeneration6": 1,
+      "ManaRegeneration5": 2,
+      "ManaRegeneration4": 3,
+      "ManaRegeneration3": 4,
+      "ManaRegeneration2": 5,
+      "ManaRegeneration1": 6
+    },
+    "Boots_dex_int": {
+      "Dexterity8": 1,
+      "Dexterity7": 2,
+      "Dexterity6": 3,
+      "Dexterity5": 4,
+      "Dexterity4": 5,
+      "Dexterity3": 6,
+      "Dexterity2": 7,
+      "Dexterity1": 8,
+      "Intelligence8": 1,
+      "Intelligence7": 2,
+      "Intelligence6": 3,
+      "Intelligence5": 4,
+      "Intelligence4": 5,
+      "Intelligence3": 6,
+      "Intelligence2": 7,
+      "Intelligence1": 8,
+      "FireResist8": 1,
+      "FireResist7": 2,
+      "FireResist6": 3,
+      "FireResist5": 4,
+      "FireResist4": 5,
+      "FireResist3": 6,
+      "FireResist2": 7,
+      "FireResist1": 8,
+      "ColdResist8": 1,
+      "ColdResist7": 2,
+      "ColdResist6": 3,
+      "ColdResist5": 4,
+      "ColdResist4": 5,
+      "ColdResist3": 6,
+      "ColdResist2": 7,
+      "ColdResist1": 8,
+      "LightningResist8": 1,
+      "LightningResist7": 2,
+      "LightningResist6": 3,
+      "LightningResist5": 4,
+      "LightningResist4": 5,
+      "LightningResist3": 6,
+      "LightningResist2": 7,
+      "LightningResist1": 8,
+      "ChaosResist6": 1,
+      "ChaosResist5": 2,
+      "ChaosResist4": 3,
+      "ChaosResist3": 4,
+      "ChaosResist2": 5,
+      "ChaosResist1": 6,
+      "IncreasedLife9": 1,
+      "IncreasedLife8": 2,
+      "IncreasedLife7": 3,
+      "IncreasedLife6": 4,
+      "IncreasedLife5": 5,
+      "IncreasedLife4": 6,
+      "IncreasedLife3": 7,
+      "IncreasedLife2": 8,
+      "IncreasedLife1": 9,
+      "IncreasedMana9": 1,
+      "IncreasedMana8": 2,
+      "IncreasedMana7": 3,
+      "IncreasedMana6": 4,
+      "IncreasedMana5": 5,
+      "IncreasedMana4": 6,
+      "IncreasedMana3": 7,
+      "IncreasedMana2": 8,
+      "IncreasedMana1": 9,
+      "MovementVelocity6": 1,
+      "MovementVelocity5": 2,
+      "MovementVelocity4": 3,
+      "MovementVelocity3": 4,
+      "MovementVelocity2": 5,
+      "MovementVelocity1": 6,
+      "LifeRegeneration8_": 1,
+      "LifeRegeneration7": 2,
+      "LifeRegeneration6": 3,
+      "LifeRegeneration5": 4,
+      "LifeRegeneration4": 5,
+      "LifeRegeneration3": 6,
+      "LifeRegeneration2": 7,
+      "LifeRegeneration1": 8
+    },
+    "Body_Armours_str_dex": {
+      "Strength8": 1,
+      "Strength7": 2,
+      "Strength6": 3,
+      "Strength5": 4,
+      "Strength4": 5,
+      "Strength3": 6,
+      "Strength2": 7,
+      "Strength1": 8,
+      "Dexterity8": 1,
+      "Dexterity7": 2,
+      "Dexterity6": 3,
+      "Dexterity5": 4,
+      "Dexterity4": 5,
+      "Dexterity3": 6,
+      "Dexterity2": 7,
+      "Dexterity1": 8,
+      "FireResist8": 1,
+      "FireResist7": 2,
+      "FireResist6": 3,
+      "FireResist5": 4,
+      "FireResist4": 5,
+      "FireResist3": 6,
+      "FireResist2": 7,
+      "FireResist1": 8,
+      "ColdResist8": 1,
+      "ColdResist7": 2,
+      "ColdResist6": 3,
+      "ColdResist5": 4,
+      "ColdResist4": 5,
+      "ColdResist3": 6,
+      "ColdResist2": 7,
+      "ColdResist1": 8,
+      "LightningResist8": 1,
+      "LightningResist7": 2,
+      "LightningResist6": 3,
+      "LightningResist5": 4,
+      "LightningResist4": 5,
+      "LightningResist3": 6,
+      "LightningResist2": 7,
+      "LightningResist1": 8,
+      "ChaosResist6": 1,
+      "ChaosResist5": 2,
+      "ChaosResist4": 3,
+      "ChaosResist3": 4,
+      "ChaosResist2": 5,
+      "ChaosResist1": 6,
+      "IncreasedLife13": 1,
+      "IncreasedLife12": 2,
+      "IncreasedLife11": 3,
+      "IncreasedLife10": 4,
+      "IncreasedLife9": 5,
+      "IncreasedLife8": 6,
+      "IncreasedLife7": 7,
+      "IncreasedLife6": 8,
+      "IncreasedLife5": 9,
+      "IncreasedLife4": 10,
+      "IncreasedLife3": 11,
+      "IncreasedLife2": 12,
+      "IncreasedLife1": 13,
+      "AttackerTakesDamage7": 1,
+      "AttackerTakesDamage6": 2,
+      "AttackerTakesDamage5": 3,
+      "AttackerTakesDamage4": 4,
+      "AttackerTakesDamage3": 5,
+      "AttackerTakesDamage2": 6,
+      "AttackerTakesDamage1": 7,
+      "LifeRegeneration11____": 1,
+      "LifeRegeneration10__": 2,
+      "LifeRegeneration9": 3,
+      "LifeRegeneration8_": 4,
+      "LifeRegeneration7": 5,
+      "LifeRegeneration6": 6,
+      "LifeRegeneration5": 7,
+      "LifeRegeneration4": 8,
+      "LifeRegeneration3": 9,
+      "LifeRegeneration2": 10,
+      "LifeRegeneration1": 11
+    },
+    "Helmets_str": {
+      "Strength8": 1,
+      "Strength7": 2,
+      "Strength6": 3,
+      "Strength5": 4,
+      "Strength4": 5,
+      "Strength3": 6,
+      "Strength2": 7,
+      "Strength1": 8,
+      "Intelligence9": 1,
+      "Intelligence8": 2,
+      "Intelligence7": 3,
+      "Intelligence6": 4,
+      "Intelligence5": 5,
+      "Intelligence4": 6,
+      "Intelligence3": 7,
+      "Intelligence2": 8,
+      "Intelligence1": 9,
+      "FireResist8": 1,
+      "FireResist7": 2,
+      "FireResist6": 3,
+      "FireResist5": 4,
+      "FireResist4": 5,
+      "FireResist3": 6,
+      "FireResist2": 7,
+      "FireResist1": 8,
+      "ColdResist8": 1,
+      "ColdResist7": 2,
+      "ColdResist6": 3,
+      "ColdResist5": 4,
+      "ColdResist4": 5,
+      "ColdResist3": 6,
+      "ColdResist2": 7,
+      "ColdResist1": 8,
+      "LightningResist8": 1,
+      "LightningResist7": 2,
+      "LightningResist6": 3,
+      "LightningResist5": 4,
+      "LightningResist4": 5,
+      "LightningResist3": 6,
+      "LightningResist2": 7,
+      "LightningResist1": 8,
+      "ChaosResist6": 1,
+      "ChaosResist5": 2,
+      "ChaosResist4": 3,
+      "ChaosResist3": 4,
+      "ChaosResist2": 5,
+      "ChaosResist1": 6,
+      "IncreasedLife10": 1,
+      "IncreasedLife9": 2,
+      "IncreasedLife8": 3,
+      "IncreasedLife7": 4,
+      "IncreasedLife6": 5,
+      "IncreasedLife5": 6,
+      "IncreasedLife4": 7,
+      "IncreasedLife3": 8,
+      "IncreasedLife2": 9,
+      "IncreasedLife1": 10,
+      "IncreasedMana10": 1,
+      "IncreasedMana9": 2,
+      "IncreasedMana8": 3,
+      "IncreasedMana7": 4,
+      "IncreasedMana6": 5,
+      "IncreasedMana5": 6,
+      "IncreasedMana4": 7,
+      "IncreasedMana3": 8,
+      "IncreasedMana2": 9,
+      "IncreasedMana1": 10,
+      "LifeRegeneration8_": 1,
+      "LifeRegeneration7": 2,
+      "LifeRegeneration6": 3,
+      "LifeRegeneration5": 4,
+      "LifeRegeneration4": 5,
+      "LifeRegeneration3": 6,
+      "LifeRegeneration2": 7,
+      "LifeRegeneration1": 8
+    },
+    "One_Hand_Swords": {
+      "Strength8": 1,
+      "Strength7": 2,
+      "Strength6": 3,
+      "Strength5": 4,
+      "Strength4": 5,
+      "Strength3": 6,
+      "Strength2": 7,
+      "Strength1": 8,
+      "Dexterity8": 1,
+      "Dexterity7": 2,
+      "Dexterity6": 3,
+      "Dexterity5": 4,
+      "Dexterity4": 5,
+      "Dexterity3": 6,
+      "Dexterity2": 7,
+      "Dexterity1": 8,
+      "LocalAddedPhysicalDamage9": 1,
+      "LocalAddedPhysicalDamage8": 2,
+      "LocalAddedPhysicalDamage7": 3,
+      "LocalAddedPhysicalDamage6": 4,
+      "LocalAddedPhysicalDamage5": 5,
+      "LocalAddedPhysicalDamage4": 6,
+      "LocalAddedPhysicalDamage3": 7,
+      "LocalAddedPhysicalDamage2": 8,
+      "LocalAddedPhysicalDamage1": 9,
+      "LifeGainedFromEnemyDeath8": 1,
+      "LifeGainedFromEnemyDeath7": 2,
+      "LifeGainedFromEnemyDeath6": 3,
+      "LifeGainedFromEnemyDeath5": 4,
+      "LifeGainedFromEnemyDeath4": 5,
+      "LifeGainedFromEnemyDeath3": 6,
+      "LifeGainedFromEnemyDeath2": 7,
+      "LifeGainedFromEnemyDeath1": 8,
+      "ManaGainedFromEnemyDeath8": 1,
+      "ManaGainedFromEnemyDeath7": 2,
+      "ManaGainedFromEnemyDeath6": 3,
+      "ManaGainedFromEnemyDeath5": 4,
+      "ManaGainedFromEnemyDeath4": 5,
+      "ManaGainedFromEnemyDeath3": 6,
+      "ManaGainedFromEnemyDeath2": 7,
+      "ManaGainedFromEnemyDeath1": 8
+    }
+  },
+  "skipped": []
+}

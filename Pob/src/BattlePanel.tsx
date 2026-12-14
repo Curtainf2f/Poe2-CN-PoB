@@ -1,0 +1,250 @@
+import {createContext,Fragment,useContext,useMemo,useState} from 'react'
+import {defaultCombo,readCombo,type Combo} from './comboSteps'
+import {captureFocus,restoreFocus,type Focus} from './encounter'
+import type {Plan} from './plans'
+import {battle} from './battle'
+import {clamp,defaults,enemy,ids,row,type Conditions,type Profile} from './battleRules'
+import {monsterKey,monsterSettings} from './monster'
+import {combat} from './mechanics'
+import {round} from './character'
+import type {Link} from './gems'
+import './battle.css'
+
+export const Scenario=createContext({planKey:'',c:defaults,change:(_c:Conditions)=>{},saved:true,
+  combo:defaultCombo([]),setCombo:(_value:Combo)=>{},comboSaved:true,
+  group:undefined as Link|undefined,choice:0,notice:'',
+  select:(_g:Link|undefined,_choice:number,_groups?:Link[])=>{},open:()=>{}})
+const focusKey='pob.cn.skillFocus.1'
+const comboKey='pob.cn.combos.1'
+function readSettings<T>(key:string):Record<string,T>{
+  try{
+    const obj=JSON.parse(localStorage.getItem(key)??'{}')
+    if(obj&&typeof obj==='object'&&!Array.isArray(obj))return obj
+  }catch{}
+  return {}
+}
+export function useBattleState(open:()=>void,plan:Plan,documentKey:string){
+  const [c,set]=useState(()=>{
+    try{return {...defaults,...monsterSettings(JSON.parse(localStorage.getItem(monsterKey)??'null'))}}
+    catch{return defaults}
+  })
+  const [saved,mark]=useState(true)
+  const [selections,pick]=useState(()=>readSettings<Focus>(focusKey))
+  const key=JSON.stringify([documentKey,plan.wegame?.id??plan.name])
+  const groups=plan.skills?.groups??[]
+  const focused=restoreFocus(groups,selections[key])
+  const [combos,storeCombos]=useState(()=>readSettings<unknown>(comboKey))
+  const [comboSaved,markCombo]=useState(true)
+  const combo=useMemo(()=>readCombo(combos[key],groups),[combos,key,groups])
+  function setCombo(value:Combo){
+    const next={...combos}
+    delete next[key]
+    const recent=Object.fromEntries(Object.entries({...next,[key]:value}).slice(-80))
+    storeCombos(recent)
+    try{localStorage.setItem(comboKey,JSON.stringify(recent));markCombo(true)}catch{markCombo(false)}
+  }
+  function select(g:Link|undefined,choice:number,updated=groups,forPlan=plan){
+    const destination=JSON.stringify([documentKey,forPlan.wegame?.id??forPlan.name])
+    const next={...selections}
+    delete next[destination]
+    if(g)next[destination]=captureFocus(updated,g,choice)
+    const recent=Object.fromEntries(Object.entries(next).slice(-80))
+    pick(recent)
+    try{localStorage.setItem(focusKey,JSON.stringify(recent))}catch{mark(false)}
+  }
+  function change(next:Conditions){
+    set(next)
+    try{localStorage.setItem(monsterKey,JSON.stringify(monsterSettings(next)));mark(true)}
+    catch{mark(false)}
+  }
+  return {planKey:key,c,change,saved,...focused,select,open,combo,setCombo,comboSaved}
+}
+
+function Value({label,v,unit=''}:{label:string,v:number|string,unit?:string}){
+  return <div className="breakdownRow"><span>{label}</span><strong>{typeof v==='string'?v:
+    Number.isFinite(v)?round(v)+unit:'—'}</strong></div>
+}
+export function NumberField({k,title,min,max,step=1}:{k:keyof Conditions,title:string,min:number,max:number,step?:number}){
+  const {c,change}=useContext(Scenario)
+  const [draft,edit]=useState<string>()
+  const normalize=(v:number)=>clamp(step===1?Math.round(v):v,min,max)
+  return <label>{title}<input type="number" step={step} min={min} max={max} value={draft??Number(c[k])}
+    onChange={e=>{
+      edit(e.target.value)
+      const v=e.target.valueAsNumber
+      if(Number.isFinite(v)&&v>=min&&v<=max)change({...c,[k]:normalize(v)})
+    }}
+    onBlur={e=>{
+      const v=e.target.valueAsNumber
+      change({...c,[k]:Number.isFinite(v)?normalize(v):defaults[k]})
+      edit(undefined)
+    }}/></label>
+}
+export function Settings({g,p}:{g:Link,p:Profile}){
+  const {c,change}=useContext(Scenario)
+  function field(k:keyof Conditions,title:string,min=0,max=100,step=1){
+    return <NumberField k={k} key={k} title={title} min={min} max={max} step={step}/>
+  }
+  function pick(k:keyof Conditions,title:string,items:string[]){
+    return <label>{title}<select value={Number(c[k])} onChange={e=>change({...c,[k]:+e.target.value})}>
+      {items.map((s,i)=><option key={s} value={i}>{s}</option>)}</select></label>
+  }
+  const check=(k:keyof Conditions,title:string)=><label className="battleCheck"><input type="checkbox" checked={!!c[k]}
+    onChange={e=>change({...c,[k]:e.target.checked})}/>{title}</label>
+  const has=(id:string)=>p.loadout.groups.some(x=>x.id===id&&x.enabled)
+  const blood=g.id===ids.blood,earth=g.id===ids.earth,charged=g.id===ids.charged,sand=g.id===ids.sand
+  return <details className="battleSettings">
+    <summary>调整战斗条件</summary>
+    <div className="battleActions">
+      <small>所有技能和对比方案共用。怪物设置在本机保留，其他条件刷新后重置。</small>
+      <button onClick={()=>change({...defaults,...monsterSettings(c)})}>重置战斗条件</button>
+    </div>
+    <div className="battleFields">
+      {field('seconds','观察秒数',1,300)}
+      {field('targets','范围内目标数',1,100)}
+      {field('distance','距离（米）',0,100,0.1)}
+      {field('kills','期间击败数',0,10000)}
+      {p.recentKillDamage>0&&check('recent','近期有击杀')}
+    </div>
+    <h5>技能与联动</h5>
+    <div className="battleFields">
+      {(blood||earth||charged||sand)&&pick('stance','起始姿态',['普通','就绪','血','沙'])}
+      {(blood||sand)&&check('hold','结束后长按')}
+      {(blood||sand)&&check('frenzy','每次消耗狂怒球')}
+      {g.id!==ids.banner&&g.id!==ids.cry&&check('parry','主目标已被招架')}
+      {blood&&check('moving','目标移动或恶性流血')}
+      {sand&&check('primed','目标可被重度晕眩')}
+      {earth&&field('blades','就绪时刀刃数',1,10)}
+      {(earth||charged)&&field('charged','可充能刀刃数',0,10)}
+      {(blood||earth||g.id===ids.cry||c.intimidate)&&field('overlap','爆炸 / 喷发 / 震波重叠',1,100)}
+      {charged&&field('projectiles','命中主目标的投射物',0,100)}
+      {sand&&field('disks','沙盘重叠数',0,3)}
+      {sand&&field('contact','沙盘接触时间 %')}
+      {has(ids.cry)&&g.id!==ids.cry&&g.id!==ids.banner&&check('intimidate','联动威吓')}
+      {(g.id===ids.cry||c.intimidate)&&check('skipCooldown','消耗耐力球跳过冷却')}
+      {(g.id===ids.banner||g.id===ids.cry||c.intimidate)&&field('driver',g.id===ids.banner?'每秒攻击命中数':'每秒后续近战次数',0,1000,0.1)}
+      {has(ids.banner)&&pick('banner','战旗',['不放置','满荣耀放置','已在光环内'])}
+      {has(ids.banner)&&field('glory','起始荣耀')}
+    </div>
+    {charged&&<small>选择「就绪回旋」或「投射物」会预览就绪循环。刀刃联动使用已启用的裂地斩。</small>}
+    {earth&&<small>可充能刀刃数表示受到外部闪电连接的数量，默认每把只充能一次。</small>}
+    {c.intimidate&&g.id!==ids.cry&&g.id!==ids.banner&&<small>威吓独立估算冷却和消耗，未扣除战吼占用的主技能时间与魔力。</small>}
+    <h5>回复与触发</h5>
+    <div className="battleFields">
+      {check('flasks','连续使用已装备药剂')}
+      {field('fireInterval','受到火焰击中的间隔（秒）',0,300,0.1)}
+      {field('extraMana','额外每秒回魔',0,10000,0.1)}
+    </div>
+    <small>间隔设为 0 时不触发火焰咒符。击败数用于充能与回复，近期击杀单独控制。</small>
+  </details>
+}
+
+export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
+  const {c,select,open}=useContext(Scenario)
+  const sim=battle(g,p,c,choice)
+  const {base,flag,active,boosted}=sim
+  if(!base&&g.id!==ids.banner)return null
+  const target=base?.target??enemy(p,c)
+  const selected=active===1&&boosted?boosted:base
+  const bannerOnly=g.id===ids.banner
+  const pct=(v:number)=>round(v*100)+'%'
+  return <div className="battleBox">
+    <div className="battleTitle"><b>{bannerOnly?'战旗循环':'实战估算'}</b><span>{c.seconds} 秒 · {c.targets} 个目标</span></div>
+    <div className="battleActions targetLink"><small>{target.level} 级 · {target.name} · {target.power} 威力 · {c.distance} 米</small>
+      <button onClick={()=>{select(g,choice);open()}}>怪物设置与词条收益 →</button></div>
+    <Settings g={g} p={p}/>
+    {base&&selected&&<>
+      <div className="battleMetrics">
+        <div>主目标秒伤<strong>{sim.total.toFixed(2)}</strong></div>
+        <div>期间预计伤害<strong>{round(sim.total*c.seconds)}</strong></div>
+        <div>命中几率<strong>{pct(sim.accuracy)}</strong></div>
+      </div>
+      <small>按整套技能重复使用估算，含命中、抗性、护甲与异常状态。上方游戏面板仍按单次击中显示。</small>
+      {sim.exposures.map(e=><small key={e.element}>{e.element}曝露辅助预计覆盖 {pct(e.uptime)}</small>)}
+      {active>0&&active<1&&<small>总览按战旗覆盖时间加权，以下分项按光环外显示。</small>}
+      {g.id===ids.blood&&choice===1&&!c.frenzy&&!c.parry&&<small>当前循环未触发爆炸。勾选被招架或消耗狂怒球可计入爆炸与流血。</small>}
+      {g.id===ids.sand&&choice===1&&!c.frenzy&&<small>当前循环没有沙盘。勾选消耗狂怒球可计入沙盘。</small>}
+      <details><summary>伤害构成与技能联动</summary>
+        {Array.from(selected.breakdown,([name,b])=><Fragment key={name}>
+          <Value label={name+' · 每秒命中'} v={b.hits}/>
+          <Value label={name+' · 直击秒伤'} v={b.damage}/>
+        </Fragment>)}
+        <Value label="主目标直击秒伤" v={selected.direct}/>
+        <Value label="点燃持续秒伤" v={selected.ignite}/>
+        <Value label="流血持续秒伤" v={selected.bleed}/>
+        <Value label="全部目标直击秒伤" v={selected.packDirect}/>
+        {selected.details.map(d=><Value key={d.label} label={d.label} v={d.value}/>)}
+        <small>主目标包含在群体直击中。按目标在范围内、指定重叠次数与姿态可持续维持估算。触发资源按需求列出。</small>
+      </details>
+      <details><summary>命中、晕眩和异常状态</summary>
+        <Value label="目标等级 / 护甲 / 闪避" v={[selected.target.level,selected.target.armour,selected.target.evasion].join(' / ')}/>
+        <Value label="火 / 冰 / 电 / 混沌抗性（穿透前）" v={Object.values(target.resist).join('% / ')+'%'}/>
+        <Value label="生命 / 能量护盾" v={target.life+' / '+target.shield}/>
+        <Value label="按平均秒伤折算击杀时间" v={sim.ttk==null?'—':sim.ttk<0.01?'<0.01 秒':sim.ttk} unit=" 秒"/>
+        <Value label="异常 / 晕眩阈值" v={selected.target.threshold+' / '+selected.target.poise}/>
+        <Value label="每秒尝试击中 / 命中" v={round(selected.attempts)+' / '+round(selected.landed)}/>
+        <Value label="每秒重度晕眩积蓄" v={pct(selected.stun)}/>
+        <Value label="首次重度晕眩约需" v={selected.firstStun??'—'} unit=" 秒"/>
+        {selected.freeze>0&&<Value label="每秒冻结积蓄" v={pct(selected.freeze)}/>}
+        <Value label="单次命中平均感电几率" v={pct(selected.shockChance)}/>
+        <Value label="感电强度 / 持续时间" v={selected.shockEffect?selected.shockEffect+'% / '+combat.shockSeconds+' 秒':'—'}/>
+        <Value label="感电覆盖率" v={pct(selected.shock)}/>
+        <Value label="累计易燃强度" v={pct(selected.flammable)}/>
+        <Value label="可点燃击中的点燃几率" v={pct(selected.igniteChance)}/>
+        {selected.bleed>0&&<Value label="流血持续时间" v={combat.bleedSeconds} unit=" 秒"/>}
+        <small>按平均击中和连续输出时的覆盖率近似。易燃可叠加，点燃和流血分别按生效的最强一层估算。首次晕眩忽略积蓄衰减。</small>
+      </details>
+      <details><summary>冷却、魔力与生命回复</summary>
+        <Value label="单次魔力消耗" v={selected.use.cost}/>
+        <Value label="冷却时间" v={selected.use.skip?'耐力球跳过':selected.use.cooldown} unit=" 秒"/>
+        <Value label="每秒可用次数 / 期间平均次数" v={round(selected.use.requested)+' / '+round(selected.use.rate)}/>
+        <Value label="每秒魔力需求" v={selected.use.demand}/>
+        {selected.use.supply.manaOnKill>0&&<Value label="每秒击败回复魔力" v={selected.use.supply.manaOnKill}/>}
+        <Value label="每秒回魔（含期间药剂）" v={selected.use.regen}/>
+        <Value label="魔力预计耗尽时间" v={selected.use.depletion??'期间可维持'} unit=" 秒"/>
+        <Value label="期间结束剩余魔力" v={selected.use.manaLeft}/>
+        <Value label="每秒击中回复生命" v={selected.lifeOnHit}/>
+        <Value label="每秒击败回复生命" v={selected.lifeOnKill}/>
+        <Value label="每秒生命回复合计" v={selected.life}/>
+        <small>满魔开始，按平均消耗和可用回复估算。生命回复列出潜在总量，溢出部分未扣除。</small>
+      </details>
+      {!!selected.use.supply.rows.length&&<details><summary>药剂充能与咒符触发</summary>
+        {selected.use.supply.rows.map(f=><Fragment key={f.slot}>
+          <h5>{f.slot}</h5>
+          <Value label="起始可用次数 / 期间使用" v={f.available+' / '+f.uses}/>
+          <Value label="每秒充能 / 期末余量" v={round(f.gain)+' / '+round(f.remaining)}/>
+          {f.onKill>0&&<Value label="击败额外获得 1 充能几率" v={pct(f.onKill)}/>}
+          {f.charm?<>{f.trigger&&<>
+            <Value label="触发时火焰抗性（未封顶）" v={row(p,'火焰抗性')+f.resistance} unit="%"/>
+            <Value label="生效时间占比" v={pct(f.uptime/c.seconds)}/>
+            <Value label="期间平均火焰抗性（未封顶）" v={row(p,'火焰抗性')+f.resistance*f.uptime/c.seconds} unit="%"/>
+          </>}</>:<>
+            <Value label="每次回复 / 用时" v={round(f.recovery)+' / '+round(f.seconds)+' 秒'}/>
+            <Value label="生效期间每秒回复" v={f.perSecond}/>
+            <Value label="观察期内总回复" v={f.rate*c.seconds}/>
+            {f.local>0&&<small>成品面板已含 {f.local}% 本地回复量提高与品质。</small>}
+          </>}
+        </Fragment>)}
+        <small>按均匀获得充能、同一药剂效果结束后再使用估算。咒符只在设定的受击时刻尝试触发。</small>
+      </details>}
+    </>}
+
+    {flag&&(base?.hit.attack||bannerOnly)&&<details open={bannerOnly}>
+      <summary>战旗覆盖与光环收益</summary>
+      <Value label="每秒荣耀" v={flag.gain}/>
+      <Value label="首次可放置" v={flag.first} unit=" 秒"/>
+      <Value label="持续放置间隔" v={flag.interval} unit=" 秒"/>
+      <Value label="满荣耀即放置的次数" v={flag.uses}/>
+      <Value label="预计覆盖率 / 实际采用" v={pct(flag.coverage)+' / '+pct(active)}/>
+      {base&&boosted&&<>
+        <Value label="光环外主目标秒伤" v={base.total}/>
+        <Value label="光环内主目标秒伤" v={boosted.total}/>
+        <Value label="光环内每秒攻击次数" v={boosted.hit.panelRate}/>
+        <Value label="光环内主手命中值" v={boosted.hit.hands[0].accuracy?.rating??'—'}/>
+        <Value label="满覆盖秒伤变化" v={sim.gain}/>
+      </>}
+      {!sim.available&&<small>战旗未启用或精魂不足，当前不计入光环。</small>}
+      <small>{bannerOnly?'按设定的每秒攻击命中数预览。':'按光环外所有目标的每秒命中数估算。'}选择「已在光环内」可单独查看满覆盖效果。</small>
+    </details>}
+  </div>
+}

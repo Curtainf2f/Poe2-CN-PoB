@@ -1,0 +1,20 @@
+# 本机工作区、计划和临时文件
+/.codex/
+/.tmp/
+/Pob计划/
+/AGENTS.md
+/outputs/
+**/.env*
+**/__pycache__/
+
+# 个人存档。仅跟踪构建配置、内置数据和指定测试样本。
+/saves/
+*.json
+!/Pob/package.json
+!/Pob/tsconfig.json
+!/Pob/data/*.json
+!/Pob/data/source/poe2db.json
+!/Pob/examples/手套对比示例.json
+!/Pob/examples/天赋对比示例.json
+!/Pob/examples/技能对比示例.json
+!/Pob/examples/双持测试.json

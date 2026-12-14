@@ -1,0 +1,103 @@
+.treeControls .treeSwitch{border:1px solid #3c4a55}
+.treeSwitch button{white-space:nowrap}
+.treeSwitch button:last-child:not([aria-pressed=true]){color:#8de1c8}
+.treeControls.routeControls>small{margin-left:auto}
+.treeControls input[aria-invalid=true]{border-color:#e79378}
+.treeControls.routeControls{row-gap:8px}
+.routeScoring{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.routeScoring{width:100%;border-top:1px solid #34404b;padding-top:8px}
+.routeScoring>label{margin-left:auto}
+.planner.routePlanner{grid-template-columns:clamp(235px,19vw,315px) minmax(0,1fr) clamp(310px,24vw,390px);height:clamp(575px,calc(100dvh - 318px),1250px)}
+.routeCenter{display:grid;min-width:0;min-height:0;gap:10px;grid-template-rows:minmax(0,1fr) max-content}
+.routePlanner .routeCenter .treeMap{height:auto}
+.previewLegend span:nth-child(3):before{border-color:#8dc3ef;background:#315377}
+.previewLegend span:nth-child(4):before{border-color:#e59e86;background:#573329}
+.pathComparison>.line{padding:7px 12px;background:#1b252e;border-bottom:1px solid #34404b}
+.pathComparison h2,.routeInspector h2{font-size:15px}
+.pathComparison .segments button{font-size:12px;padding:3px 9px}
+.pathComparison small,.pathRow small{font-size:12px}
+.pathTable{overflow:auto;container-type:inline-size}
+.pathTable .pathRow{display:grid;grid-template-columns:minmax(110px,1fr) 48px repeat(5,minmax(61px,.44fr)) 44px 70px;text-align:right;align-items:center;
+  width:100%;padding:7px 30px 7px 12px;gap:4px;color:#cbd5dd;background:transparent;border:none;border-radius:0;font-variant-numeric:tabular-nums}
+.pathRow span{white-space:nowrap}
+.pathRow span:nth-child(3),.pathRow span:nth-child(4){font-weight:600}
+.pathRow span:first-child{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pathTable>div.pathRow{font-size:12px;background:#121b23;color:#a5b5c3;padding-block:4px}
+.pathTable .pathEntry{position:relative;border-top:1px solid #2e3842}
+@container (max-width:735px){
+ .pathTable .pathRow{grid-template-columns:minmax(0,1fr) 42px repeat(5,62px);font-size:12px;padding-inline:8px 26px;gap:2px}
+ .pathRow span:nth-child(n+8){display:none}
+ .pathRow small{display:none}
+}
+@container (max-width:462px){
+ .pathTable .pathRow{grid-template-columns:minmax(0,1fr) 46px 75px 75px;row-gap:3px}
+ .pathTable>div.pathRow span:nth-child(n+5){display:none}
+ .pathEntry span[data-axis]{grid-row:2;font-size:11px}
+ .pathEntry span[data-axis]:before{content:attr(data-axis) ' ';color:#9aaaba}
+ .pathEntry span[data-axis="秒伤"]{grid-column:1/3}
+ .pathTable button.pathRow{padding-block:4px}
+}
+.pathEntry button.pathRow:hover{background:#202d36}
+.pathEntry [aria-pressed=true].pathRow{color:#f0ce98;background:#322f2b;box-shadow:inset 3px 0 #e6c386}
+.pathEntry button+button{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:none;padding:2px 6px;color:#a6b3be;font-size:17px}
+.pathEntry button+button:hover{color:#ffab98}
+.pathEmpty{padding:14px;color:#a9bbcb;font-size:13px}
+.routeInspector{font-size:13px}
+.routeInspector small,.routeInspector em{display:block;line-height:1.65}
+.routeContext{padding:11px 15px;background:#19242e;border-bottom:1px solid #34404b}
+.routeContext strong{font-size:14px;color:#cadbec}
+.routeContext .planMessage{color:#e4ba8b;margin-top:3px}
+.routeHelp{padding:20px 17px;line-height:1.8;color:#becddd}
+.routeHelp h2{color:#e9c48a;font-size:17px}
+.routeHelp div{margin:12px 0}
+.routeHeading{padding:12px 15px;background:linear-gradient(115deg,#39322a,#24272a);border-bottom:1px solid #524937}
+.routeHeading h2{color:#edca93;font-size:17px}
+.routeHeading .line{margin-bottom:4px}
+.routeHeading .gain,.routeHeading em{display:block;margin-top:3px}
+.stepper{display:flex;gap:4px;align-items:center;justify-content:space-between;padding:10px 13px}
+.stepper button{padding:3px 10px}
+.routeSteps{max-height:180px;overflow:auto;background:#121a22}
+.routeSteps button{display:flex;align-items:center;gap:8px;padding:6px 14px;width:100%;border:0;border-radius:0;
+  border-top:1px solid #2a343e;background:transparent;text-align:left}
+.routeSteps button:hover{background:#1c2a35}
+.routeSteps button span:first-child{width:20px;height:20px;flex:none;display:grid;place-items:center;border-radius:50%;font:600 12px Consolas;background:#21453e;color:#92ebd2}
+.routeSteps .beyond span:first-child{background:#4e312c;color:#e9a58d}
+.routeSteps button[aria-pressed=true]{background:#19352f;color:#a7f6dc}
+.routeSteps .beyond button[aria-pressed=true]{background:#3f2e2a;color:#f2ae96}
+.routeSteps small{margin-left:auto;white-space:nowrap}
+.stepEffects{color:#b0c7e6;padding:10px 15px;border-block:1px solid #33404b;background:#18222c;line-height:1.65}
+.stepEffects strong{color:#d9e5f1}
+.stepEffects select{display:block;width:100%;margin-top:4px}
+.stepSave{text-align:center;padding:10px 12px;border-bottom:1px solid #34404b}
+.stepSave .line{gap:5px;margin:7px 0 4px}
+.stepSave button{flex:1;white-space:nowrap;padding:6px}
+.stepGains{padding:12px 15px}
+.stepGains h4{display:flex;justify-content:space-between;margin:0 0 8px;font-size:14px}
+.stepGains h4 small{font-weight:400}
+.stepGains .bonus{font-variant-numeric:tabular-nums}
+.stepGains details,.addedStats,.routeWarnings{padding:10px 0 0}
+.stepGains details small,.routeWarnings small{margin-top:3px}
+.addedStats{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.addedStats small{flex-basis:100%}
+.addedStats span{color:#a2dace;background:#1b3432;border-radius:4px;font-size:12px;padding:3px 6px}
+@media(max-width:1140px){
+ .planner.routePlanner{grid-template-columns:214px minmax(0,1fr) 280px}
+ .routeControls{gap:8px}
+ .routeControls label{gap:5px}
+ .routeControls select{padding-inline:4px}
+}
+@media(max-width:980px){
+ .planner.routePlanner{height:auto;grid-template-columns:225px minmax(0,1fr)}
+ .planner.routePlanner .finder,.routeCenter{height:685px}
+ .routeInspector{grid-column:1/-1;max-height:none}
+}
+@media(max-width:650px){
+ .planner.routePlanner .finder{height:244px}
+ .routeCenter{height:auto;grid-template-rows:390px auto}
+ .pathComparison>.line{gap:4px}
+ .pathComparison>.line small,.pathRow small{display:none}
+ .routeControls label{flex:auto}
+ .routeControls select,.routeControls input{flex:1;max-width:120px}
+ .routeControls .treeSwitch{width:100%}
+ .previewLegend{gap:8px;padding:6px}
+}

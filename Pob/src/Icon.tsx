@@ -1,0 +1,16 @@
+import type {Slot} from './equipment'
+const sword='M6 30L12 24M6 20L16 30M10 22L26 4L33 3L32 10L14 26Z M15 21L28 8'
+const ring='M10 13A12 12 0 1 0 26 13L23 16A8 8 0 1 1 13 16Z M11 8L15 4H21L25 8L18 16Z M11 8H25'
+const flask='M13 3H23V7H13Z M15 7V14Q3 26 15 33H21Q33 26 21 14V7 M11 21Q16 24 25 21'
+const paths:Record<Slot,string>={
+  咒符一:ring,咒符二:ring,咒符三:ring,主手:sword,副手:sword,左戒:ring,右戒:ring,生命药剂:flask,魔力药剂:flask,
+  头盔:'M5 26V15C5 0 31 0 31 15V26L21 32V22L28 18L20 19L18 16L16 19L8 18L15 22V32Z M18 4V16',
+  胸甲:'M11 3Q18 13 25 3L33 8L30 15L26 14L27 30L18 34L9 30L10 14L6 15L3 8Z M10 14L18 19L26 14M9 25L18 29L27 25M18 19V29',
+  手套:'M10 32L9 26L3 15Q3 11 7 14L11 18V6Q13 2 15 6V14V4Q17 0 19 4V14V6Q21 2 23 6V16V10Q26 6 27 11V21L24 27V32Z M10 26H24',
+  鞋子:'M7 4H23L20 19L31 25V31H6V24L9 18Z M8 9H22M6 27H31M9 18L20 19',
+  项链:'M3 5Q5 17 15 21M33 5Q31 17 21 21M18 17L25 24L18 33L11 24Z M18 21V28',
+  腰带:'M3 12H11V24H3Z M25 12H33V24H25Z M11 10H25V26H11Z M18 13L22 18L18 23L14 18Z'
+}
+export function Icon({slot}:{slot?:Slot}) {
+  return <svg aria-hidden="true" width="32" height="32" viewBox="0 0 36 36" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d={slot?paths[slot]:'M18 4L31 18L18 32L5 18Z'}/></svg>
+}

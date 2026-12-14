@@ -185,7 +185,7 @@ async function waitFor(fn){
   }
   assert.fail('界面超时 '+fn)
 }
-test('成品网页实时重算、暂停、切方案、保留偏好，装备和存档不变',async t=>{
+test('成品网页实时评估仅预览，点击装备后入库并只更新当前方案',async t=>{
   const page=readFileSync('装备解析器.html','utf8')
   const {window:w}=new JSDOM(page,{url:'http://127.0.0.1:18742/#rating',runScripts:'outside-only'})
   t.after(()=>w.close())
@@ -244,4 +244,20 @@ test('成品网页实时重算、暂停、切方案、保留偏好，装备和�
   await waitFor(()=>el('.ratingPage'))
   assert.equal(el('.totalScore span').textContent,'+0.9%')
   assert.equal(w.localStorage.getItem(storageKey),raw)
+  const saved=()=>decode(w.localStorage.getItem(storageKey))
+  click('装备 · 鞋子')
+  await waitFor(()=>saved().plans[0].gear.鞋子===2)
+  assert.equal(saved().items[2].raw,boots.raw)
+  assert.equal(el('.ratingHero button.primary').disabled,true)
+  const select=el('[aria-label="从装备库评估"]')
+  select.value='1'
+  select.dispatchEvent(new w.Event('change',{bubbles:true}))
+  await waitFor(()=>el('.ratingTabs'))
+  el('.ratingTabs button:last-child').click()
+  await waitFor(()=>el('.ratingHero button.primary').textContent==='装备 · 右戒')
+  click('装备 · 右戒')
+  await waitFor(()=>saved().plans[0].gear.右戒===1)
+  assert.equal(saved().items.length,3)
+  assert.deepEqual(saved().plans[0].gear,{主手:0,右戒:1,鞋子:2})
+  assert.deepEqual(saved().plans[1].gear,{})
 })

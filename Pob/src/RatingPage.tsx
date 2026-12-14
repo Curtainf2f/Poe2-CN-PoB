@@ -1,6 +1,6 @@
 import {useContext,useMemo,useState} from 'react'
 import type {Library} from './plans'
-import {targets,type Slot} from './equipment'
+import {targets,type Gear,type Item,type Slot} from './equipment'
 import {Scenario} from './BattlePanel'
 import {ComboPanel} from './ComboPanel'
 import {baseline,type Assessment} from './assessment'
@@ -102,8 +102,8 @@ function AttributeChanges({start,result}:{start:ReturnType<typeof baseline>,resu
   </section>
 }
 
-type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect}
-export function RatingPage({library,candidate,inspect,quotes,setQuotes}:Props){
+type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,equip:(items:Item[],gear:Gear,id:number)=>void}
+export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Props){
   const {items,plans,active}=library,plan=plans[active]
   const scenario=useContext(Scenario)
   const {c,group,choice,combo}=scenario
@@ -113,7 +113,8 @@ export function RatingPage({library,candidate,inspect,quotes,setQuotes}:Props){
   const item=candidate?.source==='装备库'&&idx<0?undefined:candidate?.item
   const pool=useMemo(()=>item&&idx<0?[...items,item]:items,[item,items,idx])
   const start=useMemo(()=>baseline(pool,plan,c,group,choice,undefined,combo),[pool,plan,c,group,choice,combo])
-  const options=useMemo(()=>item?trials(start,idx<0?items.length:idx):[],[start,item,items,idx])
+  const itemId=idx<0?items.length:idx
+  const options=useMemo(()=>item?trials(start,itemId):[],[start,item,itemId])
   const {target,before:p,active:skill,rotation}=start
   const before=measures(p,plan.gear,pool,target.level,o)
   const evaluated=options.map(t=>{
@@ -125,6 +126,13 @@ export function RatingPage({library,candidate,inspect,quotes,setQuotes}:Props){
   const best=eligible.sort((a,b)=>b.rating!.score!-a.rating!.score!)[0]
   const selected=evaluated.find(v=>pick&&pick.item===candidate&&v.slot===pick.slot)??best??evaluated.find(v=>v.result)??evaluated[0]
   const result=selected?.result,rating=selected?.rating,after=selected?.after
+  const worn=selected&&!selected.affected.length&&!selected.blocked
+  const equipButton=candidate&&selected&&<button className="primary" disabled={!result||worn}
+    title={selected.blocked||(idx<0?'加入装备库并装备到当前方案':'装备到当前方案')}
+    onClick={()=>{
+      choose({item:candidate,slot:selected.slot})
+      equip(pool,selected.next,itemId)
+    }}>{worn?'已装备':result?.issues.length?'规划装备':'装备'} · {selected.slot}</button>
   const notice=rotation?start.notice:scenario.notice||start.notice
   const cols=[['输出',rating?.dps,o.dps],['生存',rating?.defence,o.defence],['跑图',rating?.travel,o.travel]] as const
   const nameOf=(id?:number)=>id==null?'空位':'#'+(id+1)+' '+(pool[id].base||pool[id].name)
@@ -136,7 +144,7 @@ export function RatingPage({library,candidate,inspect,quotes,setQuotes}:Props){
     <ItemInput items={items} id={idx} inspect={inspect}>
       <small>　{target.name} Lv.{target.level}{rotation?' · 技能连招':skill?' · '+skills.get(skill.g.id)!.name:''}</small>
       <h2>{item?titleOf(item):'等待复制装备'}</h2>
-      {rating&&after?<><div><strong>{selected.slot} · {scoreLabel}</strong><Delta value={rating.score}/></div>
+      {rating&&after?<><div><strong>{scoreLabel}</strong><Delta value={rating.score}/>{equipButton}</div>
         <div>{cols.map(([title,value])=><span key={title}>{title} <Delta value={value}/></span>)}</div>
         <div>最低一击线 · {after.survival.weakest.type} <Pair a={before.survival.weakest.limit} b={after.survival.weakest.limit}/></div>
         {result?.issues.length?<em>{result.issues.join('，')}</em>:!!gaps?.length&&<em>{gaps.join('、')} 新增致命风险</em>}
@@ -154,6 +162,7 @@ export function RatingPage({library,candidate,inspect,quotes,setQuotes}:Props){
           <div><small>{item?[item.rarity,item.category,candidate?.source,idx<0?'':'#'+(idx+1),
             candidate?.at?new Date(candidate.at).toLocaleTimeString('zh-CN'):''].filter(Boolean).join(' · '):'当前方案 · '+plan.name}</small>
             <h2>{item?titleOf(item):'等待复制装备'}</h2></div>
+          {equipButton}
           {item&&<button onClick={()=>inspect()}>清空</button>}
         </div>
         {evaluated.length>1&&<div className="ratingTabs">

@@ -82,7 +82,11 @@ function App(){
   function content(){
     switch(page){
       case 'rating':return <RatingPage library={state} candidate={candidate} inspect={inspect}
-        quotes={quotes} setQuotes={setQuotes}/>
+        equip={(items,gear,id)=>{
+          set({...state,items,plans:plans.map((p,i)=>i===active?{...p,gear}:p)})
+          search('')
+          choose(id)
+        }} quotes={quotes} setQuotes={setQuotes}/>
       case 'monster':return <MonsterPage library={state} showSkill={group=>navigate('skills',{group})}/>
       case 'campaign':return <CampaignPage selected={plan.campaign} update={campaign=>update({campaign})}/>
       case 'catalogue':return <ReferencePage q={lookup} set={browse} actions={{

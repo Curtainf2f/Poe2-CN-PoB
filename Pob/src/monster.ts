@@ -4,6 +4,7 @@ import {combat} from './mechanics.ts'
 export const bosses=data.bosses
 export const grades=['普通','魔法','稀有','传奇']
 export const models=['普通怪物','魔法怪物','稀有怪物','传奇怪物','地图首领','巅峰首领']
+export const levelBoss='同级首领'
 export const resKeys=['fire','cold','lightning','chaos'] as const
 export const damageTypes=['火焰','冰霜','闪电','混沌'] as const
 export const monsterFields={
@@ -51,13 +52,20 @@ export function monsterSettings(source:unknown){
   return c
 }
 
+// Browser comparisons are always against one boss. Preserve explicit boss
+// defences and level overrides during migration from multi-target settings.
+export function bossSettings(source:unknown){
+  const c=monsterSettings(source)
+  return {...c,grade:3,targets:1}
+}
+
 // Profiles use effective monster levels, not area or item levels. Named forms
 // replace generic boss stats. Never infer a damage resistance from rarity.
 export function resolveMonster(playerLevel:number,c:MonsterSettings){
   const boss=bosses.find(b=>b.key===c.model)
   const map=c.model==='map',pinnacle=c.model==='pinnacle'
   const stage=boss?.stage??(map?'地图':pinnacle?'巅峰':'')
-  const name=boss?bossName(boss):models[map?4:pinnacle?5:c.grade]
+  const name=boss?bossName(boss):map?models[4]:pinnacle?models[5]:c.grade===3&&!c.level?levelBoss:models[c.grade]
   const autoLevel=boss?.level??(pinnacle?82:map?80:Math.min(85,playerLevel))
   const level=c.level||autoLevel,i=level-1,grade=c.grade
   const ele=pinnacle?50:map?30:0

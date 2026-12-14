@@ -1,5 +1,6 @@
 import {useMemo,useState,type ReactNode} from 'react'
 import {specialParts,specialVersion,type Special} from './affixes'
+import {equipmentVersion,levelLabel,runeCategories,runeEffects,runes,runeSeries,uniques,type Rune,type UniqueItem} from './equipmentLibrary'
 import {at as valueAt,mechanics,partsOf} from './mechanics'
 import {DataNotes} from './SkillData'
 import {bases,blank,mods,pool,tierOf,type Base,type Draft} from './craft'
@@ -27,7 +28,8 @@ function readStars():Set<string>{
   }catch{}
   return new Set()
 }
-const labels={mod:['装备部位','词缀类型'],special:['装备部位','词条来源'],base:['基底类别'],passive:['天赋类型','天赋分支'],skill:['宝石属性','宝石等阶'],support:['宝石属性','宝石等阶']}
+const labels={mod:['装备部位','词缀类型'],special:['装备部位','词条来源'],desecrated:['装备部位','来源名称'],rune:['适用部位','增幅器类型'],unique:['装备部位','装备大类'],
+  base:['基底类别'],passive:['天赋类型','天赋分支'],skill:['宝石属性','宝石等阶'],support:['宝石属性','宝石等阶']}
 function Select({label,options,value,change}:{label:string,options:string[],value:string,change:(s:string)=>void}){
   if(!options.length)return null
   return <label>{label}<select value={value} onChange={e=>change(e.target.value)} aria-label={label}>
@@ -81,15 +83,70 @@ function ModDetails({m,q,work}:{m:Family,q:Filter,work:Actions['work']}){
     <Fact name="参考数据"><External path={selectedKey+'#ModifiersCalc'}>PoE2DB · {poolNames[selectedKey]}</External></Fact>
   </>
 }
-function SpecialDetails({m}:{m:Special}){
+function SpecialDetails({m,jump}:{m:Special,jump:Jump}){
+  const rune=(m.kind==='增幅器'||m.kind==='绑定词缀')&&runes.find(r=>r.name===m.name)
+  const gear=m.kind==='传奇'||m.kind==='固有'?uniques.filter(u=>u.name+' '+u.base===m.name):[]
   return <>
     <Tags tags={[m.kind,...unique(m.pools.map(k=>specialParts[k]??parts[k]))]}/>
+    {m.kind==='渎灵词缀'&&<small>这里列出渎灵专属词缀。灵魂之井也可能提供普通词缀，可在装备词条库查询。<External path="Abyss">灵魂之井</External></small>}
     {m.name&&<Fact name="来源名称">{m.name}</Fact>}
     {m.group&&<Fact name="词缀组">{m.group}</Fact>}
     {!!m.level&&<Fact name="资料等级">{m.level}</Fact>}
+    {rune&&<button className="primary" onClick={()=>jump('rune',rune.id)}>查看{rune.name}的完整效果</button>}
+    {!!gear.length&&<div className="refActions">{gear.map(u=><button key={u.id} onClick={()=>jump('unique',u.id)}>
+      查看{u.name} · {u.variant??u.base}</button>)}</div>}
     <Fact name="参考数据"><div className="refActions">{m.pools.map(k=>
       <External key={k} path={k}>{specialParts[k]??poolNames[k]}</External>)}</div></Fact>
     <small>特殊词条按来源与原始数值收录，供导入识别和检索。资料等级不代表可制作物等。是否生效请查看当前技能和面板。快照 {specialVersion}。</small>
+  </>
+}
+function RuneDetails({r,q,jump,filter}:{r:Rune,q:Filter,jump:Jump,filter:(q:Filter)=>void}){
+  const effects=runeEffects(r,q.first,q.tag)
+  const series=runeSeries(r)
+  const source=r.id.startsWith('Legacy_of_')&&uniques.find(u=>'Legacy_of_'+u.id===r.id)
+  return <>
+    <External path={r.id}>PoE2DB · {r.en}</External>
+    <Tags tags={[r.type,levelLabel(r.level),r.limit??'',r.bound?'插槽绑定':''].filter(Boolean)}/>
+    {series.length>1&&<div className="refActions refSeries">{series.map(s=>
+      <button key={s.id} aria-pressed={s===r} disabled={s===r} onClick={()=>
+        filter({...fresh('rune'),first:q.first,tag:q.tag,query:s.name,key:keyOf('rune',s.id)})}>{s.name}</button>)}</div>}
+    {(q.first||q.tag)&&<div className="refConnect"><span>当前筛选 · {[q.first,q.tag].filter(Boolean).join(' · ')}</span>
+      <button onClick={()=>jump('rune',r.id)}>查看全部效果</button></div>}
+    {['镶嵌效果','羁绊效果'].map(kind=>{
+      const rows=effects.filter(e=>e.kind===kind)
+      return !!rows.length&&<div key={kind} className={kind==='羁绊效果'?'refBond':''}>
+        <h4>{kind}{kind==='羁绊效果'&&<small> · 需要触发羁绊</small>}</h4>
+        <div className="refLines">{rows.map(e=><div key={e.key}>
+          <small>{e.targets.join('、')}</small>
+          <div>{e.text}</div>
+          {e.categories.join()!==e.targets.join()&&<details><summary>适用部位 · {e.categories.length}</summary>{e.categories.join('、')}</details>}
+        </div>)}</div>
+      </div>
+    })}
+    {source&&<div className="refActions"><button onClick={()=>jump('unique',source.id)}>关联传奇 · {source.name}</button></div>}
+    <small className="refHint">部位按资料词缀池列出，实际镶嵌还需核对插槽与装备限制。未标等级表示来源未列出要求。</small>
+  </>
+}
+function UniqueDetails({u,jump,filter}:{u:UniqueItem,jump:Jump,filter:(q:Filter)=>void}){
+  const legacy=runes.find(r=>r.id==='Legacy_of_'+u.id)
+  const variants=uniques.filter(row=>row.slug===u.slug)
+  const canSocket=runeCategories.has(u.category)
+  return <>
+    <External path={u.slug}>PoE2DB · {u.en}</External>
+    <Tags tags={unique([u.group,u.category,u.base,u.corrupted?'被腐化':''])}/>
+    <Fact name="使用需求">{u.requirements??'来源未标注'}</Fact>
+    {variants.length>1&&<div className="refActions">{variants.map(v=>
+      <button key={v.id} aria-pressed={v===u} disabled={v===u} onClick={()=>jump('unique',v.id)}>{v.variant??v.base}</button>)}</div>}
+    {!!u.implicit.length&&<><h4>固有属性与技能</h4><div className="refEffect">{u.implicit.join('\n')}</div></>}
+    {!!u.explicit.length&&<><h4>传奇词条</h4><div className="refLines">{u.explicit.map((line,i)=><div key={i}>{line}</div>)}</div></>}
+    {u.hidden&&<details className="refExtra" open={!u.explicit.length}><summary>隐藏字段 · {u.hidden.length}</summary>{u.hidden.join('\n')}</details>}
+    {u.cultivated&&<details className="refExtra"><summary>独立变体 · Cultivated</summary>
+      <small>以下为变体资料，与上方原版词条分开查阅。</small><div>{u.cultivated.join('\n')}</div></details>}
+    <div className="refActions">
+      {canSocket&&<button onClick={()=>filter({...fresh('rune'),first:u.category})}>查看{u.category}符文</button>}
+      {legacy&&<button onClick={()=>jump('rune',legacy.id)}>{legacy.name}</button>}
+    </div>
+    <small>数值范围供查阅。试穿请导入带实际面板和词条的装备原文。</small>
   </>
 }
 function BaseDetails({b,work,filter}:{b:Base,work:Actions['work'],filter:(q:Filter)=>void}){
@@ -218,22 +275,26 @@ function Filters({q,change}:{q:Filter,change:(patch:Partial<Filter>)=>void}){
     }
   },[q.category])
   const pools=Object.keys(parts).filter(p=>parts[p]===q.first)
+  const levelName=q.category==='mod'?'物品等级':'角色等级'
   return <div className="refFilters">
     <Select label={labels[q.category][0]} value={q.first} options={firsts} change={first=>change({first,pool:''})}/>
     {q.category==='mod'&&pools.length>1&&<label>属性分类<select aria-label="属性分类" value={q.pool} onChange={e=>change({pool:e.target.value})}>
       <option value="">全部</option>{pools.map(p=><option value={p} key={p}>{poolNames[p]}</option>)}</select></label>}
     <Select label={labels[q.category][1]} value={q.second} options={seconds} change={second=>change({second})}/>
-    <Select label="标签" value={q.tag} options={tags} change={tag=>change({tag})}/>
-    {q.category==='mod'&&<>
-      <label>物品等级<input type="number" aria-label="物品等级" value={q.level} placeholder="不限" min={1} max={100}
+    <Select label={q.category==='rune'?'效果类型':'标签'} value={q.tag} options={tags} change={tag=>change({tag})}/>
+    {['mod','unique','rune'].includes(q.category)&&<>
+      <label>{levelName}<input type="number" aria-label={levelName} value={q.level} placeholder="不限" min={1} max={100}
         onChange={e=>change({level:e.target.value===''?'':String(Math.min(100,Math.max(1,Math.trunc(+e.target.value))))})}/></label>
-      <label className="refCheck"><input type="checkbox" checked={q.editor} onChange={e=>change({editor:e.target.checked})}/>仅可试做</label></>}
+      {q.category==='mod'?<label className="refCheck"><input type="checkbox" checked={q.editor} onChange={e=>change({editor:e.target.checked})}/>仅可试做</label>:
+        <small>{q.category==='rune'?'含灵核、雕像和其他增幅器。':''}等级筛选保留未标等级的条目。</small>}</>}
   </div>
 }
 
 function SymbolMark({entry}:{entry:Entry}){
   if(entry.kind==='skill'||entry.kind==='support')return <GemIcon gem={entry.item}/>
-  const letter=entry.kind==='mod'?(entry.item.type==='prefix'?'前':'后'):entry.kind==='special'?'特':entry.kind==='base'?'基':kinds[entry.item.kind][0]
+  if(entry.kind==='rune')return <span aria-hidden className="refMark runeMark">{entry.item.type==='其他增幅器'?'增':entry.item.type[0]}</span>
+  if(entry.kind==='unique')return <span aria-hidden className="refMark uniqueMark">传</span>
+  const letter=entry.kind==='mod'?(entry.item.type==='prefix'?'前':'后'):entry.kind==='desecrated'?'渎':entry.kind==='special'?'特':entry.kind==='base'?'基':kinds[entry.item.kind][0]
   return <span aria-hidden className={'refMark '+(letter==='后'?'suffixMark':'')}>{letter}</span>
 }
 
@@ -265,7 +326,7 @@ export function ReferencePage({actions,q,set}:Props){
         onChange={e=>change({query:e.target.value})}/>
       <button aria-pressed={q.stars} onClick={()=>change({stars:!q.stars})}>★ 我的收藏 · {stars.size}</button>
       <button onClick={()=>{back([]);set(fresh(q.category))}}>重置筛选</button>
-      <small>离线数据 · {q.category==='special'?specialVersion:version}　国服版本待核对</small>
+      <small>离线数据 · {q.category==='rune'||q.category==='unique'?equipmentVersion:q.category==='special'||q.category==='desecrated'?specialVersion:version}　国服版本待核对</small>
     </section>
     {warning&&<small role="alert">{warning}</small>}
     <div className="refGrid">
@@ -277,7 +338,7 @@ export function ReferencePage({actions,q,set}:Props){
         <Filters q={q} change={change}/>
       </section>
       <section className="refResults">
-        <nav><h2>{names[q.category]}库</h2><small aria-live="polite">{rows.length} {q.category==='mod'?'组':'条'}</small></nav>
+        <nav><h2>{names[q.category]}库</h2><small aria-live="polite">{rows.length} {q.category==='mod'?'组':q.category==='unique'?'件':q.category==='rune'?'种':'条'}</small></nav>
         <div className="refRows" key={[q.category,q.first,q.second,q.pool,q.tag,q.query,q.editor,q.level,q.stars,page].join('/')}>
           {shown.map(row=><button key={row.key} data-entry={row.key} aria-pressed={entry.key===row.key} onClick={()=>{
             set({...q,key:row.key,gemLevel:row.key===entry?.key?q.gemLevel:0})
@@ -294,14 +355,16 @@ export function ReferencePage({actions,q,set}:Props){
           <button disabled={page===maxPage} onClick={()=>change({page:page+1})}>下一页</button>
         </div>}
       </section>
-      <section className="refDetail">
+      <section className="refDetail" data-kind={q.category}>
         <nav>{trail.length>0&&<button onClick={()=>{set(trail.at(-1)!);back(trail.slice(0,-1))}}>返回</button>}
           <h2>{entry?.name??'词条详情'}</h2>
           {entry&&<button aria-pressed={starred} aria-label={starred?'取消收藏':'收藏词条'} onClick={()=>toggle(entry)}>{starred?'★ 已收藏':'☆ 收藏'}</button>}
         </nav>
         {entry?<div className="refBody" key={entry.key}>
           {entry.kind==='mod'?<ModDetails m={entry.item} q={q} work={actions.work}/>:
-            entry.kind==='special'?<SpecialDetails m={entry.item}/>:
+            entry.kind==='special'||entry.kind==='desecrated'?<SpecialDetails m={entry.item} jump={jump}/>:
+            entry.kind==='rune'?<RuneDetails r={entry.item} q={q} jump={jump} filter={pick}/>:
+            entry.kind==='unique'?<UniqueDetails u={entry.item} jump={jump} filter={pick}/>:
             entry.kind==='base'?<BaseDetails b={entry.item} work={actions.work} filter={pick}/>:
             entry.kind==='passive'?<Talent n={entry.item} actions={actions} jump={jump}/>:
             <GemDetails g={entry.item} actions={actions} jump={jump} control={{level:q.gemLevel,set:gemLevel=>set({...q,gemLevel})}}/>}

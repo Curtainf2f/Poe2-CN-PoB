@@ -65,6 +65,13 @@ test('离线界面迁移、新建、复制、改名、独立换装、删除、�
   assert.deepEqual(state(),base)
   await click('复制')
   await click('保存')
+  const level=()=>d.querySelector('.plans input[type=number]')
+  assert.equal(level().placeholder,'未设')
+  Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(level(),'68')
+  level().dispatchEvent(new w.Event('input',{bubbles:true}))
+  await wait()
+  assert.equal(state().plans[1].skills.level,68)
+  assert.equal(state().plans[0].skills,undefined)
   await click('卸下 · 主手')
   assert.equal(state().plans[1].gear.主手,undefined)
   assert.equal(state().plans[0].gear.主手,0)
@@ -86,6 +93,8 @@ test('离线界面迁移、新建、复制、改名、独立换装、删除、�
   menu.dispatchEvent(new w.Event('change',{bubbles:true}))
   await wait()
   assert.equal(state().active,0)
+  assert.equal(level().value,'')
+  assert.equal(state().plans[1].skills.level,68)
   let backup
   w.URL.createObjectURL=blob=>{backup=blob;return 'blob:test'}
   w.HTMLAnchorElement.prototype.click=()=>{}

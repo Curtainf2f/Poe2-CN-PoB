@@ -46,7 +46,9 @@
 .mapZoom{right:12px;top:12px}
 .mapTop button,.mapZoom button{border:0;padding:4px 10px;color:#d5dfea;background:#202c37}
 .mapZoom button{font:bold 16px/20px sans-serif}
-.legend{left:12px;bottom:12px;gap:14px;padding:7px 11px;color:#aab8c7;font-size:12px;pointer-events:none}
+.legend{left:12px;bottom:12px;gap:6px 14px;flex-wrap:wrap;max-width:calc(100% - 24px);padding:7px 11px;color:#aab8c7;font-size:12px;pointer-events:none}
+.attributeLegend{display:flex;gap:10px}
+.attributeLegend b:before,.attrDot{content:"";display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:50%;background:currentColor}
 .legend span:before{content:"";display:inline-block;width:8px;height:8px;border:1px solid #ecca88;background:#584426;border-radius:50%;margin-right:6px}
 .legend span:nth-child(2):before{border-color:#8ef3cd;background:#164d40}
 .legend span:nth-child(3):before{border-color:#62dcf9;background:#124053}

@@ -238,6 +238,7 @@ const increases:Record<string,string>={
   'chance to inflict Ailments':'异常几率','chance to Shock':'感电几率',
   'Exposure Effect':'曝露效果','total Power counted by Warcries':'战吼计算威力',
   'Life Regeneration rate':'生命再生率','Cooldown Recovery Rate':'冷却回复速度','Area of Effect':'范围效果',
+  'Area of Effect for Attacks':'攻击范围效果',
   'Strength':'力量','Dexterity':'敏捷','Intelligence':'智慧'
 }
 const defenceCombos:Record<string,string[]>={
@@ -281,6 +282,15 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
     const cn=nodeText(n,r.choices[id])
     for(const [idx,original] of nodeText(n,r.choices[id],true).entries()){
       const line=applicable(original,context)
+      if(line==='No Rage effect'){add('无怒火效果',1);continue}
+      const area=line.match(/^(Spell|Slam|Warcry) Skills have (\d+)% (increased|reduced) Area of Effect$/)
+      if(area){
+        const kind=area[1]==='Spell'?'法术':area[1]==='Slam'?'猛击':'战吼'
+        add(kind+'范围效果%',+area[2]*(area[3]==='increased'?1:-1))
+        continue
+      }
+      const readyArea=line.match(/^Skills used while Readied have (\d+)% increased Area of Effect$/)
+      if(readyArea){add('就绪范围效果%',+readyArea[1]);continue}
       const penetration=line.match(/^(Attack )?Damage Penetrates (\d+)% (?:of Enemy )?(Fire|Cold|Lightning|Elemental) Resistances?$/)
       if(penetration){
         const element=penetration[3]==='Elemental'?'元素':flat[penetration[3]+' Resistance'].slice(0,2)

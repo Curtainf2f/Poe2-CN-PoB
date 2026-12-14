@@ -206,7 +206,7 @@ export function Workshop({initial,items,plan,original,cancel,save}:{
       </section>
       <section className="previewPanel">
         <nav><h2>实时预览</h2><b className="simTag">模拟</b></nav>
-        <Card item={item} compact/>
+        <Card item={item} plan={plan} compact/>
         {original&&targets(original).some(slot=>targets(item).includes(slot))&&
           <div className="segments compareTabs">
             <button aria-pressed={!compareSource} onClick={()=>compare(false)}>对比当前方案</button>

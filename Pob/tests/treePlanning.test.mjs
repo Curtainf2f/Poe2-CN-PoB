@@ -7,7 +7,7 @@ import {defaults} from '../src/battleRules.ts'
 import {character} from '../src/character.ts'
 import {emptyLoadout} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
-import {allocate,bonuses,changeAsc,counts,emptyRoute,readRoute} from '../src/passives.ts'
+import {allocate,bonuses,changeAsc,counts,emptyRoute,paths,prune,readRoute,refund} from '../src/passives.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
 import {planTree,previewStep,copyTreePlan} from '../src/treePlanning.ts'
 
@@ -15,6 +15,138 @@ const sample=file=>decode(readFileSync('examples/'+file+'.json','utf8'))
 const library=(route=emptyRoute())=>({items:[],plans:[{name:'原方案',gear:{},route}],active:0})
 const compare=(l,points,targets,opts={})=>planTree(l,defaults,{points,targets,...opts})
 const firstPoint=r=>({...r,ids:r.ids.slice(0,1)})
+const refunds=(l,points,options={})=>planTree(l,defaults,{action:'refund',points,...options})
+
+test('退点穷举独立组合，按整套结果排序，零变化和负收益均保留，逐步预览可复现',()=>{
+  const l=sample('双持测试'),original=structuredClone(l)
+  const plan=l.plans[l.active],r=plan.route
+  const g=plan.skills.groups.find(g=>g.id==='ChargedSlashPlayer')
+  const c={...defaults,seconds:7,level:18,grade:3}
+  const result=planTree(l,c,{action:'refund',points:2,goal:'damage',weights:{area:0}},g,2)
+  assert.equal(result.skill.part,'投射物')
+  assert.equal(result.sort,'total')
+  // Independent exhaustive check: drop every unordered pair, reject disconnects,
+  // then run the full battle again on each resulting character.
+  const expected=[]
+  for(const [i,a] of r.ids.entries())for(const b of r.ids.slice(i+1)){
+    const route=prune({...r,ids:r.ids.filter(id=>id!==a&&id!==b)})
+    if(route.ids.length!==r.ids.length-2)continue
+    const trial={...l,plans:[{...plan,route}],active:0}
+    expected.push({route,dps:battle(g,character(trial),c,2).total})
+  }
+  assert.equal(expected.length,3)
+  assert.deepEqual(result.search,{bounded:false,compared:expected.length})
+  assert.deepEqual(result.routes.map(v=>v.stage.damage.to),expected.map(x=>x.dps).sort((a,b)=>b-a))
+  assert.equal(result.routes[0].score,0)
+  assert.ok(result.routes.at(-1).score<0)
+  for(const candidate of result.routes){
+    assert.equal(candidate.perPoint,candidate.score/2)
+    assert.equal(candidate.score,candidate.stage.damage.percent)
+    assert.equal(candidate.cost,2)
+    let route=r
+    for(let step=0;step<=2;step++){
+      if(step)route=refund(route,candidate.steps[step-1].id)
+      const preview=previewStep(l,c,candidate,step,0,g,2)
+      assert.equal(preview.cost,step)
+      assert.equal(preview.route.ids.length,r.ids.length-step)
+      assert.deepEqual(readRoute(preview.route),route)
+    }
+  }
+  const best=refunds(l,2,{keep:[28370]})
+  assert.equal(best.routes.length,1)
+  assert.deepEqual(best.routes[0].steps.map(s=>s.id),[50273,47893])
+  assert.equal(refunds(l,2,{limit:1}).routes.length,1)
+  assert.deepEqual(l,original)
+})
+
+test('环路可拆但退点不能断开保留节点，也不能连带移除另一武器组',()=>{
+  const start=allocate(emptyRoute(),59779)
+  const ring=allocate(allocate(start,59915),97)
+  const result=refunds(library(ring),1,{keep:[97]})
+  assert.deepEqual(result.routes.map(s=>s.id).sort(),[59779,59915])
+  assert.deepEqual(refunds(library(ring),2,{keep:[97]}).routes,[])
+  const both=allocate(allocate(start,97,1),61438,2,2)
+  const l=library({...both,budget:1})
+  assert.deepEqual(refunds(l,1).routes,[])
+  const one=refunds(l,1,{mode:1}),two=refunds(l,2,{mode:2})
+  assert.equal(one.mode,1)
+  assert.equal(one.routes[0].stage.counts.total,3)
+  assert.equal(two.routes[0].stage.counts.total,2)
+  assert.deepEqual(two.routes[0].stage.route.weapons,{97:1})
+  assert.deepEqual(two.routes[0].stage.route.choices,{})
+  assert.deepEqual(two.routes[0].stage.bonuses,{智慧:-10})
+  assert.throws(()=>refunds(l,0),/退回点数/)
+  assert.throws(()=>refunds(l,1,{keep:[97]}),/保留节点/)
+  assert.deepEqual(refunds(l,1,{mode:2,goal:'damage'}).routes,[])
+  assert.deepEqual(refunds(l,1,{mode:2,weights:{dps:0,defence:0,travel:0}}).routes,[])
+})
+
+test('升华退点先退免费选项，不牺牲普通天赋预算或其他树的依赖',()=>{
+  const asc=allocate(changeAsc(emptyRoute(),'Duelist1'),37)
+  const opts={ascendancy:true}
+  const l=library(asc)
+  const best=refunds(l,1,opts).routes[0]
+  assert.deepEqual(best.steps.map(s=>[s.id,s.spent]),[[37,0],[34566,1]])
+  const free=previewStep(l,defaults,best,1,0)
+  assert.equal(free.perPoint,null)
+  assert.deepEqual(free.route,refund(asc,37))
+  assert.equal(best.stage.counts.asc,3)
+  assert.deepEqual(refunds(l,1,{...opts,keep:[37]}).routes,[])
+  const grant=allocate(allocate(asc,34463),97)
+  const tight=refunds(library({...grant,budget:1}),1,opts)
+  assert.ok(tight.routes.length&&tight.routes.every(v=>v.stage.counts.granted===1))
+  const oracle=allocate(changeAsc(emptyRoute('Druid'),'Druid1'),5571)
+  const dependent=[...paths(oracle,0).distance.keys()].find(id=>!paths(emptyRoute('Druid'),0).distance.has(id)&&id!==5571)
+  const tree=allocate(oracle,dependent)
+  assert.ok(!refund(tree,5571).ids.includes(dependent))
+  assert.ok(refunds(library(tree),1,opts).routes.every(v=>v.stage.route.ids.includes(dependent)))
+})
+
+test('退点显示消失的加成、未触发效果、珠宝备注和新增装备需求缺口',()=>{
+  const l=library(allocate(allocate(emptyRoute(),59915),44605))
+  const one=refunds(l,1).routes[0]
+  assert.equal(one.steps[0].name,'勇气和荣耀')
+  assert.deepEqual(one.stage.bonuses,{'攻击伤害%':-15,力量:-5,敏捷:-5})
+  assert.match(one.stage.omitted.join(),/近期击杀伤害 -10%/)
+  const recent=planTree(l,{...defaults,recent:true},{points:1,action:'refund'}).routes[0]
+  assert.equal(recent.stage.bonuses['近期击杀伤害%'],-10)
+  const socket=allocate(emptyRoute(),11753)
+  socket.jewels[11753]='测试珠宝'
+  const result=refunds(library(socket),1).routes[0]
+  assert.match(result.stage.omitted.join(),/测试珠宝/)
+  assert.deepEqual(result.stage.route.jewels,{})
+  const gear=library(allocate(emptyRoute(),61438,0,2))
+  gear.items.push(parseItem('物品类别: 手套\n稀有度: 普通\n测试手套\n--------\n需求: 智慧 14\n+50 智慧'))
+  gear.plans[0].gear={手套:0}
+  gear.plans[0].skills={...emptyLoadout(),level:16}
+  const loss=refunds(gear,1,{goal:'requirements'})
+  assert.equal(loss.gaps.智慧,0)
+  assert.equal(loss.routes[0].score,-2)
+  assert.match(loss.routes[0].stage.issues.join(),/手套需要智慧 14/)
+})
+
+test('大量分支退点标明有限搜索，结果去重且每步只能移除一个普通节点',()=>{
+  let r=emptyRoute()
+  while(r.ids.length<40){
+    const [id]=[...paths(r,0).distance].find(([,cost])=>cost===1)
+    r=allocate(r,id)
+  }
+  const result=refunds(library(r),6)
+  assert.equal(result.search.bounded,true)
+  assert.match(result.notes.join(),/全局最优/)
+  assert.equal(result.routes.length,5)
+  assert.equal(new Set(result.routes.map(v=>v.stage.route.ids.join(','))).size,5)
+  for(const [i,path] of result.routes.entries()){
+    assert.ok(!i||result.routes[i-1].score>=path.score)
+    let current=r
+    for(const {id,spent} of path.steps){
+      current=refund(current,id)
+      assert.equal(current.ids.length,r.ids.length-spent)
+    }
+    assert.equal(current.ids.length,34)
+    assert.deepEqual(current,path.stage.route)
+  }
+})
 
 test('从决斗者第一点规划两条路线，三点停在前一格，四点还原示例，条件加成分列',()=>{
   for(const {route} of sample('天赋对比示例').plans){
@@ -177,7 +309,9 @@ test('综合收益按三项配比归一，路线和逐步预览按各自投入�
     const {damage,defence,travel,score,cost,perPoint}=view
     assert.ok(Math.abs(defence.gain-(defence.mean*.25+defence.limit*.75))<1e-9)
     assert.ok(Math.abs(travel.gain-(travel.walk*.3+travel.dash*.7))<1e-9)
-    assert.ok(Math.abs(score-(damage.percent+2*defence.gain+3*travel.gain)/6)<1e-9)
+    const output=(damage.percent+damage.area.percent)/2
+    assert.ok(Math.abs(view.output-output)<1e-9)
+    assert.ok(Math.abs(score-(output+2*defence.gain+3*travel.gain)/6)<1e-9)
     assert.equal(perPoint,score/cost)
   }
   const zero=compare(l,0,[41512],{weights}).routes[0]
@@ -210,11 +344,10 @@ test('同预算能切换每点和总收益优先，跑图权重改变推荐，�
   assert.equal(compare(l,2,[2394],{weights}).routes[0].score,null)
 })
 
-test('离线页面按原名搜索，预算外只能预览，多个目标可切换，另存后原方案不变',async t=>{
+async function openTree(t,l){
   const dom=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://local.test',runScripts:'outside-only'})
   const w=dom.window,d=w.document
   t.after(()=>w.close())
-  const l=library(firstPoint(sample('天赋对比示例').plans[0].route))
   w.localStorage.setItem(storageKey,encode(l))
   const read=()=>decode(w.localStorage.getItem(storageKey))
   const wait=()=>new Promise(resolve=>setTimeout(resolve,65))
@@ -234,6 +367,45 @@ test('离线页面按原名搜索，预算外只能预览，多个目标可切�
   w.eval(d.querySelector('script').textContent)
   await new Promise(resolve=>setTimeout(resolve,220))
   await click('天赋树')
+  return {d,button,click,fill,read}
+}
+
+test('离线退点模式按组合切换，保护节点后重排，另存到当前步骤且不覆盖原方案',async t=>{
+  const l=sample('双持测试')
+  const {d,button,click,fill,read}=await openTree(t,l)
+  await click('路线规划')
+  await click('退点规划')
+  assert.equal(d.querySelector('[aria-label="推荐排序"]'),null)
+  assert.equal(d.querySelector('[aria-label="新增点数"]'),null)
+  assert.match(d.querySelector('.previewLegend').textContent,/已退回.*待退回/)
+  await fill('退回点数','0')
+  assert.match(d.querySelector('.routeContext').textContent,/请输入 1 到 999/)
+  assert.equal(d.querySelector('.routeBody'),null)
+  await fill('退回点数','2')
+  assert.equal(d.querySelectorAll('[data-route]').length,3)
+  assert.match(button('[data-route="1"]').textContent,/力量、智慧/)
+  assert.match(d.querySelector('.routeHeading').textContent,/损失最少/)
+  assert.match(d.querySelector('.stepGains').textContent,/已退回 2 点/)
+  assert.match(d.querySelector('.addedStats').textContent,/智慧 -5/)
+  await click('[data-route="2"]')
+  assert.match(d.querySelector('.routeHeading').textContent,/方案 2/)
+  await click('[data-route="3"]')
+  assert.match(d.querySelector('.routeHeading').textContent,/方案 3/)
+  await click('[data-node="28370"]')
+  assert.equal(d.querySelectorAll('[data-route]').length,1)
+  assert.equal(button('[data-node="28370"]').getAttribute('aria-pressed'),'true')
+  await click('上一步')
+  assert.match(d.querySelector('.stepGains').textContent,/已退回 1 点/)
+  assert.deepEqual(read(),l)
+  await click('另存为新方案')
+  const saved=read()
+  assert.deepEqual(saved.plans.slice(0,-1),l.plans)
+  assert.deepEqual(saved.plans[saved.active].route,refund(l.plans[l.active].route,50273))
+})
+
+test('离线页面按原名搜索，预算外只能预览，多个目标可切换，另存后原方案不变',async t=>{
+  const l=library(firstPoint(sample('天赋对比示例').plans[0].route))
+  const {d,button,click,fill,read}=await openTree(t,l)
   await click('路线规划')
   assert.equal(d.querySelector('[aria-label="推荐排序"]').value,'perPoint')
   assert.match(d.querySelector('.pathTable').textContent,/总收益.*每点收益.*跑图/)

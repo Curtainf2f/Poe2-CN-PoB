@@ -213,7 +213,7 @@ test('裂地斩、充能挥砍与沙盘的数量、持续时间和重叠由条�
 })
 test('战旗覆盖、技能消耗、威吓跳过冷却与震波覆盖按战斗条件计算',()=>{
   const {run,p,l}=rotationExample()
-  const flag=flagStats(l.groups[5],p,{...defaults,seconds:30,power:10},1)
+  const flag=flagStats(l.groups[5],p,{...defaults,grade:0,seconds:30,power:10},1)
   assert.deepEqual([flag.damage,flag.speed,flag.accuracy,flag.first,flag.uses],[25,25,50,10,2])
   assert.equal(flag.coverage,2/3)
   assert.equal(flagStats(l.groups[5],p,{...defaults,grade:3,power:10},1).gain,5)
@@ -226,7 +226,7 @@ test('战旗覆盖、技能消耗、威吓跳过冷却与震波覆盖按战斗�
   const cry=warcry(l.groups[3],p,{...defaults,targets:8,power:20})
   assert.deepEqual([cry.empowered,cry.maxHits,cry.use.rate],[5,5,0.125])
   assert.ok(run(3,{skipCooldown:true}).total>run(3).total)
-  assert.ok(run(2,{intimidate:true}).base.breakdown.has('震波'))
+  assert.ok(run(2,{simple:false,intimidate:true}).base.breakdown.has('震波'))
 })
 test('按成品药剂与充能循环计算，触发咒符不写回角色常驻抗性',()=>{
   const {lib}=rotationExample(),plan=lib.plans[0]
@@ -235,7 +235,7 @@ test('按成品药剂与充能循环计算，触发咒符不写回角色常驻�
   put('生命药剂','生命药剂',['5 秒内回复 131 生命','每次使用会从 65 充能次数中消耗 10 次','目前有 65 充能次数','{ 显式词缀 }','回复量提高 45%','击败敌人时有 21% 的几率获得一个能量球'])
   put('魔力药剂','魔力药剂',['2.50 秒内回复 140 魔力','每次使用会从 70 充能次数中消耗 10 次','目前有 70 充能次数','{ 显式词缀 }','每秒获得 0.15 次充能','回复量提高 43%'])
   put('咒符一','咒符',['持续 4 秒','每次使用会从 40 充能次数中消耗 20 次','目前有 40 充能次数','{ 基底词缀 }','当你受到击中火焰伤害时使用','{ utilityMods }','火焰抗性 +25%'])
-  const p=character(lib),s=supplies(p,{...defaults,kills:4,flasks:true,fireInterval:1})
+  const p=character(lib),s=supplies(p,{...defaults,grade:0,kills:4,flasks:true,fireInterval:1})
   assert.deepEqual(s.rows.map(x=>x.uses),[3,4,2])
   assert.equal(round(s.rows[0].recovery),174.23)
   assert.equal(round(s.rows[0].seconds),3.57)
@@ -345,6 +345,44 @@ test('离线传奇装备框和符文试算',async t=>{
   d.querySelector('.runeTrial summary').click()
   await wait()
   assert.match(d.querySelector('.runeTrial').textContent,/71.85 →/)
+  const before=w.localStorage.getItem(storageKey)
+  const select=d.querySelector('[aria-label=选择试算符文]')
+  assert.equal(select.options.length,13)
+  select.value='附加 1 - 10 闪电伤害'
+  select.dispatchEvent(new w.Event('change',{bubbles:true}))
+  await wait()
+  assert.match(d.querySelector('.runeTrial').textContent,/71.85 → 71.85/)
+  select.value='附加 1 - 40 闪电伤害'
+  select.dispatchEvent(new w.Event('change',{bubbles:true}))
+  await wait()
+  assert.equal(d.querySelector('[aria-label=符文词缀]').value,select.value)
+  assert.match(d.querySelector('.runeTrial em').textContent,/高于当前角色/)
+  assert.doesNotMatch(d.querySelector('.runeTrial').textContent,/71.85 → 71.85/)
+  d.querySelector('.uniqueLink').click()
+  await wait()
+  const title=()=>d.querySelector('.refDetail h2').textContent
+  assert.equal(title(),'赤红短刃')
+  assert.match(d.querySelector('.refBody').textContent,/暴击几率 \+5%/)
+  const click=async name=>{
+    const button=[...d.querySelectorAll('button')].find(b=>b.textContent===name||b.getAttribute('aria-label')===name)
+    assert.ok(button,name)
+    button.click()
+    await wait()
+  }
+  await click('赤红短刃之遗产')
+  assert.equal(title(),'赤红短刃之遗产')
+  assert.match(d.querySelector('.refBody').textContent,/伤害在低血时提高 75%/)
+  await click('返回')
+  await click('查看单手剑符文')
+  assert.equal(d.querySelector('select[aria-label=适用部位]').value,'单手剑')
+  assert.equal(title(),'沙漠符文')
+  assert.doesNotMatch(d.querySelector('.refBody').textContent,/火焰抗性/)
+  await click('查看全部效果')
+  assert.match(d.querySelector('.refBody').textContent,/火焰抗性/)
+  await click('高级沙漠符文')
+  assert.equal(title(),'高级沙漠符文')
+  await click('收藏词条')
+  assert.equal(w.localStorage.getItem(storageKey),before)
 })
 test('武器局部命中分手计算，角色等级会影响对同级目标的预期命中',()=>{
   const lib=panelExample(),g=lib.plans[0].skills.groups[1]

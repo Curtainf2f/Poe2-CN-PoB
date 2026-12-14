@@ -1,0 +1,145 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {planTools} from '../assistant/plans.ts'
+import {hash,syncSnapshot} from '../assistant/snapshot.ts'
+import {decode,encode,storageKey} from '../src/plans.ts'
+import {JSDOM} from 'jsdom'
+import {defaults} from '../src/battleRules.ts'
+import {defaultCombo} from '../src/comboSteps.ts'
+import {app} from '../server.mjs'
+
+const run=(tool,args={})=>tool.run(tool.inputSchema.parse(args))
+function fixture(t){
+  const tmp=fileURLToPath(new URL('../../.tmp/',import.meta.url))
+  mkdirSync(tmp,{recursive:true})
+  const root=mkdtempSync(join(tmp,'plans-'))
+  t.after(()=>rmSync(root,{recursive:true,force:true}))
+  mkdirSync(join(root,'Pob/examples'),{recursive:true})
+  mkdirSync(join(root,'saves'))
+  const file='saves/测试.json',disk=join(root,file),path=join(root,'private/snapshot.json')
+  const library=decode(readFileSync(new URL('../examples/双持测试.json',import.meta.url),'utf8'))
+  library.plans[0].wegame={id:'role',label:'测试'}
+  const raw=encode(library)
+  writeFileSync(disk,raw)
+  library.plans[0].route.budget=26
+  const snapshot={file:'测试.json',original:hash(raw),library:encode(library),weights:{dps:73,travel:2,defence:25},
+    conditions:{...defaults,model:'map',grade:3,seconds:18},skill:6,part:1,combo:defaultCombo(library.plans[0].skills.groups)}
+  return {file,disk,path,raw,snapshot,...planTools(root,path)}
+}
+
+test('构建后的本机页面自动同步浏览器中的权重、战斗条件和方案',async t=>{
+  const {context,raw,path}=fixture(t)
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{
+    url:'http://127.0.0.1:18742/',runScripts:'outside-only',pretendToBeVisual:true})
+  t.after(()=>w.close())
+  w.localStorage.setItem(storageKey,raw)
+  w.localStorage.setItem('pob.cn.rating.2',JSON.stringify({dps:81}))
+  w.localStorage.setItem('pob.cn.battle.1',JSON.stringify({seconds:27}))
+  let sent
+  w.fetch=async(url,options)=>{
+    sent={url,data:JSON.parse(options.body)}
+    return {ok:true}
+  }
+  w.eval(w.document.querySelector('script').textContent)
+  for(let i=0;i<100&&!sent;i++)await new Promise(resolve=>setTimeout(resolve,50))
+  assert.equal(sent?.url,'/api/context')
+  syncSnapshot(sent.data,path)
+  const c=run(context)
+  assert.equal(c.conditions.seconds,27)
+  assert.equal(c.weights.dps,81)
+  assert.equal(c.source.name,'双持连招测试')
+})
+
+test('同源同步当前草稿、评分、目标与连招，试算不写盘',async t=>{
+  const {path,context,simulate,snapshot,disk,raw,file}=fixture(t)
+  assert.equal(run(context).origin,'disk')
+  const server=app(undefined,null,undefined,data=>syncSnapshot(data,path))
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>server.close())
+  const url='http://127.0.0.1:'+server.address().port
+  const post=origin=>fetch(url+'/api/context',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(snapshot)})
+  assert.equal((await post('https://example.com')).status,403)
+  assert.equal((await post(url)).status,200)
+  const c=run(context)
+  assert.equal(c.weights.dps,73)
+  assert.equal(c.route.budget,26)
+  assert.equal(run(context,{file}).route.budget,123)
+  assert.equal(c.conditions.model,'map')
+  const s=run(simulate,{conditions:{seconds:20},after:{skill:1}})
+  assert.equal(s.conditions.seconds,20)
+  assert.equal(s.before.dps,s.before.combo.dps)
+  assert.equal(s.after.dps,s.after.skill.dps)
+  assert.equal(run(context).conditions.seconds,18)
+  assert.equal(readFileSync(disk,'utf8'),raw)
+})
+
+test('旧版升级保留原始方案和元数据，追加后拒绝重名与过期校验值',t=>{
+  const {simulate,save_plan,disk,file}=fixture(t)
+  const original={format:'pob-cn',version:1,active:1,raw:[],plans:[{name:'甲',gear:{},memo:'保留'},{name:'乙',gear:{}}]}
+  writeFileSync(disk,JSON.stringify(original))
+  const trial={file,plan:1,route:{ids:[]},budget:26}
+  const request={trial,name:'丙',destination:file,validation:run(simulate,trial).validation}
+  assert.throws(()=>run(save_plan,{...request,name:'甲'}),/同名/)
+  assert.equal(run(save_plan,request).plan,3)
+  const result=JSON.parse(readFileSync(disk,'utf8'))
+  assert.equal(result.active,1)
+  assert.deepEqual(result.plans.slice(0,2),original.plans)
+  assert.equal(result.plans[2].route.budget,26)
+  assert.throws(()=>run(save_plan,{...request,name:'丁'}),/重新试算/)
+})
+
+test('简化模式选中战旗或威吓设置时，助手沿用页面的默认输出技能和范围权重',t=>{
+  const {path,snapshot,simulate}=fixture(t)
+  for(const skill of [2,4]){
+    syncSnapshot({...snapshot,skill,weights:{...snapshot.weights,area:75},conditions:{...snapshot.conditions,
+      simple:true,banner:2,intimidate:true,rageEnabled:true,rage:16},combo:{enabled:false,steps:[]}},path)
+    const s=run(simulate)
+    assert.equal(s.before.skill.group,1)
+    assert.equal(s.before.rageMore,16)
+    assert.equal(s.weights.area,75)
+    assert.equal(s.rating.output,0)
+  }
+})
+
+test('重复技能保留实际选中组',t=>{
+  const {path,snapshot,simulate}=fixture(t)
+  const library=decode(snapshot.library)
+  const groups=library.plans[0].skills.groups
+  groups.push({...groups[0],quality:3})
+  syncSnapshot({...snapshot,library:encode(library),skill:groups.length,combo:{enabled:false,steps:[]}},path)
+  const s=run(simulate)
+  assert.equal(s.before.skill.quality,3)
+  assert.equal(s.after.skill.group,groups.length)
+})
+
+test('整套替换、保存验证与保留旧方案，拒绝过期、超限和错误路径',t=>{
+  const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t)
+  syncSnapshot(snapshot,path)
+  const trial={route:{ids:[]},groups:[{skill:'浸血之刃',level:1,supports:['SupportLifeLeechPlayer']},
+    {skill:'ArcticArmourPlayer',level:4}],after:{skill:1},level:50,spirit:100}
+  const s=run(simulate,trial)
+  assert.ok(s.validation,s.blocked)
+  assert.equal(s.budget.used.total,0)
+  assert.equal(s.after.skill.id,'ChannelledBloodiedBladePlayer')
+  assert.equal(run(simulate,{...trial,limits:{tier2:0}}).validation,null)
+  assert.equal(run(simulate,{...trial,limits:{sockets:0}}).validation,null)
+  assert.equal(run(simulate,{budget:1}).validation,null)
+  assert.throws(()=>run(simulate,{route:{ids:[999999999]}}))
+  assert.throws(()=>run(context,{file:'../outside.json'}))
+  const request={trial,name:'新方案',destination:file,validation:s.validation}
+  assert.throws(()=>run(save_plan,{...request,destination:'../outside.json'}))
+  assert.throws(()=>run(save_plan,{...request,trial:{...trial,level:49}}))
+  assert.equal(readFileSync(disk,'utf8'),raw)
+  assert.equal(run(save_plan,request).plan,2)
+  const saved=decode(readFileSync(disk,'utf8'))
+  assert.equal(saved.active,0)
+  assert.deepEqual(saved.plans[0],decode(raw).plans[0])
+  assert.equal(saved.plans[1].wegame,undefined)
+  assert.equal(saved.plans[1].skills.groups[0].supports.length,1)
+  assert.equal(run(context,{file,plan:2}).points.budget,26)
+  assert.throws(()=>run(save_plan,request))
+  assert.equal(decode(readFileSync(disk,'utf8')).plans.length,2)
+})

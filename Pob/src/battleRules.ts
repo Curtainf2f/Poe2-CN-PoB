@@ -1,21 +1,38 @@
-import {at,combat,effectiveLevel,mechanics,qualityStat} from './mechanics.ts'
-import {skills,socketed,type Link} from './gems.ts'
+import {at,combat,effectiveLevel,mechanics,qualityStat,skillValue} from './mechanics.ts'
+import {canReserve,skills,socketed,type Link} from './gems.ts'
 import {type character,round} from './character.ts'
 import {monsterDefaults,monsterPower,resolveMonster} from './monster.ts'
 
 export type Profile=ReturnType<typeof character>
 export const ids={blood:'ChannelledBloodiedBladePlayer',earth:'EarthrendPlayer',charged:'ChargedSlashPlayer',
-  sand:'ChannelledSandScourPlayer',cry:'IntimidatePlayer',banner:'WarBannerReservationPlayer'}
-export const defaults={
-  ...monsterDefaults,seconds:10,stance:0,hold:false,frenzy:false,parry:false,primed:false,
+  sand:'ChannelledSandScourPlayer',cry:'IntimidatePlayer',banner:'WarBannerReservationPlayer',
+  dash:'RendingDashPlayer',berserk:'BerserkPlayer'}
+const baseConditions={
+  ...monsterDefaults,grade:3,seconds:10,stance:0,hold:false,frenzy:false,parry:false,primed:false,
   blades:3,overlap:1,charged:0,projectiles:1,disks:1,contact:100,driver:1,skipCooldown:false,
+  simple:true,rageEnabled:false,rage:30,berserk:false,empowered:0,dashInterval:0,
   intimidate:false,banner:0,glory:0,kills:0,recent:false,flasks:false,fireInterval:0,extraMana:0
 }
-export type Conditions=typeof defaults
+// Keep per-skill assumptions flat so snapshots and CLI overrides use the same keys.
+type SkillOption=`${'hits'|'more'|'area'}:${string}`
+export type Conditions=typeof baseConditions & Partial<Record<SkillOption,number>>
+export const defaults:Conditions=baseConditions
+export function isSkillOption(key:string,v:unknown):key is SkillOption{
+  const [kind,id,...rest]=key.split(':')
+  return !rest.length&&skills.has(id)&&!Object.values(ids).includes(id)&&typeof v==='number'&&Number.isFinite(v)&&
+    (kind==='hits'?v>=0.1&&v<=100:(kind==='more'||kind==='area')&&Number.isInteger(v)&&v>=-99&&v<=500)
+}
 export const factor=(pct:number)=>Math.max(0,1+pct/100)
 export const clamp=(v:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
 export const row=(p:Profile,key:string)=>p.rows.find(r=>r.name===key)?.value??0
 export const mod=(p:Profile,key:string)=>p.skillStats.get(key)??0
+export const equipped=(p:Profile,id:string)=>p.loadout.groups.find(g=>g.enabled&&g.id===id)
+export function rageBonus(p:Profile,c:Conditions){
+  if(!c.rageEnabled||mod(p,'无怒火效果'))return 0
+  const buff=c.berserk&&p.spirit.left>=0&&equipped(p,ids.berserk)
+  const effect=buff?skillValue(buff,mechanics[buff.id].sets[0],effectiveLevel(buff,p.skillStats),'skill_base_rage_effect_+%_to_apply'):0
+  return clamp(Math.round(c.rage),0,100)*factor(effect)
+}
 export const duration=(p:Profile)=>factor(mod(p,'技能效果持续时间%'))
 export function enemy(p:Profile,c:Conditions){
   return resolveMonster(p.loadout.level,c)
@@ -77,7 +94,7 @@ export function usage(g:Link,p:Profile,c:Conditions,baseRate:number){
   const mult=socketed(g).reduce((n,s)=>n*factor(s.cost),1)
   const cost=round(at(info.Mana,level)*mult)
   const upkeep=at(info.ManaPerMinute,level)/60*mult
-  const cooldown=at(info.cooldown,level)/cooldownRecovery(g,p)
+  const cooldown=Math.max(at(info.cooldown,level)/cooldownRecovery(g,p),g.id===ids.dash?c.dashInterval:0)
   const skip=g.id===ids.cry&&c.skipCooldown
   const cap=cooldown&&!skip?1/cooldown:Infinity
   const supply=supplies(p,c),mana=row(p,'魔力上限'),regen=supply.regen+supply.mana
@@ -111,11 +128,20 @@ export function flagStats(g:Link,p:Profile,c:Conditions,hitsPerSecond:number){
 export function buffed(p:Profile,c:Conditions,aura?:ReturnType<typeof flagStats>){
   const skillStats=new Map(p.skillStats)
   const add=(key:string,n:number)=>skillStats.set(key,(skillStats.get(key)??0)+n)
+  const multiply=(key:string,n:number)=>skillStats.set(key,(factor(skillStats.get(key)??0)*factor(n)-1)*100)
+  const rage=rageBonus(p,c)
+  if(rage)multiply('攻击伤害总增%',rage)
+  for(const id of new Set(p.loadout.groups.filter(g=>g.enabled&&(p.spirit.left>=0||!canReserve(g))).map(g=>g.id))){
+    const more=c[`more:${id}`],area=c[`area:${id}`]
+    if(more)multiply('伤害总增%',more)
+    if(area)add('范围效果%',area)
+  }
   if(c.recent)add('伤害%',p.recentKillDamage)
   if(c.grade>=2){
     add('攻击伤害%',mod(p,'对稀有或传奇攻击伤害%'))
     add('击中伤害%',mod(p,'对稀有或传奇击中伤害%'))
-    add('伤害总增%',mod(p,'对稀有或传奇伤害总增%'))
+    const elite=mod(p,'对稀有或传奇伤害总增%')
+    if(elite)multiply('伤害总增%',elite)
     add('异常几率%',mod(p,'对稀有或传奇异常几率%'))
   }
   if(c.grade===3){
@@ -123,7 +149,7 @@ export function buffed(p:Profile,c:Conditions,aura?:ReturnType<typeof flagStats>
     add('暴击伤害加成%',mod(p,'对传奇暴击伤害加成%'))
   }
   if(aura){
-    add('攻击伤害总增%',aura.damage)
+    multiply('攻击伤害总增%',aura.damage)
     add('攻击速度%',aura.speed)
     add('命中值%',aura.accuracy)
   }

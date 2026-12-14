@@ -1,3 +1,4 @@
+import {modStatus} from './parser.ts'
 import type {Stat} from './affixes.ts'
 import {slots,type Gear,type Item,type Slot} from './equipment.ts'
 
@@ -23,6 +24,8 @@ export function display(key:Key,value:number){
 }
 
 const modifiers:Record<string,string>={
+  'mod:攻击技能的效果区域提高#%':'攻击范围效果%','mod:法术技能的效果区域提高#%':'法术范围效果%',
+  'mod:蓄势状态下使用的技能效果区域提高#%':'就绪范围效果%',
   parry_duration:'被招架减益额外持续（秒）',critical_chance_increased:'暴击率%',critical_chance_flat:'基础暴击率%',critical_bonus:'额外暴击伤害加成%',
   accuracy:'命中值',stun_threshold:'晕眩阈值',life_on_hit:'击中获得生命',spirit:'精魂',charm_slots:'咒符栏',
   item_rarity_increased:'物品稀有度%',stun_buildup_increased:'眩晕积累%',mana_regeneration_increased:'魔力再生率%',
@@ -44,6 +47,7 @@ for(const name of ['生命上限','魔力上限','能量护盾上限','护甲','
   modifiers['mod:'+name+'提高#%']=name+'%'
 
 const reasons={
+  bonded:'羁绊效果未计入',hiddenPrefix:'导入缺少前缀详情',hiddenSuffix:'导入缺少后缀详情',
   unknown:'未识别',missing:'缺少描述',charm:'咒符触发效果',flask:'药剂效果',spirit:'按装备精魂面板计算',
   unverified:'词缀类型待确认',defence:'局部防御按装备面板计算',weapon:'局部属性按武器面板计算',
   damage:'局部伤害按武器面板计算',condition:'条件效果，未假定触发',range:'伤害单独处理',unsupported:'暂未纳入合计'
@@ -63,7 +67,7 @@ export function affectsDamage(s:Stat){
   if(s.scope==='weapon'||s.scope==='attack'||s.scope==='spell'||combatStats.has(id)||id.startsWith('level:'))return true
   if(!id.startsWith('mod:'))return false
   const effect=modifiers[id]??id.slice(4)
-  return /伤害|穿透|暴击|命中|施法速度|攻击速度|魔力|精魂|冷却/.test(effect)
+  return /伤害|穿透|暴击|命中|施法速度|攻击速度|魔力|精魂|冷却|范围效果|效果区域/.test(effect)
 }
 
 export function summarize(items:Item[],gear:Gear){
@@ -105,7 +109,9 @@ export function summarize(items:Item[],gear:Gear){
       if(!mod.stats.length) skip(mod.header,'missing')
       for(const stat of mod.stats){
         const key=stat.statId
-        if(!key) skip(stat,'unknown')
+        const status=modStatus(mod,stat.raw)
+        if(status) skip(stat,status)
+        else if(!key) skip(stat,'unknown')
         else if(item.category==='咒符') skip(stat,'charm')
         else if(item.category.endsWith('药剂')) skip(stat,'flask')
         else if(key==='spirit'&&item.panel.精魂)skip(stat,'spirit')

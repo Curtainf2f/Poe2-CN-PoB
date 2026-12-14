@@ -1,5 +1,6 @@
 import {parseStat,type Stat} from './affixes.ts'
 import type {Item} from './equipment.ts'
+import {categoryName,runes,runeEffects} from './equipmentLibrary.ts'
 
 // Only reverse a single, identifiable flat elemental roll on a finished weapon.
 function flat(s:Stat){
@@ -7,6 +8,13 @@ function flat(s:Stat){
   const min=s.low.value,max=s.high.value
   if(Number.isSafeInteger(min)&&Number.isSafeInteger(max)&&min>=0&&max>=min&&max>0)
     return {element:s.element,min,max}
+}
+
+export function elementalRunes(category:string){
+  return runes.flatMap(r=>runeEffects(r,categoryName(category),'镶嵌效果')
+    .filter(e=>flat(parseStat(e.text)))
+    .map(e=>({name:r.name,level:r.level,line:e.text})))
+    .sort((a,b)=>(a.level??0)-(b.level??0))
 }
 
 export function elementalSocket(item:Item){

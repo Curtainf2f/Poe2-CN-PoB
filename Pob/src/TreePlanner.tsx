@@ -1,7 +1,8 @@
 import {useMemo,useState} from 'react'
 import {campaignBonus} from './campaign'
-import {TreeMap} from './TreeMap'
+import {attributeColors,TreeMap} from './TreeMap'
 import {TreeRoutes} from './TreeRoutes'
+import {inRefundScope} from './treeRefund'
 import {active,allocate,attributes,bonuses,changeAsc,changeRole,chooseEffect,counts,emptyRoute,kinds,
   node,nodeText,paths,profession,prune,refund,resolve,roles,tree,treeVersion,
   type Mode,type Passive,type Route} from './passives'
@@ -64,7 +65,8 @@ export function TreePlanner({library,update,initialNode,saveCopy}:{
   const [past,undo]=useState<Route[]>([])
   const [future,redo]=useState<Route[]>([])
   const [panel,tab]=useState<'detail'|'summary'>('detail')
-  const [planning,planRoutes]=useState(false)
+  const [planning,planRoutes]=useState<''|'add'|'refund'>('')
+  const removing=planning==='refund'
   const amount=counts(r)
   const selected=new Set(r.ids)
   const map=useMemo(()=>paths(r,mode,ascView),[r,mode,ascView])
@@ -75,15 +77,16 @@ export function TreePlanner({library,update,initialNode,saveCopy}:{
   const results=useMemo(()=>{
     const list=nodes.filter(n=>{
       if(n.kind==='start') return false
+      if(removing&&(!r.ids.includes(n.id)||!inRefundScope(r,n.id,ascView?0:mode,ascView)))return false
       if(filter==='已点亮'&&!r.ids.includes(n.id)) return false
       if(filter!=='全部'&&filter!=='已点亮'&&filter!==kinds[n.kind])return false
-      if(!search) return filter!=='全部'||n.kind==='notable'||n.kind==='key'
+      if(!search) return removing||filter!=='全部'||n.kind==='notable'||n.kind==='key'
       return normalize([n.name,n.en,node(n.id).name,node(n.id).en,...n.stats,...n.englishStats??[],kinds[n.kind],r.jewels[n.id]??'',
         ...(n.options??[]).flatMap(o=>o.stats),String(n.id)].join(' ')).includes(search)
     })
     const rank=(n:Passive)=>search?([n.name,n.en,node(n.id).name,node(n.id).en].some(s=>normalize(s)===search)?0:normalize(n.name).includes(search)?1:2):0
     return list.sort((a,b)=>rank(a)-rank(b)||(map.distance.get(a.id)??9999)-(map.distance.get(b.id)??9999)||a.id-b.id)
-  },[nodes,filter,search,map,r])
+  },[nodes,filter,search,map,r,removing,mode,ascView])
   const hits=useMemo(()=>new Set(search||filter!=='全部'&&filter!=='已点亮'?results.map(n=>n.id):[]),[results,filter,search])
   const current=nodes.find(n=>n.id===picked)??resolve(r,start)
   const id=current.id,lit=selected.has(id),trail=map.to(id)
@@ -147,7 +150,7 @@ export function TreePlanner({library,update,initialNode,saveCopy}:{
   const need=current.requires?.filter(k=>!selected.has(k)||!active(r,k,mode))??[]
   const locked=need.length?'需先点亮 '+need.map(k=>resolve(r,k).name).join('、'):
     current.parent?'同一组选项只能选择一个，请先退回其他选项。':'当前路径受前置节点或武器组限制。'
-  const finder=(focused:number,chooseNode:(id:number)=>void)=>(
+  const finder=(focused:number,chooseNode:(id:number)=>void,keep:number[]=[])=>(
       <section className="finder">
         <div className="finderTop">
           <div className="segments">
@@ -157,28 +160,34 @@ export function TreePlanner({library,update,initialNode,saveCopy}:{
           <input type="search" aria-label="搜索天赋" placeholder="名称、效果、英文或编号" value={query}
             onChange={e=>{setQuery(e.target.value);more(40)}}
             onKeyDown={e=>{if(e.key==='Enter'&&results.length)chooseNode(results[0].id)}}/>
-          <div className="kindFilter">{filters.map(f=><button key={f} aria-pressed={filter===f}
+          <div className="kindFilter">{filters.filter(f=>!removing||f!=='已点亮').map(f=><button key={f} aria-pressed={filter===f}
             onClick={()=>{setFilter(f);more(40)}}>{f}</button>)}</div>
-          <div className="line"><small>{!search&&filter==='全部'?'附近核心与基石':'匹配节点'} · {results.length}</small><small>新增点数</small></div>
+          {removing?<div className="line"><small>已点亮 · {results.length}</small><small>点击切换保留</small></div>:
+            <div className="line"><small>{!search&&filter==='全部'?'附近核心与基石':'匹配节点'} · {results.length}</small><small>新增点数</small></div>}
         </div>
         <div className="treeResults" key={filter+query+start}>
-          {results.slice(0,limit).map(n=><button key={n.id} data-node={n.id} aria-pressed={n.id===focused} onClick={()=>chooseNode(n.id)}>
+          {results.slice(0,limit).map(n=><button key={n.id} data-node={n.id} aria-pressed={removing?keep.includes(n.id):n.id===focused} onClick={()=>chooseNode(n.id)}>
             <i className={'marker '+n.kind}/>
-            <div>{n.name}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small>{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small></div>
-            <span>{selected.has(n.id)?'✓':map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>
+            <div>{n.name}{removing&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small>{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small></div>
+            <span>{removing?(keep.includes(n.id)?'已保留':'保留'):selected.has(n.id)?'✓':map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>
           </button>)}
           {results.length>limit&&<button className="more" onClick={()=>more(limit+60)}>显示更多</button>}
           {!results.length&&<div className="quiet">当前树与筛选条件下没有匹配节点</div>}
         </div>
       </section>
   )
+  function switchPlan(next:typeof planning){
+    if(next==='refund'||removing){setQuery('');setFilter('全部');more(40)}
+    planRoutes(next)
+  }
   const switcher=<div className="segments treeSwitch">
-    <button aria-pressed={!planning} onClick={()=>planRoutes(false)}>手动加点</button>
-    <button aria-pressed={planning} onClick={()=>planRoutes(true)}>路线规划</button>
+    <button aria-pressed={!planning} onClick={()=>switchPlan('')}>手动加点</button>
+    <button aria-pressed={planning==='add'} onClick={()=>switchPlan('add')}>路线规划</button>
+    <button aria-pressed={removing} onClick={()=>switchPlan('refund')}>退点规划</button>
   </div>
-  if(planning)return <TreeRoutes key={r.role+'-'+r.asc+'-'+start} library={library} r={r} mode={ascView?0:mode}
+  if(planning)return <TreeRoutes key={r.role+'-'+r.asc+'-'+start+planning} action={planning} library={library} r={r} mode={ascView?0:mode}
     setMode={setMode} start={start} nodes={nodes} distance={map.distance} hits={hits} finder={finder}
-    switcher={switcher} initial={trail.length?id:undefined} attr={attr} option={option} save={saveCopy}/>
+    switcher={switcher} initial={!removing&&trail.length?id:undefined} attr={attr} option={option} save={saveCopy}/>
   return <>
     <section className="treeControls">
       {switcher}
@@ -212,7 +221,7 @@ export function TreePlanner({library,update,initialNode,saveCopy}:{
     <div className="planner">
       {finder(id,locate)}
       <TreeMap route={r} mode={mode} nodes={nodes} start={start} selected={id} hits={hits} trail={trail}
-        focus={focus} distance={map.distance} select={i=>select(i)}/>
+        focus={focus} distance={map.distance} trailAttribute={attr} select={i=>select(i)}/>
       <section className="inspector">
         <div className="allocation">
           <div className="segments">{modes.map((name,i)=><button key={name}
@@ -250,7 +259,7 @@ export function TreePlanner({library,update,initialNode,saveCopy}:{
               {(!!attributeCount||lit&&current.kind==='attribute')&&<>
                 <small>{lit?'此节点的属性':'沿途 '+attributeCount+' 个属性节点，每个 +5'}</small>
                 <div className="segments">{attributes.map((key,i)=><button key={key} aria-pressed={(lit?r.choices[id]:attr)===i}
-                  onClick={()=>lit?choose(i):attribute(i)}>{key}</button>)}</div>
+                  onClick={()=>lit?choose(i):attribute(i)}><i className="attrDot" style={{background:attributeColors[i]}}/>{key}</button>)}</div>
               </>}
               {current.specialCost&&<em>此节点的特殊点数规则待核对，暂按 1 点计。</em>}
               {!!intermediate.length&&<small>沿途的多选节点默认采用第一项，点亮后可逐个调整。</small>}
@@ -258,7 +267,7 @@ export function TreePlanner({library,update,initialNode,saveCopy}:{
                 {lit&&removed.length>1&&<em>将一并退回 {removed.length-1} 个依赖节点</em>}
                 <button className={lit?'nodeApply loss':'nodeApply primary'} onClick={toggle}>
                   {lit?'退回 '+removed.length+' 个节点':'点亮路线 · +'+cost+' 点'}</button>
-                {!!trail.length&&<button className="nodeApply" onClick={()=>planRoutes(true)}>规划此路线</button>}
+              {!!trail.length&&<button className="nodeApply" onClick={()=>switchPlan('add')}>规划此路线</button>}
               </>}
               <small className="nodeOrigin">{current.kind==='socket'||current.kind==='attribute'?'通用节点':current.cn?'PoE2DB 简中':current.fallback?'英文参考译文 · 待核对':'繁中转简 · 译名待核对'}</small>
               {!!current.englishStats?.length&&<details key={id} className="originalEffects"><summary>英文效果</summary>

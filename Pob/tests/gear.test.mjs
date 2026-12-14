@@ -90,6 +90,8 @@ test('离线界面穿戴、换手、替换、悬浮、保存、卸下与追加',
   await click('卸下 · 副手')
   assert.equal(total('mana_on_kill'),'0')
   assert.match(slot(2),/空/)
+  assert.doesNotMatch(all('header')[0].textContent,/粘贴装备/)
+  assert.equal(all('.libraryActions button')[0].textContent,'＋ 粘贴装备')
   await click('＋ 粘贴装备')
   await click('手套')
   await click('加入装备库 · 1 件')
@@ -156,3 +158,11 @@ test('短剑换手覆盖、移至空槽、卸下与同值替换',()=>{
   assert.deepEqual(comparisons(items,{胸甲:3},4)[0].changes,[])
 })
 
+
+test('羁绊与渎灵占位符保留原文并区分真正的未知属性',async()=>{
+  const {summarize}=await import('../src/totals.ts')
+  const raw='物品类别: 单手剑\n稀有度: 稀有\n测试\n短剑\n--------\n{ runeMods }\n羁绊： 你造成的感电强度提高 30%\n{ veiledMods }\nPrefix02\nSuffix01\n未知描述'
+  const [item]=parseItems(raw)
+  assert.equal(item.raw,raw)
+  assert.deepEqual(summarize([item],{主手:0}).excluded.map(e=>e.code),['bonded','hiddenPrefix','hiddenSuffix','unknown'])
+})

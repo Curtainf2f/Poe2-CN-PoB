@@ -1,4 +1,4 @@
-import {buffed,clamp,factor,flagStats,ids,mod,row,supplies,warcry,type Conditions,type Profile} from './battleRules.ts'
+import {buffed,clamp,equipped,factor,flagStats,ids,mod,row,supplies,warcry,type Conditions,type Profile} from './battleRules.ts'
 import {comboHits} from './comboHits.ts'
 import {channel,resolveStep,utility,type Combo} from './comboSteps.ts'
 import {previewHit} from './damage.ts'
@@ -12,36 +12,45 @@ const epsilon=1e-8
 // Replay one clock per loadout. No skill gets its own mana pool or independent
 // sustained DPS budget. Only hits completed inside the window enter the score.
 export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
-  const c={...conditions,banner:0,intimidate:false,charged:0,skipCooldown:false}
+  const fixed=conditions.simple
+  const c={...conditions,intimidate:fixed&&conditions.intimidate,charged:0,skipCooldown:false}
   const seconds=c.seconds,groups=p.loadout.groups
-  const steps=combo.steps.map(step=>({...resolveStep(groups,step),step}))
+  // Preserve the saved sequence and its indices, including stale utility
+  // references. Fixed effects never consume an action, mana or ready stance.
+  const steps=combo.steps.map(step=>({...resolveStep(groups,step),
+    step:fixed&&utility(step.skill?.id)?{...step,enabled:false}:step}))
   const rows=steps.map(({name,group,step})=>({name,group:group?groups.indexOf(group)+1:null,
     enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,elapsed:0,uptime:0,skipped:0}))
   const notes=new Set<string>(),timeline:Event[]=[]
-  const banner=steps.find(s=>s.step.enabled&&s.group?.id===ids.banner)?.group
+  const banner=fixed?(c.banner===2?equipped(p,ids.banner):undefined):steps.find(s=>s.step.enabled&&s.group?.id===ids.banner)?.group
   const flag=banner?flagStats(banner,p,c,1):undefined
   const manaMax=row(p,'魔力上限'),supply=supplies(p,c),regen=supply.regen+supply.mana
-  let mana=manaMax,glory=flag?clamp(c.glory,0,flag.cost):0,now=0,wait=0,round=0,actions=0,unfinished=''
+  let mana=manaMax,glory=!fixed&&flag?clamp(c.glory,0,flag.cost):0,now=0,wait=0,round=0,actions=0,unfinished=''
+  let area=0,casts=0
   let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error=''
   const pending:Pending[]=[]
   const hits=comboHits(p,c,(index,value)=>{rows[index].damage+=value})
+  if(c.intimidate&&equipped(p,ids.cry))hits.apply(-1,'威吓',10,seconds)
   const cooldown=new Map<string,number>()
   const cache=new Map<string,{profile:Profile,action:Prepared}>()
   function finish(reason=''){
     const damage=rows.reduce((n,r)=>n+r.damage,0)
     return {error:reason,notes:[...notes],rows,timeline,actions,wait,mana,glory,damage,unfinished,
-      dps:reason?null:damage/seconds,seconds}
+      dps:reason?null:damage/seconds,area:!reason&&casts?area/casts:null,seconds}
   }
-  for(const [i,{step,error,name}] of steps.entries()){
-    if(step.enabled&&error)return finish('第 '+(i+1)+' 步「'+name+'」'+error)
+  let position=0
+  for(const {step,error,name} of steps){
+    if(fixed&&utility(step.skill?.id))continue
+    position++
+    if(step.enabled&&error)return finish('第 '+position+' 步「'+name+'」'+error)
   }
   if(!steps.some(({step,group})=>step.enabled&&group&&!utility(group.id)&&step.every===1))
     return finish('请至少设置一个每轮使用的输出技能。')
-  if(c.charged)notes.add('连招暂未计入埋藏之刃的持续电击。')
+  if(conditions.charged)notes.add('连招暂未计入埋藏之刃的持续电击。')
   if(flag&&p.spirit.left<0)notes.add('精魂不足，战旗未生效。')
   function strike(index:number,streams:Stream[],profile:Profile){
     const result=hits.strike(index,streams,profile)
-    if(flag)glory=Math.min(flag.cost,glory+flag.gain*result.hits)
+    if(!fixed&&flag)glory=Math.min(flag.cost,glory+flag.gain*result.hits)
     return result.connected
   }
   function advance(end:number){
@@ -57,7 +66,7 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
   function prepare(index:number){
     const {step,group:g}=steps[index]
     if(!g)return
-    const aura=hits.has('战旗'),more=hits.strongest('伤害总增'),speed=hits.strongest('攻击速度提高')
+    const aura=fixed?!!flag&&p.spirit.left>=0:hits.has('战旗'),more=hits.strongest('伤害总增'),speed=hits.strongest('攻击速度提高')
     const key=[index,ready,aura,more,speed].join('/')
     const cached=cache.get(key)
     if(cached)return cached
@@ -146,6 +155,7 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
           cryUntil=Math.max(until,cryUntil)
         }else if(move){
           const {action,profile}=move
+          if(action.range){area+=action.range.scale;casts++}
           if(id===ids.charged){
             if(ready)r.spins++
             label+=ready?' · 就绪回旋':' · 基本'
@@ -169,15 +179,15 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
             rows[shout].empowered++
             label+=' + 震波'
           }
-          ready=channel(id)&&step.hold
-          if(ready)label+=' · 长按'
+          if(id!==ids.dash)ready=channel(id)&&step.hold
+          if(ready&&channel(id))label+=' · 长按'
         }
         if(timeline.length<100)timeline.push({start,end:now,index:i,label,round,mana,glory})
       }
     }
   }
   advance(seconds)
-  if(flag&&!hits.has('战旗')&&rows.every((r,i)=>steps[i].group!==banner||!r.casts)&&glory<flag.cost)
+  if(!fixed&&flag&&!hits.has('战旗')&&rows.every((r,i)=>steps[i].group!==banner||!r.casts)&&glory<flag.cost)
     notes.add('观察期内荣耀未满 '+flag.cost+'，战旗未放置。可调整初始荣耀或延长观察时间。')
   if(!rows.some((r,i)=>r.casts&&steps[i].group&&!utility(steps[i].group?.id)))
     return finish('观察期内未完成输出动作，请延长观察时间或检查魔力。')

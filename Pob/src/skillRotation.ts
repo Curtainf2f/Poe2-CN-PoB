@@ -1,4 +1,5 @@
-import {combat,effectiveLevel,partsOf,skillValue,qualityStat} from './mechanics.ts'
+import {combat,effectiveLevel,partsOf,skillValue} from './mechanics.ts'
+import {areaRadius,skillArea} from './output.ts'
 import {hitChance,previewHit} from './damage.ts'
 import {round} from './character.ts'
 import type {Link} from './gems.ts'
@@ -46,8 +47,9 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   }
   const parried=c.parry&&hit.attack&&!cry
   const initialHitChance=hit.hands.reduce((s,h)=>s+(h.accuracy?hitChance(h.accuracy.rating,c.distance,target.evasion)/100:1),0)/hit.hands.length
-  const area=factor(mod(p,'范围效果%')+mod(p,'效果区域%')+qualityStat(g,'base_skill_area_of_effect_+%'))
-  const radius=(n:number)=>Math.floor(n*Math.sqrt(area)+1e-8)/10
+  const range=skillArea(g,p,index,hit.level,ready)
+  const area=range?.scale??1
+  const radius=(n:number)=>areaRadius(n,area)
   const stars=['普通','就绪','血','沙']
   if(bespoke&&!cry)detail('起始姿态',stars[ready?c.stance||1:0])
   if(blood){
@@ -80,7 +82,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
     detail('每次主目标投射物重叠',focus)
     detail('每次额外连锁尝试',bounces)
   }else if(!cry){
-    const strikes=hit.withBoth?2:1
+    const strikes=(hit.withBoth?2:1)*(c[`hits:${g.id}`]??1)
     emit(g,index,rate*strikes,rate*strikes*c.targets,parried)
     if(earth){
       const count=Math.min(ready?c.blades:1,val(1,'base_maximum_number_of_blade_pillars_allowed'))
@@ -135,15 +137,19 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   const war=shout?warcry(shout,p,c):undefined
   let intimidation=0
   if(shout&&war){
-    const frequency=cry?(perAction?1:war.attacks):hit.melee?Math.min(rate,war.attacks):0
+    const fixed=c.simple&&!cry
+    const frequency=cry?(perAction?1:war.attacks):hit.melee&&hit.attack?
+      (fixed?rate*c.empowered/100:Math.min(rate,war.attacks)):0
     // In a combo the driving melee attack supplies the actual trigger chance.
-    const trigger=perAction?1:initialHitChance
+    const trigger=perAction&&!fixed?1:initialHitChance
     const waves=frequency*war.maxHits*trigger
     emit(shout,0,frequency*Math.min(c.overlap,war.maxHits)*trigger,waves*Math.min(c.overlap,c.targets))
-    intimidation=war.coverage
-    detail('威力合计 / 强化次数',war.power+' / '+war.empowered)
-    detail('战吼次数',war.use.rate,' 次/秒')
-    detail('消耗耐力球',war.charges,' 个/秒')
+    intimidation=fixed?1:war.coverage
+    if(!fixed){
+      detail('威力合计 / 强化次数',war.power+' / '+war.empowered)
+      detail('战吼次数',war.use.rate,' 次/秒')
+      detail('消耗耐力球',war.charges,' 个/秒')
+    }
     detail('触发震波',waves,' 次/秒')
     detail('威吓覆盖率',intimidation*100,'%')
     detail('敌人平均造成伤害降低',intimidation*10,'%')
@@ -152,5 +158,5 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   if(p.recentKillDamage)detail('近期击杀伤害提高',c.recent?p.recentKillDamage:0,'%')
   if(area!==1)detail('效果范围提高',(area-1)*100,'%')
 
-  return {hit,target,use,rate,streams,details,detail,intimidation,sand,cry,diskTicks,diskGap}
+  return {hit,target,use,rate,streams,details,detail,intimidation,sand,cry,diskTicks,diskGap,range}
 }

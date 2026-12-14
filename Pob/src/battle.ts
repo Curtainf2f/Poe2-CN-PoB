@@ -163,7 +163,7 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
     b.pack+=s.pack
     breakdown.set(s.name,b)
   }
-  return {hit,target,use,details,breakdown,byType,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
+  return {hit,target,use,details,range:prepared.range,breakdown,byType,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
     shock,shockEffect,shockChance:landed?sum(s=>s.landed*s.shock)/landed:0,flammable,igniteChance,ignite,bleed,
     stun,freeze,primed,blind,life,lifeOnHit,lifeOnKill,packDirect,direct,total,
     firstStun:primed?1/landed:stun?1/stun:null}
@@ -188,6 +188,6 @@ export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
   const ttk=base?timeToKill(base.target.life,base.target.shield,total,bleed,chaos):null
   const attempts=weighted(r=>r.attempts)
   const exposures=base?.exposures.map(e=>({...e,uptime:weighted(r=>r.exposures.find(other=>other.element===e.element)?.uptime??0)}))??[]
-  return {base,boosted,flag,active,total,gain,available,byType,bleed,ignite,ttk,
+  return {base,boosted,flag,active,total,gain,available,byType,bleed,ignite,ttk,area:base?.range?.scale??null,
     exposures,accuracy:attempts?weighted(r=>r.landed)/attempts:0}
 }

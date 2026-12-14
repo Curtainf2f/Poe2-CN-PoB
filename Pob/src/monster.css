@@ -50,9 +50,24 @@
 .rotationList i i{background:#559c9c}
 .rotationList [aria-pressed=true] i i{background:#e9c282}
 .monsterDamage{padding:2px 16px 0}
-.monsterNumbers{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.monsterNumbers span{background:#101b23;padding:8px;border-radius:6px;color:#b1c4cc;font-size:12px}
-.monsterNumbers strong{display:block;font-size:clamp(15px,1.35vw,21px);color:#85dfcd;margin-top:3px}
+.monsterNumbers{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:15px 16px 8px}
+.monsterNumbers span{background:#101b23;padding:12px;border-radius:6px;color:#b1c4cc;font-size:13px}
+.monsterNumbers strong{display:block;font-size:clamp(18px,1.8vw,26px);color:#85dfcd;margin-top:4px}
+.monsterNumbers span:first-child strong{color:#ffbc95}
+.monsterReport nav{flex-wrap:wrap;gap:8px}
+.monsterReport .ratingModes{display:flex;gap:4px}
+.monsterReport .rangeNote,.monsterCombo>small{padding:0 16px}
+.monsterCombo .comboEdit{padding:8px 0}
+.monsterCombo .comboStep .comboHead{flex-wrap:wrap}
+.monsterCombo .comboHead select{min-width:100px}
+.monsterCombo .comboOptions input[type=number]{width:70px}
+.monsterCombo .comboOptions label{display:flex;gap:4px;align-items:center}
+.monsterPage .advancedTarget>div{padding-inline:0}
+.monsterPage .advancedTarget .encounter{background:none}
+.monsterPage .monsterDamage{padding-inline:0}
+.monsterPage .outputWeight input{padding:0}
+.monsterPage .skillCondition input[type=checkbox]{margin:0}
+.monsterPage .skillCondition input[type=number]{margin-left:6px}
 .damageStack{display:flex;margin:14px 0;height:7px;overflow:hidden;border-radius:4px}
 .damageGrid{display:grid;grid-template-columns:auto 1fr 1.5fr 1fr;align-items:baseline;text-align:right;font-size:13px;margin-bottom:8px;column-gap:5px}
 .damageGrid div{display:contents}
@@ -71,7 +86,7 @@
 .gainIntro input{width:85px}
 .gainIntro small{margin-top:5px}
 .gainTable{padding:4px 16px}
-.gainTable>div{display:grid;align-items:center;grid-template-columns:1fr minmax(60px,auto) minmax(65px,auto);padding:9px 0;gap:7px;font-size:13px;text-align:right;color:#94a2ad}
+.gainTable>div{display:grid;align-items:center;grid-template-columns:1fr repeat(3,minmax(52px,auto));padding:9px 0;gap:7px;font-size:13px;text-align:right;color:#94a2ad}
 .gainTable>div+div{border-top:1px solid #303a45}
 .gainTable>div>:first-child{text-align:left}
 .gainTable>div>span:first-child{color:#cfd8e1}
@@ -87,6 +102,7 @@
 }
 @media(max-width:780px){
  .monsterPage{grid-template-columns:1fr;gap:12px}
+ .monsterPage .monsterReport{grid-row:1}
  .monsterPage .monsterFields{gap:6px 9px}
  .monsterNumbers strong{font-size:16px}
  .monsterPage .monsterField input{font-size:14px;padding-left:6px}

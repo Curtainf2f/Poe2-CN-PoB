@@ -1,0 +1,22 @@
+.combatControls{padding:0 16px 12px;border-block:1px solid #34404b}
+.combatControls>.monsterSub{padding-inline:0}
+.combatControls>small{margin:0 0 9px}
+.skillCondition{border-top:1px solid #303b46;padding:9px 0;font-size:14px}
+.skillEditor>.skillCondition{padding:10px 18px;background:#16232a}
+.skillOption,.skillFields label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.skillOption{min-height:30px;color:#dbe6ed}
+.skillOption>:first-child{margin-right:auto}
+.skillOption button{padding:4px 10px;color:#b2d4e8;font-size:12px}
+.skillOption button[aria-expanded=true]{color:#ffd490;border-color:#97784c}
+.skillCondition input[type=number]{width:78px;padding:4px 6px}
+.skillFields{display:grid;gap:9px;padding:10px 12px;background:#111b22;border-radius:6px;margin-top:7px}
+.skillFields label{justify-content:space-between;font-size:13px}
+.skillFields small,.skillCondition small{line-height:1.6;color:#9db2c3}
+.skillCondition small.loss{color:#ffad91}
+.skillCondition .effectSwitch,.combatControls .effectSwitch{display:inline-flex;align-items:center;gap:8px;color:#d9e5ee;cursor:pointer;font-size:14px}
+.skillCondition .effectSwitch input[type=checkbox],.combatControls .effectSwitch input[type=checkbox]{appearance:none;margin:0;width:31px;height:18px;border-radius:12px;border:1px solid #637485;padding:2px;cursor:pointer;background:#26313d}
+.effectSwitch input:before{display:block;content:"";background:#a5b5c5;width:12px;height:12px;border-radius:100%}
+.skillCondition .effectSwitch input:checked,.combatControls .effectSwitch input:checked{border-color:#68cbb5;background:#20534e}
+.effectSwitch input:checked:before{background:#89e6ce;transform:translateX(13px)}
+.skillFields .effectSwitch{margin-right:12px}
+.combatControls>.effectSwitch{margin-top:8px}

@@ -7,8 +7,10 @@ import {list,battle,gains} from './assistant/combat.ts'
 import {swap,upgrades} from './assistant/gear.ts'
 import {links} from './assistant/supports.ts'
 import {planning} from './assistant/tree.ts'
+import {filter} from './assistant/filter.ts'
+import {planTools} from './assistant/plans.ts'
 
-const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning}
+const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,...planTools()}
 const entries=Object.entries(tools)
 
 // Keep CLI and stdio results identical. Preserve integers (including IDs)
@@ -21,7 +23,7 @@ async function serve(){
   const {StdioServerTransport}=await import('@modelcontextprotocol/sdk/server/stdio.js')
   const server=new McpServer({name:'pob_cn',version:pkg.version})
   for(const [key,{description,inputSchema,run}] of entries){
-    const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}
+    const annotations={readOnlyHint:key!=='save_plan',destructiveHint:false,idempotentHint:key!=='save_plan',openWorldHint:false}
     server.registerTool('pob_'+key,{description,inputSchema,annotations},args=>{
       const text=encode(run(args))
       return {content:[{type:'text',text}],structuredContent:JSON.parse(text)}

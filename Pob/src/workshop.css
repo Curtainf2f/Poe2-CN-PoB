@@ -3,7 +3,9 @@ body{min-height:100vh}
 button,select,input{transition:border-color .12s,background-color .12s}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #f1cd91;outline-offset:2px}
 button:disabled:not(.primary,.empty){opacity:.55}
-.newTarget{margin:14px 16px;color:#f3d5a5;background:#332f28;border-color:#8d754e;padding:9px}
+.libraryActions{display:flex;flex-wrap:wrap;gap:8px;margin:14px 16px}
+.libraryActions button{flex:1 0 max-content;padding:9px 6px}
+.newTarget{color:#f3d5a5;background:#332f28;border-color:#8d754e}
 .newTarget:before{content:"＋";margin-right:7px}
 .baseList{font-size:13px;color:#bcc8d2;padding:7px 0;border-bottom:1px solid #35414e}
 .baseList strong{display:block}

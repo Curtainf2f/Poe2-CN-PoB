@@ -92,7 +92,8 @@ test('跑图区分移速、攻速及冷却回复，双持按间隔平均，局�
   const {before,rating:r}=swap(items,build,{walk:1,dash:1,blink:2})[0]
   near(before.travel.dash,4/3)
   near(r.walk,20);near(r.dash,10);near(r.blink,15);near(r.travel,15)
-  near(r.score,r.dps*0.5+r.travel*0.15)
+  near(r.output,r.dps*0.5)
+  near(r.score,r.output*0.5+r.travel*0.15)
   assert.equal(swap(items,build,{dps:0,defence:0,walk:0,dash:0,blink:0})[0].rating.score,null)
   const local=parseItem(sword(2).raw+'\n攻击速度提高 20%')
   const v=swap([sword(1),local],plan({主手:0}),{walk:0,dash:1})[0]

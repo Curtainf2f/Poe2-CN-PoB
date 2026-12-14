@@ -1,0 +1,184 @@
+import {z} from 'zod'
+import {closeSync,mkdirSync,openSync,readFileSync,unlinkSync} from 'node:fs'
+import {basename,resolve} from 'node:path'
+import {decode,encode,type Plan} from '../src/plans.ts'
+import {defaults} from '../src/battleRules.ts'
+import {bossSettings,monsterDefaults,resolveMonster} from '../src/monster.ts'
+import {areaChange} from '../src/output.ts'
+import {captureFocus,restoreFocus} from '../src/encounter.ts'
+import {readCombo,utility} from '../src/comboSteps.ts'
+import {character} from '../src/character.ts'
+import {emptyLoadout,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
+import {emptyRoute,readRoute} from '../src/passives.ts'
+import {treeBudget} from '../src/treePlanning.ts'
+import {measures,movementSkills,percent,preferences,rate} from '../src/rating.ts'
+import {name,numberOrName,select,tool} from './common.ts'
+import {buildInput,describeBuild,openSave,projectRoot,saveFiles,selectPlan} from './saves.ts'
+import {conditions,context,rotationScenario} from './combat.ts'
+import {weightInput} from './weights.ts'
+import {hash,latest,maxBytes,replaceFile,snapshotPath} from './snapshot.ts'
+
+const input={...buildInput,file:name.optional().describe('省略读取最后同步的页面草稿，无同步时按唯一磁盘存档。指定 file 强制读取磁盘。')}
+const attack=z.strictObject({skill:numberOrName.optional(),part:numberOrName.optional(),combo:rotationScenario.combo})
+const integer=z.int().nonnegative()
+const group=z.strictObject({
+  skill:name.describe('主动或精魂技能名称、英文名或 ID'),level:z.int().min(1).max(20).optional(),
+  quality:integer.max(20).optional(),count:z.int().positive().optional(),enabled:z.boolean().optional(),
+  supports:z.array(name).max(5).optional(),override:integer.optional().describe('手动精魂保留')
+})
+const simulation={...input,target:rotationScenario.target,conditions:rotationScenario.conditions,weights:weightInput,
+  before:attack.optional().describe('原方案输出选择，省略沿用同步设置'),after:attack.optional().describe('新方案输出选择，重排或换主技能时指定'),
+  route:z.strictObject({ids:z.array(integer),choices:z.record(z.string(),integer).optional(),
+    weapons:z.record(z.string(),z.union([z.literal(1),z.literal(2)])).optional(),
+    jewels:z.record(z.string(),z.string()).optional(),asc:z.string().optional(),role:name.optional()}).optional()
+    .describe('完整替换路线。属性节点 choices 为 0 力量、1 敏捷、2 智慧，其他选项用效果 ID'),
+  budget:z.int().min(1).max(999).optional(),level:z.int().min(1).max(100).optional(),spirit:integer.max(99999).optional(),
+  groups:z.array(group).max(100).optional().describe('完整替换技能组，含精魂。省略等级取最低阶，省略辅助视为空'),
+  links:z.record(z.string(),z.array(name).max(5)).optional().describe('按从 1 开始的组号替换辅助，可与 groups 合用'),
+  limits:z.strictObject({sockets:integer.max(5).optional(),maxTier:integer.optional(),tier2:integer.optional()}).optional()
+    .describe('每组辅助上限、最高阶、全方案二阶辅助总数上限')}
+type Args=z.output<z.ZodObject<typeof simulation>>
+type Opened=ReturnType<typeof openSave>
+
+function load(args:Args,root:string,path:string){
+  const snap=latest(path)
+  const useDraft=snap&&!args.file
+  const matches=snap?.file?saveFiles(root).all.filter(f=>basename(f)===snap.file):[]
+  const bound=matches.length===1?matches[0]:undefined
+  const draft=useDraft?decode(snap.library):undefined
+  const opened=draft?selectPlan(args,draft,{file:bound??'本机草稿',modified:snap!.time},hash(snap!.library)):openSave(args,root)
+  const {plan,library}=opened
+  const synced=snap&&(useDraft||bound===opened.source.file)?snap:undefined
+  const current=synced&&decode(synced.library)
+  const active=current?.plans[current.active]
+  const same=active&&(active.wegame?active.wegame.id===plan.wegame?.id:active.name===plan.name)
+  const weights=preferences(synced?.weights)
+  if(!same)weights.attackSkill=''
+  const c=synced?.conditions??{}
+  const extra=Object.fromEntries(Object.entries(c).filter(([key])=>!Object.hasOwn(monsterDefaults,key)))
+  const base=conditions({conditions:extra as Record<string,number|boolean>},{...defaults,...bossSettings(c)})
+  const settings=conditions(args,base)
+  const combo=same?readCombo(synced?.combo,plan.skills?.groups??[]):undefined
+  const groups=active?.skills?.groups??[]
+  const selected=same&&synced?.skill?groups[synced.skill-1]:undefined
+  const focus=selected&&!(settings.simple&&utility(selected.id))?captureFocus(groups,selected,synced!.part-1):undefined
+  const info={origin:useDraft?'snapshot':'disk',syncedAt:synced?.time??null,
+    settings:synced?'同步配置':'默认配置',boundFile:useDraft?bound:opened.source.file,
+    originalFile:useDraft?snap.file:undefined,conditions:settings,weights:preferences({...weights,...args.weights}),
+    focus,combo,plans:library.plans.map(p=>p.name)}
+  return {opened,info,original:useDraft?snap.original:opened.revision}
+}
+
+function gem<T extends {id:string,name:string,en:string}>(map:Map<string,T>,value:string){
+  const list=[...map.values()]
+  return map.get(value)??list[select(list,value,'宝石',g=>[g.name,g.en,g.id])]
+}
+function candidate(opened:Opened,args:Args){
+  const plan={...opened.plan}
+  delete plan.wegame
+  delete plan.previousFor
+  const r=plan.route??emptyRoute()
+  if(args.route||args.budget)plan.route=readRoute({...r,...(args.route?{choices:{},weapons:{},jewels:{},...args.route}:{}),budget:args.budget??r.budget})
+  const s=plan.skills??emptyLoadout()
+  const groups=args.groups?.map(({skill,supports:ids,...values})=>({...link(gem(skills,skill)),...values,
+    supports:(ids??[]).map(v=>gem(supports,v).id)}))??structuredClone(s.groups)
+  for(const [key,values] of Object.entries(args.links??{})){
+    if(!/^[1-9]\d*$/.test(key)||!groups[+key-1])throw Error('无效技能组 '+key)
+    groups[+key-1].supports=values.map(v=>gem(supports,v).id)
+  }
+  if(plan.skills||args.groups||args.level||args.spirit!=null)
+    plan.skills=readLoadout({...s,level:args.level??s.level,spirit:args.spirit??s.spirit,groups})
+  const library={...opened.library,plans:[...opened.library.plans]}
+  library.plans[library.active]=plan
+  return {...opened,plan,library,source:{...opened.source,level:plan.skills?.level??null}}
+}
+
+function evaluate(current:Opened,which:Args['before'],info:ReturnType<typeof load>['info']){
+  const combo=!which&&info.combo?.enabled?info.combo:undefined
+  const groups=current.plan.skills?.groups??[]
+  const focused=restoreFocus(groups,info.focus)
+  if(!which&&!combo&&focused.notice)throw Error(focused.notice+' 请指定 before 或 after。')
+  const action=which??(!combo&&focused.group?{skill:groups.indexOf(focused.group)+1,part:focused.choice+1}:{})
+  const {summary,start}=context(action,false,current,info.conditions,combo)
+  const {before,target,rotation,active,dps}=start
+  if(info.weights.attackSkill&&!movementSkills(before.loadout).some(s=>s.key===info.weights.attackSkill))
+    summary.notes.push('所选位移技能已失效，按通用攻速计算。')
+  const metrics=measures(before,current.plan.gear,current.library.items,target.level,info.weights)
+  return {summary:{...summary,dps,mana:rotation?{left:rotation.mana,wait:rotation.wait}:active?.sim.base?.use},metrics}
+}
+
+function simulate(args:Args,root:string,path:string){
+  const {opened,info,original}=load(args,root,path)
+  const next=candidate(opened,args)
+  const a=evaluate(opened,args.before,info)
+  const b=evaluate(next,args.after??args.before,{...info,conditions:{...info.conditions,level:a.summary.target.level}})
+  const issues=b.summary.issues
+  const budget=treeBudget(next.plan.route??emptyRoute(),0,false)
+  if(budget.over||budget.used.asc>8)issues.push('天赋点数超出预算')
+  const groups=next.plan.skills?.groups??[],all=groups.flatMap(socketed)
+  const {sockets=5,maxTier=Infinity,tier2=Infinity}=args.limits??{}
+  if(groups.some(g=>g.supports.length>sockets))issues.push('辅助插槽不足')
+  if(all.some(g=>g.tier>maxTier)||all.filter(g=>g.tier===2).length>tier2)issues.push('辅助宝石阶级或数量超限')
+  const from=a.summary.dps,to=b.summary.dps
+  const rating=rate(a.metrics,b.metrics,{issues,damage:{to,area:areaChange(a.summary.area,b.summary.area),
+    percent:from===null||to===null?null:percent(from,to)}},info.weights)
+  const file=info.boundFile
+  const disk=file&&!file.startsWith('Pob/')?openSave({file},root):undefined
+  const blocked=!disk?'没有可写的关联存档':original!==disk.revision?'磁盘版本已变化，请指定 file 重新试算':
+    inventory(disk)!==inventory(next)?'草稿装备库与磁盘不一致':issues.join('；')
+  const validation=blocked?null:hash(JSON.stringify([file,original,opened.revision,opened.source.plan,next.plan,
+    info.conditions,info.weights,info.focus,info.combo,args.before,args.after,args.limits,from,to,rating]))
+  const result={...info,before:a.summary,after:b.summary,budget,rating,validation,blocked:blocked||undefined}
+  return {result,disk,plan:next.plan}
+}
+
+function inventory({library}:Opened){
+  return JSON.stringify(library.items.map(({raw,simulation,locked})=>[raw,simulation,locked]))
+}
+
+export function planTools(root=projectRoot,path=snapshotPath){
+  const current=tool('读取最近同步的角色、方案、天赋、技能、权重、战斗条件和连招。指定 file 从磁盘读取。',input,args=>{
+    const {opened,info}=load(args,root,path)
+    const p=character(opened.library)
+    return {...info,...describeBuild(opened,true),route:p.route,loadout:p.loadout,campaign:opened.plan.campaign,
+      target:resolveMonster(p.loadout.level,info.conditions)}
+  })
+  const trial=tool('只读试算整套 BD，与原方案独立计算并按权重评分。保存需保留参数和 validation。',simulation,
+    args=>simulate(args,root,path).result)
+  const save=tool('重新验证并追加到现有个人存档，保留原方案和选中项。trial 原样传入试算参数。',{
+    trial:z.strictObject(simulation),validation:name,name,destination:name.describe('试算返回的 boundFile')
+  },args=>{
+    const {disk,plan,result}=simulate(args.trial,root,path)
+    if(!disk||!result.validation||result.validation!==args.validation||disk.source.file!==args.destination)
+      throw Error(result.blocked||'目标或试算结果已变，请重新试算')
+    const {library}=disk
+    if(library.plans.some(p=>p.name===args.name))throw Error('已有同名方案')
+    const file=resolve(root,disk.source.file)
+    const raw=readFileSync(file,'utf8')
+    if(hash(raw)!==disk.revision)throw Error('存档已变化，请重新试算')
+    // Preserve existing plans, item metadata and active index verbatim as JSON values.
+    const data=JSON.parse(raw.replace(/^\uFEFF/,''))
+    const added={...plan,name:args.name}
+    const version=JSON.parse(encode({items:[],plans:[added],active:0})).version
+    if(data.version===1&&version>1){
+      data.entries=data.raw.map((raw:string)=>({raw}))
+      delete data.raw
+    }
+    data.version=Math.max(version,data.version)
+    data.plans.push(added)
+    const text=JSON.stringify(data)
+    if(Buffer.byteLength(text)>maxBytes)throw Error('存档超过 32 MiB')
+    decode(text)
+    const directory=resolve(root,'.tmp','pob-plans')
+    mkdirSync(directory,{recursive:true})
+    const lock=resolve(directory,hash(file)+'.lock')
+    const fd=openSync(lock,'wx')
+    try{
+      replaceFile(file,text,()=>{
+        if(hash(readFileSync(file,'utf8'))!==disk.revision)throw Error('存档已变化，请重新试算')
+      },directory)
+    }finally{closeSync(fd);unlinkSync(lock)}
+    return {file:args.destination,plan:library.plans.length+1,name:args.name,active:library.active+1}
+  })
+  return {context:current,simulate:trial,save_plan:save}
+}

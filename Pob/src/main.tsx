@@ -5,7 +5,9 @@ import {Scenario,useBattleState} from './BattlePanel'
 import {MonsterPage} from './MonsterPage'
 import {EquipmentPage} from './EquipmentPage'
 import {RatingPage,type Candidate} from './RatingPage'
+import {FilterPage} from './FilterPage'
 import {RatingButton,RatingProvider} from './GlobalRating'
+import {AssistantSync} from './AssistantSync'
 import type {Listing} from './valuation'
 import {Workshop} from './Workshop'
 import {blank,copyDraft,type Draft} from './craft'
@@ -29,7 +31,8 @@ function initial():Library{
 }
 const pages={
   equipment:['装备','装备模拟器'],rating:['装备评估','装备评估'],tree:['天赋树','天赋规划器'],skills:['技能','技能与辅助'],
-  panel:['面板','角色面板'],catalogue:['词条库','词条库'],campaign:['剧情','剧情词条库'],monster:['怪物','怪物设置']
+  panel:['面板','角色面板'],catalogue:['词条库','词条库'],campaign:['剧情','剧情词条库'],monster:['怪物','怪物设置'],
+  filter:['过滤器','物品过滤器']
 }
 type Page=keyof typeof pages
 
@@ -43,7 +46,7 @@ function App(){
   const [draft,edit]=useState<string|null>(null)
   const [work,start]=useState<{draft:Draft,original?:Item}|null>(null)
   const [query,search]=useState('')
-  const [page,go]=useState<Page>(location.hash==='#rating'?'rating':location.hash==='#panel'?'panel':'equipment')
+  const [page,go]=useState<Page>(location.hash==='#monster'?'monster':location.hash==='#filter'?'filter':location.hash==='#rating'?'rating':location.hash==='#panel'?'panel':'equipment')
   const [candidate,inspect]=useState<Candidate>()
   const [quotes,setQuotes]=useState<Listing[]>([])
   const [lookup,browse]=useState(()=>fresh())
@@ -81,6 +84,7 @@ function App(){
   const key=revision+'-'+active+'-'+plan.name
   function content(){
     switch(page){
+      case 'filter':return <FilterPage key={scenario.planKey} library={state}/>
       case 'rating':return <RatingPage library={state} candidate={candidate} inspect={inspect}
         equip={(items,gear,id)=>{
           set({...state,items,plans:plans.map((p,i)=>i===active?{...p,gear}:p)})
@@ -111,19 +115,19 @@ function App(){
         }}/>
       case 'equipment':return <EquipmentPage key={'gear-'+revision} state={state} set={set} id={id} choose={choose}
         draft={draft} edit={edit} query={query} search={search} open={open}
+        browse={q=>{browse(q);navigate('catalogue')}}
         evaluate={item=>{inspect({item,source:'装备库'});navigate('rating')}}/>
     }
   }
   return <Scenario.Provider value={scenario}><RatingProvider loadout={plan.skills}>
+    {!files.busy&&<AssistantSync state={state} target={files.target}/>}
     {work?<Workshop initial={work.draft} original={work.original} items={items} plan={plan} cancel={()=>start(null)} save={saveItem}/>:
     <main className={page==='equipment'?'':'treePage'}>
       <header><div className="brand"><Icon slot="胸甲"/><div><small>POE 2　/　国服 PoB　·　v0.11.0</small><h1>{pages[page][1]}</h1></div></div>
       {!importing&&<div className="pageTabs">
         {(Object.keys(pages) as Page[]).map(p=><button key={p} aria-pressed={page===p} onClick={()=>navigate(p)}>{pages[p][0]}</button>)}
       </div>}
-      <div className="line appTools">
-      {!importing&&<RatingButton/>}
-      {!importing&&page==='equipment'&&<button className="primary" onClick={()=>{edit('');choose(0)}}>＋ 粘贴装备</button>}</div></header>
+      {!importing&&<div className="line appTools"><RatingButton/></div>}</header>
       {!importing&&<PlanBar key={revision} state={state} set={set} files={files}/>}
       {content()}
     </main>}

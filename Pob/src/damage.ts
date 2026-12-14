@@ -37,7 +37,7 @@ function baseIgnite(fire:Range,level:number){
   return {low:magnitude(fire.min),high:magnitude(fire.max),min:perSecond(fire.min),max:perSecond(fire.max)}
 }
 
-function linkEffects(g:Link,attack:boolean){
+function linkEffects(g:Link,attack:boolean,areaHit:boolean){
   let penetration=0
   let more=1,speed=0,speedMore=1,critMore=1,bonus=0,noCrit=false,stunMore=1
   const gain=types(()=>0),damage=types(()=>1),ignored:string[]=[]
@@ -61,7 +61,11 @@ function linkEffects(g:Link,attack:boolean){
       }else if(key==='support_steel_infusion_elemental_damage_+%_final'||key==='support_gem_elemental_damage_+%_final'||
         attack&&key==='support_attack_skills_elemental_damage_+%_final'){
         for(const e of elements)if(elemental(e))damage[e]*=factor(v)
-      }else if(attack&&key==='attack_speed_+%')speed+=v
+      }else if(key==='support_area_concentrate_area_damage_+%_final'){
+        if(areaHit)more*=factor(v)
+      }else if(key==='support_concentrated_effect_skill_area_of_effect_+%_final'||
+        key==='base_skill_area_of_effect_+%'&&s.id.startsWith('SupportMagnifiedAreaPlayer'))used=true
+      else if(attack&&key==='attack_speed_+%')speed+=v
       else if(key==='base_penetrate_elemental_resistances_%')penetration+=v
       else if(['inflict_exposure_for_x_ms_on_ignite','inflict_exposure_for_x_ms_on_shock','support_apply_exposure_for_X_ms_on_freeze',
         'exposure_effect_+%'].includes(key))used=true // Applied by the encounter, never to the panel.
@@ -107,7 +111,7 @@ export function previewHit(g:Link,p:Profile,selection=0){
   }
   const value=(key:string)=>skillValue(g,set,level,key)
   const stat=(key:string)=>p.skillStats.get(key+'%')??0
-  const links=linkEffects(g,attack)
+  const links=linkEffects(g,attack,set.flags.includes('is_area_damage'))
   const withBoth=attack&&dual&&set.flags.includes('display_skill_hits_with_both_weapons_when_dual_wielding')
   const dualDamage=attack&&dual?value('active_skill_damage_+%_final_while_dual_wielding'):0
   const dualSpeed=attack&&dual?value('active_skill_attack_speed_+%_final_while_dual_wielding'):0

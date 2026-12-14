@@ -1,4 +1,10 @@
 .appTools{gap:8px}
+.outputWeight{font-size:14px;padding:13px 16px;background:#121c24;font-variant-numeric:tabular-nums}
+.outputWeight>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#82dbce}
+.outputWeight span+span{color:#ffbc95}
+.outputWeight b{color:inherit;background:none;font-size:15px;padding:0}
+.outputWeight input[type=range]{width:100%;display:block;cursor:pointer;margin:9px 0;padding:0;accent-color:#f1c07d}
+.outputWeight small{color:#a0b3c2;line-height:1.6}
 header .ratingButton{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:#ebcd9d;border-color:#685742;background:#292821}
 header .pageTabs{flex:1;min-width:0}
 header .pageTabs button{flex:1;min-width:max-content;white-space:nowrap;padding-inline:8px}

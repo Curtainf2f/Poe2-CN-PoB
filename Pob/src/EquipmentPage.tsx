@@ -7,6 +7,8 @@ import {Summary} from './Summary'
 import {Catalog} from './Catalog'
 import {Card} from './Card'
 import {RunePreview} from './RunePreview'
+import {categoryName,runeCategories,uniques} from './equipmentLibrary'
+import {fresh,keyOf,type Filter} from './reference'
 import {Icon} from './Icon'
 import {parseItems} from './parser'
 import {slots,type Item} from './equipment'
@@ -30,8 +32,24 @@ function ParsedItems({list}:{list:Item[]}){
   </details>
 }
 
-export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,evaluate}:{
+function GearLookup({item,browse}:{item:Item,browse:(q:Filter)=>void}){
+  const part=categoryName(item.category)
+  const legendary=item.rarity==='传奇'
+  const canSocket=runeCategories.has(part)
+  if(!legendary&&!canSocket)return null
+  function findUnique(){
+    const match=uniques.find(u=>u.name===item.name&&u.category===part&&u.base===item.base)
+    browse({...fresh('unique'),query:item.name||item.base,key:match?keyOf('unique',match.id):''})
+  }
+  return <div className="gearLookup">
+    {legendary&&<button className="uniqueLink" onClick={findUnique}>查传奇装备</button>}
+    {canSocket&&<button onClick={()=>browse({...fresh('rune'),first:part})}>查{part}符文</button>}
+  </div>
+}
+
+export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,evaluate,browse}:{
   state:Library,set:(state:Library)=>void,id:number,choose:(i:number)=>void,
+  browse:(q:Filter)=>void,
   draft:string|null,edit:(s:string|null)=>void,query:string,search:(q:string)=>void,open:(item?:Item)=>void,evaluate:(item:Item)=>void
 }){
   const {items,plans,active}=state
@@ -81,7 +99,13 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       <section><nav><h2>{importing?'粘贴装备':'装备库'}</h2><small>{needle&&matches.length+' / '}{list.length} 件</small>
       {importing?<button onClick={()=>input(null)}>取消</button>:!!items.length&&
         <button className="batchToggle" onClick={()=>mark(selection?undefined:{ids:new Set(),allowWorn:false})}>{selection?'退出多选':'批量删除'}</button>}</nav>
-      {!importing && !selection && <><button className="newTarget" aria-label="新建目标装备" onClick={()=>open()}>新建目标装备</button><Catalog/></>}
+      {!importing && !selection && <>
+        <div className="libraryActions">
+          <button className="primary" onClick={()=>input('')}>＋ 粘贴装备</button>
+          <button className="newTarget" aria-label="新建目标装备" onClick={()=>open()}>新建目标装备</button>
+        </div>
+        <Catalog/>
+      </>}
       {importing && <><textarea autoFocus aria-label="装备原文" placeholder="在此粘贴一件或多件装备" value={draft} onChange={e=>input(e.target.value)}/>
       <div className="tools"><button onClick={()=>input(batch)}>批量示例</button><button onClick={()=>input(sample)}>手套</button><button onClick={()=>input('')}>清空</button></div>
       <button className="primary add" disabled={!incoming.length || incoming.some(i=>!i.category || !(i.name||i.base))} onClick={add}>加入装备库 · {incoming.length} 件</button></>}
@@ -105,12 +129,13 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
         title={supported?'在独立草稿中调整词缀':'尚未收录此基底或稀有度'} onClick={()=>open(visible)}>复制并编辑</button>
         <button onClick={toggleLock}>{visible.locked?'解锁':'上锁'}</button>
         <button className="loss" disabled={visible.locked} title={visible.locked?'请先解锁装备':undefined} onClick={()=>remove(new Set([id]))}>删除装备</button></>}</nav>
-      {visible ? <>{!trialFirst&&<Card item={visible}/>}
+      {visible ? <>{!importing&&!selection&&(hover??id)===id&&<GearLookup item={visible} browse={browse}/>}
+      {!trialFirst&&<Card item={visible} plan={plans[active]}/>}
       {!importing&&!selection&&(hover??id)===id&&<RunePreview key={id} state={state} id={id}/>}
       {importing&&visible.category&&<Comparison draft items={previewItems} gear={gear} plan={plans[active]} id={items.length}/>}
       {!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={hover??id}
         draft={!!selection} apply={selection || (hover!=null && hover!==id) ? undefined : next=>set({...state,plans:plans.map((p,i)=>i===active?{...p,gear:next}:p)})}/>}
-      {trialFirst&&<Card item={visible}/>}</>:<p>{needle?'从搜索结果中选择一件装备':'粘贴装备后可在此预览'}</p>}
+      {trialFirst&&<Card item={visible} plan={plans[active]}/>}</>:<p>{needle?'从搜索结果中选择一件装备':'粘贴装备后可在此预览'}</p>}
       </section>
     </div></>
 }

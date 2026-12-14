@@ -1,7 +1,11 @@
+import {NumberBox} from './NumberBox'
 import {useContext,useState} from 'react'
 import {NumberField,Scenario} from './BattlePanel'
 import {ComboEditor,OutputModes} from './ComboPanel'
 import {compareDamage,damagePreview} from './assessment'
+import {SkillConditions} from './SkillConditions'
+import {areaChange,areaText,outputGain,percent} from './output'
+import {useRating} from './GlobalRating'
 import {canReserve,conflict,detach,isMulti,link,reservation,skills,socketed,supports,
   type Skill,type Support,type Link,type Loadout} from './gems'
 import {character,displayMovement,round} from './character'
@@ -27,18 +31,6 @@ export function weapon(g:Skill){return g.weapon.split(', ').map(t=>weaponNames[t
 export function GemIcon({gem}:{gem:Gem}){return <span aria-hidden className={'gemIcon c'+gem.color+(gem.support?' hollow':'')}/>}
 export function Source({gem}:{gem:Gem}){
   return <a className="dbLink" href={'https://poe2db.tw/cn/'+gem.path} target="_blank" rel="noreferrer" title="在浏览器查看 PoE2DB 简中条目">{gem.en} ↗</a>
-}
-function NumberBox({label,value,min=0,max,change}:{label:string,value:number,min?:number,max:number,change:(n:number)=>void}){
-  const [typing,set]=useState<string>()
-  const commit=(raw:string)=>{
-    if(raw!==''&&Number.isFinite(+raw)) change(Math.min(max,Math.max(min,Math.trunc(+raw))))
-    set(undefined)
-  }
-  return <label>{label}<input type="number" value={typing??value} min={min} max={max} onChange={e=>{
-    const str=e.target.value
-    set(str)
-    if(str&&Number.isInteger(+str)&&+str>=min&&+str<=max) change(+str)
-  }} onBlur={e=>commit(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
 }
 function SpiritBar({profile}:{profile:Profile}){
   const {spirit:{used,left,unknown},spiritTotal:spirit}=profile
@@ -106,6 +98,7 @@ function Editor({g,profile,set,remove,connect}:{g:Link,profile:Profile,set:(next
         {s.mana&&' · 宝石原始魔力消耗 '+s.mana[level]}{!!s.crit&&' · 基础暴击率 '+s.crit[level]+'%'}</small>
       {g.quality>0&&!s.efficiency&&<small>已按当前品质计算支持的效果。其余属性见下方计算说明。</small>}
     </div>
+    <SkillConditions g={g} p={profile}/>
     {canReserve(g)&&<div className="reserveBox">
       <div className="line"><h2>精魂 {r.total??'待核对'}{!g.enabled?' · 未计入':''}</h2>
       <label><input type="checkbox" checked={g.override!==undefined} onChange={e=>set({...g,override:e.target.checked?r.estimate??0:undefined})}/>手填整组</label></div>
@@ -132,6 +125,8 @@ function DamagePreview({profile,other}:{profile:Profile,other:Profile|null}){
   const current=damagePreview(profile,c,group,choice,combo)
   const {active,target,dps,notice,available}=current
   const peer=other&&dps!=null?compareDamage(current,other):null
+  const {opts}=useRating()
+  const output=peer?.dps!=null&&dps!=null?outputGain(percent(peer.dps,dps),areaChange(peer.area,current.area).percent,opts.area):null
   const delta=peer?.dps!=null&&dps!=null?round(dps-peer.dps):null
   const groups=profile.loadout.groups
   const parts=active?partsOf(active.g.id):[]
@@ -141,13 +136,14 @@ function DamagePreview({profile,other}:{profile:Profile,other:Profile|null}){
     <div className="damageOverview">
       <div><h2>伤害预览 · {mode}</h2><small>{target.name} Lv.{target.level} · {c.distance} 米</small></div>
       {dps!=null?<div className="damageNumbers" aria-live="polite">
-        <div><small>综合秒伤</small><strong>{dps.toFixed(2)}</strong></div>
-        <div><small>{c.seconds} 秒总伤害</small><strong>{round(dps*c.seconds)}</strong></div>
+        <div><small>首领综合秒伤</small><strong>{dps.toFixed(2)}</strong></div>
+        <div><small>技能范围{peer?.area!=null?' · 对比 '+areaText(peer.area):''}</small><strong>{areaText(current.area)}</strong></div>
         {peer?.dps!=null&&delta!=null&&<div>
           <small>对比方案秒伤 {round(peer.dps)}</small>
           <strong className={delta>0?'gain':delta<0?'loss':''}>当前 {delta>0?'+':''}{delta}
             {peer.dps>0&&'（'+(delta>0?'+':'')+round((dps-peer.dps)*100/peer.dps)+'%）'}</strong>
         </div>}
+        {output!=null&&<div><small>输出收益</small><strong className={output>0?'gain':output<0?'loss':''}>{output>0?'+':''}{round(output)}%</strong></div>}
       </div>:!notice&&<small>请在「技能」页启用输出技能，并核对武器要求。</small>}
       <div className="line">
         <button aria-expanded={editing} onClick={()=>edit(!editing)}>{editing?'收起技能设置':'设置技能使用'}</button>
@@ -252,7 +248,6 @@ export function SkillPlanner({library,update,panel,initialGroup=0}:Props){
   return <div className="skillPage">
     <section className="skillTools line">
       <strong>{profile.role.name}{profile.asc?' · '+profile.asc.name:''}</strong>
-      <NumberBox label="角色等级" min={1} max={100} value={plan.level} change={level=>update({...plan,level})}/>
       <select aria-label="面板武器组" value={plan.mode} onChange={e=>update({...plan,mode:+e.target.value as 1|2})}>
         <option value={1}>武器组 Ⅰ</option><option value={2}>武器组 Ⅱ</option>
       </select>

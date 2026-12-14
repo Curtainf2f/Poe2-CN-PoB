@@ -8,6 +8,7 @@ import {encounter} from './encounter.ts'
 import {slots,type Gear,type Item} from './equipment.ts'
 import {emptyLoadout,skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
+import {areaChange} from './output.ts'
 import type {Plan} from './plans.ts'
 
 function profile(items:Item[],plan:Plan,mode?:1|2){
@@ -20,7 +21,8 @@ export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?
   const rotation=combo?.enabled?simulateCombo(p,c,combo):undefined
   const {active,notice,results}=rotation?{active:undefined,notice:rotation.error,results:[]}:encounter(p,c,group,choice)
   const dps=rotation?rotation.dps:active?.sim.total??null
-  return {c,active,target:enemy(p,c),notice,combo,rotation,dps,available:results.map(r=>r.index)}
+  const area=rotation?.area??active?.sim.area??null
+  return {c,active,target:enemy(p,c),notice,combo,rotation,dps,area,available:results.map(r=>r.index)}
 }
 
 // Keep the current rotation and target fixed when the other plan has a different
@@ -29,13 +31,13 @@ export function compareDamage(current:ReturnType<typeof damagePreview>,other:Pro
   const {combo,active,target}=current
   const c={...current.c,level:target.level}
   if(combo?.enabled){
-    const {dps,error}=simulateCombo(other,c,combo)
-    return {dps,error}
+    const {dps,area,error}=simulateCombo(other,c,combo)
+    return {dps,area,error}
   }
   const peers=other.loadout.groups.filter(g=>g.enabled&&g.id===active?.g.id)
-  if(!active||peers.length!==1)return {dps:null,error:peers.length?'同名技能组不唯一。':'未启用相同的输出技能。'}
+  if(!active||peers.length!==1)return {dps:null,area:null,error:peers.length?'同名技能组不唯一。':'未启用相同的输出技能。'}
   const sim=battle(peers[0],other,c,active.selected)
-  return sim.base?{dps:sim.total,error:''}:{dps:null,error:'所选技能形态无法计算。'}
+  return sim.base?{dps:sim.total,area:sim.area,error:''}:{dps:null,area:null,error:'所选技能形态无法计算。'}
 }
 
 // Reuse the same target, rotation and baseline across all legal destinations.
@@ -96,7 +98,7 @@ function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile){
   }
   if(p.spirit.left<0)issues.push('精魂不足，缺少 '+(-p.spirit.left))
   if(p.spirit.unknown)notes.push('有未确定的精魂保留')
-  const uncertain=new Set(p.excluded.filter(e=>['unknown','missing','unverified','condition','unsupported'].includes(e.code)).map(e=>e.slot))
+  const uncertain=new Set(p.excluded.filter(e=>['unknown','hiddenPrefix','hiddenSuffix','missing','unverified','condition','unsupported'].includes(e.code)).map(e=>e.slot))
   if(uncertain.size)notes.push([...uncertain].join('、')+'含未计入的条件或未识别效果')
   return {issues,notes,gaps}
 }
@@ -124,7 +126,7 @@ export function assessPlan(start:Baseline,candidate:Plan){
     if(rotation.error&&rotation.error!==notice)notes.push('试穿后 · '+rotation.error)
     notes.push(...new Set([...start.rotation.notes,...rotation.notes]))
     const part=start.rotation.rows.filter(r=>r.enabled).map(r=>r.name).join(' → ')
-    if(from!==null)damage={name:'技能连招',part,index:-1,from,to,
+    if(from!==null)damage={name:'技能连招',part,index:-1,from,to,area:areaChange(start.area,rotation.area),
       percent:to!==null&&from>0?(to-from)*100/from:null}
   }else if(active){
     const {g,sim,selected}=active
@@ -134,7 +136,7 @@ export function assessPlan(start:Baseline,candidate:Plan){
     const part=partsOf(g.id)[selected]?.name
     const ignored=result.base?.hit.ignored
     if(ignored?.length)notes.push('辅助未完整计入 · '+ignored.join('、'))
-    damage={name,part,index:active.index,from:sim.total,to,
+    damage={name,part,index:active.index,from:sim.total,to,area:areaChange(start.area,result.area),
       percent:to!=null&&sim.total>0?(to-sim.total)*100/sim.total:null}
   }
   return {after,rows,issues,notes,gaps,damage,rotation,target,mode:before.loadout.mode,seconds:c.seconds}

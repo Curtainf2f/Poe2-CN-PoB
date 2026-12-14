@@ -1,5 +1,9 @@
 import type {Item} from './equipment'
-export function Card({item,compact=false}:{item:Item,compact?:boolean}) {
+import {modStatus} from './parser'
+import type {Plan} from './plans'
+
+export function Card({item,plan,compact=false}:{item:Item,plan:Plan,compact?:boolean}) {
+  const bonded=plan.route?.ids.includes(42253) // 萨满 · 众神之智
   const {physicalDamage: damage, flask} = item
   const metrics = {
     '物品等级':item.itemLevel, '需求等级':item.requiredLevel, ...item.defences, ...item.panel,
@@ -13,7 +17,7 @@ export function Card({item,compact=false}:{item:Item,compact?:boolean}) {
     '回复生命':flask?.life, '回复魔力':flask?.mana, '持续秒数':flask?.seconds, '当前充能':flask?.charges,
     '充能上限':flask?.capacity, '每次消耗':flask?.cost
   }
-  const stats = item.mods.flatMap(m => m.stats)
+  const stats = item.mods.flatMap(m => m.stats.filter(s=>modStatus(m,s.raw)!=='bonded'))
   const count = stats.filter(s => s.statId).length
   const pending = stats.length - count + item.unmatched.length + item.mods.filter(m => !m.stats.length).length
 
@@ -36,13 +40,17 @@ export function Card({item,compact=false}:{item:Item,compact?:boolean}) {
       {!compact&&<nav><h2>词缀明细</h2><small>已识别 {count} 条属性</small>{pending>0 && <em>待确认 {pending} 项</em>}</nav>}
       {item.mods.map((m,i)=><div className="mod" key={i}>
         <div className="line"><b className={m.type}>{({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',unique:'传奇属性',rune:'镶嵌符文',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
-        {m.type==='implicit' ? '固有属性' : m.type==='other' ? (m.header.includes('utilityMods')?'使用效果':m.header) : m.name}<small>{m.tags.join(' · ')}</small></div>
+        {m.type==='implicit' ? '固有属性' : m.type==='other' ? (m.header.includes('utilityMods')?'使用效果':/veiledMods/i.test(m.header)?'渎灵词缀':m.header) : m.name}<small>{m.tags.join(' · ')}</small></div>
         {!m.stats.length && <em>缺少属性描述</em>}
-        {m.stats.map((s,j)=><div className="stat" key={j}>{s.unit==='text'?<span>{s.raw}</span>:s.statId ? <>
+        {m.stats.map((s,j)=>{
+          const status=modStatus(m,s.raw)
+          if(status==='bonded')return <div className="stat" key={j}><span>{s.raw}</span><small title="需要萨满升华天赋「众神之智」">{bonded?'羁绊已激活 · 未计入':'羁绊未激活'}</small></div>
+          if(status)return <div className="stat" key={j}><em title={s.raw}>导入数据缺少{status==='hiddenPrefix'?'前':'后'}缀详情</em></div>
+          return <div className="stat" key={j}>{s.unit==='text'?<span>{s.raw}</span>:s.statId ? <>
           <span>{s.label}</span>{s.low && s.high ? <>
             <small>{[s.low,s.high].map(r=>r.min==null?'—':r.min+'–'+r.max).join(' / ')}</small>
             <strong>{s.low.value} – {s.high.value}</strong></> : <><small>{s.min!=null && s.min+' – '+s.max}</small><strong>{(s.value??0)>0 && '+'}{s.value}{s.unit==='percent' && '%'}</strong></>}
-        </> : <em>未识别　{s.raw}</em>}</div>)}
+        </> : <em>未识别　{s.raw}</em>}</div>})}
       </div>)}
       {!!item.flavour.length&&<div className="mod flavour">{item.flavour.join('\n')}</div>}
       {!!item.unmatched.length && <div className="mod"><em>未识别文本</em><pre>{item.unmatched.join('\n')}</pre></div>}

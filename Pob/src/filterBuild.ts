@@ -1,0 +1,162 @@
+import data from '../data/filterBases.json' with {type:'json'}
+import {gearRequirements} from './assessment.ts'
+import {row} from './battleRules.ts'
+import {character} from './character.ts'
+import {defaultCombo,resolveStep,utility,type Combo} from './comboSteps.ts'
+import {slots,weaponTypes,type Item,type Slot} from './equipment.ts'
+import {skills,type Link,type Skill} from './gems.ts'
+import {combat} from './mechanics.ts'
+import type {Library} from './plans.ts'
+
+export const filterBases=data.bases
+export type FilterBase=typeof filterBases[number]
+export const byEnglish=new Map(filterBases.map(b=>[b.en,b]))
+const byCategory=new Map<string,FilterBase[]>()
+for(const b of filterBases){
+  if(!byCategory.has(b.category))byCategory.set(b.category,[])
+  byCategory.get(b.category)!.push(b)
+}
+const category=(name?:string)=>name==='胸甲'?'护甲':name==='弓'?'弓类':name??''
+export function identifyBase(item?:Item){
+  if(!item)return
+  const bases=byCategory.get(category(item.category))??[]
+  const matches=bases.filter(b=>b.name===item.base||(!item.base&&item.name===b.name)||
+    item.rarity==='魔法'&&item.name.endsWith(' '+b.name))
+  if(matches.length===1)return matches[0]
+}
+export function requirement(b:FilterBase){
+  return [b.level+' 级',b.str&&'力 '+b.str,b.dex&&'敏 '+b.dex,b.int&&'智 '+b.int].filter(Boolean).join(' · ')
+}
+
+const shields=['塔盾','圆盾','纹章盾','轻盾']
+function weaponChoices(skill:Skill,current:string){
+  const limit=skill.weapon
+  if(limit==='Armoured Shield')return shields.slice(0,3)
+  if(limit==='Any Shield')return shields
+  if(limit.includes('Dual Daggers'))return ['匕首']
+  if(limit.includes('Any ')){
+    const melee=limit.includes('Melee')
+    return Object.keys(weaponTypes).filter(k=>byCategory.has(k)&&(!melee||!['战弩','弓类'].includes(k)))
+  }
+  if(!limit){
+    if(skill.types.includes('Spell'))return ['法杖','长杖','权杖'].filter(k=>k!=='权杖'||k===current)
+    return []
+  }
+  const allowed=limit.replace('Dual Swords','One Hand Sword').split(', ')
+  return Object.keys(weaponTypes).filter(k=>byCategory.has(k)&&allowed.includes(weaponTypes[k]))
+}
+
+type Topic='goal'|'weapon'|'gap'|'armour'|'flask'
+export type Suggestion={base:FilterBase,topic:Topic,reason:string}
+export type FilterBuild=ReturnType<typeof filterBuild>
+export function filterBuild(library:Library,focus?:Link,combo?:Combo){
+  const {items,plans,active}=library,plan=plans[active],p=character(library)
+  const level=plan.skills?.level,stage=plan.campaign?.stage
+  const endgame=stage?stage===7:(level??0)>=65
+  const {groups,mode}=p.loadout
+  const rotation=combo??defaultCombo(groups)
+  const current=(slot:Slot)=>items[plan.gear[slot]!]
+  const main=category(current('主手')?.category),off=category(current('副手')?.category)
+  const notes:string[]=[],suggestions:Suggestion[]=[]
+  const add=(base:FilterBase|undefined,topic:Topic,reason:string)=>{
+    if(base&&!suggestions.some(s=>s.base===base))suggestions.push({base,topic,reason})
+  }
+  const attacking=groups.filter(g=>g.enabled&&!utility(g.id)&&skills.get(g.id)!.types.some(t=>t==='Attack'||t==='Spell'))
+  const chosen=focus?.enabled&&groups.includes(focus)?focus:attacking[0]
+  const steps=rotation.enabled?rotation.steps.flatMap(step=>{
+    if(!step.enabled||!step.skill||utility(step.skill.id))return []
+    const {group,error}=resolveStep(groups,step)
+    if(error)notes.push('连招有失效步骤，请到装备评估检查。')
+    return group&&!error?[group]:[]
+  }):[]
+  const selection=steps.length?steps:chosen?[chosen]:[]
+  const selected=[...new Set(selection.map(g=>skills.get(g.id)!))]
+  const names=selected.map(s=>s.name).join(' + ')
+  const options=selected.map(s=>weaponChoices(s,main)).filter(v=>v.length)
+  let types=options[0]?.filter(t=>options.every(list=>list.includes(t)))??[]
+  if(options.length&&!types.length){
+    notes.push('连招的武器类型不一致，分开列出候选，请核对切换武器的条件。')
+    types=[...new Set(options.flat())]
+  }else if(types.includes(main))types=[main]
+  else if(types.includes(off)&&shields.includes(off))types=[off]
+  else if(!types.length&&main)types=[main]
+  else if(types.length>4){
+    types=[]
+    notes.push('武器限制较宽，请先装备主手或手动关注基底。')
+  }
+  if(types.includes('弓类'))types.push('箭袋')
+  const dualSwords=selected.some(s=>s.weapon.includes('Dual Swords'))
+  const parry=selected.some(s=>s.weapon.includes('Parrying Shield'))
+  if(dualSwords&&types.includes('单手剑')&&!(main==='单手剑'&&off==='单手剑'))notes.push('选用单手剑时，该技能需要双持剑。')
+  if(parry&&off!=='匕首'&&off!=='轻盾')notes.push('请核对双持匕首或招架盾的要求。')
+  if(off&&['法器',...shields].includes(off)&&types.includes(main)&&!types.includes(off)&&
+    !dualSwords&&(!parry||off==='轻盾'))types.push(off)
+  const attrs={str:row(p,'力量'),dex:row(p,'敏捷'),int:row(p,'智慧')}
+  const resistances=['火焰','冰霜','闪电','混沌'].map((element,i)=>{
+    const value=row(p,element+'抗性')
+    return {element,value,gap:Math.max(0,combat.playerResistanceCap-value),ring:['Ruby','Sapphire','Topaz','Amethyst'][i]+' Ring'}
+  })
+  // Only equipped simulations express the current plan's crafting goals.
+  for(const slot of slots){
+    const item=current(slot)
+    if(!item?.simulation)continue
+    const base=identifyBase(item)
+    if(base)add(base,'goal',slot+' · 已规划的模拟装备，留意同基底做装')
+    else notes.push(slot+'的模拟装备未能唯一匹配过滤器基底。')
+  }
+  if(level===undefined){
+    notes.push('未设角色等级，仅按已穿戴的已知基底生成。可在顶部配装方案旁设置等级。')
+    for(const slot of slots){
+      add(identifyBase(current(slot)),'goal',slot+'已穿戴，同基底留意替换')
+    }
+  }else{
+    // Remove the item being replaced before checking attributes. A two-handed
+    // weapon can also cost the offhand. These are base requirements only.
+    const candidates=(type:string,slot:Slot)=>{
+      const gear={...plan.gear}
+      delete gear[slot]
+      if(['双手剑','双手锤','战弩','节杖','长杖','魔符','弓类'].includes(type)&&!(type==='弓类'&&off==='箭袋'))delete gear.副手
+      const bare=character({items,plans:[{...plan,gear}],active:0})
+      const str=row(bare,'力量'),dex=row(bare,'敏捷'),int=row(bare,'智慧')
+      return (byCategory.get(type)??[]).filter(b=>b.level<=level&&b.str<=str&&b.dex<=dex&&b.int<=int)
+        .sort((a,b)=>b.level-a.level||(b.str-a.str)*str+(b.dex-a.dex)*dex+(b.int-a.int)*int)
+    }
+    for(const type of types){
+      const slot=shields.includes(type)||['法器','箭袋'].includes(type)?'副手':'主手'
+      const choices=candidates(type,slot)
+      if(!choices.length)notes.push(type+'暂无满足当前基础需求的候选。')
+      const why=type===main?(p.hands.dual?'沿用双持':'沿用主手'):type===off?'沿用副手':
+        type==='箭袋'?'配合弓类':selected.some(s=>s.types.includes('Spell'))?'施法备选':'技能适用'
+      for(const b of choices.slice(0,2))add(b,'weapon',(names||'当前穿戴')+' · '+why+' · '+type)
+    }
+    const gaps=gearRequirements(items,plan,p).gaps
+    for(const [key,en] of [['力量','Amber Amulet'],['敏捷','Jade Amulet'],['智慧','Lapis Amulet']]){
+      const b=byEnglish.get(en)!
+      if(gaps[key]&&b.level<=level)add(b,'gap',key+'需求差 '+gaps[key]+'，留意固有属性')
+    }
+    const missing=resistances.filter(r=>r.gap>0).sort((a,b)=>b.gap-a.gap)
+    for(const r of missing){
+      const ring=byEnglish.get(r.ring)!
+      if(ring.level<=level)add(ring,'gap',r.element+'抗性 '+r.value+'%，距 '+combat.playerResistanceCap+'% 差 '+r.gap+'%')
+    }
+    const prism=byEnglish.get('Prismatic Ring')!
+    if(prism.level<=level&&missing.filter(r=>r.element!=='混沌').length>=2)add(prism,'gap','多项元素抗性未满，留意全元素抗性')
+    for(const slot of ['鞋子','胸甲','头盔','手套'] as const){
+      const worn=current(slot),old=identifyBase(worn),choices=candidates(category(slot),slot)
+      const preferred=choices.find(b=>b.kind===old?.kind)
+      const best=preferred??choices[0]
+      if(!best)continue
+      const reason=!worn?'空位':slot==='鞋子'&&p.equipment.totals.movement_speed_increased<=0?'留意鉴定后的移速':
+        preferred?'沿用防御类型':'按当前属性筛选'
+      add(best,'armour',slot+' · '+reason+' · '+best.kind)
+    }
+    for(const slot of ['生命药剂','魔力药剂'] as const){
+      const best=candidates(slot,slot)[0],old=identifyBase(current(slot))
+      if(best&&(!old||old.level<best.level))add(best,'flask',slot+' · '+(old?'高于现用基底等级':'补充当前药剂'))
+    }
+  }
+  if(!stage)notes.push('剧情未设置，未扣章节抗性惩罚。')
+  if(!types.length&&!main)notes.push('缺少明确的主手方向，可在下方手动关注。')
+  return {level,mode,stage:p.campaign.stage,endgame,attrs,resistances,types,source:names||main||'未设主技能',
+    suggestions,notes:[...new Set(notes)]}
+}

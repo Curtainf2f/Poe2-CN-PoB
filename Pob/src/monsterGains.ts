@@ -6,23 +6,51 @@ import {slots,type Item} from './equipment.ts'
 import {elements,type Stat} from './affixes.ts'
 import type {Library} from './plans.ts'
 import {affectsDamage} from './totals.ts'
+import {simulateCombo} from './combo.ts'
+import {utility,type Combo} from './comboSteps.ts'
+import type {encounter} from './encounter.ts'
+import {areaChange,outputGain,percent} from './output.ts'
+import {ratingDefaults} from './rating.ts'
 
 type Simulation=ReturnType<typeof battle>
-export type Gain={label:string,delta:number,percent:number|null,local?:boolean}
-function gain(label:string,before:number,after:number,local=false):Gain{
-  const delta=after-before
-  return {label,delta,percent:before>0?delta*100/before:null,local}
+type Metrics={dps:number,area:number|null}
+type Options={areaWeight?:number,combo?:Combo}
+export function gain(label:string,before:Metrics,after:Metrics,weight:number,local=false){
+  const delta=after.dps-before.dps,dps=percent(before.dps,after.dps)
+  const area=areaChange(before.area,after.area).percent
+  return {label,delta,percent:dps,area,output:outputGain(dps,area,weight),local}
+}
+export type Gain=ReturnType<typeof gain>
+const byOutput=(a:Gain,b:Gain)=>a.output===b.output?0:(b.output??-Infinity)-(a.output??-Infinity)
+// The lead damage skill determines which trial affixes to offer. Every row
+// still replays the whole combo with the same base profile and conditions.
+export function gainSource(report:ReturnType<typeof encounter>,rotation?:ReturnType<typeof simulateCombo>){
+  if(!rotation)return report.active
+  for(const row of rotation.rows){
+    const source=row.enabled&&row.group&&report.results.find(r=>r.index+1===row.group&&!utility(r.g.id))
+    if(source)return source
+  }
+}
+function measure(g:Link,p:Profile,c:Conditions,choice:number,combo?:Combo,sim?:Simulation):Metrics|undefined{
+  if(combo?.enabled){
+    const {dps,area}=simulateCombo(p,c,combo)
+    return dps==null?undefined:{dps,area}
+  }
+  const r=sim??battle(g,p,c,choice)
+  if(r.base)return {dps:r.total,area:r.area}
 }
 
 // Every candidate starts from the same profile, including resource limits,
 // per-hand rounding, banner coverage and ailment uptime.
-export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simulation,amount:number){
-  if(!sim.base)return []
+export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simulation,amount:number,
+  {areaWeight=ratingDefaults.area,combo}:Options={}){
+  const current=measure(g,p,c,choice,combo,sim)
+  if(!sim.base||!current)return []
   const attack=sim.base.hit.attack,kind=attack?'攻击':'法术'
   const result:Gain[]=[]
   function test(label:string,profile:Profile){
-    const next=battle(g,profile,c,choice)
-    if(next.base)result.push(gain(label,sim.total,next.total))
+    const next=measure(g,profile,c,choice,combo)
+    if(next)result.push(gain(label,current!,next,areaWeight))
   }
   const inc=(name:string,n=amount,unit='%')=>{
     const skillStats=new Map(p.skillStats),key=name+unit
@@ -30,6 +58,7 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
     test(name+' +'+n+unit,{...p,skillStats})
   }
   inc('伤害')
+  if(current.area!=null)inc('效果区域')
   const gem=skills.get(g.id)!
   if(sim.base.hit.level<40){
     const tag=gem.tags.includes('近战')?'近战':gem.tags.includes(kind)?kind:''
@@ -45,7 +74,7 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
     inc('命中值')
     inc('命中值',amount*10,'')
   }
-  const types=sim.byType.map(d=>d.element)
+  const types=combo?.enabled?elements:sim.byType.map(d=>d.element)
   if(types.some(e=>e!=='物理'&&e!=='混沌')){
     inc('元素伤害')
     inc('元素穿透')
@@ -63,7 +92,7 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
     const stat:Stat={statId:'trial',raw:'',element,scope:attack?'attack':'spell',low:roll,high:roll,unit:'range'}
     test(kind+'附加 '+amount+' '+element+'伤害',{...p,equipment:{...p.equipment,added:[...p.equipment.added,stat]}})
   }
-  return result.sort((a,b)=>b.delta-a.delta)
+  return result.sort(byOutput)
 }
 
 // Local weapon affixes are already baked into the imported panel. Invert
@@ -92,8 +121,11 @@ function undoLocal(item:Item,s:Stat){
   return true
 }
 
-export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,choice:number,sim:Simulation){
+export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,choice:number,sim:Simulation,
+  {areaWeight=ratingDefaults.area,combo}:Options={}){
   const rows:Gain[]=[],skipped:string[]=[]
+  const current=measure(g,p,c,choice,combo,sim)
+  if(!current)return {rows,skipped}
   const gear=library.plans[library.active].gear
   const excluded=new Map(p.excluded.map(e=>[e.stat,e.code]))
   for(const slot of slots){
@@ -116,10 +148,10 @@ export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,cho
       copy.mods=item.mods.map(mod=>mod===m?{...mod,stats:mod.stats.filter(a=>a!==s)}:mod)
       const items=library.items.slice()
       items[index]=copy
-      const next=battle(g,character({...library,items}),c,choice)
-      if(next.base)rows.push(gain(label,next.total,sim.total,local))
+      const next=measure(g,character({...library,items}),c,choice,combo)
+      if(next)rows.push(gain(label,next,current,areaWeight,local))
       else skipped.push(label)
     }
   }
-  return {rows:rows.sort((a,b)=>b.delta-a.delta),skipped}
+  return {rows:rows.sort(byOutput),skipped}
 }

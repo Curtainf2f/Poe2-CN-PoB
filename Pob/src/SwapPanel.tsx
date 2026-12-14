@@ -4,6 +4,8 @@ import {Scenario} from './BattlePanel'
 import {assessSwap,baseline,type Assessment} from './assessment'
 import type {Plan} from './plans'
 import {round} from './character'
+import {areaText,outputGain} from './output'
+import {useRating} from './GlobalRating'
 import {display,labels} from './totals'
 import type {Item,Gear} from './equipment'
 
@@ -17,14 +19,18 @@ function describe(items:Item[],id?:number){
 const signed=(n:number)=>(round(n)>0?'+':'')+round(n)
 function CharacterChanges({result:r}:{result:Assessment}){
   const d=r.damage
+  const {opts}=useRating()
+  const output=d?outputGain(d.percent,d.area.percent,opts.area):null
   return <div className="swapResult">
     <div className="swapTitle">角色试穿 <small>武器组 {r.mode===1?'Ⅰ':'Ⅱ'} · 两组共用装备</small></div>
     {r.issues.length>0&&<div className="swapWarning"><strong>当前条件未满足 · 仅供规划</strong>
       {r.issues.map((s,i)=><small key={i}>{s}</small>)}</div>}
     {d?<><small>{d.name}{d.index>=0&&' · 第 '+(d.index+1)+' 组'}{d.part&&' · '+d.part} · {r.target.name} Lv.{r.target.level} · {r.seconds} 秒</small>
-      <div className="swapDps">主目标秒伤 <span>{d.from.toFixed(2)} → {d.to==null?'无法计算':d.to.toFixed(2)}</span>
+      <div className="swapDps">首领秒伤 <span>{d.from.toFixed(2)} → {d.to==null?'无法计算':d.to.toFixed(2)}</span>
         {d.to!=null&&<strong className={d.to>d.from?'gain':d.to<d.from?'loss':''}>
-          {d.percent==null?signed(d.to-d.from):signed(d.percent)+'%'}</strong>}</div></>:
+          {d.percent==null?signed(d.to-d.from):signed(d.percent)+'%'}</strong>}</div>
+      {d.area.from!=null&&<div className="swapDps">技能范围 <span>{areaText(d.area.from)} → {areaText(d.area.to)}</span>
+        {output!=null&&<strong className={output>0?'gain':output<0?'loss':''}>输出 {signed(output)}%</strong>}</div>}</>:
       <small>没有可计算的已启用输出技能，仅预览角色属性。</small>}
     {!!r.rows.length&&<table aria-label="角色试穿差值"><thead>
       <tr><th>角色属性</th><th>当前</th><th>试穿</th><th>变化</th></tr></thead>

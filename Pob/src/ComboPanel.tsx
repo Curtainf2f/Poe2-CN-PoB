@@ -33,7 +33,7 @@ export function ComboEditor({groups}:{groups:Link[]}){
   const {combo,setCombo,c,change,comboSaved}=useContext(Scenario)
   const {steps}=combo
   const write=(steps:ComboStep[])=>setCombo({enabled:true,steps})
-  const available=groups.filter(selectable)
+  const available=groups.filter(g=>selectable(g)&&(!c.simple||!utility(g.id)))
   const has=(id:string)=>steps.some(s=>s.enabled&&s.skill?.id===id)
   function pick(value:string){
     return makeStep(groups,effects.find(e=>e===value)??groups[Number(value)])
@@ -46,36 +46,35 @@ export function ComboEditor({groups}:{groups:Link[]}){
     </>
   }
   const preset=defaultCombo(groups)
+  const visible=steps.flatMap((s,i)=>c.simple&&utility(s.skill?.id)?[]:[i])
   return <div className="comboEdit">
     <div className="comboOptions">
       <NumberField k="seconds" title="观察秒数" min={1} max={300}/>
-      {has(ids.banner)&&<NumberField k="glory" title="初始荣耀" min={0} max={100}/>}
+      {!c.simple&&has(ids.banner)&&<NumberField k="glory" title="初始荣耀" min={0} max={100}/>}
       {has(ids.charged)&&<NumberField k="projectiles" title="主目标投射物" min={0} max={100}/>}
       <label>起始姿态<select value={c.stance} onChange={e=>change({...c,stance:+e.target.value})}>
         {['普通','就绪','血','沙'].map((s,i)=><option value={i} key={s}>{s}</option>)}</select></label>
     </div>
-    {steps.map((s,i)=>{
+    {visible.map((i,n)=>{
+      const s=steps[i],position=n+1
       const {group,error}=resolveStep(groups,s)
       const id=s.skill?.id
       const patch=(v:Partial<ComboStep>)=>write(steps.map((x,j)=>j===i?{...x,...v}:x))
       function move(to:number){
-        const next=steps.slice()
-        next.splice(i,1)
-        next.splice(to,0,s)
-        write(next)
+        write(steps.map((x,j)=>j===i?steps[to]:j===to?s:x))
       }
       return <div className={'comboStep'+(s.enabled?'':' mutedStep')} key={i+'-'+(id??s.effect)}>
         <div className="comboHead">
-          <label><input type="checkbox" aria-label={'启用第 '+(i+1)+' 步'} checked={s.enabled}
-            onChange={e=>patch({enabled:e.target.checked})}/>{i+1}</label>
-          <select aria-label={'第 '+(i+1)+' 步技能或效果'} value={s.effect??(error?'':groups.indexOf(group!))}
+          <label><input type="checkbox" aria-label={'启用第 '+position+' 步'} checked={s.enabled}
+            onChange={e=>patch({enabled:e.target.checked})}/>{position}</label>
+          <select aria-label={'第 '+position+' 步技能或效果'} value={s.effect??(error?'':groups.indexOf(group!))}
             onChange={e=>write(steps.map((x,j)=>j===i?pick(e.target.value):x))}>
             {error&&<option value="" disabled>{skills.get(id??'')?.name} · {error}</option>}
             {choices()}
           </select>
-          <button aria-label={'上移第 '+(i+1)+' 步'} disabled={!i} onClick={()=>move(i-1)}>↑</button>
-          <button aria-label={'下移第 '+(i+1)+' 步'} disabled={i===steps.length-1} onClick={()=>move(i+1)}>↓</button>
-          <button aria-label={'移除第 '+(i+1)+' 步'} onClick={()=>write(steps.filter((_,j)=>i!==j))}>移除</button>
+          <button aria-label={'上移第 '+position+' 步'} disabled={!n} onClick={()=>move(visible[n-1])}>↑</button>
+          <button aria-label={'下移第 '+position+' 步'} disabled={position===visible.length} onClick={()=>move(visible[n+1])}>↓</button>
+          <button aria-label={'移除第 '+position+' 步'} onClick={()=>write(steps.filter((_,j)=>i!==j))}>移除</button>
         </div>
         <div className="comboOptions">
           {id&&!utility(id)&&<Amount label="连续次数" value={s.repeat} change={repeat=>patch({repeat})} min={1} max={20}/>}
@@ -101,23 +100,24 @@ export function ComboEditor({groups}:{groups:Link[]}){
       {choices()}
     </select><button onClick={()=>write(preset.steps)}>{preset.enabled?'恢复沙暴斩连招':'恢复默认顺序'}</button></div>
     <small>从第 1 轮开始循环。每 2 轮使用表示第 1、3、5 轮尝试施放。同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
-    <small>顺序与增减益按本机方案保存。上方战斗条件与怪物页共用，刷新后重置。连招独立处理战旗和威吓，不叠加单技能联动开关。</small>
+    <small>顺序按方案保存。{c.simple?'战旗与威吓由「怪物」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。'}</small>
     {!comboSaved&&<em>本机保存失败，这次修改只在当前页面有效。</em>}
   </div>
 }
 
 function Timeline({result:r}:{result:Result}){
+  const {c}=useContext(Scenario)
   return <div className="comboLog">
-    <div><span>轮次</span><span>完成时间</span><span>动作</span><span>魔力</span><span>荣耀</span></div>
+    <div><span>轮次</span><span>完成时间</span><span>动作</span><span>魔力</span>{!c.simple&&<span>荣耀</span>}</div>
     {r.timeline.map((e,i)=><div key={i}><span>{e.round}</span><span>{round(e.end)} 秒</span>
-      <span>{e.label}</span><span>{round(e.mana)}</span><span>{round(e.glory)}</span></div>)}
+      <span>{e.label}</span><span>{round(e.mana)}</span>{!c.simple&&<span>{round(e.glory)}</span>}</div>)}
     {r.timeline.length<r.actions&&<small>仅显示前 {r.timeline.length} 步。</small>}
     {r.unfinished&&<small>观察结束时「{r.unfinished}」尚未完成，已计消耗，未计伤害。</small>}
   </div>
 }
 
 export function ComboPanel({groups,before,after}:{groups:Link[],before?:Result,after?:Result}){
-  const {combo}=useContext(Scenario)
+  const {combo,c}=useContext(Scenario)
   const [editing,edit]=useState(false)
   const [trial,showTrial]=useState(false)
   const usable=after?.error?undefined:after
@@ -157,7 +157,7 @@ export function ComboPanel({groups,before,after}:{groups:Link[],before?:Result,a
         {usable&&<div className="ratingModes"><button aria-pressed={!trial} onClick={()=>showTrial(false)}>当前顺序</button>
           <button aria-pressed={trial} onClick={()=>showTrial(true)}>试穿后顺序</button></div>}
         <Timeline result={trial&&usable?usable:before}/>
-        <small>按动作开始时的攻速和增益估算，完成时结算击中。命中、异常、荣耀按期望值计算，沙盘按间隔结算。观察期末未完成的动作不计伤害，攻速变化可能刚好多打或少打一次。</small>
+        <small>按动作开始时的攻速和增益估算，完成时结算击中。{c.simple?'战旗和威吓在「怪物」中设置。':'荣耀按期望值计算。'}沙盘按间隔结算。观察期末未完成的动作不计伤害。</small>
       </details>
     </>}
   </section>

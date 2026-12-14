@@ -1,8 +1,9 @@
 import {createServer} from 'node:http'
+import {maxBytes,syncSnapshot} from './assistant/snapshot.ts'
 import {readFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {fetchPlan} from './wegame.mjs'
+import {fetchPlan,WeGameError} from './wegame.mjs'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
@@ -29,7 +30,7 @@ function streamItems(res,watch){
   })
 }
 
-export function app(importRole=fetchPlan,vite=null,watch=startWatcher){
+export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncSnapshot){
   return createServer(async(req,res)=>{
     const host='127.0.0.1:'+req.socket.localPort
     res.setHeader('Cache-Control','no-store')
@@ -41,7 +42,7 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher){
     }
     if(req.headers.host!==host)return send(403,{})
     if(req.url==='/health'&&req.method==='GET')return send(200,'poe2-cn-pob','text/plain')
-    if(req.url!=='/api/wegame'&&req.url!=='/api/gear-stream'){
+    if(req.url!=='/api/context'&&req.url!=='/api/wegame'&&req.url!=='/api/gear-stream'){
       if(vite)return vite.middlewares(req,res)
       if(req.url!=='/'||req.method!=='GET')return send(404,{})
       try{return send(200,await readFile(new URL('./装备解析器.html',import.meta.url)),'text/html; charset=utf-8')}
@@ -50,6 +51,15 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher){
     if(req.headers.origin!=='http://'+host)return send(403,{})
     if(req.method!=='POST')return send(405,{})
     if(req.headers['content-type']!=='application/json')return send(415,{})
+    if(req.url==='/api/context'){
+      if(!(Number(req.headers['content-length'])<=maxBytes))return send(413,{})
+      try{
+        const chunks=[]
+        for await(const chunk of req)chunks.push(chunk)
+        sync(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+        return send(200,{ok:true})
+      }catch{return send(400,{ok:false})}
+    }
     if(!(Number(req.headers['content-length'])<=1024))return send(413,{})
     if(req.url==='/api/gear-stream'){
       if(Number(req.headers['content-length'])!==0)return send(400,{})
@@ -64,6 +74,7 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher){
     try{send(200,await importRole(link))}
     catch(e){
       if(e.message==='请输入正确的 WeGame 分享链接')return send(400,{error:e.message})
+      if(e instanceof WeGameError)return send(502,{error:e.message+'，请稍后重试。现有方案已保留。'})
       send(502,{error:'无法读取 WeGame 角色，请检查网络、分享链接和角色公开状态。现有方案已保留。'})
     }
   })

@@ -29,7 +29,7 @@ function sample(){
 
 test('同级目标按等级、稀有度自动生成，威力同步给战吼，阈值不随血量缩放',()=>{
   const {p,groups}=sample()
-  const normal=enemy(p,defaults)
+  const normal=enemy(p,{...defaults,grade:0})
   assert.deepEqual([normal.level,normal.life,normal.armour,normal.evasion,normal.threshold,normal.poise],[16,158,60,128,171,344])
   for(const grade of [0,1,2,3]){
     const c={...defaults,grade}
@@ -101,7 +101,7 @@ test('双持只计对应手的武器穿透，稀有及传奇增益不改变游�
   const {lib,groups,plan,run,p}=sample()
   const h=previewHit(groups[0],p)
   assert.deepEqual(h.hands.map(a=>a.penetration.火焰),[21,6])
-  const normal=run(0),rare=run(0,{grade:2})
+  const normal=run(0,{grade:0}),rare=run(0,{grade:2})
   assert.ok(rare.total>normal.total)
   assert.equal(previewHit(groups[0],p).average,h.average)
   plan.route={...emptyRoute(),ids:[296,12992,9020,24483,3348]}

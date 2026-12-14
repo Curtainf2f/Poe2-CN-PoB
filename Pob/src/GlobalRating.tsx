@@ -37,7 +37,7 @@ function load(planKey:string){
   return {value:{...shared,attackSkills},migrate:!!old}
 }
 
-const Rating=createContext({opts:ratingDefaults,open:()=>{},failed:false})
+const Rating=createContext({opts:ratingDefaults,open:()=>{},setArea:(_area:number)=>{},failed:false})
 export const useRating=()=>useContext(Rating)
 
 export function RatingProvider({children,loadout}:{children:ReactNode,loadout?:Loadout}){
@@ -74,7 +74,7 @@ export function RatingProvider({children,loadout}:{children:ReactNode,loadout?:L
     persist(value)
     edit(false)
   }
-  return <Rating.Provider value={{opts,failed,open:()=>edit(true)}}>
+  return <Rating.Provider value={{opts,failed,open:()=>edit(true),setArea:area=>apply({...opts,area})}}>
     {children}
     {editing&&<Settings key={planKey} loadout={loadout??emptyLoadout()} apply={apply} close={()=>edit(false)}
       hit={combat.monsterDamage[resolveMonster(loadout?.level??1,c).level-1]}/>}
@@ -82,6 +82,14 @@ export function RatingProvider({children,loadout}:{children:ReactNode,loadout?:L
 }
 
 const axes=[['dps','输出'],['defence','生存'],['travel','跑图']] as const
+export function OutputWeight({value,change}:{value:number,change:(v:number)=>void}){
+  return <div className="outputWeight">
+    <div><span>技能范围 <b>{value}%</b></span><span>首领秒伤 <b>{100-value}%</b></span></div>
+    <input type="range" aria-label="首领秒伤权重" min="0" max="100" value={100-value}
+      aria-valuetext={'范围 '+value+'%，首领秒伤 '+(100-value)+'%'} onChange={e=>change(100-Number(e.target.value))}/>
+    <small>输出按两项的相对变化加权。缺少范围数据时，只采用有权重的秒伤。</small>
+  </div>
+}
 function Ratio({o}:{o:Preferences}){
   return <span className="scoreRatio" aria-hidden="true">
     {axes.map(([k])=><span key={k} className={k} style={{flex:o[k]}}/>)}
@@ -145,6 +153,7 @@ function Settings({hit,loadout,apply,close}:{hit:number,loadout:Loadout,apply:(o
         <Ratio o={o}/>
         {axes.map(([k,name])=>slider(k,name))}
         {total?<small>按比例加权，无需凑足 100。无法计算的分项不参与评分。</small>:<em role="alert">请至少设置一项正权重。</em>}
+        <OutputWeight value={o.area} change={area=>change({area})}/>
         <div className="weightDetails">
           <div>
             <h3>生存条件</h3>

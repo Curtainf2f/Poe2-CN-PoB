@@ -7,6 +7,7 @@ import {baseline,type Assessment} from './assessment'
 import {skills} from './gems'
 import {combat,partsOf} from './mechanics'
 import {round} from './character'
+import {areaText} from './output'
 import {measures,percent,rate,trials,unidentified,type Preferences} from './rating'
 import {Icon} from './Icon'
 import {ItemInput,titleOf,type Candidate,type Inspect} from './RatingInputs'
@@ -134,7 +135,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
       equip(pool,selected.next,itemId)
     }}>{worn?'已装备':result?.issues.length?'规划装备':'装备'} · {selected.slot}</button>
   const notice=rotation?start.notice:scenario.notice||start.notice
-  const cols=[['输出',rating?.dps,o.dps],['生存',rating?.defence,o.defence],['跑图',rating?.travel,o.travel]] as const
+  const cols=[['输出',rating?.output,o.dps],['生存',rating?.defence,o.defence],['跑图',rating?.travel,o.travel]] as const
   const nameOf=(id?:number)=>id==null?'空位':'#'+(id+1)+' '+(pool[id].base||pool[id].name)
   const gaps=rating?.lethal.map(l=>l.type)
   const pricing=useValuation(quotes,item)
@@ -174,7 +175,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           <div className="totalScore"><small>综合评分 · {scoreLabel}</small><Delta value={rating.score}/></div>
           {cols.map(([title,value,weight])=><div key={title}><small>{title} <span>权重 {weight}</span></small><Delta value={value}/></div>)}
         </div>:item?<div className="ratingAlert">{selected?.blocked||(unidentified(item)?'未鉴定，仅可查看可见信息。':'暂未适配此装备类别。')}</div>:
-        <div className="baseLine"><div><small>主目标秒伤</small>{fmt(start.dps)}</div><div><small>平均承伤量</small>{fmt(before.survival.mean)}</div>
+        <div className="baseLine"><div><small>首领秒伤</small>{fmt(start.dps)}</div><div><small>平均承伤量</small>{fmt(before.survival.mean)}</div>
           <div><small>最低一击线</small>{fmt(before.survival.weakest.limit)}</div><div><small>移速倍率</small>{before.travel.walk}%</div></div>}
         <div className="reportBody">
           {result&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(plan.gear[slot])+' → '+
@@ -190,7 +191,10 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           <div className="ratingContext">
             <div>{rotation?<strong>连招秒伤　<Pair a={rotation.dps} b={result?.damage?.to}/></strong>:skill?<>{skills.get(skill.g.id)!.name} · 第 {skill.index+1} 组 · {partsOf(skill.g.id)[skill.selected]?.name??'默认'}
               <strong>　秒伤 <Pair a={skill.sim.total} b={result?.damage?.to}/></strong></>:'未配置可计算的输出技能'}
-              <small>武器组 {p.loadout.mode===1?'Ⅰ':'Ⅱ'} · {target.name} Lv.{target.level} · {c.distance} 米 · {c.seconds} 秒</small></div>
+              {rating&&<>　<Delta value={rating.dps}/></>}
+              <small>技能范围 {areaText(start.area)}{result?.damage&&<> → {areaText(result.damage.area.to)}　<Delta value={rating?.area}/></>}</small>
+              <small>{start.area==null?o.area===100?'无范围数据，输出不计分':'无范围数据，仅按首领秒伤计分':
+                '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {p.loadout.mode===1?'Ⅰ':'Ⅱ'} · {target.name} Lv.{target.level} · {c.seconds} 秒</small></div>
             <button onClick={scenario.open}>调整战斗条件</button>
           </div>
         </div>
@@ -203,7 +207,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
       <PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>
       {item&&<section><details><summary>装备原文</summary><pre>{item.raw}</pre></details></section>}
       <section><details><summary>计算方法与限制</summary>
-        <small>综合变化按输出、防御、跑图的相对变化加权。输出取实战主目标秒伤。防御按平均承伤量和所选类型中最低的一击线加权。</small>
+        <small>综合变化按输出、防御、跑图的相对变化加权。输出看技能范围与首领秒伤。防御按平均承伤量和所选类型中最低的一击线加权。</small>
         <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，物理随击中大小重算护甲减免。只计常驻属性与副手面板格挡，未计回复、偏转、抗性上限变化及特殊承伤转移。</small>
         <small>跑图基于移速、攻击频率和冷却回复的相对变化。双持取平均攻击间隔，没有武器面板时仅比较全局攻速。设置按本机方案保存。</small>
       </details></section>

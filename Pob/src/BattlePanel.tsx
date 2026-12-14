@@ -3,8 +3,9 @@ import {defaultCombo,readCombo,type Combo} from './comboSteps'
 import {captureFocus,restoreFocus,type Focus} from './encounter'
 import type {Plan} from './plans'
 import {battle} from './battle'
-import {clamp,defaults,enemy,ids,row,type Conditions,type Profile} from './battleRules'
-import {monsterKey,monsterSettings} from './monster'
+import {clamp,defaults,enemy,ids,isSkillOption,row,type Conditions,type Profile} from './battleRules'
+import {bossSettings,monsterKey,monsterSettings} from './monster'
+import {areaText} from './output'
 import {combat} from './mechanics'
 import {round} from './character'
 import type {Link} from './gems'
@@ -16,6 +17,7 @@ export const Scenario=createContext({planKey:'',c:defaults,change:(_c:Conditions
   select:(_g:Link|undefined,_choice:number,_groups?:Link[])=>{},open:()=>{}})
 const focusKey='pob.cn.skillFocus.1'
 const comboKey='pob.cn.combos.1'
+const battleKey='pob.cn.battle.1'
 function readSettings<T>(key:string):Record<string,T>{
   try{
     const obj=JSON.parse(localStorage.getItem(key)??'{}')
@@ -25,7 +27,18 @@ function readSettings<T>(key:string):Record<string,T>{
 }
 export function useBattleState(open:()=>void,plan:Plan,documentKey:string){
   const [c,set]=useState(()=>{
-    try{return {...defaults,...monsterSettings(JSON.parse(localStorage.getItem(monsterKey)??'null'))}}
+    try{
+      const saved=readSettings<unknown>(battleKey),next={...defaults}
+      for(const [k,v] of Object.entries(defaults)){
+        if(v!==null&&typeof saved[k]===typeof v)Object.assign(next,{[k]:saved[k]})
+      }
+      for(const [k,v] of Object.entries(saved))if(isSkillOption(k,v))next[k]=Number(v)
+      next.rage=clamp(Math.round(next.rage),0,100)
+      next.empowered=clamp(Math.round(next.empowered),0,100)
+      next.dashInterval=clamp(next.dashInterval,0,300)
+      if(next.banner===1)next.simple=false
+      return {...next,...bossSettings(JSON.parse(localStorage.getItem(monsterKey)??'null'))}
+    }
     catch{return defaults}
   })
   const [saved,mark]=useState(true)
@@ -54,7 +67,7 @@ export function useBattleState(open:()=>void,plan:Plan,documentKey:string){
   }
   function change(next:Conditions){
     set(next)
-    try{localStorage.setItem(monsterKey,JSON.stringify(monsterSettings(next)));mark(true)}
+    try{localStorage.setItem(monsterKey,JSON.stringify(monsterSettings(next)));localStorage.setItem(battleKey,JSON.stringify(next));mark(true)}
     catch{mark(false)}
   }
   return {planKey:key,c,change,saved,...focused,select,open,combo,setCombo,comboSaved}
@@ -68,7 +81,8 @@ export function NumberField({k,title,min,max,step=1}:{k:keyof Conditions,title:s
   const {c,change}=useContext(Scenario)
   const [draft,edit]=useState<string>()
   const normalize=(v:number)=>clamp(step===1?Math.round(v):v,min,max)
-  return <label>{title}<input type="number" step={step} min={min} max={max} value={draft??Number(c[k])}
+  const fallback=defaults[k]??(k.startsWith('hits:')?1:0)
+  return <label>{title}<input aria-label={title} type="number" step={step} min={min} max={max} value={draft??Number(c[k]??fallback)}
     onChange={e=>{
       edit(e.target.value)
       const v=e.target.valueAsNumber
@@ -76,7 +90,7 @@ export function NumberField({k,title,min,max,step=1}:{k:keyof Conditions,title:s
     }}
     onBlur={e=>{
       const v=e.target.valueAsNumber
-      change({...c,[k]:Number.isFinite(v)?normalize(v):defaults[k]})
+      change({...c,[k]:Number.isFinite(v)?normalize(v):fallback})
       edit(undefined)
     }}/></label>
 }
@@ -96,12 +110,11 @@ export function Settings({g,p}:{g:Link,p:Profile}){
   return <details className="battleSettings">
     <summary>调整战斗条件</summary>
     <div className="battleActions">
-      <small>所有技能和对比方案共用。怪物设置在本机保留，其他条件刷新后重置。</small>
+      <small>所有技能和对比方案共用。怪物与战斗条件保存在当前浏览器。</small>
       <button onClick={()=>change({...defaults,...monsterSettings(c)})}>重置战斗条件</button>
     </div>
     <div className="battleFields">
       {field('seconds','观察秒数',1,300)}
-      {field('targets','范围内目标数',1,100)}
       {field('distance','距离（米）',0,100,0.1)}
       {field('kills','期间击败数',0,10000)}
       {p.recentKillDamage>0&&check('recent','近期有击杀')}
@@ -120,15 +133,17 @@ export function Settings({g,p}:{g:Link,p:Profile}){
       {charged&&field('projectiles','命中主目标的投射物',0,100)}
       {sand&&field('disks','沙盘重叠数',0,3)}
       {sand&&field('contact','沙盘接触时间 %')}
-      {has(ids.cry)&&g.id!==ids.cry&&g.id!==ids.banner&&check('intimidate','联动威吓')}
-      {(g.id===ids.cry||c.intimidate)&&check('skipCooldown','消耗耐力球跳过冷却')}
-      {(g.id===ids.banner||g.id===ids.cry||c.intimidate)&&field('driver',g.id===ids.banner?'每秒攻击命中数':'每秒后续近战次数',0,1000,0.1)}
-      {has(ids.banner)&&pick('banner','战旗',['不放置','满荣耀放置','已在光环内'])}
-      {has(ids.banner)&&field('glory','起始荣耀')}
+      {!c.simple&&<>
+        {has(ids.cry)&&g.id!==ids.cry&&g.id!==ids.banner&&check('intimidate','联动威吓')}
+        {(g.id===ids.cry||c.intimidate)&&check('skipCooldown','消耗耐力球跳过冷却')}
+        {(g.id===ids.banner||g.id===ids.cry||c.intimidate)&&field('driver',g.id===ids.banner?'每秒攻击命中数':'每秒后续近战次数',0,1000,0.1)}
+        {has(ids.banner)&&pick('banner','战旗',['不放置','满荣耀放置','已在光环内'])}
+        {has(ids.banner)&&field('glory','起始荣耀')}
+      </>}
     </div>
     {charged&&<small>选择「就绪回旋」或「投射物」会预览就绪循环。刀刃联动使用已启用的裂地斩。</small>}
     {earth&&<small>可充能刀刃数表示受到外部闪电连接的数量，默认每把只充能一次。</small>}
-    {c.intimidate&&g.id!==ids.cry&&g.id!==ids.banner&&<small>威吓独立估算冷却和消耗，未扣除战吼占用的主技能时间与魔力。</small>}
+    {!c.simple&&c.intimidate&&g.id!==ids.cry&&g.id!==ids.banner&&<small>威吓独立估算冷却和消耗，未扣除战吼占用的主技能时间与魔力。</small>}
     <h5>回复与触发</h5>
     <div className="battleFields">
       {check('flasks','连续使用已装备药剂')}
@@ -141,6 +156,10 @@ export function Settings({g,p}:{g:Link,p:Profile}){
 
 export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
   const {c,select,open}=useContext(Scenario)
+  if(c.simple&&g.id===ids.cry)return <div className="battleBox">
+    <small>{g.enabled&&c.intimidate?'威吓已开启，震波强化占比 '+c.empowered+'%。':'威吓已关闭。'}简化模式将效果计入输出技能，切换到详细模式可单独估算震波。</small>
+    <button onClick={open}>怪物设置与词条收益 →</button>
+  </div>
   const sim=battle(g,p,c,choice)
   const {base,flag,active,boosted}=sim
   if(!base&&g.id!==ids.banner)return null
@@ -155,9 +174,8 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
     <Settings g={g} p={p}/>
     {base&&selected&&<>
       <div className="battleMetrics">
-        <div>主目标秒伤<strong>{sim.total.toFixed(2)}</strong></div>
-        <div>期间预计伤害<strong>{round(sim.total*c.seconds)}</strong></div>
-        <div>命中几率<strong>{pct(sim.accuracy)}</strong></div>
+        <div>首领秒伤<strong>{sim.total.toFixed(2)}</strong></div>
+        <div>技能范围<strong>{areaText(sim.area)}</strong></div>
       </div>
       <small>按整套技能重复使用估算，含命中、抗性、护甲与异常状态。上方游戏面板仍按单次击中显示。</small>
       {sim.exposures.map(e=><small key={e.element}>{e.element}曝露辅助预计覆盖 {pct(e.uptime)}</small>)}
@@ -165,6 +183,8 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
       {g.id===ids.blood&&choice===1&&!c.frenzy&&!c.parry&&<small>当前循环未触发爆炸。勾选被招架或消耗狂怒球可计入爆炸与流血。</small>}
       {g.id===ids.sand&&choice===1&&!c.frenzy&&<small>当前循环没有沙盘。勾选消耗狂怒球可计入沙盘。</small>}
       <details><summary>伤害构成与技能联动</summary>
+        <Value label="命中几率" v={pct(sim.accuracy)}/>
+        <Value label="期间预计伤害" v={round(sim.total*c.seconds)}/>
         {Array.from(selected.breakdown,([name,b])=><Fragment key={name}>
           <Value label={name+' · 每秒命中'} v={b.hits}/>
           <Value label={name+' · 直击秒伤'} v={b.damage}/>
@@ -231,11 +251,12 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
 
     {flag&&(base?.hit.attack||bannerOnly)&&<details open={bannerOnly}>
       <summary>战旗覆盖与光环收益</summary>
+      {c.simple?<Value label="固定战旗效果" v={active?'开启':'关闭'}/>:<>
       <Value label="每秒荣耀" v={flag.gain}/>
       <Value label="首次可放置" v={flag.first} unit=" 秒"/>
       <Value label="持续放置间隔" v={flag.interval} unit=" 秒"/>
       <Value label="满荣耀即放置的次数" v={flag.uses}/>
-      <Value label="预计覆盖率 / 实际采用" v={pct(flag.coverage)+' / '+pct(active)}/>
+      <Value label="预计覆盖率 / 实际采用" v={pct(flag.coverage)+' / '+pct(active)}/></>}
       {base&&boosted&&<>
         <Value label="光环外主目标秒伤" v={base.total}/>
         <Value label="光环内主目标秒伤" v={boosted.total}/>
@@ -244,7 +265,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <Value label="满覆盖秒伤变化" v={sim.gain}/>
       </>}
       {!sim.available&&<small>战旗未启用或精魂不足，当前不计入光环。</small>}
-      <small>{bannerOnly?'按设定的每秒攻击命中数预览。':'按光环外所有目标的每秒命中数估算。'}选择「已在光环内」可单独查看满覆盖效果。</small>
+      {!c.simple&&<small>{bannerOnly?'按设定的每秒攻击命中数预览。':'按光环外所有目标的每秒命中数估算。'}选择「已在光环内」可单独查看满覆盖效果。</small>}
     </details>}
   </div>
 }

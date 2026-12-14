@@ -110,27 +110,44 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   return decode(encode({items,plans:[{name,gear,route,skills:sheet,wegame}],active:0}))
 }
 
+const sections={GetRoleInfo:'角色信息',GetEquipments:'装备',GetTalentTree:'天赋',GetSkills:'技能',GetPanelAttr:'角色面板'}
+export class WeGameError extends Error{
+  constructor(method,reason){
+    super('WeGame 未能返回'+sections[method]+'（'+reason+'）')
+  }
+}
+
 export async function fetchPlan(link,request=fetch){
   const warnings=[]
   const share_code=typeof link==='string' && link.match(/^https:\/\/www\.wegame\.com\.cn\/helper\/poe2\/#\/share\/([\w-]+)$/)?.[1]
   if(!share_code) throw new TypeError('请输入正确的 WeGame 分享链接')
-  async function query(method,extra={}){
+  async function query(method,extra={},signal=AbortSignal.timeout(10000),retry=true){
     const response=await request('https://www.wegame.com.cn/api/v1/wegame.pallas.poe2.Profile/'+method,{
       method:'POST',headers:{'Content-Type':'application/json',Referer:'https://www.wegame.com.cn/helper/poe2/'},
       body:JSON.stringify({share_code,area:0,from_src:'poe2_helper',...extra}),
-      signal:AbortSignal.timeout(10000),redirect:'error'
-    })
-    if(!response.ok) throw Error(method)
-    const body=await response.json()
-    if(body.result?.error_code!==0) throw Error(method)
+      signal,redirect:'error'
+    }).catch(()=>{throw new WeGameError(method,signal.aborted?'请求超时':'网络连接失败')})
+    if(!response.ok) throw new WeGameError(method,'HTTP '+response.status)
+    const body=await response.json().catch(()=>null)
+    const code=body?.result?.error_code
+    if(code===8000014&&retry){
+      await new Promise(resolve=>setTimeout(resolve,800))
+      return query(method,extra,signal,false)
+    }
+    if(code!==0) throw new WeGameError(method,Number.isSafeInteger(code)?'错误码 '+code:'响应格式异常')
     return body
   }
   const {role}=await query('GetRoleInfo')
+  if(!role) throw new WeGameError('GetRoleInfo','缺少角色资料')
   const details=method=>query(method,{role_id:role.role_id,openid:''})
-  const optional=method=>details(method).catch(()=>({}))
+  const optional=method=>details(method).catch(error=>({error}))
   const [{equipments},tree,groups,panel]=await Promise.all([
     details('GetEquipments'),optional('GetTalentTree'),optional('GetSkills'),optional('GetPanelAttr')
   ])
+  if(!Array.isArray(equipments)) throw new WeGameError('GetEquipments','缺少装备列表')
+  for(const part of [tree,groups,panel]){
+    if(part.error instanceof WeGameError) warnings.push(part.error.message)
+  }
   const read={}
   const library=convert({role,equipments,tree:tree.talent_tree,groups:groups.skills,spirit:panel.spirit},warnings,read)
   return {json:encode(library),warnings,read}

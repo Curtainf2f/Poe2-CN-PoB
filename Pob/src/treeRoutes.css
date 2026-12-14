@@ -1,6 +1,7 @@
 .treeControls .treeSwitch{border:1px solid #3c4a55}
 .treeSwitch button{white-space:nowrap}
-.treeSwitch button:last-child:not([aria-pressed=true]){color:#8de1c8}
+.treeSwitch button:nth-child(2):not([aria-pressed=true]){color:#8de1c8}
+.treeSwitch button:last-child:not([aria-pressed=true]){color:#f3b2a0}
 .treeControls.routeControls>small{margin-left:auto}
 .treeControls input[aria-invalid=true]{border-color:#e79378}
 .treeControls.routeControls{row-gap:8px}
@@ -12,6 +13,13 @@
 .routePlanner .routeCenter .treeMap{height:auto}
 .previewLegend span:nth-child(3):before{border-color:#8dc3ef;background:#315377}
 .previewLegend span:nth-child(4):before{border-color:#e59e86;background:#573329}
+.refundPlanner .previewLegend span:nth-child(2):before{border-color:#ff988d;background:#573329}
+.refundPlanner .pathComparison>.line small:last-child{margin-left:auto}
+.refundPlanner .pathTable .pathRow{padding-right:12px}
+.refundPlanner .routeSteps button span:first-child,.refundPlanner .addedStats span{background:#452c2a;color:#f5b09d}
+.refundPlanner .routeSteps button[aria-pressed=true]{background:#3f2e2a;color:#f5b09d}
+.refundPlanner .treeResults button span{font:inherit;font-size:12px;color:#abbcca}
+.refundPlanner .treeResults button[aria-pressed=true] span{color:#f0ce98}
 .pathComparison>.line{padding:7px 12px;background:#1b252e;border-bottom:1px solid #34404b}
 .pathComparison h2,.routeInspector h2{font-size:15px}
 .pathComparison .segments button{font-size:12px;padding:3px 9px}

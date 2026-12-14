@@ -7,6 +7,9 @@ export const special=(extended.mods as RecordRow[]).map(([id,kind,name,text,leve
   ({id,kind,name,text,level,group,pools}))
 export const specialParts:Record<string,string> = extended.parts
 export const specialVersion=extended.version
+export const poolNames:Record<string,string>=Object.fromEntries(Object.entries(regular.pools).map(([key,name])=>[key,
+  name.replace('str','力').replace('dex','敏').replace('int','智').replaceAll('_','').replace('(','（').replace(')','）')]))
+export const parts=Object.fromEntries(Object.keys(poolNames).map(k=>[k,poolNames[k].split('（')[0]]))
 export const elements=['物理','火焰','冰霜','闪电','混沌'] as const
 export type Element=typeof elements[number]
 export const damageIds={物理:'physical',火焰:'fire',冰霜:'cold',闪电:'lightning',混沌:'chaos'}

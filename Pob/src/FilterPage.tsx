@@ -1,0 +1,186 @@
+import {useContext,useMemo,useState} from 'react'
+import {Scenario} from './BattlePanel'
+import {byEnglish,filterBases,filterBuild,requirement,type FilterBase} from './filterBuild'
+import {baseDrop,generateFilter,inspectDrop,rarities,replayItem,samples,settings,
+  type Drop,type Filter,type FilterSettings,type Rarity} from './itemFilter'
+import type {Library} from './plans'
+import './filter.css'
+
+const tabs=['模拟掉落','装备库回放','规则文件'] as const
+type Tab=typeof tabs[number]
+function load(key:string){
+  try{return settings(JSON.parse(localStorage.getItem(key)??'null'))}catch{return settings()}
+}
+function download(filter:Filter){
+  const href=URL.createObjectURL(new Blob([filter.text],{type:'text/plain;charset=utf-8'}))
+  const a=document.createElement('a')
+  a.href=href
+  a.download='PoB-CN-'+filter.preset+'-'+new Date().toISOString().replace(/\D/g,'')+'.filter'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(href),30000)
+}
+
+function Level({label,value,placeholder,onChange}:{label:string,value?:number,placeholder?:string,onChange:(v?:number)=>void}){
+  return <label>{label}<input type="number" min="1" max="100" value={value??''} placeholder={placeholder}
+    onChange={e=>{
+      const n=e.currentTarget.valueAsNumber
+      onChange(Number.isFinite(n)?Math.max(1,Math.min(100,Math.round(n))):undefined)
+    }}/></label>
+}
+
+function DropLabel({filter,drop}:{filter:Filter,drop:Drop}){
+  const {rule:{style}}=inspectDrop(filter,drop)
+  const color={普通:'#d6d6d6',魔法:'#9898ff',稀有:'#ffff77',传奇:'#e68d55'}[drop.rarity]
+  return <span className="dropLabel" style={style?{
+    color:'rgb('+style.text+')',background:'rgb('+style.bg+')',borderColor:'rgb('+style.border+')',fontSize:style.size*.4
+  }:{color}}>{drop.name}</span>
+}
+
+function Preview({filter,library,selected,select,level,watch,replay}:{
+  filter:Filter,library:Library,selected?:Drop,select:(d:Drop)=>void,level:number,watch:(b:FilterBase)=>void,replay:boolean
+}){
+  const simulated=useMemo(()=>samples(filter,level),[filter,level])
+  const inventory=useMemo(()=>replay?library.items.map(replayItem):[],[replay,library.items])
+  const unknown=inventory.flatMap((d,i)=>d?[]:['#'+(i+1)+' '+(library.items[i].base||library.items[i].name)])
+  const drops=replay?inventory:simulated
+  const known=drops.filter((d):d is Drop=>!!d)
+  const count=known.filter(d=>inspectDrop(filter,d).rule.style).length
+  const focus=selected??known.find(d=>d.rarity==='稀有')??known[0]
+  const base=focus?.en?byEnglish.get(focus.en):undefined
+  const hit=focus&&inspectDrop(filter,focus)
+  return <>
+    <div className="dropStats">
+      <span><strong>{count}</strong> 高亮</span><span>{known.length-count} 原样</span>
+      <span className="gain">0 隐藏</span>
+      <small>{replay?'按库内原物等回放':'点选标签查看命中原因'}</small>
+    </div>
+    <div className="dropField">
+      {drops.map((d,i)=>d&&<button key={i} onClick={()=>select(d)} title={inspectDrop(filter,d).rule.name}
+        aria-pressed={d.en===focus?.en&&d.name===focus?.name&&d.rarity===focus?.rarity&&d.level===focus?.level}>
+        <DropLabel drop={d} filter={filter}/>
+        <small>{replay?'#'+(i+1)+' · ':''}{d.level!=null?d.rarity+' · 物等 '+d.level:d.rarity}</small>
+      </button>)}
+      {!known.length&&<small>暂无可回放的装备，请切回模拟掉落。</small>}
+    </div>
+    {replay&&!!unknown.length&&<details><summary>{unknown.length} 件未能唯一识别，未计入统计</summary>{unknown.join('、')}</details>}
+    {hit&&<div className="dropInspect">
+      <div className="filterLine">
+        <DropLabel drop={focus} filter={filter}/>
+        {base&&<>
+          <select aria-label="模拟稀有度" value={focus.rarity} onChange={e=>select({...focus,rarity:e.target.value as Rarity})}>
+            {rarities.map(r=><option key={r}>{r}</option>)}
+          </select>
+          <Level label="模拟物等" value={focus.level} onChange={n=>select({...focus,level:n})}/>
+          <button onClick={()=>watch(base)}>{filter.watched.includes(base)?'取消关注':'＋ 关注'}</button>
+        </>}
+      </div>
+      <div className="dropResult" aria-live="polite">
+        <strong>#{hit.index+1} {hit.rule.name}</strong>　{hit.reason}
+        {hit.rule.style?.sound&&filter.sound&&<small> · 提示音 {hit.rule.style.sound}</small>}
+      </div>
+      {base&&<small>{base.en} · {base.category} · 需求 {requirement(base)}</small>}
+      {hit.misses.map(s=><em key={s}>{s}</em>)}
+      {!!hit.also.length&&<small>首条命中生效，后续跳过 {hit.also.map(i=>'#'+(i+1)+' '+filter.rules[i].name).join('、')}</small>}
+      <details><summary>查看命中规则</summary><pre>{filter.blocks[hit.index]}</pre></details>
+    </div>}
+  </>
+}
+
+export function FilterPage({library}:{library:Library}){
+  const {planKey,group,combo}=useContext(Scenario)
+  const key='pob.cn.filter.1.'+planKey
+  const [prefs,set]=useState(()=>load(key))
+  const [failed,fail]=useState(false)
+  const [query,search]=useState('')
+  const [selected,select]=useState<Drop>()
+  const [tab,open]=useState<Tab>('模拟掉落')
+  const build=useMemo(()=>filterBuild(library,group,combo),[library,group,combo])
+  const filter=useMemo(()=>generateFilter(build,prefs),[build,prefs])
+  const {preset,minLevel,watched}=filter
+  const level=build.level??1
+  function change(patch:Partial<FilterSettings>){
+    const next=settings({...prefs,...patch})
+    set(next)
+    try{localStorage.setItem(key,JSON.stringify(next));fail(false)}catch{fail(true)}
+  }
+  function toggle(list:'skip'|'watch',base:FilterBase){
+    const before=prefs[list]
+    change({[list]:before.includes(base.en)?before.filter(s=>s!==base.en):[...before,base.en]})
+  }
+  function test(base:FilterBase){
+    select(baseDrop(base,'稀有',Math.max(level,base.level)))
+    open('模拟掉落')
+  }
+  const terms=query.trim().toLowerCase().split(/\s+/)
+  const matches=query.trim()?filterBases.filter(b=>terms.every(t=>
+    [b.name,b.en,b.category,b.category==='护甲'?'胸甲':'',b.kind].join(' ').toLowerCase().includes(t))):[]
+  const suggestions=build.suggestions.filter(t=>preset==='开荒'||t.topic!=='flask')
+  return <div className="loot">
+    <section className="filterToolbar">
+      <div className="filterLine">
+        <div className="filterSwitch">
+          {(['自动','开荒','成型'] as const).map(p=><button key={p} aria-pressed={prefs.preset===p}
+            onClick={()=>change({preset:p})}>{p==='自动'?'自动 · '+(build.endgame?'成型':'开荒'):p}</button>)}
+        </div>
+        <Level label="BD 最低物等" value={prefs.minLevel} placeholder={String(minLevel)} onChange={minLevel=>change({minLevel})}/>
+        <label><input type="checkbox" checked={prefs.sound} onChange={e=>change({sound:e.target.checked})}/>重点提示音</label>
+        <button className="filterReset" onClick={()=>{change(settings());search('');select(undefined)}}>恢复默认</button>
+        <button className="primary" onClick={()=>download(filter)}>导出 .filter</button>
+      </div>
+      <small>{preset==='开荒'?'开荒会额外标记稀有装备和可升级的药剂。':'成型只标记推荐防具中的稀有装备，目标基底、武器和首饰不限稀有度。'}
+        传奇、通货和手动关注不受物等限制。所有掉落均保留。{failed&&<em> 当前设置未能保存到浏览器。</em>}
+        {build.level&&minLevel>build.level&&<em> 最低物等高于角色等级，可能错过当前区域的推荐提示。</em>}
+      </small>
+    </section>
+    <div className="filterGrid">
+      <section className="filterTargets">
+        <nav><h2>当前 BD</h2><small>{build.level?build.level+' 级':'等级未设'} · {build.stage==='未设置'?'剧情未设':build.stage} · 武器组 {build.mode}</small></nav>
+        <div className="filterProfile">
+          <div className="filterLine"><strong>{build.source}</strong><span>{build.types.join(' / ')}</span></div>
+          <small>力量 {build.attrs.str}　敏捷 {build.attrs.dex}　智慧 {build.attrs.int}</small>
+          <div className="filterResists">{build.resistances.map(r=><span key={r.element} title={'差 '+r.gap+'%'}>{r.element} {r.value}%</span>)}</div>
+          {build.notes.map(s=><small key={s}>{s}</small>)}
+        </div>
+        <div className="filterSearch">
+          <div className="filterLine"><h2>手动关注 · {watched.length}</h2><small>忽略物等门槛</small></div>
+          <input type="search" placeholder="搜索基底，如黄玉戒指、单手剑、Wand" aria-label="搜索关注基底"
+            value={query} onChange={e=>search(e.target.value)}/>
+          {query.trim()&&<div className="filterMatches">
+            {!matches.length&&<small>目录中没有匹配的基底，请换用类别或英文名。</small>}
+            {matches.map(b=><div className="filterLine" key={b.en}>
+              <button className="filterName" onClick={()=>test(b)}>{b.name}<small>{b.en} · {b.level} 级</small></button>
+              <button aria-pressed={watched.includes(b)} onClick={()=>toggle('watch',b)}>{watched.includes(b)?'取消关注':'＋ 关注'}</button>
+            </div>)}
+          </div>}
+          {!!watched.length&&<div className="filterPins">{watched.map(b=><button title={b.en} key={b.en} onClick={()=>toggle('watch',b)}>{b.name} ×</button>)}</div>}
+        </div>
+        <nav><h2>自动推荐 · {filter.targets.length}</h2><small>点名称模拟，取消勾选可移除推荐</small></nav>
+        <div className="filterList">
+          {suggestions.map(({base:b,reason})=><div className="filterLine" key={b.en}>
+            <input type="checkbox" aria-label={'推荐'+b.name} disabled={watched.includes(b)}
+              checked={watched.includes(b)||!prefs.skip.includes(b.en)} onChange={()=>toggle('skip',b)}/>
+            <button className="filterName" title={b.en+' · '+requirement(b)} onClick={()=>test(b)}>
+              {b.name} <small>{reason}</small>
+            </button>
+            <small>{watched.includes(b)?'已关注':b.level+' 级'}</small>
+          </div>)}
+          {!suggestions.length&&<div className="filterEmpty">暂无自动推荐。请切换到已配置的方案，或搜索上方基底手动关注。</div>}
+        </div>
+      </section>
+      <section className="filterPreview">
+        <nav><h2>掉落预览</h2>
+          <div className="filterSwitch">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{open(t);select(undefined)}}>{t}</button>)}</div>
+        </nav>
+        {tab==='规则文件'?<pre className="filterCode">{filter.text}</pre>:
+          <Preview filter={filter} library={library} level={level} replay={tab==='装备库回放'} selected={selected} select={select} watch={b=>toggle('watch',b)}/>}
+        <footer>
+          <div>只按掉落时可见的信息判断。移除推荐后，稀有装备仍可能命中通用规则。鉴定后请到「装备评估」核对收益。</div>
+          <details><summary>如何加载过滤器</summary>
+            导出后，从游戏设置中的物品过滤器入口打开目录，将新文件放入目录，刷新并选中它。请保留旧文件，若加载报错可切回。
+            <div>基底采用英文内部名，国服加载效果待实测。手动设置按方案保存在当前浏览器，不写入存档。</div>
+          </details>
+        </footer>
+      </section>
+    </div>
+  </div>
+}

@@ -6,7 +6,7 @@ import {readRoute,treeVersion,type Route} from './passives.ts'
 
 import {canReserve,emptyLoadout,readLoadout,type Loadout} from './gems.ts'
 
-export type Plan={name:string,gear:Gear,route?:Route,skills?:Loadout,campaign?:Campaign,wegame?:{id:string,label:string}}
+export type Plan={name:string,gear:Gear,route?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
 export type Library={items:Item[],plans:Plan[],active:number}
 export const storageKey='pob.cn.plans.1'
 
@@ -107,7 +107,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   if(legacy) return {items,plans:[{name:'默认方案',gear:restore(items,data.gear??{})}],active:0}
   const {format,version,plans,active}=data
   if(format!=='pob-cn'||![1,2,3,4,5,6].includes(version)||!Array.isArray(plans)||!Number.isInteger(active)||!plans[active]) invalid()
-  const names=new Set<string>(),roles=new Set<string>()
+  const names=new Set<string>(),roles=new Set<string>(),histories=new Set<string>()
   const checked:Plan[]=[]
   let selected=0
   for(const [index,p] of plans.entries()){
@@ -124,6 +124,12 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       roles.add(w.id)
     }
     const plan:Plan={name:p.name.trim(),gear}
+    if(p.previousFor!==undefined){
+      const id=p.previousFor
+      if(version<6||w||typeof id!=='string'||!id.trim()||id.length>256||histories.has(id))invalid()
+      histories.add(id)
+      plan.previousFor=id
+    }
     if(w)plan.wegame={id:w.id,label:w.label}
     if(p.campaign!==undefined)plan.campaign=readCampaign(p.campaign)
     const oldTree=typeof p.route?.version==='string'&&p.route.version!==treeVersion
@@ -154,6 +160,8 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
     checked.push(plan)
   }
   if(!checked.length)throw new SnapshotMismatch('没有可恢复的方案，版本或条目不兼容 · '+report?.skipped.join('、'))
+  // A partial recovery may have skipped the linked character.
+  for(const p of checked)if(p.previousFor&&!checked.some(q=>q.wegame?.id===p.previousFor))delete p.previousFor
   return {items,plans:checked,active:selected}
 }
 export function decode(text:string,legacy=false):Library{
@@ -195,6 +203,7 @@ export function merge(state:Library,incoming:Library):Library{
     }
     const added={...plan,name:unique(plans,plan.name),gear}
     if(plan.wegame&&plans.some(p=>p.wegame?.id===plan.wegame!.id))delete added.wegame
+    if(plan.previousFor&&state.plans.some(p=>p.wegame?.id===plan.previousFor))delete added.previousFor
     plans.push(added)
   }
   return {items,plans,active:state.plans.length+incoming.active}
@@ -202,12 +211,19 @@ export function merge(state:Library,incoming:Library):Library{
 
 type ReadStatus={gear:boolean,route:boolean,groups:boolean,spirit:boolean}
 
+// Compare the effective configuration after applying fallbacks, ignoring key order.
+function configuration({gear,route,skills,campaign}:Plan){
+  return JSON.stringify([gear,route,skills,campaign],(_,value)=>
+    value&&typeof value==='object'&&!Array.isArray(value)
+      ?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value)
+}
+
 // Only live imports refresh a linked plan. File merges and copies stay independent.
 export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=false){
   const source=incoming.plans[incoming.active]
   const w=source.wegame
   const index=w?state.plans.findIndex(p=>p.wegame?.id===w.id):-1
-  const target=index<0&&bind&&w&&!state.plans[state.active].wegame?state.active:index
+  const target=index<0&&bind&&w&&!state.plans[state.active].wegame&&!state.plans[state.active].previousFor?state.active:index
   const next=merge(state,incoming)
   const notes:string[]=[]
   if(target<0){
@@ -248,6 +264,14 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     plan.skills=skills
   }
   notes.push(old.campaign?'已保留剧情设置':'请在「剧情」中设置主线进度和奖励')
-  const library={items:next.items,plans:state.plans.map((p,i)=>i===target?plan:p),active:target}
+  const plans=state.plans.map((p,i)=>i===target?plan:p)
+  if(w&&configuration(old)!==configuration(plan)){
+    const previous=plans.findIndex(p=>p.previousFor===w.id)
+    const name=unique(plans.filter((_,i)=>i!==previous),old.name+' · 上一版')
+    const {wegame,...snapshot}=old
+    plans[previous<0?plans.length:previous]={...snapshot,name,previousFor:w.id}
+    notes.push('更新前的配置已保留为「'+name+'」')
+  }
+  const library={items:next.items,plans,active:target}
   return {library,updated:true,notes}
 }

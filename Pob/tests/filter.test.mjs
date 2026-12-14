@@ -1,0 +1,222 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {JSDOM} from 'jsdom'
+import {decode,encode,storageKey} from '../src/plans.ts'
+import {emptyLoadout,skills,link} from '../src/gems.ts'
+import {bases,blank,saveDraft} from '../src/craft.ts'
+import {parseItem} from '../src/parser.ts'
+import {filterBases,filterBuild,byEnglish,identifyBase} from '../src/filterBuild.ts'
+import {generateFilter,baseDrop,inspectDrop,samples,settings,replayItem,rarities} from '../src/itemFilter.ts'
+
+const example=()=>decode(readFileSync('examples/双持测试.json','utf8'))
+const gem=name=>link([...skills.values()].find(s=>s.name===name))
+const item=(category,base,mods='')=>parseItem(['物品类别: '+category,'稀有度: 普通',base,'--------','物品等级: 12','--------',mods].join('\n'))
+const result=(f,en,rarity='稀有',level=10)=>inspectDrop(f,baseDrop(byEnglish.get(en),rarity,level))
+const group=(name,level=22)=>({gear:{},name,skills:{...emptyLoadout(),level,groups:[gem(name)]}})
+const targets=build=>build.suggestions.map(s=>s.base.en)
+
+test('连招、武器组、主手、属性与等级共同筛选，切方案不污染原存档',()=>{
+  const lib=example()
+  lib.plans.push(group('电弧'),group('闪电箭矢'))
+  const original=encode(lib),build=filterBuild(lib)
+  assert.equal(build.source,'沙暴斩 + 充能挥砍')
+  assert.deepEqual(build.types,['单手剑'])
+  assert.ok(build.suggestions.some(s=>s.reason.includes('双持')))
+  for(const s of build.suggestions){
+    const b=s.base
+    assert.ok(b.level<=build.level&&b.str<=build.attrs.str&&b.dex<=build.attrs.dex&&b.int<=build.attrs.int)
+  }
+  const spell=filterBuild({...lib,active:1})
+  assert.deepEqual(spell.types,['法杖','长杖'])
+  assert.ok(spell.suggestions.some(s=>s.base.category==='法杖'))
+  const bow=filterBuild({...lib,active:2})
+  assert.deepEqual(bow.types,['弓类','箭袋'])
+  assert.ok(targets(bow).includes('Crude Bow'))
+  assert.equal(encode(lib),original)
+  const plan=lib.plans[2]
+  plan.skills.mode=2
+  plan.gear.主手=lib.items.push(item('弓','粗制弓','+90 敏捷'))-1
+  const own=filterBuild({...lib,active:2})
+  assert.equal(own.mode,2)
+  assert.ok(own.attrs.dex>=90)
+  assert.ok(!targets(own).includes('Composite Bow'),'换下的弓不能提供新弓的需求')
+  plan.skills.groups[0].enabled=false
+  delete plan.gear.主手
+  assert.deepEqual(filterBuild({...lib,active:2}).types,[])
+})
+
+test('章节惩罚影响抗性推荐，等级、手动预设和缺省角色处理',()=>{
+  const plan=group('电弧',70),lib={plans:[plan],active:0,items:[item('戒指','红玉戒指','火焰抗性 +80%')]}
+  plan.gear.左戒=0
+  assert.ok(!targets(filterBuild(lib)).includes('Ruby Ring'))
+  assert.equal(generateFilter(filterBuild(lib)).preset,'成型')
+  plan.campaign={stage:2}
+  const build=filterBuild(lib)
+  assert.ok(targets(build).includes('Ruby Ring'))
+  assert.equal(build.resistances[0].gap,5)
+  assert.equal(generateFilter(build).preset,'开荒')
+  plan.campaign.stage=7
+  assert.equal(generateFilter(filterBuild(lib)).minLevel,65)
+  assert.equal(generateFilter(filterBuild(lib),{preset:'开荒'}).minLevel,1)
+  const old=filterBuild(decode(JSON.stringify({raw:[lib.items[0].raw],gear:plan.gear}),true))
+  assert.deepEqual(targets(old),['Ruby Ring'])
+  assert.match(old.notes.join(''),/未设角色等级/)
+  const empty=filterBuild({items:[],plans:[{name:'空',gear:{}}],active:0})
+  assert.equal(empty.suggestions.length,0)
+  assert.equal(result(generateFilter(empty),'Shortsword','普通').rule.name,'原样显示')
+})
+
+test('首条命中优先，关注、静音、物等边界与稀有度只影响指定层',()=>{
+  const build=filterBuild(example())
+  const weapon=build.suggestions.find(s=>s.topic==='weapon').base.en
+  const armour=build.suggestions.find(s=>s.topic==='armour').base.en
+  const f=generateFilter(build,{preset:'成型',minLevel:30,sound:false,watch:['Ruby Ring','Ruby Ring'],skip:['Topaz Ring']})
+  assert.equal(result(f,weapon,'魔法',29).rule.name,'原样显示')
+  assert.equal(result(f,weapon,'魔法',30).rule.name,'武器与副手')
+  assert.equal(result(f,armour,'魔法',30).rule.name,'原样显示')
+  assert.equal(result(f,armour,'稀有',30).rule.name,'防具基底')
+  assert.equal(result(f,'Topaz Ring','稀有',40).rule.name,'原样显示')
+  assert.equal(result(f,'Ruby Ring','普通',1).rule.name,'手动关注')
+  const unique=result(f,'Ruby Ring','传奇',1)
+  assert.equal(unique.rule.name,'传奇优先')
+  assert.deepEqual(unique.also.map(i=>f.rules[i].name),['手动关注'])
+  assert.equal(f.watched.length,1)
+  assert.ok(!f.text.includes('PlayAlertSound'))
+  assert.equal(inspectDrop(f,{en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'重点通货')
+  assert.equal(inspectDrop(f,{en:'Exalted Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'常规通货')
+  const early=generateFilter(build,{minLevel:30})
+  assert.equal(result(early,weapon,'稀有',29).rule.name,'其他稀有装备')
+  assert.equal(result(early,weapon,'普通',29).misses.length,1)
+  const replay=replayItem(parseItem('物品类别: 戒指\n稀有度: 魔法\n精巧的 黄玉戒指\n--------\n未鉴定'))
+  assert.equal(replay.en,'Topaz Ring')
+  assert.match(inspectDrop(early,replay).misses.join(),/缺少物等/)
+  assert.equal(identifyBase(item('单手锤','战镐')),undefined)
+  assert.equal(replayItem(item('戒指','未收录')),undefined)
+})
+
+test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',()=>{
+  const plan=group('电弧')
+  const make=name=>saveDraft({...blank(bases.find(b=>b.name===name)),rarity:'普通'})
+  const lib={items:[make('琥珀项链'),make('海玉项链')],plans:[plan],active:0}
+  plan.gear.项链=0
+  const filter=generateFilter(filterBuild(lib),{preset:'成型'})
+  assert.equal(result(filter,'Amber Amulet','普通',30).rule.name,'目标基底')
+  assert.equal(result(filter,'Lapis Amulet','普通',30).rule.name,'原样显示')
+})
+
+test('不信任存档、装备词缀和浏览器设置中的任意文本',()=>{
+  const lib=example(),bad='攻击"\r\nHide\r\n  Rarity Unique'
+  lib.plans[0].name=bad
+  const before=generateFilter(filterBuild(lib))
+  lib.items.push(item('手套',bad,'移动速度提高 35%'))
+  assert.equal(generateFilter(filterBuild(lib),{watch:[bad],minLevel:bad}).text,before.text)
+  assert.deepEqual(settings({sound:3,preset:3,watch:123,skip:[null],minLevel:101}),settings())
+  assert.doesNotMatch(before.text,/Hide|HasExplicitMod|Identified|Continue|SetFontSize 0/)
+  assert.match(before.text,/\r\nShow\r\n$/)
+})
+
+// Read back the actual emitted DSL independently of the UI's matching code.
+function compile(text){
+  const rules=[]
+  for(const raw of text.split(/\r?\n/)){
+    const line=raw.trim()
+    if(!line||line.startsWith('#'))continue
+    if(line==='Show'){rules.push([]);continue}
+    const rule=rules.at(-1)
+    const [,key,tail]=line.match(/^(\w+) (.+)$/)
+    if(key==='Class'||key==='BaseType'){
+      assert.match(tail,/^(== )?"[A-Za-z '-]+"( "[A-Za-z '-]+")*$/)
+      const values=[...tail.matchAll(/"([^"]+)"/g)].map(m=>m[1])
+      rule.push(d=>values.some(v=>tail.startsWith('== ')?d[key]===v:d[key]?.includes(v)))
+    }else if(key==='ItemLevel'){
+      assert.match(tail,/^>= [1-9]\d{0,2}$/)
+      rule.push(d=>d.level>=Number(tail.slice(3)))
+    }else if(key==='Rarity'){
+      assert.ok(['Unique','Rare'].includes(tail))
+      rule.push(d=>d.rarity===(tail==='Unique'?'传奇':'稀有'))
+    }else if(/^Set(Text|Border|Background)Color$/.test(key)){
+      assert.match(tail,/^\d+ \d+ \d+$/)
+      assert.ok(tail.split(' ').every(n=>+n<=255))
+    }else if(key==='SetFontSize')assert.ok(+tail>=1&&+tail<=45)
+    else if(key==='PlayAlertSound')assert.match(tail,/^[1-9] 180$/)
+    else if(key==='PlayEffect')assert.match(tail,/^(Orange|Red|Purple|Cyan)( Temp)?$/)
+    else if(key==='MinimapIcon')assert.match(tail,/^[012] (Orange|Red|Purple|Cyan|Blue) (Star|Diamond|Circle)$/)
+    else assert.fail(line)
+  }
+  return d=>rules.findIndex(tests=>tests.every(fn=>fn({...d,BaseType:d.en,Class:d.cls})))
+}
+
+test('导出文本独立回读，两个预设对所有目录基底的首条命中与预览一致',()=>{
+  const build=filterBuild(example())
+  assert.equal(filterBases.length,960)
+  assert.equal(byEnglish.size,filterBases.length)
+  for(const preset of ['开荒','成型']){
+    const filter=generateFilter(build,{preset,minLevel:28,watch:filterBases.slice(0,28).map(b=>b.en)})
+    const run=compile(filter.text)
+    const rows=samples(filter,22)
+    for(const b of filterBases)for(const r of rarities)for(const n of [27,28])rows.push(baseDrop(b,r,n))
+    for(const d of rows)assert.equal(run(d),inspectDrop(filter,d).index,JSON.stringify(d))
+  }
+})
+
+test('单文件入口按方案记住关注项，测试稀有度、回放与导出，无需网络且不修改角色',async t=>{
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'http://127.0.0.1:18742/#filter',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  const lib=example()
+  lib.items.push(item('戒指','黄玉戒指'))
+  lib.plans.push(group('电弧'))
+  const raw=encode(decode(encode(lib)))
+  w.localStorage.setItem(storageKey,raw)
+  let downloaded,blob
+  w.URL.createObjectURL=b=>{blob=b;return 'blob:test'}
+  w.URL.revokeObjectURL=()=>{}
+  w.HTMLAnchorElement.prototype.click=function(){downloaded=this.download}
+  const el=s=>w.document.querySelector(s)
+  const click=txt=>[...w.document.querySelectorAll('button')].find(b=>b.textContent===txt).click()
+  const wait=async fn=>{
+    for(let i=0;i<150;i++){
+      if(fn())return
+      await new Promise(resolve=>setTimeout(resolve,20))
+    }
+    assert.fail('界面超时 '+fn)
+  }
+  const change=(selector,value)=>{
+    const field=el(selector)
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value').set.call(field,value)
+    field.dispatchEvent(new w.Event(field.tagName==='SELECT'?'change':'input',{bubbles:true}))
+  }
+  w.eval(el('script').textContent)
+  await wait(()=>el('.filterProfile'))
+  assert.match(el('.filterProfile').textContent,/沙暴斩/)
+  change('.filterSearch input','黄玉戒指')
+  await wait(()=>el('.filterMatches button'))
+  el('.filterMatches button:last-child').click()
+  await wait(()=>el('.filterPins'))
+  click('成型')
+  await wait(()=>el('.filterToolbar').textContent.includes('成型只标记'))
+  click('装备库回放')
+  await wait(()=>el('.dropResult').textContent.includes('手动关注'))
+  change('.dropInspect select','传奇')
+  await wait(()=>el('.dropResult').textContent.includes('传奇优先'))
+  click('规则文件')
+  await wait(()=>el('.filterCode'))
+  const text=el('.filterCode').textContent
+  click('导出 .filter')
+  assert.match(downloaded,/^PoB-CN-成型-\d+\.filter$/)
+  const reader=new w.FileReader()
+  const exported=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})
+  assert.equal(exported,text)
+  assert.equal(w.localStorage.getItem(storageKey),raw)
+  change('#plan','1')
+  await wait(()=>el('.filterProfile').textContent.includes('电弧'))
+  assert.equal(el('.filterPins'),null)
+  change('#plan','0')
+  await wait(()=>el('.filterPins'))
+  click('规则文件')
+  await wait(()=>el('.filterCode'))
+  assert.equal(el('.filterCode').textContent,text)
+  click('恢复默认')
+  await wait(()=>!el('.filterPins'))
+  assert.equal(w.localStorage.getItem(storageKey),raw)
+})

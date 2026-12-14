@@ -34,6 +34,29 @@ test('仅接受 WeGame 角色分享链接',async()=>{
 import {app} from '../server.mjs'
 import {once} from 'node:events'
 
+test('WeGame 发送失败仅重试一次，失败时不把空装备当成卸下',async t=>{
+  let attempts=0
+  const server=app(link=>fetchPlan(link,async url=>{
+    const failed=url.endsWith('/GetEquipments')&&++attempts<=3
+    return Response.json({result:{error_code:failed?8000014:0},equipments:[],
+      role:{name:'测试',level:23,class_name:'Duelist',role_id:'1'}})
+  }))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.close())
+  const origin='http://127.0.0.1:'+server.address().port
+  const post=()=>fetch(origin+'/api/wegame',{method:'POST',headers:{origin,'Content-Type':'application/json'},
+    body:JSON.stringify({link:'https://www.wegame.com.cn/helper/poe2/#/share/demo'})})
+  const failed=await post()
+  assert.equal(failed.status,502)
+  assert.match((await failed.json()).error,/装备.*8000014.*现有方案已保留/)
+  assert.equal(attempts,2)
+  const recovered=await post()
+  assert.equal(recovered.status,200)
+  assert.equal((await recovered.json()).read.gear,true)
+  assert.equal(attempts,4)
+})
+
 test('本机导入仅接受同源请求，可选接口失败仍保留角色',async t=>{
   const calls=[]
   const server=app(link=>fetchPlan(link,async(url,options)=>{
@@ -88,7 +111,12 @@ test('存档关联按角色 ID 匹配，重新打开后更新原方案，保留�
   assert.equal(result.updated,true)
   const lib=decode(encode(result.library))
   assert.equal(lib.active,0)
-  assert.equal(lib.plans.length,2)
+  assert.equal(lib.plans.length,3)
+  const {name,previousFor,...saved}=lib.plans[2]
+  const {name:oldName,wegame,...before}=reopened.plans[0]
+  assert.equal(name,oldName+' · 上一版')
+  assert.equal(previousFor,wegame.id)
+  assert.deepEqual(saved,before)
   assert.deepEqual(lib.plans[1],reopened.plans[1])
   const p=lib.plans[0]
   assert.deepEqual(p.campaign,old.campaign)
@@ -107,7 +135,8 @@ test('旧方案显式关联，接口缺失保留原值，同角色合并不重�
   const {source,read}=fixture('a',14)
   const legacy={items:[],active:0,plans:[{name:'旧',gear:{},campaign:{stage:2}}]}
   const linked=syncRole(legacy,source,read,true).library
-  assert.equal(linked.plans.length,1)
+  assert.equal(linked.plans.length,2)
+  assert.deepEqual(linked.plans[1].campaign,{stage:2})
   const partial=fixture('a',16,true)
   const result=syncRole(linked,partial.source,partial.read).library
   const p=result.plans[0]
@@ -116,10 +145,35 @@ test('旧方案显式关联，接口缺失保留原值，同角色合并不重�
   assert.equal(p.skills.groups.length,1)
   assert.deepEqual(p.route.ids,[59915])
   assert.equal(p.campaign.stage,2)
+  assert.equal(result.plans.length,2)
+  assert.equal(result.plans[1].skills.level,14)
   const merged=decode(encode(merge(result,source)))
-  assert.equal(merged.plans[1].wegame,undefined)
+  assert.equal(merged.plans[2].wegame,undefined)
   const bad=JSON.parse(encode(merged))
-  bad.plans[1].wegame=p.wegame
+  bad.plans[2].wegame=p.wegame
   assert.throws(()=>decode(JSON.stringify(bad)))
   assert.equal(syncRole(legacy,source,read).library.plans.length,2)
+})
+
+test('同名角色分别轮换上一版，合并副本和同名手动方案保持独立',()=>{
+  let lib=fixture('a',14).source
+  const manual={name:lib.plans[0].name+' · 上一版',gear:{}}
+  lib.plans.push(manual)
+  function refresh(id,level){
+    const {source,read}=fixture(id,level)
+    lib=decode(encode(syncRole(lib,source,read).library))
+  }
+  refresh('b',14)
+  refresh('a',15)
+  refresh('b',16)
+  assert.deepEqual(lib.plans[1],manual)
+  assert.equal(lib.plans.length,5)
+  lib=decode(encode(merge(lib,lib)))
+  const copies=structuredClone(lib.plans.slice(5))
+  assert.ok(copies.every(p=>!p.wegame&&!p.previousFor))
+  refresh('a',17)
+  refresh('a',18)
+  assert.deepEqual(lib.plans.slice(5),copies)
+  assert.deepEqual(lib.plans.filter(p=>p.previousFor).map(p=>[p.previousFor,p.skills.level]),[['a',17],['b',14]])
+  assert.equal(lib.plans[lib.active].skills.level,18)
 })

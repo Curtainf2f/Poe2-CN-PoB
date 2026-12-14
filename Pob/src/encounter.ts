@@ -1,5 +1,5 @@
 import {battle} from './battle.ts'
-import type {Conditions,Profile} from './battleRules.ts'
+import {ids,type Conditions,type Profile} from './battleRules.ts'
 import type {Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
 
@@ -26,7 +26,7 @@ export function restoreFocus(groups:Link[],focus?:Focus){
 
 export function encounter(p:Profile,c:Conditions,group?:Link,choice=0){
   const results=p.loadout.groups.flatMap((g,index)=>{
-    if(!g.enabled)return []
+    if(!g.enabled||c.simple&&g.id===ids.cry)return []
     const selected=g===group?choice:0
     const sim=battle(g,p,c,selected)
     if(sim.base)return [{g,index,sim,selected}]

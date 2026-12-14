@@ -15,6 +15,14 @@ type Mod = {
   stats: ReturnType<typeof parseStat>[]
 }
 
+export function modStatus(mod:Mod,raw:string){
+  if(mod.type==='rune'&&/^\s*羁绊\s*[:：]/.test(raw))return 'bonded'
+  if(/^\s*\{\s*veiledMods\s*\}\s*$/i.test(mod.header)){
+    if(/^Prefix\d+$/i.test(raw.trim()))return 'hiddenPrefix'
+    if(/^Suffix\d+$/i.test(raw.trim()))return 'hiddenSuffix'
+  }
+}
+
 export function parseItems(raw: string) {
   return raw.split(/(?=^[ \t]*物品类别\s*[:：])/m).filter(s=>s.trim()).map(parseItem)
 }

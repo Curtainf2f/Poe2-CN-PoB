@@ -1,6 +1,7 @@
 import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
 import {decode,encode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
-import {readLoadout} from './gems'
+import {NumberBox} from './NumberBox'
+import {emptyLoadout,readLoadout} from './gems'
 import {readRoute} from './passives'
 import {SaveBar,type SaveControls} from './SaveBar'
 
@@ -49,7 +50,11 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     const title=name.trim()
     if(mode==='删除'){
       if(plans.length===1) return
-      set({...state,plans:plans.filter((_,i)=>i!==active),active:Math.max(0,active-1)})
+      set({...state,plans:plans.filter((_,i)=>i!==active).map(p=>{
+        if(!current.wegame||p.previousFor!==current.wegame.id)return p
+        const {previousFor,...copy}=p
+        return copy
+      }),active:Math.max(0,active-1)})
     }else if(!title||conflict) return
     else if(mode==='重命名'){
       set({...state,plans:plans.map((p,i)=>i===active?{...p,name:title}:p)})
@@ -94,8 +99,10 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     {!mode ? <div className="line">
       <label htmlFor="plan">配装方案</label>
       <select disabled={loading} id="plan" value={active} onChange={e=>{bindCurrent(false);notify('');set({...state,active:Number(e.target.value)})}}>
-        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':''} · {Object.keys(p.gear).length} 件{p.route?' · 天赋 '+p.route.ids.length+' 项':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>)}
+        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {Object.keys(p.gear).length} 件{p.route?' · 天赋 '+p.route.ids.length+' 项':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>)}
       </select>
+      <NumberBox key={active} label="角色等级" min={1} max={100} value={current.skills?.level}
+        change={level=>set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,skills:{...(p.skills??emptyLoadout()),level}}:p)}))}/>
       {(['新建','复制','重命名','删除'] as const).map(action=>
         <button key={action} disabled={loading||action==='删除'&&plans.length===1} onClick={()=>{
           notify('')
@@ -124,8 +131,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       当前为离线版。请打开同目录的「装备解析器.exe」导入 WeGame 角色。若要沿用这里的方案，请先「导出全部方案」，再在新版中「打开存档」。
     </small>}
     {wegame&&!mode&&window.location.protocol!=='file:'&&<form onSubmit={e=>{e.preventDefault();if(!loading)void fetchRole()}}>
-      <small>粘贴 WeGame 公开角色分享链接。本存档已关联的角色会更新原方案，保留剧情。新角色默认追加。</small>
-      {!current.wegame&&<div><label><input type="checkbox" disabled={loading} checked={bind} onChange={e=>bindCurrent(e.target.checked)}/> 首次关联旧方案「{current.name}」，用角色数据更新该方案的装备、天赋和技能</label></div>}
+      <small>粘贴 WeGame 公开角色分享链接。本存档已关联的角色会更新原方案，保留剧情。配置变化时仅保留上一版，想长期保留请先复制。新角色默认追加。</small>
+      {!current.wegame&&!current.previousFor&&<div><label><input type="checkbox" disabled={loading} checked={bind} onChange={e=>bindCurrent(e.target.checked)}/> 首次关联旧方案「{current.name}」，用角色数据更新该方案的装备、天赋和技能</label></div>}
       {current.wegame&&<small>当前关联角色 · {current.wegame.label}</small>}
       <div className="line" style={{marginTop:8}}>
         <input aria-label="WeGame 分享链接" autoFocus style={{flex:'1 1 260px'}} placeholder="https://www.wegame.com.cn/helper/poe2/#/share/…"

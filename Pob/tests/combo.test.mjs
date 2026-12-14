@@ -19,10 +19,12 @@ const {items,plans,active}=library,plan=plans[active]
 const p=character(library),groups=p.loadout.groups
 const preset=()=>defaultCombo(groups)
 const run=(combo=preset(),c={},profile=p)=>simulateCombo(profile,{...defaults,...c},combo)
+const detailed=(combo,c,profile)=>run(combo,{simple:false,grade:0,...c},profile)
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
 const command=(tool,options)=>tool.run(tool.inputSchema.parse({file,...options}))
 
 test('沙暴斩长按经威吓保留就绪，触发震波和回旋，第二次挥砍恢复基本形态',()=>{
+  const run=detailed
   const combo=preset()
   assert.equal(combo.enabled,true)
   const result=run(combo)
@@ -49,6 +51,7 @@ test('沙暴斩长按经威吓保留就绪，触发震波和回旋，第二次�
 })
 
 test('荣耀按击中累计，插旗耗时并中断就绪，自动跳过未充满或生效中的战旗',()=>{
+  const run=detailed
   const [sand,cry,charge,flag]=preset().steps
   const combo={enabled:true,steps:[sand,flag,charge,cry]}
   const scarce=run(combo)
@@ -94,6 +97,7 @@ test('穿插效果按完成时刻、持续时间与轮次生效，过期不永�
 })
 
 test('共享魔力、冷却与同一观察期，不计算未完成的动作及越界的沙盘',()=>{
+  const run=detailed
   const combo=preset()
   const short=run(combo,{seconds:2})
   assert.equal(short.rows[1].damage,0)
@@ -122,7 +126,7 @@ test('换装两侧独立重跑同一连招，评分使用整段秒伤，失去�
   near(preview.damage.to,run(combo,{},expected).dps)
   assert.notEqual(preview.damage.percent,0)
   const view=(p,g)=>measures(p,g,items,start.target.level,ratingDefaults)
-  const score=rate(view(p,plan.gear),view(preview.after,gear),preview,{...ratingDefaults,dps:100,defence:0,travel:0})
+  const score=rate(view(p,plan.gear),view(preview.after,gear),preview,{...ratingDefaults,area:0,dps:100,defence:0,travel:0})
   near(score.score,preview.damage.percent)
   const unarmed=assessSwap(start,{})
   assert.equal(unarmed.damage.to,null)
@@ -215,7 +219,7 @@ test('成品评估页可以改连招、切换方案和单技能，不改原始�
   await until(()=>el('.comboStep'))
   el('.comboStep .comboOptions input[type=checkbox]').click()
   await until(()=>value()===run().dps.toFixed(2))
-  assert.equal(el('.damageNumbers div:nth-child(2) strong').textContent,String(Math.round(run().damage*100)/100))
+  assert.equal(el('.damageNumbers div:nth-child(2) strong').textContent,run().area*100+'%')
   click('装备评估')
   await until(()=>el('.comboStrip'))
   assert.equal(el('.ratingContext .ratingPair').textContent,run().dps.toFixed(2))

@@ -7,9 +7,11 @@ import {skills,type Loadout} from './gems.ts'
 import {slots,targets,tryEquip,type Gear,type Item} from './equipment.ts'
 import {at,combat,effectiveLevel,mechanics} from './mechanics.ts'
 import {parseItem} from './parser.ts'
+import {outputGain,percent,weighted} from './output.ts'
+export {percent,weighted}
 
 export const ratingDefaults={
-  dps:50,defence:35,travel:15,oneShot:40,walk:100,dash:0,blink:0,
+  dps:50,area:50,defence:35,travel:15,oneShot:40,walk:100,dash:0,blink:0,
   hit:0,element:'全部' as Element|'全部',avoid:true,attackSkill:''
 }
 export type Preferences=typeof ratingDefaults
@@ -17,7 +19,7 @@ export function preferences(source:unknown){
   const opts={...ratingDefaults}
   if(!source||typeof source!=='object')return opts
   const raw=source as Record<string,unknown>
-  for(const k of ['dps','defence','travel','oneShot','walk','dash','blink','hit'] as const){
+  for(const k of ['dps','area','defence','travel','oneShot','walk','dash','blink','hit'] as const){
     const n=raw[k]
     if(typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=(k==='hit'?1e9:100))opts[k]=n
   }
@@ -115,19 +117,8 @@ export function measures(profile:Profile,gear:Gear,items:Item[],level:number,o:P
   return {survival:survival(profile,items[gear.副手!],level,o),travel:travel(profile,o.attackSkill)}
 }
 type Measures=ReturnType<typeof measures>
-export function percent(from:number,to:number){
-  return from>0&&Number.isFinite(from)&&Number.isFinite(to)?100*(to/from-1):null
-}
-export function weighted(entries:[number|null,number][]){
-  let sum=0,weight=0
-  for(const [value,w] of entries)if(value!=null&&Number.isFinite(value)&&w>0){
-    sum+=value*w
-    weight+=w
-  }
-  return weight?sum/weight:null
-}
-
-export function rate(before:Measures,after:Measures,r:Assessment,o:Preferences){
+type RatingInput={issues:Assessment['issues'],damage?:Pick<NonNullable<Assessment['damage']>,'to'|'percent'|'area'>}
+export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences){
   const a=before.survival,b=after.survival
   const mean=percent(a.mean,b.mean),limit=percent(a.weakest.limit,b.weakest.limit)
   const defence=weighted([[mean,100-o.oneShot],[limit,o.oneShot]])
@@ -138,13 +129,15 @@ export function rate(before:Measures,after:Measures,r:Assessment,o:Preferences){
   const dash=comparable&&left.dash!=null&&right.dash!=null?percent(left.dash,right.dash):null
   const travel=weighted([[walk,o.walk],[dash,o.dash],[blink,o.blink]])
   const dps=r.damage?.percent??null
-  const score=weighted([[dps,o.dps],[defence,o.defence],[travel,o.travel]])
+  const area=r.damage?.area.percent??null
+  const output=outputGain(dps,area,o.area)
+  const score=weighted([[output,o.dps],[defence,o.defence],[travel,o.travel]])
   const lost=b.lines.filter((v,i)=>v.included&&v.limit<a.lines[i].limit-1e-6)
   const lethal=lost.filter(v=>v.limit<=b.hit&&a.lines.find(l=>l.type===v.type)!.limit>a.hit)
-  const missing=(dps==null&&o.dps>0)||(o.travel>0&&(travel==null||dash==null&&o.dash>0||blink==null&&o.blink>0||walk==null&&o.walk>0))
-  const tradeoff=lost.length>0||[dps,defence,travel,mean].some(n=>n!=null&&n< -0.005)
+  const missing=(o.dps>0&&(output==null||dps==null&&o.area<100))||(o.travel>0&&(travel==null||dash==null&&o.dash>0||blink==null&&o.blink>0||walk==null&&o.walk>0))
+  const tradeoff=lost.length>0||[dps,area,defence,travel,mean].some(n=>n!=null&&n< -0.005)
   const verdict=r.issues.length?'暂不可用':score==null||r.damage?.to===null?'资料不足':
     lethal.length?'有一击风险':missing?'部分评分':score< -0.005?'综合下降':tradeoff?'有取舍':
     score>0.005?'推荐换上':'基本持平'
-  return {dps,mean,limit,defence,walk,dash,blink,travel,score,verdict,missing,lost,lethal}
+  return {output,dps,area,mean,limit,defence,walk,dash,blink,travel,score,verdict,missing,lost,lethal}
 }

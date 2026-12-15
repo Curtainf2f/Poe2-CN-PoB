@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {JSDOM} from 'jsdom'
 import {decode,encode,storageKey} from '../src/plans.ts'
-import {saveDisk,refresh,resumeKey,suggestedName} from '../src/saveFiles.ts'
+import {withSettings,saveDisk,refresh,resumeKey,suggestedName} from '../src/saveFiles.ts'
 
 const sample=readFileSync('examples/技能对比示例.json','utf8')
 const other=readFileSync('examples/天赋对比示例.json','utf8')
@@ -36,10 +36,10 @@ test('同名文件写回前检查权限、最新内容，取消和写入中断�
   assert.equal(handle.writes,0)
   handle.permission='granted'
   handle.value=other
-  assert.deepEqual((await refresh(doc)).library,decode(other))
+  assert.deepEqual((await refresh(doc)).library,withSettings(decode(other)))
   handle.queryPermission=async()=>'prompt'
   await assert.rejects(refresh(doc),/授权/)
-  assert.deepEqual((await refresh(doc,true)).library,decode(other))
+  assert.deepEqual((await refresh(doc,true)).library,withSettings(decode(other)))
   handle.queryPermission=async()=>'granted'
   await assert.rejects(saveDisk(edited,'unused',doc),/别处修改/)
   assert.equal(handle.value,other)
@@ -131,7 +131,7 @@ test('文件打开独立于合并，保存写回原件，另存为切换目标�
   assert.match(info(),/未保存/)
   assert.equal(handles.read.value,sample)
   await click('保存')
-  assert.equal(handles.read.value,edited)
+  assert.equal(handles.read.value,encode(withSettings(decode(edited))))
   await click('另存为')
   assert.match(info(),/测试.json/)
   const copy=handles.write=disk('副本.json','')
@@ -164,7 +164,7 @@ test('重新打开恢复上次文件及未保存修改，无法保留句柄时�
   assert.equal(handles.read.writes,0)
   handles.read=selected
   await second.click('保存')
-  assert.equal(selected.value,edited)
+  assert.equal(selected.value,encode(withSettings(decode(edited))))
 })
 
 test('无文件选择器时，浏览器内命名存档可保存、恢复、切回本机并再次打开',async t=>{
@@ -180,4 +180,31 @@ test('无文件选择器时，浏览器内命名存档可保存、恢复、切�
   await again.click('打开存档')
   await again.click('打开')
   assert.equal(again.d.querySelector('#plan').value,'1')
+})
+
+test('仅更改权重和怪物也能保存、恢复草稿，跨浏览器打开以文件为准',async t=>{
+  const handles={read:disk()}
+  const first=await page(t,{handles})
+  await first.click('打开存档')
+  assert.doesNotMatch(first.info(),/未保存/)
+  await first.click('怪物')
+  await first.click('地图首领')
+  assert.match(first.info(),/未保存/)
+  const next=await page(t,{handles,cache:first.snapshot()})
+  assert.match(next.info(),/未保存/)
+  await next.click('保存')
+  assert.equal(decode(handles.read.value).conditions.model,'map')
+  await next.click('评分权重')
+  await next.click('冷却传送')
+  await next.click('应用设置')
+  assert.match(next.info(),/未保存/)
+  await next.click('保存')
+  assert.doesNotMatch(next.info(),/未保存/)
+  assert.equal(JSON.parse(handles.read.value).weights.blink,70)
+  const fresh=await page(t,{handles})
+  await fresh.click('打开存档')
+  await fresh.click('怪物')
+  assert.match(fresh.d.querySelector('.monsterBanner').textContent,/地图首领/)
+  await fresh.click('评分权重')
+  assert.equal(fresh.d.querySelector('[aria-label="冷却回复权重"]').value,'70')
 })

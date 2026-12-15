@@ -1,7 +1,7 @@
 import {at,combat,effectiveLevel,mechanics,qualityStat,skillValue} from './mechanics.ts'
 import {canReserve,skills,socketed,type Link} from './gems.ts'
 import {type character,round} from './character.ts'
-import {monsterDefaults,monsterPower,resolveMonster} from './monster.ts'
+import {bossSettings,monsterDefaults,monsterPower,resolveMonster} from './monster.ts'
 
 export type Profile=ReturnType<typeof character>
 export const ids={blood:'ChannelledBloodiedBladePlayer',earth:'EarthrendPlayer',charged:'ChargedSlashPlayer',
@@ -21,6 +21,21 @@ export function isSkillOption(key:string,v:unknown):key is SkillOption{
   const [kind,id,...rest]=key.split(':')
   return !rest.length&&skills.has(id)&&!Object.values(ids).includes(id)&&typeof v==='number'&&Number.isFinite(v)&&
     (kind==='hits'?v>=0.1&&v<=100:(kind==='more'||kind==='area')&&Number.isInteger(v)&&v>=-99&&v<=500)
+}
+export function readConditions(source:unknown,monster:unknown=source):Conditions{
+  const next={...defaults}
+  if(source&&typeof source==='object'){
+    for(const [key,value] of Object.entries(source)){
+      if(isSkillOption(key,value))next[key]=Number(value)
+      else if(Object.hasOwn(defaults,key)&&typeof value===typeof defaults[key as keyof Conditions]&&
+        (typeof value==='boolean'||Number.isFinite(value)))Object.assign(next,{[key]:value})
+    }
+  }
+  next.rage=clamp(Math.round(next.rage),0,100)
+  next.empowered=clamp(Math.round(next.empowered),0,100)
+  next.dashInterval=clamp(next.dashInterval,0,300)
+  if(next.banner===1)next.simple=false
+  return {...next,...bossSettings(monster)}
 }
 export const factor=(pct:number)=>Math.max(0,1+pct/100)
 export const clamp=(v:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))

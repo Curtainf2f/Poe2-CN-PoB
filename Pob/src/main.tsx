@@ -65,7 +65,8 @@ function App(){
     focus({})
     bump(v=>v+1)
   })
-  const scenario=useBattleState(()=>navigate('monster'),plan,files.target?.token??'local')
+  const scenario=useBattleState(()=>navigate('monster'),plan,files.target?.token??'local',!files.target,
+    state.conditions!,conditions=>set(s=>({...s,conditions})))
   function update(change:Partial<Plan>){
     set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,...change}:p)}))
   }
@@ -119,7 +120,9 @@ function App(){
         evaluate={item=>{inspect({item,source:'装备库'});navigate('rating')}}/>
     }
   }
-  return <Scenario.Provider value={scenario}><RatingProvider loadout={plan.skills}>
+  return <Scenario.Provider value={scenario}><RatingProvider home={!files.target} key={revision} loadout={plan.skills}
+    weights={state.weights!} attackSkill={plan.attackSkill} update={(weights,attackSkill)=>set(s=>({...s,weights,
+      plans:s.plans.map((p,i)=>i===s.active?{...p,attackSkill:attackSkill||undefined}:p)}))}>
     {!files.busy&&<AssistantSync state={state} target={files.target}/>}
     {work?<Workshop initial={work.draft} original={work.original} items={items} plan={plan} cancel={()=>start(null)} save={saveItem}/>:
     <main className={page==='equipment'?'':'treePage'}>

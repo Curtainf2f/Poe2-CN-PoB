@@ -103,7 +103,7 @@ function TargetControls({p,target:t}:{p:Profile,target:Target}){
       </details>
     </div>
     </details>
-    <footer>{saved?'战斗条件由本浏览器的方案共用，连招步骤按方案保存。':'浏览器未能保存，本次设置只在当前页面生效。'}切换首领会重置防御与减益。</footer>
+    <footer>{saved?'当前存档的所有方案共用战斗条件，点击「保存」写入存档。':'浏览器未能保存，本次设置只在当前页面生效。'}切换首领会重置防御与减益。</footer>
   </section>
 }
 

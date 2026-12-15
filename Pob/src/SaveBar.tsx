@@ -19,7 +19,11 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
 
   useEffect(()=>{
     if(!target&&protectedLocal){setCached(false);return}
-    try{remember(target,text);setCached(true)}
+    try{
+      // The unnamed home library already stores these preferences in separate browser keys.
+      remember(target,target?text:encode({...library,weights:undefined,conditions:undefined}))
+      setCached(true)
+    }
     catch{setCached(false)}
   },[target,text,protectedLocal])
   useEffect(()=>{

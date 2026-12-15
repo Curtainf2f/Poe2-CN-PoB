@@ -52,9 +52,9 @@ function load(args:Args,root:string,path:string){
   const current=synced&&decode(synced.library)
   const active=current?.plans[current.active]
   const same=active&&(active.wegame?active.wegame.id===plan.wegame?.id:active.name===plan.name)
-  const weights=preferences(synced?.weights)
-  if(!same)weights.attackSkill=''
-  const c=synced?.conditions??{}
+  const weights=preferences(synced?.weights??library.weights)
+  if(!same)weights.attackSkill=plan.attackSkill??''
+  const c=synced?.conditions??library.conditions??{}
   const extra=Object.fromEntries(Object.entries(c).filter(([key])=>!Object.hasOwn(monsterDefaults,key)))
   const base=conditions({conditions:extra as Record<string,number|boolean>},{...defaults,...bossSettings(c)})
   const settings=conditions(args,base)
@@ -63,7 +63,7 @@ function load(args:Args,root:string,path:string){
   const selected=same&&synced?.skill?groups[synced.skill-1]:undefined
   const focus=selected&&!(settings.simple&&utility(selected.id))?captureFocus(groups,selected,synced!.part-1):undefined
   const info={origin:useDraft?'snapshot':'disk',syncedAt:synced?.time??null,
-    settings:synced?'同步配置':'默认配置',boundFile:useDraft?bound:opened.source.file,
+    settings:synced?'同步配置':library.conditions||library.weights?'存档配置':'默认配置',boundFile:useDraft?bound:opened.source.file,
     originalFile:useDraft?snap.file:undefined,conditions:settings,weights:preferences({...weights,...args.weights}),
     focus,combo,plans:library.plans.map(p=>p.name)}
   return {opened,info,original:useDraft?snap.original:opened.revision}

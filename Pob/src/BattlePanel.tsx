@@ -3,8 +3,8 @@ import {defaultCombo,readCombo,type Combo} from './comboSteps'
 import {captureFocus,restoreFocus,type Focus} from './encounter'
 import type {Plan} from './plans'
 import {battle} from './battle'
-import {clamp,defaults,enemy,ids,isSkillOption,row,type Conditions,type Profile} from './battleRules'
-import {bossSettings,monsterKey,monsterSettings} from './monster'
+import {clamp,defaults,enemy,ids,row,type Conditions,type Profile} from './battleRules'
+import {monsterKey,monsterSettings} from './monster'
 import {areaText} from './output'
 import {combat} from './mechanics'
 import {round} from './character'
@@ -25,22 +25,7 @@ function readSettings<T>(key:string):Record<string,T>{
   }catch{}
   return {}
 }
-export function useBattleState(open:()=>void,plan:Plan,documentKey:string){
-  const [c,set]=useState(()=>{
-    try{
-      const saved=readSettings<unknown>(battleKey),next={...defaults}
-      for(const [k,v] of Object.entries(defaults)){
-        if(v!==null&&typeof saved[k]===typeof v)Object.assign(next,{[k]:saved[k]})
-      }
-      for(const [k,v] of Object.entries(saved))if(isSkillOption(k,v))next[k]=Number(v)
-      next.rage=clamp(Math.round(next.rage),0,100)
-      next.empowered=clamp(Math.round(next.empowered),0,100)
-      next.dashInterval=clamp(next.dashInterval,0,300)
-      if(next.banner===1)next.simple=false
-      return {...next,...bossSettings(JSON.parse(localStorage.getItem(monsterKey)??'null'))}
-    }
-    catch{return defaults}
-  })
+export function useBattleState(open:()=>void,plan:Plan,documentKey:string,home:boolean,c:Conditions,update:(c:Conditions)=>void){
   const [saved,mark]=useState(true)
   const [selections,pick]=useState(()=>readSettings<Focus>(focusKey))
   const key=JSON.stringify([documentKey,plan.wegame?.id??plan.name])
@@ -66,8 +51,8 @@ export function useBattleState(open:()=>void,plan:Plan,documentKey:string){
     try{localStorage.setItem(focusKey,JSON.stringify(recent))}catch{mark(false)}
   }
   function change(next:Conditions){
-    set(next)
-    try{localStorage.setItem(monsterKey,JSON.stringify(monsterSettings(next)));localStorage.setItem(battleKey,JSON.stringify(next));mark(true)}
+    update(next)
+    if(home)try{localStorage.setItem(monsterKey,JSON.stringify(monsterSettings(next)));localStorage.setItem(battleKey,JSON.stringify(next));mark(true)}
     catch{mark(false)}
   }
   return {planKey:key,c,change,saved,...focused,select,open,combo,setCombo,comboSaved}

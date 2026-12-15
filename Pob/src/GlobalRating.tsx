@@ -7,71 +7,28 @@ import {resolveMonster} from './monster'
 import {movementSkills,preferences,ratingDefaults,type Preferences} from './rating'
 import './globalRating.css'
 
-const key='pob.cn.rating.2'
-const legacy='pob.cn.rating.1.'
-type Stored=Omit<Preferences,'attackSkill'>&{attackSkills:Record<string,string>}
-function read(k:string){
-  try{
-    const value=JSON.parse(localStorage.getItem(k)??'null')
-    if(value&&typeof value==='object'&&!Array.isArray(value))return value
-  }catch{}
-}
-function load(planKey:string){
-  const saved=read(key)
-  let old
-  if(!saved){
-    old=read(legacy+planKey)
-    // The active build may have never been rated. Keep an existing custom
-    // preset in that case, without copying its skill selection to this build.
-    if(!old)try{
-      for(const k of Object.keys(localStorage).sort()){
-        if(k.startsWith(legacy)&&(old=read(k)))break
-      }
-    }catch{}
-  }
-  const {attackSkill,...shared}=preferences(saved??old)
-  const attackSkills:Record<string,string>={}
-  for(const [id,value] of Object.entries(saved?.attackSkills??{})){
-    if(id.startsWith('[')&&typeof value==='string')attackSkills[id]=value
-  }
-  return {value:{...shared,attackSkills},migrate:!!old}
-}
+import type {Weights} from './plans'
 
+const key='pob.cn.rating.2'
 const Rating=createContext({opts:ratingDefaults,open:()=>{},setArea:(_area:number)=>{},failed:false})
 export const useRating=()=>useContext(Rating)
 
-export function RatingProvider({children,loadout}:{children:ReactNode,loadout?:Loadout}){
+export function RatingProvider({children,loadout,home,weights,attackSkill='',update}:{
+  children:ReactNode,home:boolean,loadout?:Loadout,weights:Weights,attackSkill?:string,update:(weights:Weights,attackSkill:string)=>void
+}){
   const {planKey,c}=useContext(Scenario)
-  const [initial]=useState(()=>load(planKey))
-  const [saved,set]=useState<Stored>(initial.value)
   const [failed,fail]=useState(false)
   const [editing,edit]=useState(false)
-  const opts=useMemo(()=>{
-    const {attackSkills,...shared}=saved
-    const attackSkill=attackSkills[planKey]??preferences(read(legacy+planKey)).attackSkill
-    return {...shared,attackSkill}
-  },[saved,planKey])
-  function persist(value:Stored){
-    try{localStorage.setItem(key,JSON.stringify(value));fail(false)}catch{fail(true)}
-  }
-  useEffect(()=>{
-    if(initial.migrate)persist(initial.value)
-  },[initial])
-  useEffect(()=>{
-    function sync(event:StorageEvent){
-      if(event.key!==key&&event.key!==null)return
-      set(load(planKey).value)
-      fail(false)
-    }
-    window.addEventListener('storage',sync)
-    return ()=>window.removeEventListener('storage',sync)
-  },[planKey])
+  const opts=useMemo(()=>({...weights,attackSkill}),[weights,attackSkill])
   function apply(next:Preferences){
     const {attackSkill,...shared}=preferences(next)
-    const attackSkills=attackSkill===opts.attackSkill?saved.attackSkills:{...saved.attackSkills,[planKey]:attackSkill}
-    const value={...shared,attackSkills}
-    set(value)
-    persist(value)
+    update(shared,attackSkill)
+    if(home)try{
+      let saved
+      try{saved=JSON.parse(localStorage.getItem(key)??'null')}catch{}
+      localStorage.setItem(key,JSON.stringify({...shared,attackSkills:{...saved?.attackSkills,[planKey]:attackSkill}}))
+      fail(false)
+    }catch{fail(true)}
     edit(false)
   }
   return <Rating.Provider value={{opts,failed,open:()=>edit(true),setArea:area=>apply({...opts,area})}}>
@@ -149,7 +106,7 @@ function Settings({hit,loadout,apply,close}:{hit:number,loadout:Loadout,apply:(o
         <button type="button" aria-label="关闭评分权重" onClick={close}>×</button>
       </div>
       <div className="weightBody">
-        <small>同一浏览器入口下，所有存档和方案的装备评估、天赋树综合推荐共用这些设置。</small>
+        <small>当前存档的所有方案共用评分权重，点击「保存」写入存档。</small>
         <Ratio o={o}/>
         {axes.map(([k,name])=>slider(k,name))}
         {total?<small>按比例加权，无需凑足 100。无法计算的分项不参与评分。</small>:<em role="alert">请至少设置一项正权重。</em>}

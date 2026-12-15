@@ -1,4 +1,37 @@
-import {decode,encode,storageKey,type Library} from './plans.ts'
+import {decode,encode,storageKey,readWeights,type Library,type Plan} from './plans.ts'
+import {readConditions} from './battleRules.ts'
+import {monsterKey} from './monster.ts'
+
+function read(k:string){
+  try{
+    const value=JSON.parse(localStorage.getItem(k)??'null')
+    if(value&&typeof value==='object'&&!Array.isArray(value))return value
+  }catch{}
+}
+export function withSettings(library:Library,token='local'):Library{
+  if(library.weights&&library.conditions)return library
+  const key='pob.cn.rating.2',legacy='pob.cn.rating.1.'
+  const id=(plan:Plan)=>JSON.stringify([token,plan.wegame?.id??plan.name])
+  const planKey=id(library.plans[library.active])
+  const saved=read(key)
+  let old
+  if(!saved){
+    old=read(legacy+planKey)
+    // The active build may have never been rated. Keep an existing custom
+    // preset in that case, without copying its skill selection to this build.
+    if(!old)try{
+      for(const k of Object.keys(localStorage).sort()){
+        if(k.startsWith(legacy)&&(old=read(k)))break
+      }
+    }catch{}
+  }
+  const plans=library.weights?library.plans:library.plans.map(plan=>{
+    const attackSkill=plan.attackSkill??saved?.attackSkills?.[id(plan)]??read(legacy+id(plan))?.attackSkill
+    return typeof attackSkill==='string'&&attackSkill?{...plan,attackSkill}:plan
+  })
+  return {...library,plans,weights:library.weights??readWeights(saved??old),
+    conditions:library.conditions??readConditions(read('pob.cn.battle.1'),read(monsterKey))}
+}
 
 export const resumeKey='pob.cn.lastFile.1'
 const slotPrefix='pob.cn.save.1.'
@@ -22,18 +55,19 @@ export const conflictText='存档已在别处修改。为避免覆盖，请另�
 export function localSession(fallback:()=>Library):Session{
   try{
     const saved=localStorage.getItem(storageKey)
-    if(saved!==null) return {library:decode(saved)}
+    if(saved!==null) return {library:withSettings(decode(saved))}
     const legacy=localStorage.getItem('pob.cn.gear.1')
-    if(legacy!==null) return {library:decode(legacy,true)}
+    if(legacy!==null) return {library:withSettings(decode(legacy,true))}
   }catch{
-    return {library:fallback(),protected:true,notice:'本机方案库无法读取，已保留原数据。可另存为新存档。'}
+    return {library:withSettings(fallback()),protected:true,notice:'本机方案库无法读取，已保留原数据。可另存为新存档。'}
   }
-  return {library:fallback()}
+  return {library:withSettings(fallback())}
 }
 
 function fromText(name:string,original:string,handle?:Handle):Session{
-  const library=decode(original)
-  const target:Target={name,kind:handle?'file':'slot',original,canonical:encode(library),handle,token:handle?crypto.randomUUID():name}
+  const token=handle?crypto.randomUUID():name
+  const library=withSettings(decode(original),token)
+  const target:Target={name,kind:handle?'file':'slot',original,canonical:encode(library),handle,token}
   return {library,target}
 }
 
@@ -45,8 +79,8 @@ export function restore(fallback:()=>Library):Session{
       const {name,kind,token,original,draft}=JSON.parse(cached)
       if(!name||typeof name!=='string'||!token||typeof token!=='string'||!['file','slot'].includes(kind)||
         typeof original!=='string'||(draft!==undefined&&typeof draft!=='string')) throw Error()
-      const library=decode(original)
-      return {library:draft===undefined?library:decode(draft),target:{name,kind,token,original,canonical:encode(library)}}
+      const library=withSettings(decode(original),token)
+      return {library:draft===undefined?library:withSettings(decode(draft),token),target:{name,kind,token,original,canonical:encode(library)}}
     }
   }catch{
     return {...localSession(fallback),notice:'上次的存档缓存无法读取，已保留缓存。可用「打开存档」重新选择。'}
@@ -102,7 +136,7 @@ export async function refresh(target:Target,ask=false){
   }
   if(original===null) throw new SaveIssue('未找到原存档，已恢复缓存。请另存为。')
   if(original===target.original) return
-  const library=decode(original)
+  const library=withSettings(decode(original),target.token)
   return {library,target:{...target,original,canonical:encode(library)}}
 }
 

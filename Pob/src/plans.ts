@@ -6,8 +6,16 @@ import {readRoute,treeVersion,type Route} from './passives.ts'
 
 import {canReserve,emptyLoadout,readLoadout,type Loadout} from './gems.ts'
 
-export type Plan={name:string,gear:Gear,route?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
-export type Library={items:Item[],plans:Plan[],active:number}
+import {preferences,type Preferences} from './rating.ts'
+import {readConditions,type Conditions} from './battleRules.ts'
+
+export type Weights=Omit<Preferences,'attackSkill'>
+export function readWeights(source:unknown){
+  const {attackSkill,...weights}=preferences(source)
+  return weights
+}
+export type Plan={attackSkill?:string,name:string,gear:Gear,route?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
+export type Library={items:Item[],plans:Plan[],active:number,weights?:Weights,conditions?:Conditions}
 export const storageKey='pob.cn.plans.1'
 
 export function removeItem(state:Library,id:number):Library{
@@ -42,14 +50,16 @@ export function unique(plans:Plan[],base:string){
   return name
 }
 
-export function encode({items,plans,active}:Library){
+export function encode({items,plans,active,weights,conditions}:Library){
+  // Keep the serialized order stable when the selection was added after skills.
+  plans=plans.map(({attackSkill,...plan})=>({...plan,attackSkill}))
   const routes=plans.some(p=>p.route)
   const skills=plans.some(p=>p.skills)
   const linked=plans.some(p=>p.wegame)
   const campaign=plans.some(p=>p.campaign)||linked
-  if(!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active})
+  if(!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,weights,conditions})
   return JSON.stringify({format:'pob-cn',version:linked?6:campaign?5:skills?4:routes?3:2,
-    entries:items.map(({raw,simulation,locked})=>({raw,simulation,locked})),plans,active})
+    entries:items.map(({raw,simulation,locked})=>({raw,simulation,locked})),plans,active,weights,conditions})
 }
 
 function invalid():never { throw new Error('方案文件不完整、版本不支持或装备槽位无效。') }
@@ -124,6 +134,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       roles.add(w.id)
     }
     const plan:Plan={name:p.name.trim(),gear}
+    if(typeof p.attackSkill==='string'&&p.attackSkill)plan.attackSkill=p.attackSkill
     if(p.previousFor!==undefined){
       const id=p.previousFor
       if(version<6||w||typeof id!=='string'||!id.trim()||id.length>256||histories.has(id))invalid()
@@ -162,7 +173,9 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   if(!checked.length)throw new SnapshotMismatch('没有可恢复的方案，版本或条目不兼容 · '+report?.skipped.join('、'))
   // A partial recovery may have skipped the linked character.
   for(const p of checked)if(p.previousFor&&!checked.some(q=>q.wegame?.id===p.previousFor))delete p.previousFor
-  return {items,plans:checked,active:selected}
+  return {items,plans:checked,active:selected,
+    ...(data.weights?{weights:readWeights(data.weights)}:{}),
+    ...(data.conditions?{conditions:readConditions(data.conditions)}:{})}
 }
 export function decode(text:string,legacy=false):Library{
   return readLibrary(text,legacy)
@@ -206,7 +219,7 @@ export function merge(state:Library,incoming:Library):Library{
     if(plan.previousFor&&state.plans.some(p=>p.wegame?.id===plan.previousFor))delete added.previousFor
     plans.push(added)
   }
-  return {items,plans,active:state.plans.length+incoming.active}
+  return {...state,items,plans,active:state.plans.length+incoming.active}
 }
 
 type ReadStatus={gear:boolean,route:boolean,groups:boolean,spirit:boolean}
@@ -272,6 +285,6 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     plans[previous<0?plans.length:previous]={...snapshot,name,previousFor:w.id}
     notes.push('更新前的配置已保留为「'+name+'」')
   }
-  const library={items:next.items,plans,active:target}
+  const library={...state,items:next.items,plans,active:target}
   return {library,updated:true,notes}
 }

@@ -1,3 +1,4 @@
+import {localService as local,staticLabel} from './runtime'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import type {Item} from './equipment'
@@ -6,7 +7,6 @@ import {readCandidate} from './rating'
 export type Candidate={item:Item,source:'装备库'|'手动粘贴'|'游戏复制',at?:number}
 export type Inspect=(s?:Candidate)=>void
 export const titleOf=(it:Item)=>[it.name,it.base].filter(Boolean).join(' · ')
-const local=location.protocol==='http:'&&location.hostname==='127.0.0.1'
 
 async function stream(signal:AbortSignal,ready:()=>void,receive:(item:Item)=>void){
   const response=await fetch('/api/gear-stream',{method:'POST',signal,credentials:'omit',
@@ -97,8 +97,8 @@ export function ItemInput({items,id,inspect,children}:{items:Item[],id:number,in
   },[inspect])
 
   return <section className="ratingInput">
-    <nav><h2>实时反馈</h2><span className={ready?'liveOn':'liveOff'}>{ready?'监听中':listening?'连接中':local?'未监听':'离线版'}</span>
-      <FeedbackWindow><small className={ready?'liveOn':'liveOff'}>{ready?'监听中':local?'未监听':'离线版'}</small>{children}</FeedbackWindow>
+    <nav><h2>实时反馈</h2><span className={ready?'liveOn':'liveOff'}>{ready?'监听中':listening?'连接中':local?'未监听':staticLabel}</span>
+      <FeedbackWindow><small className={ready?'liveOn':'liveOff'}>{ready?'监听中':local?'未监听':staticLabel}</small>{children}</FeedbackWindow>
     </nav>
     <div className="ratingPad">
       {local?<><button className={listening?'':'primary'} onClick={()=>{mark(false);set(!listening);warn('')}}>

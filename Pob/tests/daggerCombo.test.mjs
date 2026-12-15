@@ -27,7 +27,7 @@ function fixture(ids=[blade,shroud,knives,assault,edge]){
     ...makeStep(groups,g),repeat:g.id===knives?2:1,
     ...([assault,viper].includes(g.id)?{untilReady:shroud}:{})
   }))})
-  const run=(options={},combo=preset(),p=character(l))=>simulateCombo(p,{...defaults,...options},combo)
+  const run=(options={},combo=preset(),p=character(l))=>simulateCombo(p,{...defaults,...options},combo,options.seconds?'window':'rounds')
   return {l,plan,groups,byId,preset,run}
 }
 
@@ -87,13 +87,13 @@ test('幽影只让下一次破潜攻击伏击，普通段接末击，渐入佳�
   assert.match(base.timeline[5].label,/第 1 击/)
   assert.match(base.timeline[6].label,/第 2 击/)
   assert.match(base.timeline[7].label,/末击.*冲刺 ×3/)
-  const manual={...defaults,ambush:true,stealth:true,stealthBroken:true,highAlert:true}
-  assert.equal(run(manual,preset(),withPassives(character(l),manual)).damage,base.damage)
+  const manual={ambush:true,stealth:true,stealthBroken:true,highAlert:true}
+  assert.equal(run(manual,preset(),withPassives(character(l),{...defaults,...manual})).damage,base.damage)
   byId(assault).supports=['SupportCrescendoPlayer']
   const extra=run()
   assert.match(extra.timeline[5].label,/追加末击/)
   assert.doesNotMatch(extra.timeline[5].label,/伏击/)
-  assert.equal(extra.timeline.filter(e=>e.label.includes('伏击')).length,1)
+  assert.equal(extra.timeline.filter(e=>e.round===1&&e.label.includes('伏击')).length,1)
   const one=preset()
   one.steps[3].shadeHits=1
   const limited=run({},one)
@@ -104,7 +104,7 @@ test('幽影只让下一次破潜攻击伏击，普通段接末击，渐入佳�
 
 test('潜行匕首不直接击中，拔除时计入混沌抗性与爆炸，锯齿锋刃只加后续攻击',()=>{
   const {l,byId,run}=fixture()
-  const common={evasion:0,armour:0}
+  const common={evasion:0,armour:0,rounds:1}
   assert.equal(battle(byId(knives),character(l),defaults,1).base,undefined)
   const full=run(common)
   const before=run({...common,seconds:full.timeline[3].end})

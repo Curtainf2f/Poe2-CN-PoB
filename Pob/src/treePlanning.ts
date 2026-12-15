@@ -136,7 +136,7 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     if(weights.attackSkill&&!travel.chosen)notes.push('原位移组已变更，暂按通用攻速估算。')
   }
   if(!library.plans[library.active].skills)notes.push('未设置角色等级，沿用默认基础属性，暂不判断穿戴需求。')
-  const common={action,goal,weights,sort,mode:effective,target:{name:target.name,level:target.level},seconds:c.seconds,
+  const common={action,goal,weights,sort,mode:effective,target:{name:target.name,level:target.level},seconds:start.rotation?.seconds??c.seconds,
     skill,gaps,checkGear:!!start.plan.skills,budget,notes}
   if(removing){
     if(budget.over)notes.push('原路线已超预算，退点后请核对剩余占用。')

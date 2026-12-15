@@ -19,7 +19,7 @@ import {buildInput,groupInfo,listSaves,omissions,openSave,stats} from './saves.t
 const named=bosses.map(b=>({key:b.key,name:b.stage+' · '+bossName(b),level:b.level}))
 const ranges:Record<string,number[]>={
   ...Object.fromEntries(passiveCounters.map(k=>[k,[0,1000]])),
-  seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
+  rounds:[1,300],seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
   projectiles:[0,100],disks:[0,3],contact:[0,100],driver:[0,1000],banner:[0,2],glory:[0,100],
   fireInterval:[0,300],extraMana:[0,10000],rage:[0,100],empowered:[0,100],dashInterval:[0,300]
 }
@@ -46,7 +46,7 @@ export const scenario={
   ...buildInput,skill:numberOrName.optional().describe('技能组编号、名称或 ID。若省略会标明默认选中的输出技能'),
   part:numberOrName.optional().describe('形态名称或编号，从 1 开始，须指定 skill'),
   target:name.optional().describe('默认同级首领。命名首领用 key 或唯一名称，如「剧情 亚曼拉」'),
-  conditions:z.record(z.string(),z.union([z.boolean(),z.number()])).optional().describe('只传要覆盖的项，默认魔力充足，manaLimited=true 计入缺蓝。可设 seconds、distance、moving、parry，完整列表见 pob_list')
+  conditions:z.record(z.string(),z.union([z.boolean(),z.number()])).optional().describe('只传要覆盖的项，默认魔力充足，manaLimited=true 计入缺蓝。连招设 rounds，单技能设 seconds，可设 distance、moving、parry，完整列表见 pob_list')
 }
 type Options=z.infer<z.ZodObject<typeof scenario>>
 const every=z.int().min(1).max(20).optional()
@@ -119,7 +119,7 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
       })}
     }
   }
-  const start=baseline(library.items,plan,c,g,choice,undefined,combo,purpose?'cycles':'window')
+  const start=baseline(library.items,plan,c,g,choice,undefined,combo,purpose?'cycles':'rounds')
   if(start.rotation?.error)throw Error(start.rotation.error)
   const {target:t,before,active}=start
   if(g&&(active?.g!==g||active.selected!==choice))
@@ -141,7 +141,7 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
     ignored:active.sim.base!.hit.ignored,dps:active.sim.total}:null,
     target:{name:t.name,key:t.boss?.key,stage:t.stage,level:t.level,armour:t.armour,evasion:t.evasion,
       resist:t.resist,life:t.life,shield:t.shield},
-    conditions:combo?{...settings,swapSeconds:c.swapSeconds,glory:c.simple?undefined:c.glory,projectiles:c.projectiles,stance:c.stance,
+    conditions:combo?{...settings,seconds:start.rotation?.seconds,rounds:c.rounds,swapSeconds:c.swapSeconds,glory:c.simple?undefined:c.glory,projectiles:c.projectiles,stance:c.stance,
       banner:c.simple?c.banner:undefined,intimidate:c.simple?c.intimidate:undefined,skipCooldown:undefined,frenzy:undefined,hold:undefined}:settings,
     combo:start.rotation&&{dps:start.rotation.dps,cycle:start.rotation.cycle,steps:start.rotation.rows.map((row,i)=>{
       const {skill,enabled,...options}=combo!.steps[i]

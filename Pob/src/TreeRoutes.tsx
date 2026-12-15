@@ -284,7 +284,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
       <section className="inspector routeInspector" ref={inspector}>
         <div className="routeContext">
           <strong>{skill?(skill.index<0?'':'#'+(skill.index+1)+' ')+skill.name+' · '+skill.part:'仅比较属性'}</strong>
-          <small>{groups[result.mode]} · {target.name} Lv.{target.level} · {result.seconds} 秒 · {c.distance} 米</small>
+          <small>{groups[result.mode]} · {target.name} Lv.{target.level} · {round(result.seconds)} 秒 · {c.distance} 米</small>
           <small>沿用「战斗设置」 · 范围 {weights.area}% · 首领秒伤 {100-weights.area}%</small>
           {manual&&targets.length>routes.length&&<button onClick={()=>{setTargets(routes.map(r=>r.id));choose()}}>移除不可达目标</button>}
           {!valid&&<em role="alert">{validHorizon?'请输入 '+min+' 到 999 的整数。':'远期上限应为 1 到 999 的整数。'}</em>}

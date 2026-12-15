@@ -50,7 +50,7 @@ export function ComboEditor({groups}:{groups:Link[]}){
   const visible=steps.flatMap((s,i)=>c.simple&&utility(s.skill?.id)?[]:[i])
   return <div className="comboEdit">
     <div className="comboOptions">
-      <NumberField k="seconds" title="观察秒数" min={1} max={300}/>
+      <NumberField k="rounds" title="循环次数" min={1} max={300}/>
       {visible.some(i=>steps[i].enabled&&resolveStep(groups,steps[i]).mode)&&<NumberField k="swapSeconds" title="每次切换武器组（秒）" min={0} max={10} step={0.01}/>}
       {!c.simple&&has(ids.banner)&&<NumberField k="glory" title="初始荣耀" min={0} max={100}/>}
       {has(ids.charged)&&<NumberField k="projectiles" title="主目标投射物" min={0} max={100}/>}
@@ -122,7 +122,7 @@ export function ComboEditor({groups}:{groups:Link[]}){
       <option value="" disabled>{steps.length>=maxSteps?'已达 16 步上限':'＋ 添加技能或增减益'}</option>
       {choices()}
     </select><button onClick={()=>write(preset.steps)}>恢复默认顺序</button></div>
-    <small>从第 1 轮开始循环。每 2 轮使用表示第 1、3、5 轮尝试施放。同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
+    <small>按顺序执行一遍启用的步骤算一轮，连续次数在轮内完成。每 2 轮使用表示第 1、3、5 轮尝试施放。同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
     <small>限定武器组的技能会自动切组，优先于步骤设置。跟随方案时使用顶部选中的武器组。切换耗时默认 0，可按实测填写。</small>
     <small>顺序按方案保存。{c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。'}</small>
     {!comboSaved&&<em>本机保存失败，这次修改只在当前页面有效。</em>}
@@ -148,7 +148,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
     ...(after?.notes??[]).filter(s=>!before?.notes.includes(s)).map(s=>'试穿后 · '+s)]
   return <section className="comboPanel">
     {!compact&&<nav><h2>输出循环</h2><small>{before?.cycle?'预热 '+before.cycle.warmup+' 轮 · 统计 '+before.cycle.rounds+' 个完整循环':
-      (combo.enabled?'技能连招':'单技能')+' · '+c.seconds+' 秒'}</small></nav>}
+      combo.enabled?'技能连招 · '+c.rounds+' 轮':'单技能 · '+c.seconds+' 秒'}</small></nav>}
     {before&&<>
       {!compact&&<div className="comboStrip">
         {before.rows.map((r,i)=>{
@@ -181,7 +181,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
         {usable&&<div className="ratingModes"><button aria-pressed={!trial} onClick={()=>showTrial(false)}>当前顺序</button>
           <button aria-pressed={trial} onClick={()=>showTrial(true)}>试穿后顺序</button></div>}
         <Timeline result={trial&&usable?usable:before}/>
-        <small>按动作开始时的攻速和增益估算，完成时结算击中。{c.simple?'战旗和威吓在「战斗设置」中设置。':'荣耀按期望值计算。'}沙盘按间隔结算。{before.cycle?'时间从预热结束起算，保留预热积累的状态。':'观察期末未完成的动作不计伤害。'}</small>
+        <small>按动作开始时的攻速和增益估算，完成时结算击中。{c.simple?'战旗和威吓在「战斗设置」中设置。':'荣耀按期望值计算。'}沙盘按间隔结算。{before.cycle?.warmup?'时间从预热结束起算，保留预热积累的状态。':'统计到最后一轮动作结束，之后的持续伤害不计入。'}</small>
       </details>
     </>}
   </section>

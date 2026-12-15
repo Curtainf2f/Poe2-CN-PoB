@@ -22,7 +22,7 @@ node Pob/pob.mjs trade '{"slot":"鞋子","minTravelGain":0,"noLethal":true,"limi
 
 - 先用 `pob_context` 核对同步时间和选择。搜索沿用同一草稿、技能形态或连招、武器组、目标、条件和全局权重。显式 `file` 读取磁盘。可以用 `skill` 和 `part` 或 `combo` 指定输出。`mode` 仍表示武器组。
 - 所有部位默认按综合提升 `goal:"score"` 排名，包括主、副手。`weights.attackSpeedAffix` 控制攻速词条的综合评分贡献，100 默认，200 加倍。设为 0 时，市集跳过攻速加权和自动 DPS 排序、下限，综合和单项排名均忽略攻速词条。基础攻速保留，其他属性带来提升的装备仍可入榜。单项排名采用调整后的秒伤时，原始秒伤见 `actualDps`。手填 `floors` 仍按市集面板筛选。
-- 使用连招时，`trade`、`swap` 和 `upgrades` 各自预热 2 轮，再按连续 10 轮的总伤害除以实际总耗时计算换装秒伤。用 `cycle.averageDamage` 和 `cycle.averageSeconds` 核对平均每轮伤害和耗时。`trade` 的当前与候选分别见 `cycle` 和 `rows[].cycle`，试穿见 `combo.cycle` 和 `results[].damage.cycle`。需要固定时间的爆发时使用 `battle`。
+- 使用连招时，`trade`、`swap` 和 `upgrades` 各自预热 2 轮，再按指定轮数的总伤害除以实际总耗时计算换装秒伤。用 `cycle.averageDamage` 和 `cycle.averageSeconds` 核对平均每轮伤害和耗时。`trade` 的当前与候选分别见 `cycle` 和 `rows[].cycle`，试穿见 `combo.cycle` 和 `results[].damage.cycle`。`battle` 从首轮开始统计。`conditions.rounds` 指整套连招的循环次数，默认 10，取 1 至 300 的整数。`conditions.seconds` 用于单技能。
 - 网页按部位保存的市集设置不向 MCP 同步。用 `affixWeights` 指定词条倍率，0 为归零，1 为原值，上限 10。返回的 `preference` 为调整排序后的偏好分。用 `excludeAffixes` 排除含任一指定词条的候选。可用「攻速」、词条原名或市集编号，同一属性各来源共用设置。前往藏身处仅可在网页手动点击。
 - `action` 默认 `search`。用 `status` 查看连接、交易区和通货，用 `preview` 离线预览查询和链接。自适应模式只能提前确定第一轮。默认交易区取国服列表第一项，失联回退至标明日期的快照。使用专家区、永久区时请显式传 `league`。
 - 默认限 1 崇高石、立即购买、非传奇、当前等级。`currency` 支持中文名或编号，`price:null` 不限价。`weaponType` 指定主副手类型，`base` 限定所有轮次的中文基底，`floors` 指定市集面板下限，例如 `{"dps":130,"pdps":75}`。最终逐件检查整套穿戴需求。
@@ -97,7 +97,7 @@ node Pob/pob.mjs help swap
 
 ```powershell
 node Pob/pob.mjs items '{"file":"Pob/examples/双持测试.json","query":"戒指"}'
-node Pob/pob.mjs battle '{"file":"Pob/examples/双持测试.json","combo":true,"conditions":{"simple":false,"seconds":30,"glory":100}}'
+node Pob/pob.mjs battle '{"file":"Pob/examples/双持测试.json","combo":true,"conditions":{"simple":false,"rounds":30,"glory":100}}'
 node Pob/pob.mjs battle '{"file":"Pob/examples/双持测试.json","combo":true,"conditions":{"banner":2,"intimidate":true,"rageEnabled":true,"rage":15}}'
 node Pob/pob.mjs gains '{"file":"Pob/examples/双持测试.json","combo":true,"weights":{"area":30},"limit":5}'
 node Pob/pob.mjs swap '{"file":"Pob/examples/双持测试.json","item":4,"slot":"左戒","combo":[6,4,3,2]}'

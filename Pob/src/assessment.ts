@@ -16,7 +16,7 @@ function profile(items:Item[],plan:Plan,mode?:1|2){
 }
 
 // The character panel and equipment trials use the same main-target rotation.
-export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?:Combo,timing:ComboTiming='window'){
+export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?:Combo,timing:ComboTiming='rounds'){
   const rotation=combo?.enabled?simulateCombo(p,c,combo,timing):undefined
   const {active,notice,results}=rotation?{active:undefined,notice:rotation.error,results:[]}:encounter(p,c,group,choice)
   const dps=rotation?rotation.dps:active?.sim.total??null
@@ -40,7 +40,7 @@ export function compareDamage(current:ReturnType<typeof damagePreview>,other:Pro
 }
 
 // Reuse the same target, rotation and baseline across all legal destinations.
-export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:1|2,combo?:Combo,timing:ComboTiming='window'){
+export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:1|2,combo?:Combo,timing:ComboTiming='rounds'){
   const before=withPassives(profile(items,plan,mode),c)
   return {items,plan,before,...damagePreview(before,c,group,choice,combo,timing)}
 }

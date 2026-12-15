@@ -213,7 +213,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         {!!(c.extraPhysical||c.lessDamage)&&<small>额外物理减免 {c.extraPhysical}% · 承伤总降 {c.lessDamage}%</small>}
       </div>
       {rotation?<div className="monsterCombo">
-        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.mode?r.name+' '+weaponLabel(r.mode):r.name).join(' → ')}</h4><small>{c.seconds} 秒</small></div>
+        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.mode?r.name+' '+weaponLabel(r.mode):r.name).join(' → ')}</h4><small>{c.rounds} 轮{!rotation.error&&' · '+fmt(rotation.seconds)+' 秒'}</small></div>
         {rotation.error&&<footer role="alert">{rotation.error}</footer>}
         <div className="comboPanel" role="group" aria-label="技能连招设置"><ComboEditor groups={p.loadout.groups}/></div>
         {!rotation.error&&<ComboPanel before={rotation} compact/>}

@@ -19,7 +19,7 @@ const library=decode(readFileSync('examples/双持测试.json','utf8'))
 const {items,plans,active}=library,plan=plans[active]
 const p=character(library),groups=p.loadout.groups
 const preset=()=>defaultCombo(groups)
-const run=(combo=preset(),c={},profile=p)=>simulateCombo(profile,{...defaults,...c},combo)
+const run=(combo=preset(),c={},profile=p)=>simulateCombo(profile,{...defaults,...c},combo,c.seconds?'window':'rounds')
 const detailed=(combo,c,profile)=>run(combo,{simple:false,grade:0,...c},profile)
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
 const command=(tool,options)=>tool.run(tool.inputSchema.parse({file,...options}))
@@ -34,11 +34,11 @@ test('沙暴斩长按经威吓保留就绪，触发震波和回旋，第二次�
   const [sand,cry,charged,banner]=result.rows
   assert.ok(sand.casts>=charged.casts&&charged.casts>1)
   assert.equal(charged.spins,charged.casts)
-  assert.equal(cry.empowered,1)
+  assert.equal(cry.empowered,2)
   assert.ok(cry.damage>0&&cry.skipped>0)
   assert.equal(banner.casts,0)
   assert.match(result.notes.join(' '),/荣耀未满/)
-  near(result.rows.reduce((n,r)=>n+r.damage,0),result.dps*10)
+  near(result.rows.reduce((n,r)=>n+r.damage,0),result.dps*result.seconds)
   combo.steps[2].repeat=2
   assert.match(run(combo).timeline[3].label,/基本/)
   combo.steps[0].hold=false
@@ -61,11 +61,11 @@ test('荣耀按击中累计，插旗耗时并中断就绪，自动跳过未充�
   const full=run(combo,{glory:100})
   assert.equal(full.rows[1].casts,1)
   near(full.rows[1].elapsed,0.5)
-  near(full.rows[1].uptime,10-full.timeline[1].end)
+  near(full.rows[1].uptime,Math.min(10,full.seconds-full.timeline[1].end))
   assert.match(full.timeline[2].label,/基本/)
   assert.equal(full.timeline[1].glory,0)
   assert.ok(full.rows[1].skipped>0)
-  assert.equal(run(combo,{targets:80}).rows[1].casts,1)
+  assert.equal(run(combo,{targets:80}).rows[1].casts,2)
   const unavailable=run(combo,{glory:100},{...p,spirit:{...p.spirit,left:-1}})
   assert.equal(unavailable.rows[1].casts,0)
   assert.match(unavailable.notes.join(' '),/精魂不足/)
@@ -83,16 +83,16 @@ test('穿插效果按完成时刻、持续时间与轮次生效，过期不永�
   const more=simulate(combo)
   near(more.dps,baseline.dps*1.25)
   assert.equal(more.rows[0].casts,1)
-  near(more.rows[0].uptime,10)
+  near(more.rows[0].uptime,more.seconds)
   effect.seconds=0.1
   effect.every=2
   const short=simulate(combo)
   near(short.dps,baseline.dps)
   assert.deepEqual(short.timeline.filter(e=>!e.index).slice(0,3).map(e=>e.round),[1,3,5])
   effect.cast=0.4
-  assert.ok(simulate(combo).rows[1].casts<baseline.rows[0].casts)
+  assert.ok(simulate(combo).seconds>baseline.seconds)
   combo.steps[0]={...makeStep(groups,'攻击速度提高'),seconds:10,amount:50}
-  assert.ok(simulate(combo).rows[1].casts>baseline.rows[0].casts)
+  assert.ok(simulate(combo).seconds<baseline.seconds)
   combo.steps[0]={...makeStep(groups,'护甲完全粉碎'),seconds:12}
   near(simulate(combo).dps,simulate({enabled:true,steps:[sand]},{broken:true}).dps)
 })
@@ -209,13 +209,28 @@ test('换装取连续完整轮次，保留预热的增益和延迟伤害，分�
   near(limited.seconds,limited.wait+limited.rows[0].elapsed)
 })
 
-test('MCP 市集和试穿共用完整连招均值，战斗观察仍按指定时间结算',async()=>{
+test('连招按完整轮数结束，连续次数和隔轮使用独立计数',()=>{
+  const combo=[{skill:6,hold:true,repeat:2},{skill:3,every:2}]
+  const simulate=seconds=>command(battle,{combo,conditions:{rounds:3,seconds}}).rotation
+  const r=simulate(1)
+  assert.deepEqual(r,simulate(300))
+  assert.deepEqual(r.rows.map(row=>row.casts),[6,2])
+  assert.deepEqual(r.timeline.map(e=>e.round),[1,1,1,2,2,3,3,3])
+  assert.equal(r.timeline.at(-1).end,r.seconds)
+  assert.equal(r.cycle.warmup,0)
+  near(r.damage/3,r.cycle.averageDamage)
+  near(r.damage/r.seconds,r.dps)
+  assert.equal(readConditions({seconds:45}).rounds,10)
+  assert.throws(()=>command(battle,{combo,conditions:{rounds:1.5}}),/rounds/)
+})
+
+test('MCP 市集和试穿共用完整连招均值，战斗从首轮开始统计',async()=>{
   const expected=run()
   near(command(battle,{combo:true}).rotation.dps,expected.dps)
   near(command(battle,{combo:['沙暴斩',4,3,2]}).rotation.dps,expected.dps)
   const custom=command(battle,{combo:[{skill:6,hold:false},{effect:'敌人承伤提高',amount:20,seconds:3},3]})
   assert.equal(custom.rotation.rows[2].spins,0)
-  assert.equal(custom.rotation.rows[1].casts,3)
+  assert.equal(custom.rotation.rows[1].casts,4)
   const swapResult=command(swap,{item:4,combo:true})
   const averaged=simulateCombo(p,defaults,preset(),'cycles')
   near(swapResult.combo.dps,averaged.dps)
@@ -251,6 +266,19 @@ test('评估和面板共用战斗设置的连招，切换方案和单技能，�
   assert.equal(el('.comboEdit'),null)
   click('战斗设置 →')
   await until(()=>el('.monsterCombo .comboStep'))
+  assert.equal(el('.monsterCombo input[aria-label="循环次数"]').value,'10')
+  assert.equal(el('.monsterCombo input[aria-label="观察秒数"]'),null)
+  assert.match(el('.monsterCombo .monsterSub small').textContent,/10 轮 · .* 秒/)
+  const input=el('.monsterCombo input[aria-label="循环次数"]')
+  const setRounds=n=>{
+    Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,String(n))
+    input.dispatchEvent(new w.Event('input',{bubbles:true}))
+  }
+  setRounds(3)
+  await until(()=>el('.monsterCombo .monsterSub small').textContent.startsWith('3 轮'))
+  assert.equal(el('.monsterCombo .comboLog div:last-child span').textContent,'3')
+  setRounds(10)
+  await until(()=>el('.monsterCombo .monsterSub small').textContent.startsWith('10 轮'))
   assert.equal(el('.comboStep').closest('details'),null)
   el('.comboStep .comboOptions input[type=checkbox]').click()
   click('装备评估')

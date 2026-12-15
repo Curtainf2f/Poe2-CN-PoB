@@ -11,7 +11,7 @@ export const ids={blood:'ChannelledBloodiedBladePlayer',earth:'EarthrendPlayer',
   sand:'ChannelledSandScourPlayer',cry:'IntimidatePlayer',banner:'WarBannerReservationPlayer',
   dash:'RendingDashPlayer',berserk:'BerserkPlayer'}
 const baseConditions={
-  ...monsterDefaults,grade:3,seconds:10,swapSeconds:0,stance:0,hold:false,frenzy:false,parry:false,primed:false,
+  ...monsterDefaults,grade:3,seconds:10,rounds:10,swapSeconds:0,stance:0,hold:false,frenzy:false,parry:false,primed:false,
   blades:3,overlap:1,charged:0,projectiles:1,disks:1,contact:100,driver:1,skipCooldown:false,
   simple:true,rageEnabled:false,rage:30,berserk:false,empowered:0,dashInterval:0,
   intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,extraMana:0,
@@ -35,6 +35,7 @@ export function readConditions(source:unknown,monster:unknown=source):Conditions
         (typeof value==='boolean'||Number.isFinite(value)))Object.assign(next,{[key]:value})
     }
   }
+  next.rounds=clamp(Math.round(next.rounds),1,300)
   next.rage=clamp(Math.round(next.rage),0,100)
   next.empowered=clamp(Math.round(next.empowered),0,100)
   next.swapSeconds=clamp(next.swapSeconds,0,10)

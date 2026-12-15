@@ -13,16 +13,28 @@ type DaggerPhase=ReturnType<ReturnType<typeof daggerCombo>['phase']>
 type Event={start:number,end:number,round:number,index:number,label:string,mode:1|2,mana:number,glory:number}
 type Pending={time:number,index:number,streams:Stream[],profile:Profile}
 const epsilon=1e-8
-export const gearCycles={warmup:2,rounds:10} as const
-export type ComboTiming='window'|'cycles'
+export type ComboTiming='window'|'rounds'|'cycles'
 
 // Replay one clock per loadout. No skill gets its own mana pool or independent
 // sustained DPS budget. Only hits completed inside the window enter the score.
-export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming='window'){
+export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming='rounds'){
+  if(timing==='window'||(!conditions.flasks&&!conditions.kills))return replay(p,conditions,combo,timing)
+  // Average flask and kill recovery over actual duration, including mana waits.
+  let result=replay(p,{...conditions,manaLimited:false},combo,timing)
+  for(let i=0;i<12&&!result.error;i++){
+    const seconds=result.duration
+    result=replay(p,{...conditions,seconds},combo,timing)
+    if(Math.abs(result.duration-seconds)<0.0001)return result
+  }
+  if(!result.error)result.notes.push('药剂与击杀回蓝按近似循环耗时估算。')
+  return result
+}
+
+function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
   p=withPassives(p,conditions)
   const fixed=conditions.simple
   const c={...conditions,intimidate:fixed&&conditions.intimidate,charged:0,skipCooldown:false}
-  const cycles=timing==='cycles'
+  const cycles=timing!=='window',warmup=timing==='cycles'?2:0,rounds=c.rounds??10
   const seconds=cycles?Infinity:c.seconds,groups=p.loadout.groups
   // Preserve the saved sequence and its indices, including stale utility
   // references. Fixed effects never consume an action, mana or ready stance.
@@ -87,9 +99,9 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing
     if(!reason&&(shock||[p,alternate].some(q=>q&&(mod(q,'对触电敌人物理额外闪电%')||mod(q,'触电承伤%')))))
       notes.add('触电覆盖率'+(c.electrocuted?'（手动）':' ')+(100*shock/elapsed).toFixed(1)+'%')
     const damage=rows.reduce((n,r)=>n+r.damage,0)
-    const cycle=cycles&&!reason?{...gearCycles,averageDamage:damage/gearCycles.rounds,averageSeconds:elapsed/gearCycles.rounds}:undefined
+    const cycle=cycles&&!reason?{warmup,rounds,averageDamage:damage/rounds,averageSeconds:elapsed/rounds}:undefined
     return {error:reason,notes:[...notes],rows,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
-      dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,seconds:elapsed,cycle}
+      dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
   }
   let position=0
   for(const [index,{step,error,name,group}] of steps.entries()){
@@ -160,8 +172,8 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing
     return result
   }
 
-  loop:while(cycles?round<gearCycles.warmup+gearCycles.rounds:now<seconds-epsilon){
-    if(cycles&&round===gearCycles.warmup)startMeasurement()
+  loop:while(cycles?round<warmup+rounds:now<seconds-epsilon){
+    if(cycles&&round===warmup)startMeasurement()
     round++
     for(const [i,{step,group:g,name,base}] of steps.entries()){
       if(!step.enabled||(round-1)%step.every)continue
@@ -296,8 +308,8 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing
   }
   if(!cycles)advance(seconds)
   if(!fixed&&flag&&!hits.has('战旗')&&rows.every((r,i)=>steps[i].group!==planted||!r.casts)&&glory<flag.cost)
-    notes.add('观察期内荣耀未满 '+flag.cost+'，战旗未放置。可调整初始荣耀或延长观察时间。')
+    notes.add('循环内荣耀未满 '+flag.cost+'，战旗未放置。可调整初始荣耀或增加循环次数。')
   if(!rows.some((r,i)=>r.casts&&steps[i].group&&!utility(steps[i].group?.id)))
-    return finish('观察期内未完成输出动作，请延长观察时间或检查魔力。')
+    return finish('未完成输出动作，请检查连招和魔力。')
   return finish()
 }

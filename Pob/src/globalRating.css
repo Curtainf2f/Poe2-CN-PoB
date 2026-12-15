@@ -57,6 +57,13 @@ header .pageTabs button{flex:1;min-width:max-content;white-space:nowrap;padding-
 .ratingDialog input:is([type=range],[type=checkbox]){accent-color:var(--accent,#e5c38e);padding:0;margin:0;cursor:pointer;min-height:20px}
 .ratingDialog input[type=range]{width:100%}
 .weightLine input[type=number]{text-align:center;color:var(--accent)}
+.affixWeight{display:grid;gap:8px;padding:12px 16px;background:#121c24;--accent:#eac58d}
+.affixWeight .weightLine{grid-template-columns:64px minmax(0,1fr) 84px}
+.affixWeight input[type=number]{width:64px}
+.affixWeight>div+div{display:flex;flex-wrap:wrap;gap:5px}
+.affixWeight button{font-size:12px;padding:4px 9px}
+.affixWeight button[aria-pressed=true]{color:#f0d3a4;background:#383127;border-color:#95784a}
+.affixWeight small{color:#a0b3c2;line-height:1.6}
 .weightDetails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:6px}
 .weightDetails>div{background:#131b23;border:1px solid #33404d;border-radius:10px;padding:14px;font-size:13px;gap:11px}
 .weightDetails h3{font-size:15px;letter-spacing:0;color:#dbe3eb}

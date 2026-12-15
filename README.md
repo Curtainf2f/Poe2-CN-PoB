@@ -8,9 +8,9 @@
 
 在线静态版和离线网页都支持手动粘贴装备、读写 JSON 存档、比较配装和规划天赋。**WeGame 角色导入与更新、剪贴板监听、向本机助手同步草稿**需要启动本机服务。想在网页上使用 WeGame 角色，可先在本机版导入角色，点「导出全部方案」，再到网页点「打开存档」。
 
-下载 [纯离线版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.11.2/Poe2-CN-PoB-v0.11.2-offline.zip)，解压后双击 **装备解析器.html**。此包不含 Node.js，无需启动本机服务。
+下载 [纯离线版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.12.0/Poe2-CN-PoB-v0.12.0-offline.zip)，解压后双击 **装备解析器.html**。此包不含 Node.js，无需启动本机服务。
 
-下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.11.2/Poe2-CN-PoB-v0.11.2-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
+下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.12.0/Poe2-CN-PoB-v0.12.0-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
 
 | 使用方式 | 启动步骤 | 适合的场景 |
 | --- | --- | --- |
@@ -28,6 +28,10 @@ GitHub 的 **Code → Download ZIP** 提供源码，包含离线网页。要从�
 4. 比较输出前先确认角色等级、武器组、技能形态和目标。留意穿戴条件、抗性缺口及未计入的词条。
 
 也可以在本机服务中打开「WeGame 导入」，粘贴完整的公开分享链接，点击「导入角色」。此操作需要联网访问 WeGame。导入后核对技能、天赋和精魂。
+
+## 按属性收益搜市集
+
+在[本机市集](http://127.0.0.1:18742/#trade)点「POESESSID 设置」，按浮窗教程设置本人的国服会话。选部位和预算，点「一键搜索并排名」。自适应搜索按实物试穿结果选择后续查询，可指定换装后不能下降的指标和抗性下限。网页和 [pob_trade](Pob/assistant/README.md#搜索国服市集) 共用本机服务内存中的连接，MCP 无需会话值。静态和离线页面只提供链接及手动导入。详见[市集使用说明](Pob/README.md#市集加权搜索)。
 
 ## 保存角色
 

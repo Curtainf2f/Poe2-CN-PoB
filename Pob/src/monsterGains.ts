@@ -2,13 +2,13 @@ import {battle} from './battle.ts'
 import type {Conditions,Profile} from './battleRules.ts'
 import {character,round} from './character.ts'
 import {skills,type Link} from './gems.ts'
-import {slots,type Item} from './equipment.ts'
+import {slots,weaponSlots,weaponLabel,type Item} from './equipment.ts'
 import {elements,type Stat} from './affixes.ts'
 import type {Library} from './plans.ts'
 import {affectsDamage} from './totals.ts'
 import {simulateCombo} from './combo.ts'
-import {utility,type Combo} from './comboSteps.ts'
-import type {encounter} from './encounter.ts'
+import {resolveStep,utility,type Combo} from './comboSteps.ts'
+import {encounter} from './encounter.ts'
 import {areaChange,outputGain,percent} from './output.ts'
 import {ratingDefaults} from './rating.ts'
 
@@ -24,10 +24,13 @@ export type Gain=ReturnType<typeof gain>
 const byOutput=(a:Gain,b:Gain)=>a.output===b.output?0:(b.output??-Infinity)-(a.output??-Infinity)
 // The lead damage skill determines which trial affixes to offer. Every row
 // still replays the whole combo with the same base profile and conditions.
-export function gainSource(report:ReturnType<typeof encounter>,rotation?:ReturnType<typeof simulateCombo>){
+export function gainSource(report:ReturnType<typeof encounter>,rotation?:ReturnType<typeof simulateCombo>,p?:Profile,c?:Conditions){
   if(!rotation)return report.active
+  let other:typeof report|undefined
   for(const row of rotation.rows){
-    const source=row.enabled&&row.group&&report.results.find(r=>r.index+1===row.group&&!utility(r.g.id))
+    if(!row.enabled||!row.group)continue
+    const sourceReport=p&&c&&row.mode&&row.mode!==p.loadout.mode?(other??=encounter(p.alternate(),c)):report
+    const source=sourceReport.results.find(r=>r.index+1===row.group&&!utility(r.g.id))
     if(source)return source
   }
 }
@@ -44,18 +47,25 @@ function measure(g:Link,p:Profile,c:Conditions,choice:number,combo?:Combo,sim?:S
 // per-hand rounding, banner coverage and ailment uptime.
 export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simulation,amount:number,
   {areaWeight=ratingDefaults.area,combo}:Options={}){
+  // Apply trial stats before the combo re-evaluates passives on each action.
+  if(combo?.enabled&&p.passiveState)p=p.passiveState.base
   const current=measure(g,p,c,choice,combo,sim)
   if(!sim.base||!current)return []
   const attack=sim.base.hit.attack,kind=attack?'攻击':'法术'
   const result:Gain[]=[]
-  function test(label:string,profile:Profile){
+  function test(label:string,apply:(base:Profile)=>Profile){
+    // Generic affix trials affect both sets, unlike a local weapon affix.
+    const profile=apply(p)
+    profile.alternate=()=>apply(p.alternate())
     const next=measure(g,profile,c,choice,combo)
     if(next)result.push(gain(label,current!,next,areaWeight))
   }
   const inc=(name:string,n=amount,unit='%')=>{
-    const skillStats=new Map(p.skillStats),key=name+unit
-    skillStats.set(key,(skillStats.get(key)??0)+n)
-    test(name+' +'+n+unit,{...p,skillStats})
+    test(name+' +'+n+unit,base=>{
+      const skillStats=new Map(base.skillStats),key=name+unit
+      skillStats.set(key,(skillStats.get(key)??0)+n)
+      return {...base,skillStats}
+    })
   }
   inc('伤害')
   if(current.area!=null)inc('效果区域')
@@ -63,9 +73,11 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
   if(sim.base.hit.level<40){
     const tag=gem.tags.includes('近战')?'近战':gem.tags.includes(kind)?kind:''
     const key='技能等级:'+tag
-    const skillStats=new Map(p.skillStats)
-    skillStats.set(key,(skillStats.get(key)??0)+1)
-    test('所有'+tag+'技能等级 +1',{...p,skillStats})
+    test('所有'+tag+'技能等级 +1',base=>{
+      const skillStats=new Map(base.skillStats)
+      skillStats.set(key,(skillStats.get(key)??0)+1)
+      return {...base,skillStats}
+    })
   }
   inc(kind+'速度')
   inc('暴击率')
@@ -90,7 +102,7 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
   for(const element of elements){
     const roll={value:amount,min:null,max:null}
     const stat:Stat={statId:'trial',raw:'',element,scope:attack?'attack':'spell',low:roll,high:roll,unit:'range'}
-    test(kind+'附加 '+amount+' '+element+'伤害',{...p,equipment:{...p.equipment,added:[...p.equipment.added,stat]}})
+    test(kind+'附加 '+amount+' '+element+'伤害',base=>({...base,equipment:{...base.equipment,added:[...base.equipment.added,stat]}}))
   }
   return result.sort(byOutput)
 }
@@ -126,31 +138,38 @@ export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,cho
   const rows:Gain[]=[],skipped:string[]=[]
   const current=measure(g,p,c,choice,combo,sim)
   if(!current)return {rows,skipped}
-  const gear=library.plans[library.active].gear
-  const excluded=new Map(p.excluded.map(e=>[e.stat,e.code]))
-  for(const slot of slots){
-    const index=gear[slot],item=index==null?undefined:library.items[index]
-    if(index==null||!item||item.flask)continue
-    for(const m of item.mods)for(const s of m.stats){
-      const label=slot+' · '+s.raw.trim()
-      const reason=excluded.get(s)
-      const local=reason==='damage'||reason==='weapon'
-      // Leave non-offensive stats out, but show supported zero gains (e.g. capped accuracy).
-      if(!affectsDamage(s)){
-        if(reason==='unknown')skipped.push(label)
-        continue
+  const mixed=combo?.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)
+  const equipped=!combo?.enabled&&g.weaponSet&&g.weaponSet!==p.loadout.mode?p.alternate():p
+  const seen=new Set<number>()
+  for(const base of mixed?[p,p.alternate()]:[equipped]){
+    const excluded=new Map(base.excluded.map(e=>[e.stat,e.code]))
+    for(const slot of base===equipped?slots:weaponSlots){
+      const index=base.gear[slot],item=index==null?undefined:library.items[index]
+      if(index==null||!item||item.flask||seen.has(index))continue
+      seen.add(index)
+      const hand=slot==='主手'||slot==='副手'
+      const prefix=mixed&&hand?'武器组 '+weaponLabel(base.loadout.mode)+' · ':''
+      for(const m of item.mods)for(const s of m.stats){
+        const label=prefix+slot+' · '+s.raw.trim()
+        const reason=excluded.get(s)
+        const local=reason==='damage'||reason==='weapon'
+        // Leave non-offensive stats out, but show supported zero gains (e.g. capped accuracy).
+        if(!affectsDamage(s)){
+          if(reason==='unknown')skipped.push(label)
+          continue
+        }
+        const copy={...item,damage:{...item.damage}}
+        if(local?!undoLocal(copy,s):!!reason||!s.statId){
+          skipped.push(label)
+          continue
+        }
+        copy.mods=item.mods.map(mod=>mod===m?{...mod,stats:mod.stats.filter(a=>a!==s)}:mod)
+        const items=library.items.slice()
+        items[index]=copy
+        const next=measure(g,character({...library,items},library.active,p.loadout.mode),c,choice,combo)
+        if(next)rows.push(gain(label,next,current,areaWeight,local))
+        else skipped.push(label)
       }
-      const copy={...item,damage:{...item.damage}}
-      if(local?!undoLocal(copy,s):!!reason||!s.statId){
-        skipped.push(label)
-        continue
-      }
-      copy.mods=item.mods.map(mod=>mod===m?{...mod,stats:mod.stats.filter(a=>a!==s)}:mod)
-      const items=library.items.slice()
-      items[index]=copy
-      const next=measure(g,character({...library,items}),c,choice,combo)
-      if(next)rows.push(gain(label,next,current,areaWeight,local))
-      else skipped.push(label)
     }
   }
   return {rows:rows.sort(byOutput),skipped}

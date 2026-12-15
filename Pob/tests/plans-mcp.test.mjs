@@ -115,6 +115,25 @@ test('重复技能保留实际选中组',t=>{
   assert.equal(s.after.skill.group,groups.length)
 })
 
+test('同步、试算和另存支持分开编辑第二棵树和限定技能，不覆盖旧存档的第一棵树',t=>{
+  const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t)
+  syncSnapshot(snapshot,path)
+  const trial={treeSet:2,route:{ids:[]},groups:[{skill:'浸血之刃',weaponSet:2}],after:{skill:1},level:50,spirit:100}
+  const result=run(simulate,trial)
+  assert.ok(result.validation,result.blocked)
+  assert.equal(result.after.skill.mode,2)
+  assert.equal(readFileSync(disk,'utf8'),raw)
+  run(save_plan,{trial,name:'两棵树',destination:file,validation:result.validation})
+  const stored=decode(readFileSync(disk,'utf8'))
+  assert.deepEqual(stored.plans[0],decode(raw).plans[0])
+  const one=run(context,{file,plan:2,mode:1}),two=run(context,{file,plan:2,mode:2})
+  assert.ok(one.route.ids.length)
+  assert.deepEqual(two.route.ids,[])
+  assert.equal(two.loadout.groups[0].weaponSet,2)
+  syncSnapshot({...snapshot,library:encode({...stored,active:1}),combo:defaultCombo(stored.plans[1].skills.groups),skill:1},path)
+  assert.deepEqual(run(context).trees.route2.ids,[])
+})
+
 test('整套替换、保存验证与保留旧方案，拒绝过期、超限和错误路径',t=>{
   const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t)
   syncSnapshot(snapshot,path)

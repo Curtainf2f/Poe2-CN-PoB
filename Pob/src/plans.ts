@@ -1,6 +1,7 @@
+import {checkTrees,editTree,splitTrees} from './weaponTrees.ts'
 import {readCampaign,type Campaign} from './campaign.ts'
 import {parseItem} from './parser.ts'
-import {restore,slots,type Gear,type Item} from './equipment.ts'
+import {restore,slots,weaponSlots,type WeaponPair,type Gear,type Item} from './equipment.ts'
 import {findBase,mods,preview,sourceVersion,validate,type Simulation} from './craft.ts'
 import {readRoute,treeVersion,type Route} from './passives.ts'
 
@@ -14,12 +15,31 @@ export function readWeights(source:unknown){
   const {attackSkill,...weights}=preferences(source)
   return weights
 }
-export type Plan={attackSkill?:string,name:string,gear:Gear,route?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
+export type Plan={attackSkill?:string,name:string,gear:Gear,weapon2?:WeaponPair,route?:Route,route2?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
 export type Library={items:Item[],plans:Plan[],active:number,weights?:Weights,conditions?:Conditions}
 export const storageKey='pob.cn.plans.1'
 
+export function switchWeaponSet(state:Library,mode:1|2):Library{
+  const {plans,active}=state,plan=plans[active]
+  if((plan.skills?.mode??1)===mode)return state
+  const skills={...(plan.skills??emptyLoadout()),mode}
+  return {...state,plans:plans.map((p,i)=>i===active?{...p,skills}:p)}
+}
+
 export function removeItem(state:Library,id:number):Library{
   return removeItems(state,new Set([id]))
+}
+
+function remapGear(plan:Plan,lookup:(id:number)=>number|undefined):Plan{
+  function remap(gear:Gear){
+    const result:Gear={}
+    for(const slot of slots){
+      const id=gear[slot],next=id==null?undefined:lookup(id)
+      if(next!=null)result[slot]=next
+    }
+    return result
+  }
+  return {...plan,gear:remap(plan.gear),...(plan.weapon2?{weapon2:remap(plan.weapon2)}:{})}
 }
 
 export function removeItems(state:Library,ids:ReadonlySet<number>):Library{
@@ -32,15 +52,7 @@ export function removeItems(state:Library,ids:ReadonlySet<number>):Library{
     items.push(item)
   })
   if(items.length===state.items.length)return state
-  const plans=state.plans.map(plan=>{
-    const gear:Gear={}
-    for(const slot of slots){
-      const index=plan.gear[slot]
-      const next=index==null?undefined:indices.get(index)
-      if(next!=null)gear[slot]=next
-    }
-    return {...plan,gear}
-  })
+  const plans=state.plans.map(plan=>remapGear(plan,id=>indices.get(id)))
   return {...state,items,plans}
 }
 
@@ -57,8 +69,10 @@ export function encode({items,plans,active,weights,conditions}:Library){
   const skills=plans.some(p=>p.skills)
   const linked=plans.some(p=>p.wegame)
   const campaign=plans.some(p=>p.campaign)||linked
-  if(!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,weights,conditions})
-  return JSON.stringify({format:'pob-cn',version:linked?6:campaign?5:skills?4:routes?3:2,
+  const independent=plans.some(p=>p.route2||p.skills?.groups.some(g=>g.weaponSet))
+  const pairs=plans.some(p=>p.weapon2)
+  if(!pairs&&!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,weights,conditions})
+  return JSON.stringify({format:'pob-cn',version:independent?8:pairs?7:linked?6:campaign?5:skills?4:routes?3:2,
     entries:items.map(({raw,simulation,locked})=>({raw,simulation,locked})),plans,active,weights,conditions})
 }
 
@@ -116,7 +130,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   })
   if(legacy) return {items,plans:[{name:'默认方案',gear:restore(items,data.gear??{})}],active:0}
   const {format,version,plans,active}=data
-  if(format!=='pob-cn'||![1,2,3,4,5,6].includes(version)||!Array.isArray(plans)||!Number.isInteger(active)||!plans[active]) invalid()
+  if(format!=='pob-cn'||![1,2,3,4,5,6,7,8].includes(version)||!Array.isArray(plans)||!Number.isInteger(active)||!plans[active]) invalid()
   const names=new Set<string>(),roles=new Set<string>(),histories=new Set<string>()
   const checked:Plan[]=[]
   let selected=0
@@ -134,6 +148,12 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       roles.add(w.id)
     }
     const plan:Plan={name:p.name.trim(),gear}
+    if(p.weapon2!==undefined){
+      if(version<7||!p.weapon2||typeof p.weapon2!=='object'||Array.isArray(p.weapon2)||
+        Object.keys(p.weapon2).some(k=>!weaponSlots.some(s=>s===k)))invalid()
+      plan.weapon2=restore(items,p.weapon2)
+      if(Object.keys(plan.weapon2).length!==Object.keys(p.weapon2).length)invalid()
+    }
     if(typeof p.attackSkill==='string'&&p.attackSkill)plan.attackSkill=p.attackSkill
     if(p.previousFor!==undefined){
       const id=p.previousFor
@@ -143,19 +163,28 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
     }
     if(w)plan.wegame={id:w.id,label:w.label}
     if(p.campaign!==undefined)plan.campaign=readCampaign(p.campaign)
+    if(p.route!==undefined&&typeof p.route?.version!=='string')invalid()
+    if(p.route2!==undefined&&(version<8||!p.route2||!p.route||p.route2.version!==p.route.version))invalid()
+    function restoreTrees(){
+      plan.route=readRoute({...p.route,version:treeVersion})
+      if(p.route2){
+        plan.route2=readRoute({...p.route2,version:treeVersion})
+        checkTrees(plan.route,plan.route2)
+      }
+    }
     const oldTree=typeof p.route?.version==='string'&&p.route.version!==treeVersion
     const oldGems=typeof p.skills?.version==='string'&&p.skills.version!==gemVersion
     const changed=oldTree||oldGems
     const fields=[oldTree&&'天赋',oldGems&&'技能'].filter(Boolean).join('、')
     const label=plan.name+'（'+fields+'）'
     if(changed&&!report)throw new SnapshotMismatch(label+'数据版本不同，请用「导入方案」检查可恢复的副本。')
-    if(p.route!==undefined&&!oldTree)plan.route=readRoute(p.route)
+    if(p.route!==undefined&&!oldTree)restoreTrees()
     if(p.skills!==undefined&&!oldGems)plan.skills=readLoadout(p.skills)
     if(changed&&report){
       try{
         if(oldTree){
           if(!earlier(p.route.version,treeVersion))invalid()
-          plan.route=readRoute({...p.route,version:treeVersion})
+          restoreTrees()
         }
         if(oldGems){
           if(!earlier(p.skills.version,gemVersion))invalid()
@@ -209,12 +238,7 @@ export function merge(state:Library,incoming:Library):Library{
   })
   const plans=[...state.plans]
   for(const plan of incoming.plans){
-    const gear:Gear={}
-    for(const slot of slots){
-      const id=plan.gear[slot]
-      if(id!=null) gear[slot]=ids[id]
-    }
-    const added={...plan,name:unique(plans,plan.name),gear}
+    const added={...remapGear(plan,id=>ids[id]),name:unique(plans,plan.name)}
     if(plan.wegame&&plans.some(p=>p.wegame?.id===plan.wegame!.id))delete added.wegame
     if(plan.previousFor&&state.plans.some(p=>p.wegame?.id===plan.previousFor))delete added.previousFor
     plans.push(added)
@@ -222,11 +246,11 @@ export function merge(state:Library,incoming:Library):Library{
   return {...state,items,plans,active:state.plans.length+incoming.active}
 }
 
-type ReadStatus={gear:boolean,route:boolean,groups:boolean,spirit:boolean}
+type ReadStatus={gear:boolean,weapon2?:boolean,route:boolean,groups:boolean,spirit:boolean}
 
 // Compare the effective configuration after applying fallbacks, ignoring key order.
-function configuration({gear,route,skills,campaign}:Plan){
-  return JSON.stringify([gear,route,skills,campaign],(_,value)=>
+function configuration({gear,weapon2,route,route2,skills,campaign}:Plan){
+  return JSON.stringify([gear,weapon2,route,route2,skills,campaign],(_,value)=>
     value&&typeof value==='object'&&!Array.isArray(value)
       ?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value)
 }
@@ -247,12 +271,24 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
   const plan:Plan={...old,wegame:w}
   if(old.name===old.wegame?.label||old.name===source.name)
     plan.name=unique(state.plans.filter((_,i)=>i!==target),source.name)
-  if(read.gear)plan.gear=fresh.gear
-  else notes.push('装备识别不完整，保留原穿戴')
+  if(read.gear){
+    plan.gear=fresh.gear
+    if(read.weapon2&&fresh.weapon2)plan.weapon2=fresh.weapon2
+    else if(old.weapon2)notes.push('未读取武器组 Ⅱ，保留原主副手')
+  }else notes.push('装备识别不完整，保留原穿戴')
   if(fresh.route&&(read.route||!old.route)){
     const r=fresh.route
     const jewels=Object.fromEntries(Object.entries(old.route?.jewels??{}).filter(([id])=>r.ids.includes(Number(id))))
-    plan.route={...r,budget:old.route?.budget??r.budget,jewels}
+    const route={...r,budget:old.route?.budget??r.budget,jewels}
+    if(old.route2){
+      const pair=splitTrees({route})
+      Object.assign(plan,editTree(old,1,pair.route))
+      if(fresh.route2||Object.keys(r.weapons).length){
+        const second=fresh.route2??pair.route2
+        const jewels=Object.fromEntries(Object.entries(old.route2.jewels).filter(([id])=>second.ids.includes(+id)))
+        Object.assign(plan,editTree(plan,2,{...second,budget:route.budget,jewels}))
+      }else notes.push(old.route?.role===route.role?'未读取分组天赋，保留武器组 Ⅱ 的普通天赋':'职业不同，武器组 Ⅱ 的普通天赋已重置')
+    }else plan.route=route
   }else if(old.route)notes.push('天赋读取不完整，保留原路线')
   if(fresh.skills){
     const previous=old.skills
@@ -270,6 +306,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
           if(i<0)return g
           const [saved]=pool.splice(i,1)
           return {...g,enabled:saved.enabled,count:saved.count,
+            ...(saved.weaponSet?{weaponSet:saved.weaponSet}:{}),
             ...(saved.override!==undefined&&canReserve(g)?{override:saved.override}:{})}
         })
       }

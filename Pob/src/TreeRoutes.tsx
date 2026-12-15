@@ -118,11 +118,11 @@ function Compare({result,active,choose,remove}:{
 
 type Props={
   action:NonNullable<TreeRequest['action']>,
-  library:Library,r:Route,mode:Mode,setMode:(m:Mode)=>void,start:number,nodes:Passive[],
+  library:Library,r:Route,mode:Mode,start:number,nodes:Passive[],
   distance:Map<number,number>,hits:Set<number>,initial?:number,attr:number,option?:number,
   finder:(focused:number,chooseNode:(id:number)=>void,keep?:number[])=>ReactNode,switcher:ReactNode,save:(next:Library)=>void
 }
-export function TreeRoutes({action,library,r,mode,setMode,start,nodes,distance,hits,initial,attr,option,finder,switcher,save}:Props){
+export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,initial,attr,option,finder,switcher,save}:Props){
   const scenario=useContext(Scenario)
   const {c,group,choice,combo}=scenario
   const {opts:weights}=useRating()
@@ -247,9 +247,7 @@ export function TreeRoutes({action,library,r,mode,setMode,start,nodes,distance,h
       <label>规划目标<select aria-label="规划目标" value={goal} onChange={e=>{setGoal(e.target.value as keyof typeof goals);choose()}}>
         {Object.entries(removing||clustering?treeGoals:goals).filter(([key])=>!clustering||key!=='requirements').map(([key,title])=><option key={key} value={key}>{title}</option>)}
       </select></label>
-      <label>{removing?'退点范围':'分配给'}<select value={mode} disabled={ascendancy} onChange={e=>{setMode(+e.target.value as Mode);setKeep([]);choose()}}>
-        {groups.map((name,i)=><option value={i} key={i}>{name}</option>)}
-      </select></label>
+      <strong>{ascendancy?'共享升华':groups[result.mode]+' 天赋树'}</strong>
       {removing?<button disabled={!keep.length} onClick={()=>{setKeep([]);choose()}}>清除保留 · {keep.length}</button>:
       <label>沿途属性<select value={attribute??'auto'} onChange={e=>{
         setAttr(e.target.value==='auto'?undefined:+e.target.value as TreeRequest['attr'])
@@ -375,7 +373,7 @@ export function TreeRoutes({action,library,r,mode,setMode,start,nodes,distance,h
         removing?<div>按退回指定点数后的总变化从高到低排序，负值表示损失。组合较多时仅继续比较部分路线，表头会标明有限搜索。属性需求和未计入效果请另行核对，零变化不保证没有损失。</div>:
         <div>每点收益按所选目标的总收益除以实际新增点数，包含沿途过路点。免费选项不计算比值。指定节点按选择顺序列出，本阶段只算预算内的投入和收益。</div>}
       <div>装备需求比较力量、敏捷和智慧的缺口缩减之和，每项取各槽位最大缺口，扣除装备自身的固定加成。</div>
-      <div>未核对任务奖励、武器组资格、珠宝效果、特殊点数及部分装备和技能机制。选择分组时按该组比较，共享和升华按方案当前武器组比较。切换方案或离开页面会清除未另存的预览。</div>
+      <div>未核对任务奖励、武器组资格、珠宝效果、特殊点数及部分装备和技能机制。普通天赋只改当前武器组，升华由两组共用。切换方案或离开页面会清除未另存的预览。</div>
     </details>
   </>
 }

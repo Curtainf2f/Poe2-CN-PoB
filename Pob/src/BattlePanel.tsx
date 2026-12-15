@@ -3,10 +3,9 @@ import {defaultCombo,readCombo,type Combo} from './comboSteps'
 import {captureFocus,restoreFocus,type Focus} from './encounter'
 import type {Plan} from './plans'
 import {battle} from './battle'
-import {clamp,defaults,enemy,ids,row,type Conditions,type Profile} from './battleRules'
+import {clamp,defaults,enemy,equipped,ids,row,skillProfile,type Conditions,type Profile} from './battleRules'
 import {monsterKey,monsterSettings} from './monster'
 import {areaText} from './output'
-import {combat} from './mechanics'
 import {round} from './character'
 import type {Link} from './gems'
 import './battle.css'
@@ -18,6 +17,7 @@ export const Scenario=createContext({planKey:'',c:defaults,change:(_c:Conditions
 const focusKey='pob.cn.skillFocus.1'
 const comboKey='pob.cn.combos.1'
 const battleKey='pob.cn.battle.1'
+const emptyGroups:Link[]=[]
 function readSettings<T>(key:string):Record<string,T>{
   try{
     const obj=JSON.parse(localStorage.getItem(key)??'{}')
@@ -29,7 +29,7 @@ export function useBattleState(open:()=>void,plan:Plan,documentKey:string,home:b
   const [saved,mark]=useState(true)
   const [selections,pick]=useState(()=>readSettings<Focus>(focusKey))
   const key=JSON.stringify([documentKey,plan.wegame?.id??plan.name])
-  const groups=plan.skills?.groups??[]
+  const groups=plan.skills?.groups??emptyGroups
   const focused=restoreFocus(groups,selections[key])
   const [combos,storeCombos]=useState(()=>readSettings<unknown>(comboKey))
   const [comboSaved,markCombo]=useState(true)
@@ -79,7 +79,7 @@ export function NumberField({k,title,min,max,step=1}:{k:keyof Conditions,title:s
       edit(undefined)
     }}/></label>
 }
-export function Settings({g,p}:{g:Link,p:Profile}){
+export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:boolean}){
   const {c,change}=useContext(Scenario)
   function field(k:keyof Conditions,title:string,min=0,max=100,step=1){
     return <NumberField k={k} key={k} title={title} min={min} max={max} step={step}/>
@@ -90,7 +90,7 @@ export function Settings({g,p}:{g:Link,p:Profile}){
   }
   const check=(k:keyof Conditions,title:string)=><label className="battleCheck"><input type="checkbox" checked={!!c[k]}
     onChange={e=>change({...c,[k]:e.target.checked})}/>{title}</label>
-  const has=(id:string)=>p.loadout.groups.some(x=>x.id===id&&x.enabled)
+  const has=(id:string)=>!!equipped(p,id)
   const blood=g.id===ids.blood,earth=g.id===ids.earth,charged=g.id===ids.charged,sand=g.id===ids.sand
   return <details className="battleSettings">
     <summary>调整战斗条件</summary>
@@ -100,9 +100,10 @@ export function Settings({g,p}:{g:Link,p:Profile}){
     </div>
     <div className="battleFields">
       {field('seconds','观察秒数',1,300)}
+      {g.weaponSet&&field('swapSeconds','每次切换武器组（秒）',0,10,0.01)}
       {field('distance','距离（米）',0,100,0.1)}
       {field('kills','期间击败数',0,10000)}
-      {p.recentKillDamage>0&&check('recent','近期有击杀')}
+      {skillCard&&p.conditional.some(e=>e.key==='recent')&&check('recent','近期有击杀')}
     </div>
     <h5>技能与联动</h5>
     <div className="battleFields">
@@ -146,6 +147,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
     <button onClick={open}>战斗设置与词条收益 →</button>
   </div>
   const sim=battle(g,p,c,choice)
+  p=skillProfile(g,p,c)
   const {base,flag,active,boosted}=sim
   if(!base&&g.id!==ids.banner)return null
   const target=base?.target??enemy(p,c)
@@ -156,7 +158,8 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
     <div className="battleTitle"><b>{bannerOnly?'战旗循环':'实战估算'}</b><span>{c.seconds} 秒 · {c.targets} 个目标</span></div>
     <div className="battleActions targetLink"><small>{target.level} 级 · {target.name} · {target.power} 威力 · {c.distance} 米</small>
       <button onClick={()=>{select(g,choice);open()}}>战斗设置与词条收益 →</button></div>
-    <Settings g={g} p={p}/>
+    {g.weaponSet&&<small>武器组 {sim.mode} 施放 · 起手切换耗时 {sim.swapTime} 秒</small>}
+    <Settings g={g} p={p} skillCard/>
     {base&&selected&&<>
       <div className="battleMetrics">
         <div>首领秒伤<strong>{sim.total.toFixed(2)}</strong></div>
@@ -164,6 +167,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
       </div>
       <small>按整套技能重复使用估算，含命中、抗性、护甲与异常状态。上方游戏面板仍按单次击中显示。</small>
       {sim.exposures.map(e=><small key={e.element}>{e.element}曝露辅助预计覆盖 {pct(e.uptime)}</small>)}
+      {sim.swapTime>0&&<small>综合秒伤已计入起手换组耗时，以下分项按开始施放后的速率显示。</small>}
       {active>0&&active<1&&<small>总览按战旗覆盖时间加权，以下分项按光环外显示。</small>}
       {g.id===ids.blood&&choice===1&&!c.frenzy&&!c.parry&&<small>当前循环未触发爆炸。勾选被招架或消耗狂怒球可计入爆炸与流血。</small>}
       {g.id===ids.sand&&choice===1&&!c.frenzy&&<small>当前循环没有沙盘。勾选消耗狂怒球可计入沙盘。</small>}
@@ -192,11 +196,11 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <Value label="首次重度晕眩约需" v={selected.firstStun??'—'} unit=" 秒"/>
         {selected.freeze>0&&<Value label="每秒冻结积蓄" v={pct(selected.freeze)}/>}
         <Value label="单次命中平均感电几率" v={pct(selected.shockChance)}/>
-        <Value label="感电强度 / 持续时间" v={selected.shockEffect?selected.shockEffect+'% / '+combat.shockSeconds+' 秒':'—'}/>
+        <Value label="感电强度 / 持续时间" v={selected.shockEffect?round(selected.shockEffect)+'% / '+round(selected.shockSeconds)+' 秒':'—'}/>
         <Value label="感电覆盖率" v={pct(selected.shock)}/>
         <Value label="累计易燃强度" v={pct(selected.flammable)}/>
         <Value label="可点燃击中的点燃几率" v={pct(selected.igniteChance)}/>
-        {selected.bleed>0&&<Value label="流血持续时间" v={combat.bleedSeconds} unit=" 秒"/>}
+        {selected.bleed>0&&<Value label="流血持续时间" v={selected.bleedSeconds} unit=" 秒"/>}
         <small>按平均击中和连续输出时的覆盖率近似。易燃可叠加，点燃和流血分别按生效的最强一层估算。首次晕眩忽略积蓄衰减。</small>
       </details>
       <details><summary>冷却、魔力与生命回复</summary>

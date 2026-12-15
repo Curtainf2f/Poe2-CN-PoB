@@ -3,10 +3,11 @@ import {encounter} from './encounter'
 import type {Library} from './plans'
 import {character,round} from './character'
 import {battle,effectiveResist} from './battle'
-import {defaults,enemy,ids,mod,type Profile} from './battleRules'
+import {defaults,enemy,ids,mod,skillProfile,type Profile} from './battleRules'
+import {weaponLabel} from './equipment'
 import {simulateCombo} from './combo'
 import {utility} from './comboSteps'
-import {ComboEditor,OutputModes} from './ComboPanel'
+import {ComboEditor,ComboPanel,OutputModes} from './ComboPanel'
 import {OutputWeight,useRating} from './GlobalRating'
 import {CombatControls} from './SkillConditions'
 import {areaText} from './output'
@@ -54,7 +55,7 @@ function TargetControls({p,target:t}:{p:Profile,target:Target}){
   const {c,change,saved}=useContext(Scenario)
   const overrides=fields.filter(k=>c[k]!=null)
   const exposed=c.exposeFire||c.exposeCold||c.exposeLightning
-  const check=(key:'moving'|'broken'|'exposeFire'|'exposeCold'|'exposeLightning',label:string)=>
+  const check=(key:'electrocuted'|'moving'|'broken'|'exposeFire'|'exposeCold'|'exposeLightning',label:string)=>
     <label><input type="checkbox" checked={c[key]} onChange={e=>change({...c,[key]:e.target.checked})}/>{label}</label>
   function useModel(model:string){
     change({...c,...preset(model,3),distance:c.distance,moving:c.moving})
@@ -87,7 +88,7 @@ function TargetControls({p,target:t}:{p:Profile,target:Target}){
       <div className="battleFields">
         <NumberField k="distance" title="距离（米）" min={0} max={100} step={0.1}/>
       </div>
-      <div className="monsterChecks">{check('broken','护甲完全粉碎')}{check('moving','移动或恶性流血')}</div>
+      <div className="monsterChecks">{check('broken','护甲完全粉碎')}{check('moving','移动或恶性流血')}{check('electrocuted','假设目标始终被你触电')}</div>
       <div className="monsterChecks">{check('exposeFire','火焰曝露')}{check('exposeCold','冰霜曝露')}{check('exposeLightning','闪电曝露')}</div>
       {(c.disableAutoExposure||p.loadout.groups.some(g=>g.supports.some(id=>/^Support(Fire|Cold|Lightning)ExposurePlayer$/.test(id))))&&
         <div className="monsterChecks"><label><input type="checkbox" checked={!c.disableAutoExposure}
@@ -130,7 +131,7 @@ function DamageSummary({sim,target:t,p}:{sim:Result,target:Target,p:Profile}){
     {sim.byType.map(r=>r.pens.some(Boolean)&&<small key={r.element}>{r.element}穿透 {r.pens.join(' / ')}%（仅击中，默认最低穿至 0%）</small>)}
     {sim.exposures.map(e=><small key={e.element}>{e.element}曝露辅助 · 预计覆盖 {fmt(e.uptime*100)}%，上表抗性按覆盖率折算。</small>)}
     {adjustments.map(([key,on])=>!!mod(p,key)&&<small key={key}>{key.slice(0,-1)} +{mod(p,key)}% · {on?'已计入':'条件未满足'}</small>)}
-    <small>减免前按命中后的直击计算。实战列含感电等增伤。击杀时间按持续输出折算，未模拟起手、走位、转阶段与护盾回复。</small>
+    <small>减免前按命中后的直击计算。实战列含感电等增伤。击杀时间计入起手换组耗时，其余按持续输出折算，未模拟走位、转阶段与护盾回复。</small>
     {!!sim.base?.hit.ignored.length&&<small className="unknown">辅助未完整计入　{sim.base.hit.ignored.join('、')}</small>}
   </div>
 }
@@ -181,8 +182,9 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
   const t=enemy(p,c)
   const report=useMemo(()=>encounter(p,c,group,choice),[p,c,group,choice])
   const {results,active}=report
+  const cast=active?skillProfile(active.g,p,c):p
   const rotation=useMemo(()=>combo.enabled?simulateCombo(p,c,combo):undefined,[p,c,combo])
-  const source=gainSource(report,rotation)
+  const source=gainSource(report,rotation,p,c)
   const area=rotation?rotation.area:active?.sim.area??null
   const dps=rotation?rotation.dps:active?.sim.total
   const peak=Math.max(0.01,...results.map(r=>r.sim.total))
@@ -191,7 +193,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
   })):[],[active,p,c])
   const excluded=p.loadout.groups.filter(g=>g.enabled&&!(c.simple&&utility(g.id))&&!results.some(r=>r.g===g))
   return <div className="monsterPage">
-    <TargetControls p={p} target={t}/>
+    <TargetControls p={rotation?p:cast} target={t}/>
     <section className="monsterReport">
       <nav><h2>输出估算</h2><OutputModes/></nav>
       <div className="monsterNumbers" aria-live="polite">
@@ -211,28 +213,29 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         {!!(c.extraPhysical||c.lessDamage)&&<small>额外物理减免 {c.extraPhysical}% · 承伤总降 {c.lessDamage}%</small>}
       </div>
       {rotation?<div className="monsterCombo">
-        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.name).join(' → ')}</h4><small>{c.seconds} 秒</small></div>
+        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.mode?r.name+' '+weaponLabel(r.mode):r.name).join(' → ')}</h4><small>{c.seconds} 秒</small></div>
         {rotation.error&&<footer role="alert">{rotation.error}</footer>}
-        {rotation.notes.map(note=><small key={note}>{note}</small>)}
         <div className="comboPanel" role="group" aria-label="技能连招设置"><ComboEditor groups={p.loadout.groups}/></div>
-      </div>:active?<>{(notice||report.notice)&&<footer role="status">{notice||report.notice}</footer>}
+        {!rotation.error&&<ComboPanel before={rotation} compact/>}
+      </div>:results.length?<>{(notice||report.notice)&&<footer role="status">{notice||report.notice}</footer>}
         <div className="monsterSub"><h4>选择输出技能</h4><small>{c.seconds} 秒 · 首领秒伤</small></div>
-        <div className="rotationList">{results.map(({g,index,sim})=><button key={index} aria-pressed={g===active.g}
-          onClick={()=>select(g,g===active.g?active.selected:0)}>
-          <span>{skills.get(g.id)!.name}{results.some(r=>r.g!==g&&r.g.id===g.id)&&' · 第 '+(index+1)+' 组'}</span><i><i style={{width:100*sim.total/peak+'%'}}/></i><strong>{sim.total.toFixed(2)}</strong>
+        <div className="rotationList">{results.map(({g,index,sim})=><button key={index} aria-pressed={g===active?.g}
+          onClick={()=>select(g,active&&g===active.g?active.selected:0)}>
+          <span>{skills.get(g.id)!.name}{g.weaponSet&&' · 仅 '+weaponLabel(g.weaponSet)}{results.some(r=>r.g!==g&&r.g.id===g.id)&&' · 第 '+(index+1)+' 组'}</span><i><i style={{width:100*sim.total/peak+'%'}}/></i><strong>{sim.total.toFixed(2)}</strong>
         </button>)}</div>
-        <div className="monsterSub"><h4>{skills.get(active.g.id)!.name}</h4>
+        {active&&<><div className="monsterSub"><h4>{skills.get(active.g.id)!.name}</h4>
           {parts.length>1&&<select aria-label="实战技能形态" value={active.selected} onChange={e=>select(active.g,+e.target.value)}>
             {parts.map((part,i)=><option value={i} key={i} disabled={!part.available}>{part.name}</option>)}
           </select>}
           <button onClick={()=>{select(active.g,active.selected);showSkill(active.index)}}>技能详情 →</button>
         </div>
-        <details><summary>伤害构成与减免</summary><DamageSummary p={p} sim={active.sim} target={t}/></details>
+        {active.g.weaponSet&&<small>武器组 {active.sim.mode} 施放 · 起手切换耗时 {active.sim.swapTime} 秒</small>}
+        <details><summary>伤害构成与减免</summary><DamageSummary p={cast} sim={active.sim} target={t}/></details>
         <div className="battleBox">
           {[ids.earth,ids.charged,ids.sand,ids.blood].includes(active.g.id)&&<small>按完整循环估算。段数和触发取决于下方条件，充能挥砍非基本形态按就绪循环。</small>}
-          <Settings p={p} g={active.g}/>
-        </div>
-      </>:<footer>未找到可计算循环的已启用技能。请确认已装备相应武器并启用伤害技能。<br/><button onClick={()=>showSkill(0)}>前往技能 →</button></footer>}
+          <Settings p={cast} g={active.g}/>
+        </div></>}
+      </>:<footer>{report.notice||'未找到可计算循环的已启用技能。请确认已装备相应武器并启用伤害技能。'}<br/><button onClick={()=>showSkill(0)}>前往技能 →</button></footer>}
       {!rotation&&!!excluded.length&&<footer>未列出独立循环的技能　{excluded.map(g=>skills.get(g.id)!.name).join('、')}</footer>}
       <details className="monsterSources">
         <summary>模型依据与局限</summary>

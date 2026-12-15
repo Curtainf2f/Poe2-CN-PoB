@@ -136,6 +136,10 @@ export function summarize(items:Item[],gear:Gear){
         }
         else if(localDefence&&(['armour','energy_shield','evasion','energy_shield_increased'].includes(key)||
           /^mod:(护甲|闪避|能量护盾).*提高#%$/.test(key)))skip(stat,'defence')
+        else if(key==='mod:击中造成的闪电伤害作用于触电积蓄'){
+          bonus('闪电可触电%',1)
+          details.push({slot,raw:stat.raw})
+        }
         else if(weapon&&stat.value!=null&&/^mod:(使用该武器击中时|该武器的攻击)穿透#%的(元素|冰霜|火焰|闪电)抗性$/.test(key)){
           const pen=weaponPenetration[slot],name=key.slice(-4,-2)
           pen.set(name,(pen.get(name)??0)+stat.value)

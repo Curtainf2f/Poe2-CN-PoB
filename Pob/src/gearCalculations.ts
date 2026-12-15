@@ -1,0 +1,43 @@
+import {baseline} from './assessment.ts'
+import type {Conditions} from './battleRules.ts'
+import type {Combo} from './comboSteps.ts'
+import type {Link} from './gems.ts'
+import type {Library} from './plans.ts'
+import {removalRatings,type Preferences} from './rating.ts'
+import {tradeGains,type Goal,type TradeSlot} from './tradeGains.ts'
+import type {Listing} from './tradeListings.ts'
+import type {TrialRules} from './tradeScoring.ts'
+import {probeBases} from './tradeStrategy.ts'
+import {scoredTrials} from './tradeWeapons.ts'
+
+type Setup={library:Library,c:Conditions,group?:Link,choice:number,combo:Combo,opts:Preferences}
+type Market=Setup&{slot:TradeSlot,rules:TrialRules}
+function start({library,c,group,choice,combo}:Setup){
+  return baseline(library.items,library.plans[library.active],c,group,choice,undefined,combo,'cycles')
+}
+
+// Send plain inputs together so the selected skill keeps its identity within
+// the loadout. Profiles have lazy alternate() functions and stay in the worker.
+export const calculations={
+  removals(input:Setup){
+    return removalRatings(start(input),input.opts)
+  },
+  prepare(input:Market&{weaponType:string,level?:number}){
+    const {library,slot,level,opts,rules}=input
+    const {part,blocked,rows,trialRows,gaps,resists,removedOffhand,start:base}=tradeGains(library,slot,input)
+    const references=part&&!blocked?probeBases(start(input),slot,part,level,opts,rules):[]
+    const {target,before,active,rotation,notice,dps}=base
+    return {rows,trialRows,gaps,resists,blocked,removedOffhand,references,
+      summary:{target,mode:before.loadout.mode,active:active&&{id:active.g.id,selected:active.selected},rotation:!!rotation,notice,dps}}
+  },
+  trials(input:Market&{items:Listing[],goal?:Goal}){
+    return scoredTrials(start(input),input.slot,input.items,input.opts,input.rules,undefined,input.goal)
+  }
+}
+export type Calculation=typeof calculations
+export type Job=keyof Calculation
+export type Input<K extends Job>=Parameters<Calculation[K]>[0]
+export type Output<K extends Job>=ReturnType<Calculation[K]>
+export function calculate<K extends Job>(job:K,input:Input<K>){
+  return (calculations[job] as (arg:Input<K>)=>Output<K>)(input)
+}

@@ -7,6 +7,8 @@ import {parseStat,special} from '../src/affixes.ts'
 import {parseItem} from '../src/parser.ts'
 import {elementalSocket} from '../src/runes.ts'
 import {character,round,movementSpeed,displayMovement} from '../src/character.ts'
+import {comboHits} from '../src/comboHits.ts'
+import {skillRotation} from '../src/skillRotation.ts'
 import {battle} from '../src/battle.ts'
 import {defaults,ids,flagStats,supplies,warcry} from '../src/battleRules.ts'
 import {skills,link,emptyLoadout} from '../src/gems.ts'
@@ -166,6 +168,56 @@ test('国服击中与击败分项，晕眩积蓄只作用于对应武器，投�
   assert.equal(swapped.rarity,24)
   assert.deepEqual(stuns(swapped),[[125,50,50],[172,82,82]])
 })
+test('电击曝露只在触电期增加闪电伤害，感电不触发，战斗面板保持原值',()=>{
+  const lib=panelExample(),plan=lib.plans[0],g=plan.skills.groups[1]
+  const normal=battle(g,character(lib)).base
+  plan.route.ids.push(7275,8875,43090)
+  const p=character(lib)
+  assert.equal(p.skillStats.get('对触电敌人物理额外闪电%'),25)
+  assert.equal(p.skillStats.get('触电积蓄%'),45)
+  assert.equal(p.skillStats.get('触电持续时间%'),20)
+  const run=(conditions={},skill=g)=>battle(skill,p,{...defaults,...conditions}).base
+  assert.ok(normal.shock>0)
+  assert.equal(run().total,normal.total)
+  const full=run({electrocuted:true})
+  assert.equal(full.hit.dps,normal.hit.dps)
+  assert.equal(full.byType.get('物理').raw,normal.byType.get('物理').raw)
+  assert.ok(full.byType.get('闪电').raw>normal.byType.get('闪电').raw)
+  const supported={...g,supports:['SupportElectrocutePlayer']}
+  const partial=run({poise:1},supported)
+  assert.ok(partial.electrocuted>0&&partial.electrocuted<1)
+  assert.ok(partial.total>normal.total&&partial.total<full.total)
+  assert.equal(run({poise:1e8},supported).total,normal.total)
+  plan.route.ids.push(36364)
+  assert.ok(battle(g,character(lib),{...defaults,electrocuted:true}).total>full.total)
+})
+
+test('连招触电从下一批击中生效，跨技能共享并在五秒后消失',()=>{
+  const lib=panelExample(),plan=lib.plans[0]
+  plan.route.ids.push(7275)
+  const p=character(lib),c={...defaults,poise:1,evasion:0}
+  const [other,g]=plan.skills.groups
+  const trigger=skillRotation({...g,supports:['SupportElectrocutePlayer']},p,c,0).streams
+  const follow=skillRotation(other,p,c,0).streams
+  // Isolate the hit deltas from the longer shock and ignite timers.
+  for(const stream of [...trigger,...follow]){
+    stream.hit.noShock=true
+    stream.hit.canIgnite=false
+  }
+  const damage=[]
+  const hits=comboHits(p,c,(i,n)=>damage[i]=(damage[i]??0)+n)
+  hits.strike(0,follow,p)
+  hits.strike(1,trigger,p)
+  assert.ok(hits.has('触电'))
+  hits.advance(1)
+  hits.strike(2,follow,p)
+  hits.advance(5)
+  assert.ok(!hits.has('触电'))
+  hits.strike(3,follow,p)
+  assert.ok(damage[2]>damage[0])
+  assert.equal(damage[3],damage[0])
+})
+
 function rotationExample(){
   const lib=panelExample(),l=lib.plans[0].skills
   l.spirit=30

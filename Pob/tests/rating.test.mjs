@@ -11,7 +11,7 @@ import {defaults,ids} from '../src/battleRules.ts'
 import {emptyLoadout,skills,link} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
-import {measures,physicalThreshold,preferences,rate,ratingDefaults,readCandidate,trials,weighted} from '../src/rating.ts'
+import {measures,physicalThreshold,preferences,rate,ratingDefaults,readCandidate,removalRatings,trials,weighted} from '../src/rating.ts'
 import {fingerprint,importListings,lifetime,manualQuotes,valuation} from '../src/valuation.ts'
 
 const item=(category,...lines)=>parseItem(['物品类别: '+category,'稀有度: 普通','测试'+category,'--------',...lines].join('\n'))
@@ -31,6 +31,26 @@ function swap(items,build,patch={},id=items.length-1){
   })
 }
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' vs '+b)
+
+test('单件卸下评分独立试算，双持换手后分差跟随武器，保留原方案',()=>{
+  const items=[sword(),parseItem(sword().raw.replace('10-20','30-60')),item('鞋子','移动速度提高 20%')]
+  const build=plan(Object.freeze({主手:0,副手:1,鞋子:2}),[group(ids.blood)])
+  const start=baseline(items,build,defaults)
+  const a=removalRatings(start,ratingDefaults)
+  const b=removalRatings(baseline(items,{...build,gear:{主手:1,副手:0,鞋子:2}},defaults),ratingDefaults)
+  assert.equal(a.size,3)
+  assert.ok(a.get('主手').rating.score>a.get('副手').rating.score)
+  assert.ok(b.get('副手').rating.score>b.get('主手').rating.score)
+  // The dual-wield baseline itself can change when the first hit changes hands.
+  for(const [slot,id] of [['主手',1],['副手',0]]){
+    const single=baseline(items,{...build,gear:{主手:id,鞋子:2}},defaults)
+    near(a.get(slot).rating.dps,(single.dps/start.dps-1)*100)
+  }
+  near(a.get('鞋子').rating.score,(100/120-1)*15)
+  const solo=baseline(items,plan({主手:0},[group(ids.blood)]),defaults)
+  assert.equal(removalRatings(solo,ratingDefaults).get('主手').rating.missing,true)
+  assert.equal(removalRatings(solo,settings({defence:0,travel:0})).get('主手').rating.score,null)
+})
 
 test('破碎移速与普通移速等效，分裂之物只标记状态',()=>{
   const boots=parseItem(`物品类别: 鞋子

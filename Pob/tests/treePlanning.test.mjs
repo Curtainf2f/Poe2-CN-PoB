@@ -7,7 +7,7 @@ import {defaults} from '../src/battleRules.ts'
 import {character} from '../src/character.ts'
 import {emptyLoadout} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
-import {allocate,bonuses,changeAsc,counts,emptyRoute,node,paths,prune,readRoute,refund,resolve} from '../src/passives.ts'
+import {allocate,appendPath,bonuses,changeAsc,counts,emptyRoute,node,paths,prune,readRoute,refund,resolve} from '../src/passives.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
 import {searchClusters} from '../src/treeClusters.ts'
 import {planTree,previewStep,copyTreePlan} from '../src/treePlanning.ts'
@@ -15,6 +15,17 @@ import {planTree,previewStep,copyTreePlan} from '../src/treePlanning.ts'
 const sample=file=>decode(readFileSync('examples/'+file+'.json','utf8'))
 const library=(route=emptyRoute())=>({items:[],plans:[{name:'原方案',gear:{},route}],active:0})
 const compare=(l,points,targets,opts={})=>planTree(l,defaults,{points,targets,...opts})
+test('一点自动推荐按触电覆盖率评估电击曝露，无来源时过滤零收益',()=>{
+  const l=sample('双持测试'),plan=l.plans[l.active]
+  const g=plan.skills.groups.find(g=>g.id==='ChargedSlashPlayer')
+  plan.route=appendPath(plan.route,paths(plan.route,0).to(8875),0,0)
+  const score=(electrocuted=false)=>planTree(l,{...defaults,poise:50,electrocuted},
+    {points:1,goal:'damage',limit:20},g).routes.find(r=>r.id===7275)?.score
+  assert.equal(score(),undefined)
+  g.supports.push('SupportElectrocutePlayer')
+  assert.ok(score()>0&&score()<score(true))
+})
+
 const firstPoint=r=>({...r,ids:r.ids.slice(0,1)})
 const refunds=(l,points,options={})=>planTree(l,defaults,{action:'refund',points,...options})
 

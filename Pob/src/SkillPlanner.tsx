@@ -1,6 +1,9 @@
 import {NumberBox} from './NumberBox'
 import {useContext,useState} from 'react'
 import {NumberField,Scenario} from './BattlePanel'
+import {resolveStep} from './comboSteps'
+import {skillProfile,withPassives} from './battleRules'
+import {weaponLabel,weaponSlots} from './equipment'
 import {compareDamage,damagePreview} from './assessment'
 import {SkillConditions} from './SkillConditions'
 import {areaChange,areaText,outputGain,percent} from './output'
@@ -82,13 +85,20 @@ function Finder({current,addSkill,connect,pick,toggle}:{current?:Link,addSkill:(
     </div>
   </section>
 }
-function Editor({g,profile,set,remove,connect}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,connect:()=>void}){
+function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,connect:()=>void}){
+  const profile=skillProfile(g,origin,useContext(Scenario).c)
   const s=skills.get(g.id)!,r=reservation(g),level=g.level-1,req=s.req[level],int=s.hits?.[g.level-s.tier][2]
   return <section className="skillEditor">
     <nav><GemIcon gem={s}/><h2>{s.name}</h2><label><input type="checkbox" checked={g.enabled}
       onChange={e=>set({...g,enabled:e.target.checked})}/>启用</label><button className="loss" onClick={remove}>移除技能</button></nav>
     <div className="gemIntro"><Source gem={s}/><small>{s.tags.join(' · ')}</small>
       {s.weapon&&<small>需要 {weapon(s)}</small>}
+      <div className="line"><label>使用武器组 <select aria-label="技能武器组" value={g.weaponSet??''}
+        onChange={e=>set({...g,weaponSet:e.target.value?Number(e.target.value) as 1|2:undefined})}>
+        <option value="">两组均可</option><option value={1}>仅武器组 Ⅰ</option><option value={2}>仅武器组 Ⅱ</option>
+      </select></label>
+      <small>{g.weaponSet?'仅在武器组 '+weaponLabel(g.weaponSet)+' 生效，施放时自动切换武器和天赋树。':'可在任一武器组施放，连招可逐步指定。'}</small></div>
+      {canReserve(g)&&origin!==profile&&<small>武器组 {weaponLabel(profile.loadout.mode)} 剩余精魂 {profile.spirit.left} / {profile.spiritTotal}</small>}
       <div className="line"><NumberBox label="宝石等级" min={s.tier} max={20} value={g.level} change={level=>set({...g,level})}/>
         <NumberBox label="品质 %" max={20} value={g.quality} change={quality=>set({...g,quality})}/>
         {isMulti(s)&&<NumberBox label="数量" min={1} max={99} value={g.count} change={count=>set({...g,count})}/>}</div>
@@ -114,15 +124,17 @@ function Editor({g,profile,set,remove,connect}:{g:Link,profile:Profile,set:(next
         const next=detach(g,item.id)
         if(next.supports.length===g.supports.length-1||confirm('依赖该辅助的连接也会移除，继续吗？')) set(next)
       }}>移除</button></div>)}
-    <HitCard g={g} profile={profile}/>
+    <HitCard g={g} profile={origin}/>
   </section>
 }
 
-function DamagePreview({profile,other}:{profile:Profile,other:Profile|null}){
+function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null,items:Library['items']}){
   const [editing,edit]=useState(false)
   const {c,group,choice,combo,select,open}=useContext(Scenario)
   const current=damagePreview(profile,c,group,choice,combo)
   const {active,target,dps,notice,available}=current
+  const alternate=profile.alternate()
+  const second=damagePreview(alternate,c,active?.g??group,active?.selected??choice,combo)
   const peer=other&&dps!=null?compareDamage(current,other):null
   const {opts}=useRating()
   const output=peer?.dps!=null&&dps!=null?outputGain(percent(peer.dps,dps),areaChange(peer.area,current.area).percent,opts.area):null
@@ -149,6 +161,25 @@ function DamagePreview({profile,other}:{profile:Profile,other:Profile|null}){
         <button onClick={open}>战斗设置 →</button>
       </div>
     </div>
+    <div className="setDamage" aria-label="武器组秒伤对比">
+      {([1,2] as const).map(n=>{
+        const selected=profile.loadout.mode===n
+        const profileGear=selected?profile.gear:alternate.gear
+        const value=selected?current:second
+        return <div key={n} data-current={selected}>
+          <strong>武器组 {weaponLabel(n)}{selected?' · 当前':''}</strong>
+          <b>{value.dps!=null?value.dps.toFixed(2)+' 秒伤':'无法计算'}</b>
+          <small>{weaponSlots.map(s=>{
+            const id=profileGear[s],item=items[id!]
+            return s+' '+(item?'#'+(id!+1)+' '+(item.name||item.base):'空')
+          }).join('　')}</small>
+          {value.active?.g.weaponSet&&<small>{value.active.sim.mode===n?'本组施放':'自动切换至武器组 '+weaponLabel(value.active.sim.mode)+' 施放 · '+value.active.sim.swapTime+' 秒'}</small>}
+          {!selected&&value.notice&&<small>{value.notice}</small>}
+          {!active&&value.active&&<small>{skills.get(value.active.g.id)?.name}</small>}
+        </div>
+      })}
+      {combo.enabled&&combo.steps.some(s=>s.enabled&&resolveStep(groups,s).mode)&&<small>分别从两组起手，技能限定的武器组优先。</small>}
+    </div>
     {(notice||peer?.error)&&<footer role="status">{notice||'对比方案无法比较，'+peer?.error}</footer>}
     {editing&&!combo.enabled&&active&&<div className="ratingPage usageSettings">
       <div className="comboPanel">
@@ -169,16 +200,18 @@ function DamagePreview({profile,other}:{profile:Profile,other:Profile|null}){
 
 function Panel({library,profile}:{library:Library,profile:Profile}){
   const [comparison,compare]=useState(-1)
-  const other=comparison>=0&&comparison!==library.active&&library.plans[comparison]?character(library,comparison):null
+  const {c}=useContext(Scenario)
+  const other=comparison>=0&&comparison!==library.active&&library.plans[comparison]?withPassives(character(library,comparison),c):null
   const {rows,excluded,extra}=profile
   return <div className="panelGrid">
-    <DamagePreview profile={profile} other={other}/>
+    <DamagePreview profile={profile} other={other} items={library.items}/>
     <section>
     <nav><h2>基础属性估算</h2>
       <select aria-label="对比方案" value={comparison} onChange={e=>compare(+e.target.value)}>
         <option value={-1}>选择对比方案</option>
         {library.plans.map((p,i)=>i!==library.active&&<option key={i} value={i}>{p.name}</option>)}
       </select></nav>
+    {!!profile.conditional.length&&<small>属性和技能页的单次击中均按「战斗设置 → 天赋条件」计算。</small>}
     <div className="statScroll"><table className="characterStats"><thead>
       <tr><th>属性</th><th>基础</th><th>装备</th><th>天赋</th><th>剧情奖励</th><th>主线惩罚</th><th>总提高</th><th>当前</th>
       {other&&<><th>对比</th><th>差值</th></>}</tr></thead>
@@ -220,7 +253,7 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
 
 export function SkillPlanner({library,update,panel,initialGroup=0}:Props){
   const scenario=useContext(Scenario)
-  const profile=character(library),plan=profile.loadout,groups=plan.groups
+  const profile=withPassives(character(library),scenario.c),plan=profile.loadout,groups=plan.groups
   const [index,select]=useState(groups[initialGroup]?initialGroup:0),[pick,toggle]=useState(!groups.length)
   const g=groups[index]
   function addSkill(s:Skill){
@@ -258,12 +291,14 @@ export function SkillPlanner({library,update,panel,initialGroup=0}:Props){
         {groups.map((entry,i)=>{
           const s=skills.get(entry.id)!,r=reservation(entry)
           const choice=entry===scenario.group?scenario.choice:0
-          const hit=previewHit(entry,profile,choice)
-          const level=hit?.level??effectiveLevel(entry,profile.skillStats)
+          const cast=skillProfile(entry,profile,scenario.c)
+          const hit=previewHit(entry,cast,choice)
+          const level=hit?.level??effectiveLevel(entry,cast.skillStats)
           const summary=hit?.reason===null&&!hit.triggered?
             (hit.dps==null?'平均击中 '+hit.average.toFixed(2):'每秒伤害 '+hit.dps.toFixed(2)):null
           return <button key={i} className="gemRow" aria-pressed={i===index} onClick={()=>{select(i);scenario.select(entry,choice);toggle(false)}}>
             <GemIcon gem={s}/><span>{s.name}<small>等级 {level}{entry.level!==level&&'（宝石 '+entry.level+'）'} · 辅助 {entry.supports.length}
+            {entry.weaponSet&&' · 仅 '+weaponLabel(entry.weaponSet)}
             {!entry.enabled?' · 已停用':canReserve(entry)?' · 精魂 '+(r.total??'待定'):''}</small>
             {entry.enabled&&summary&&<small className="skillSummary">{summary}</small>}</span>
           </button>
@@ -279,6 +314,6 @@ export function SkillPlanner({library,update,panel,initialGroup=0}:Props){
         if(g&&!conflict(g,s)) edit({...g,supports:[...g.supports,s.id]})
       }}/>
     </div>}
-    <footer>数据参考社区 PoB 1.0 和 PoE2DB，国服版本待核对。角色与天赋在「天赋树」中设置。精魂总量可按游戏面板手填，武器组只切换天赋。辅助按类型和同组冲突初筛，未检查实际孔数、全部武器限制、属性需求或特殊触发。</footer>
+    <footer>数据参考社区 PoB 1.0 和 PoE2DB，国服版本待核对。角色与天赋在「天赋树」中设置。精魂总量可按游戏面板手填，武器组同时切换主副手和分组天赋。辅助按类型和同组冲突初筛，未检查实际孔数、全部武器限制、属性需求或特殊触发。</footer>
   </div>
 }

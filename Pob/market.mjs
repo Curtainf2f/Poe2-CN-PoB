@@ -1,0 +1,230 @@
+import {randomUUID} from 'node:crypto'
+import {setTimeout as sleep} from 'node:timers/promises'
+import {z} from 'zod'
+import catalog from './data/trade.json' with {type:'json'}
+
+const origin='https://poe.game.qq.com'
+const categories=new Map(Object.entries(catalog.categories).map(([key,id])=>[id,key]))
+const currencies=new Map(catalog.currencies.map(c=>[c.id,c.text]))
+const stats=new Set(catalog.stats.map(s=>s.id))
+const object=z.strictObject
+const positive=z.number().positive()
+const panels=['dps','pdps','edps','ar','ev','es','block','spirit']
+const querySchema=object({
+  status:object({option:z.enum(['securable','any'])}),
+  type:z.string().min(1).max(100).regex(/^[^\p{C}]+$/u).optional(),
+  stats:z.array(z.discriminatedUnion('type',[
+    object({type:z.literal('weight'),value:object({min:positive}),
+      filters:z.array(object({id:z.string().refine(id=>stats.has(id)),value:object({weight:positive})})).min(1).max(36)}),
+    object({type:z.literal('not'),filters:z.array(object({id:z.string().refine(id=>stats.has(id))})).min(1).max(36)})
+  ])).max(2).refine(groups=>groups.length<2||groups[0].type==='weight'&&groups[1].type==='not'),
+  filters:object({
+    type_filters:object({filters:object({category:object({option:z.string().refine(id=>categories.has(id))}),
+      rarity:object({option:z.literal('nonunique')})})}),
+    equipment_filters:object({filters:z.partialRecord(z.enum(panels),object({min:positive}))}).optional(),
+    req_filters:object({filters:object({lvl:object({max:z.int().min(1).max(100)})})}).optional(),
+    trade_filters:object({filters:object({price:object({option:z.string().refine(id=>currencies.has(id)),max:positive})})}).optional()
+  })
+})
+const command=z.discriminatedUnion('action',[
+  object({action:z.literal('status')}),
+  object({action:z.literal('connect'),session:z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)}),
+  object({action:z.literal('disconnect')}),
+  object({action:z.literal('search'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
+    query:querySchema,sort:z.enum([...panels,'sum','price']),limit:z.literal([10,30,100])}),
+  object({action:z.literal('next'),cursor:z.uuid()}),
+  object({action:z.literal('travel'),travelId:z.uuid()})
+])
+
+const plain=s=>typeof s==='string'?s.replace(/\[[^\]|]*\|([^\]]+)\]/g,'$1').replace(/[\r\n]+/g,'').trim():''
+const elements={4:'火焰',5:'冰霜',6:'闪电'}
+const rarities=['普通','魔法','稀有']
+const aliases={弓:'弓类',爪:'爪类',短杖:'权杖',胸甲:'护甲',盾:'盾牌',塔盾:'盾牌',圆盾:'盾牌',纹章盾:'盾牌'}
+const panelsCN=/^(品质|物理伤害|元素伤害|火焰伤害|冰霜伤害|闪电伤害|混沌伤害|暴击率|暴击几率|每秒攻击次数|每秒施法次数|装填时间|精魂|武器范围|护甲|闪避值|能量护盾|格挡率|格挡几率|偏转值|符文结界|获得技能)$/
+
+// Translate only item fields. Never forward raw responses, listing tokens, stash or seller details.
+export function marketItem(row,league,query){
+  const i=row?.item
+  if(!i||!row.listing||i.identified===false||i.league&&i.league!==league)return
+  const rarity=rarities[i.frameType]??({Normal:'普通',Magic:'魔法',Rare:'稀有'})[i.rarity]
+  const part=categories.get(query.filters.type_filters.filters.category.option)
+  const base=plain(i.baseType||i.typeLine)
+  if(!part||!rarity||!base||query.type&&base!==query.type||!Number.isInteger(i.ilvl))return
+  const price=row.listing.price,limit=query.filters.trade_filters?.filters.price
+  const amount=price?.amount,unit=plain(price?.currency)
+  const priced=Number.isFinite(amount)&&amount>0&&unit
+  if(limit&&(!priced||limit.option!=='exalted_divine'&&unit!==limit.option||amount>limit.max))return
+  const title=rarity==='稀有'?[plain(i.name),base]:[plain(i.typeLine)||base]
+  const lines=['物品类别: '+part,'稀有度: '+rarity,...title,'--------']
+  for(const prop of i.properties??[]){
+    const key=plain(prop.name),values=prop.values??[]
+    if(!values.length){
+      const actual=aliases[key]??key
+      if(catalog.categories[actual]&&actual!==part)return
+      continue
+    }
+    if(!panelsCN.test(key))continue
+    for(const [value,tag] of values){
+      const label=key==='元素伤害'&&elements[tag]?elements[tag]+'伤害':key
+      lines.push(label+': '+plain(String(value)))
+    }
+  }
+  lines.push('物品等级: '+i.ilvl)
+  for(const req of i.requirements??[]){
+    const key=plain(req.name),value=req.values?.[0]?.[0]
+    if(!['等级','力量','敏捷','智慧'].includes(key))continue
+    if(!/^\d+$/.test(String(value)))return
+    if(key==='等级'&&+value>query.filters.req_filters?.filters.lvl.max)return
+    lines.push(key+': '+value)
+  }
+  for(const [key,kind] of [['implicitMods','基底词缀'],['runeMods','符文'],['enchantMods','显式词缀'],
+    ['fracturedMods','显式词缀'],['explicitMods','显式词缀'],['craftedMods','显式词缀'],['desecratedMods','显式词缀']]){
+    for(const m of i[key]??[]){
+      const line=plain(m.description??m)
+      if(!line||/^羁绊\s*[:：]/.test(line))continue
+      const affix=m.mods?.[0],tier=/^([PS])(\d+)$/.exec(affix?.tier)
+      const header=tier&&kind==='显式词缀'?(tier[1]==='P'?'前缀':'后缀')+' “'+plain(affix.name)+'” (等阶: '+tier[2]+')':kind
+      lines.push('{ '+header+' }',line)
+    }
+  }
+  if(i.corrupted)lines.push('--------','已腐化')
+  const raw=lines.join('\n')
+  if(raw.length>32768)return
+  const dps=i.extended?.dps
+  return {raw,price:priced?amount+' '+(currencies.get(unit)??unit):'',marketDps:Number.isFinite(dps)?dps:undefined}
+}
+
+class MarketError extends Error{
+  constructor(status,message){super(message);this.status=status}
+}
+const badData=()=>new MarketError(502,'国服市集返回的数据不完整，请稍后重试。')
+const login=()=>new MarketError(401,'请重新连接国服市集，登录会话缺失或已失效。')
+const expired=()=>new MarketError(410,'藏身处链接已失效，请重新搜索。')
+const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,1024}$/.test(id)
+
+// One local service owns one in-memory session and one outstanding result set.
+// The browser may continue that set, but cannot supply detail IDs or remote URLs.
+export function createMarket(request=fetch,interval=2200){
+  let session='',verified=false,pending,active,nextAt=0,blockedUntil=0
+  // Only a hideout token from this session's fetched listings can be used.
+  // The regular whisper token would contact the seller and is never accepted.
+  const destinations=new Map()
+  function destination(token,league,queryId){
+    if(typeof token!=='string'||!token.trim()||token.length>8192)return
+    const now=Date.now()
+    for(const [id,entry] of destinations){
+      if(entry.expires>now&&destinations.size<1600)break
+      destinations.delete(id)
+    }
+    const id=randomUUID()
+    destinations.set(id,{token,referer:origin+'/trade2/search/poe2/'+encodeURIComponent(league)+'/'+queryId,expires:now+240000})
+    return id
+  }
+  function clear(){
+    active?.abort()
+    pending=undefined
+    destinations.clear()
+    session=''
+    verified=false
+  }
+  async function call(path,signal,payload,destination){
+    const delay=nextAt-Date.now()
+    if(delay>0)await sleep(delay,undefined,{signal})
+    signal.throwIfAborted()
+    if(destination&&destination.expires<=Date.now())throw expired()
+    nextAt=Date.now()+interval
+    const response=await request(origin+'/api/trade2/'+path,{
+      method:payload?'POST':'GET',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),
+      headers:{Accept:'application/json','User-Agent':'Poe2CN-PoB/0.11 (local trade search)',
+        Cookie:'POESESSID='+session,...payload&&{'Content-Type':'application/json'},
+        ...destination&&{Origin:origin,Referer:destination.referer,'X-Requested-With':'XMLHttpRequest'}},
+      body:payload&&JSON.stringify(payload)
+    })
+    signal.throwIfAborted()
+    if(response.status===401){clear();throw login()}
+    if(response.status===403)throw new MarketError(403,destination?
+      '市集拒绝传送（403）。请确认游戏角色在线、网页与游戏登录同一账号，再重试或打开该轮市集。':
+      '国服市集拒绝访问，请核对登录状态或稍后再试。')
+    if(response.status===429){
+      const seconds=Math.max(1,Number(response.headers.get('retry-after'))||60)
+      blockedUntil=Date.now()+seconds*1000
+      throw new MarketError(429,'市集请求过于频繁，请在 '+seconds+' 秒后重试。')
+    }
+    if(path==='whisper'){
+      if([404,410].includes(response.status))throw expired()
+      if(!response.ok)throw new MarketError(502,'未能确认传送。请先检查游戏状态，再重试或重新搜索。')
+      const body=await response.text()
+      const data=body.trim()?JSON.parse(body):{}
+      signal.throwIfAborted()
+      if(!data||typeof data!=='object'||Array.isArray(data)||data.error||data.success===false||data.result===false)
+        throw new MarketError(400,'市集未接受传送。请确认角色在线后重试，挂牌失效时请重新搜索。')
+      return {sent:true}
+    }
+    if(response.status===400)throw new MarketError(400,'市集未接受本轮条件，请减少筛选项或调整排序。')
+    if(!response.ok)throw badData()
+    const data=await response.json()
+    signal.throwIfAborted()
+    if(!Array.isArray(data?.result))throw badData()
+    verified=true
+    return data
+  }
+  async function batch(input,signal){
+    let state=pending
+    pending=undefined
+    if(input.action==='search'){
+      const {league,sort,query,limit}=input
+      if(sort==='sum'&&query.stats[0]?.type!=='weight')throw new MarketError(400,'缺少加权条件。')
+      const order=sort==='price'?{price:'asc'}:{[sort==='sum'?'statgroup.0':sort]:'desc'}
+      const result=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:order})
+      const ids=result.result.slice(0,limit)
+      if(!ids.every(validId)||ids.length&&!validId(result.id))throw badData()
+      const total=Number.isSafeInteger(result.total)?result.total:result.result.length
+      state={league,query,ids,id:result.id,total}
+    }
+    const {league,query,ids,id,total}=state
+    const items=[],slice=ids.splice(0,10)
+    if(slice.length){
+      const data=await call('fetch/'+slice.join(',')+'?query='+id,signal)
+      for(const row of data.result.slice(0,slice.length)){
+        const item=marketItem(row,league,query)
+        if(item)items.push({...item,travelId:destination(row.listing.hideout_token,league,id)})
+      }
+    }
+    if(ids.length)pending={...state,cursor:randomUUID()}
+    return {total,items,requested:slice.length,cursor:pending?.cursor,queryId:id,travelSupported:true}
+  }
+  return async (body,clientSignal)=>{
+    const parsed=command.safeParse(body)
+    if(!parsed.success)return [400,{error:'请检查市集筛选条件或会话格式。'}]
+    const input=parsed.data
+    if(input.action==='connect'||input.action==='disconnect'){
+      clear()
+      if(input.action==='connect')session=input.session
+    }
+    if(!['search','next','travel'].includes(input.action))return [200,{connected:!!session,verified}]
+    if(!session)return [401,{error:login().message}]
+    if(active)return [409,{error:'已有市集请求正在运行，请稍后重试。'}]
+    if(input.action==='next'&&pending?.cursor!==input.cursor)return [409,{error:'上一次查询已结束，请重新搜索。'}]
+    if(Date.now()<blockedUntil)return [429,{error:'市集限流中，请在 '+Math.ceil((blockedUntil-Date.now())/1000)+' 秒后再搜。'}]
+    active=new AbortController()
+    const signal=AbortSignal.any([active.signal,clientSignal])
+    try{
+      if(input.action==='travel'){
+        const entry=destinations.get(input.travelId)
+        if(!entry||entry.expires<=Math.max(Date.now(),nextAt))throw expired()
+        // The active request lock prevents double clicks. Only a confirmed
+        // success consumes the entry. Never resend a travel request automatically.
+        const result=await call('whisper',signal,{token:entry.token},entry)
+        destinations.delete(input.travelId)
+        return [200,result]
+      }
+      return [200,await batch(input,signal)]
+    }
+    catch(e){
+      if(input.action==='travel'&&e instanceof MarketError&&e.status===410)destinations.delete(input.travelId)
+      if(e instanceof MarketError)return [e.status,{error:e.message}]
+      if(input.action==='travel')return [502,{error:'未能确认前往请求，请先检查游戏状态。'}]
+      return [502,{error:signal.aborted?'市集搜索已停止。':'未能读取国服市集，请检查网络或稍后重试。'}]
+    }finally{active=undefined}
+  }
+}

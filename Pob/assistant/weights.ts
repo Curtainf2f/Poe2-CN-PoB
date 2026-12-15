@@ -6,6 +6,7 @@ import {name} from './common.ts'
 
 const weight=z.int().min(0).max(100).optional()
 export const weightInput=z.strictObject({
+  attackSpeedAffix:z.int().min(0).max(200).optional().describe('换装综合评分中的攻速词条贡献百分比，默认 100，0 忽略，200 加倍。保留实际秒伤。'),
   dps:weight,area:weight.describe('输出中技能范围的占比 0–100，剩余为首领秒伤，默认各 50%'),defence:weight,travel:weight,oneShot:weight,walk:weight,dash:weight,blink:weight,
   element:z.enum(['全部',...elements]).optional(),hit:z.int().min(0).max(1e9).optional(),avoid:z.boolean().optional(),
   attackSkill:name.optional().describe('攻击位移用 pob_build 返回的 movementKey，省略按通用攻速')

@@ -160,6 +160,11 @@ test('离线战斗设置页和技能卡共用目标，刷新可恢复，返回�
   }
   await click('战斗设置')
   assert.match(d.querySelector('.monsterBanner').textContent,/亚曼拉.*冰霜 -15%/)
+  const toggle=[...d.querySelectorAll('.monsterChecks label')].find(e=>e.textContent.includes('始终被你触电')).querySelector('input')
+  assert.equal(toggle.checked,false)
+  toggle.click()
+  await wait()
+  assert.equal(JSON.parse(w.localStorage.getItem(monsterKey)).electrocuted,true)
   await click('试加词条')
   assert.match(d.querySelector('.gainTable').textContent,/元素穿透/)
   await click('地图首领')

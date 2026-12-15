@@ -28,6 +28,31 @@ const pages={
   ring:['Rings'],amulet:['Amulets'],belt:['Belts'],flask:['Life_Flasks','Mana_Flasks','Charms']
 }
 const slug=name=>name.replaceAll(' ','_').replaceAll("'","")
+// Unmodified attack panels for trade previews when changing weapon class.
+function weaponPanel(block){
+  const line=block.match(/\bweapon = \{([^}]+)\}/)?.[1]
+  if(!line)return
+  const values=Object.fromEntries([...line.matchAll(/(\w+) = ([\d.]+)/g)].map(([,k,v])=>[k,+v]))
+  const damage={}
+  for(const [key,type] of Object.entries({Physical:'物理',Fire:'火焰',Cold:'冰霜',Lightning:'闪电',Chaos:'混沌'})){
+    const min=values[key+'Min'],max=values[key+'Max']
+    if(min==null&&max==null)continue
+    assert(min>=0&&max>=min)
+    damage[type]={min,max,augmented:false}
+  }
+  const {CritChanceBase:criticalChance,AttackRateBase:attacksPerSecond}=values
+  assert(Object.keys(damage).length&&criticalChance>=0&&attacksPerSecond>0,line)
+  return {damage,criticalChance,attacksPerSecond}
+}
+function equipmentPanel(block){
+  const armour=block.match(/\barmour = \{([^}]+)\}/)?.[1]??''
+  const panel={}
+  for(const [key,field] of Object.entries({Armour:'ar',Evasion:'ev',EnergyShield:'es',BlockChance:'block',Spirit:'spirit'})){
+    const value=key==='Spirit'?block.match(/\bspirit = (\d+)/)?.[1]:armour.match(new RegExp('\\b'+key+' = (\\d+)'))?.[1]
+    if(+value>0)panel[field]=+value
+  }
+  if(Object.keys(panel).length)return panel
+}
 for(const [file,classes] of Object.entries(pages)){
   const names=new Map()
   for(const key of classes){
@@ -53,7 +78,7 @@ for(const [file,classes] of Object.entries(pages)){
     const defence=block.match(/subType = "([A-Za-z /]+)"/)?.[1]
       ?.replace('Armour','护甲').replace('Evasion','闪避').replace('Energy Shield','护盾')
     const kind=['body','boots','gloves','helmet'].includes(file)?defence:undefined
-    bases.push({...entry,en,level:req.level??1,str:req.str??0,dex:req.dex??0,int:req.int??0,kind})
+    bases.push({...entry,en,level:req.level??1,str:req.str??0,dex:req.dex??0,int:req.int??0,kind,weapon:weaponPanel(block),panel:equipmentPanel(block)})
   }
 }
 // BaseType cannot distinguish same-name variants. Drop ambiguous requirements.

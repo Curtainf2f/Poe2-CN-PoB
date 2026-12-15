@@ -8,7 +8,8 @@ import {skills,socketed,type Link} from '../src/gems.ts'
 import {effectiveLevel,partsOf} from '../src/mechanics.ts'
 import {movementSkills} from '../src/rating.ts'
 import {active,counts,nodeText,resolve as passive} from '../src/passives.ts'
-import {slots,targets,type Item} from '../src/equipment.ts'
+import {gearFor,slots,targets,weaponSlots,type Item} from '../src/equipment.ts'
+import {skillProfile} from '../src/battleRules.ts'
 import {character,round} from '../src/character.ts'
 import {gearRequirements} from '../src/assessment.ts'
 import {name,numberOrName,page,paging,select,tool} from './common.ts'
@@ -78,7 +79,7 @@ export function itemInfo(item:Item,id?:number){
 }
 export function groupInfo(g:Link,index:number){
   const s=skills.get(g.id)!
-  return {group:index+1,name:s.name,id:g.id,enabled:g.enabled,level:g.level,quality:g.quality,count:g.count,
+  return {group:index+1,name:s.name,id:g.id,enabled:g.enabled,weaponSet:g.weaponSet,level:g.level,quality:g.quality,count:g.count,
     supports:socketed(g).map(s=>s.name),parts:partsOf(g.id).map(p=>p.name)}
 }
 export function stats(p:ReturnType<typeof character>){
@@ -99,25 +100,31 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
   const movement=movementSkills(p.loadout)
   const requirements=gearRequirements(library.items,plan,p)
   return {source,role:p.role.name,ascendancy:p.asc?.name,...stats(p),lifeRegen:round(p.regen),
+    independentTrees:!!plan.route2,
+    weaponSets:([1,2] as const).map(mode=>{
+      const gear=gearFor(plan,mode)
+      return {mode,legacyShared:!plan.weapon2,...Object.fromEntries(weaponSlots.map(slot=>[slot,gear[slot]==null?null:gear[slot]+1]))}
+    }),
     gear:slots.flatMap(slot=>{
-      const i=plan.gear[slot]
+      const i=p.gear[slot]
       if(i==null)return []
       const item=library.items[i]
       return [{slot,item:i+1,name:item.name,base:item.base}]
-    }),skills:p.loadout.groups.map((g,i)=>({...groupInfo(g,i),effectiveLevel:effectiveLevel(g,p.skillStats),
+    }),skills:p.loadout.groups.map((g,i)=>({...groupInfo(g,i),effectiveLevel:effectiveLevel(g,skillProfile(g,p).skillStats),
       movementKey:movement.find(s=>s.index===i)?.key})),points:{...counts(r),budget:r.budget},
     gearIssues:requirements.issues,attributeGaps:plan.skills?requirements.gaps:null,
     passives:passives?r.ids.map(id=>{
       const n=passive(r,id)
-      return {id,name:n.name,stats:nodeText(n,r.choices[id]),mode:r.weapons[id]??0,active:active(r,id,p.loadout.mode)}
+      return {id,name:n.name,stats:nodeText(n,r.choices[id]),mode:plan.route2&&!n.branch?p.loadout.mode:r.weapons[id]??0,active:active(r,id,p.loadout.mode)}
     }):undefined,omitted:omissions(p),notes:[...requirements.notes,!plan.skills?'按 1 级估算':'',!plan.route?'无天赋，按默认职业估算':''].filter(Boolean)}
 }
 
 export const items=tool('按关键词搜装备库。指定 item 返回单件原文、面板、未识别行与可用槽位。',{
-  ...save,...paging,query:name.optional(),item:z.int().positive().optional().describe('装备库编号，从 1 开始')
+  ...buildInput,...paging,query:name.optional(),item:z.int().positive().optional().describe('装备库编号，从 1 开始')
 },args=>{
   const {library,plan,source}=openSave(args)
-  const equipped=(i:number)=>slots.find(slot=>plan.gear[slot]===i)
+  const gear=gearFor(plan)
+  const equipped=(i:number)=>slots.find(slot=>gear[slot]===i)
   if(args.item!=null){
     const i=args.item-1,it=library.items[i]
     if(!it)throw Error('找不到装备 #'+args.item)

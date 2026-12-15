@@ -1,7 +1,7 @@
 import {z} from 'zod'
-import {slots,targets} from '../src/equipment.ts'
+import {equippedIds,slots,targets} from '../src/equipment.ts'
 import {combat} from '../src/mechanics.ts'
-import {measures,rate,readCandidate,trials,unidentified} from '../src/rating.ts'
+import {measures,rateSwap,readCandidate,trials,unidentified} from '../src/rating.ts'
 import {context,rotationScenario} from './combat.ts'
 import {page,paging,tool} from './common.ts'
 import {itemInfo,omissions} from './saves.ts'
@@ -14,10 +14,10 @@ const options={
 }
 type Options=z.infer<z.ZodObject<typeof options>>
 function prepare(args:Options){
-  const {start,summary}=context(args,true)
+  const {start,summary,library}=context(args,'gear')
   const {items,plan,target,before}=start
-  const weights=checkedWeights(args.weights,before.loadout)
-  const current=measures(before,plan.gear,items,target.level,weights)
+  const weights=checkedWeights({...library.weights,...args.weights},before.loadout)
+  const current=measures(before,before.gear,items,target.level,weights)
   const goal=args.resistGoal??combat.playerResistanceCap
   const savedCount=items.length
   const ordinal=(id?:number)=>id==null?null:id<savedCount?id+1:'候选'
@@ -28,15 +28,15 @@ function prepare(args:Options){
   function evaluate(id:number,verbose:boolean){
     return trials(start,id).filter(t=>!args.slot||args.slot===t.slot).map(t=>{
       const {slot,result:r,next,blocked}=t
-      const affected=t.affected.map(s=>({slot:s,from:ordinal(plan.gear[s]),to:ordinal(next[s])}))
+      const affected=t.affected.map(s=>({slot:s,from:ordinal(before.gear[s]),to:ordinal(next[s])}))
       const base={slot,affected,blocked}
       if(!r)return {...base,rating:null}
       const after=measures(r.after,next,items,target.level,weights)
-      const {score,verdict,output,dps,area,defence,travel,missing,lost,lethal}=rate(current,after,r,weights)
+      const {score,speedAdjustment,verdict,output,dps,area,defence,travel,missing,lost,lethal}=rateSwap(start,next,current,after,r,weights)
       const uncertain=!plan.skills||items[id].unmatched.length||items[id].unknownElements.length
       const rating={score,verdict:uncertain&&verdict==='推荐换上'?'需复核':verdict,
-        output,dps,area,defence,travel,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
-      const damage=r.damage&&{from:r.damage.from,to:r.damage.to,percent:r.damage.percent,area:r.damage.area}
+        output,dps,area,defence,travel,speedAdjustment,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
+      const damage=r.damage&&{from:r.damage.from,to:r.damage.to,percent:r.damage.percent,area:r.damage.area,cycle:r.rotation?.cycle}
       return {...base,rating,damage,changes:r.rows,issues:r.issues,notes:r.notes,gaps:gaps(r.after),attributeGaps:plan.skills?r.gaps:null,
         combo:verbose?r.rotation?.rows:undefined,omitted:verbose?omissions(r.after):undefined,measures:verbose?after:undefined}
     })
@@ -70,7 +70,7 @@ export const upgrades=tool('扫描当前方案未穿戴的库存，按综合分�
 },args=>{
   const {items,plan,evaluate,header}=prepare(args)
   if(!plan.skills)throw Error('方案未设置角色等级，无法筛选穿戴需求，请用 pob_swap 查看假设结果')
-  const worn=new Set(Object.values(plan.gear))
+  const worn=equippedIds(plan)
   const skipped={unavailable:0,incomplete:0,lethal:0,noGain:0}
   const rows=[]
   for(const [id,item] of items.entries()){

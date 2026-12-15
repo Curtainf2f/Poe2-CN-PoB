@@ -1,10 +1,10 @@
 import {skills,socketed,type Link} from './gems.ts'
 import {elements,damageIds,type Element} from './affixes.ts'
 import {weaponTypes,type Item} from './equipment.ts'
-import {round,type character} from './character.ts'
+import {round} from './character.ts'
+import {skillProfile,type Profile} from './battleRules.ts'
 import {at,combat,effectiveLevel,mechanics,partsOf,skillValue} from './mechanics.ts'
 
-type Profile=ReturnType<typeof character>
 type Range={min:number,max:number}
 const sum=(ranges:Range[])=>ranges.reduce((n,r)=>({min:n.min+r.min,max:n.max+r.max}),{min:0,max:0})
 const factor=(n:number)=>Math.max(0,1+n/100)
@@ -50,7 +50,7 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
       continue
     }
     const stats=mechanics[s.id].sets[0].stats
-    let used=false,partial=false
+    let used=mechanics[s.id].sets[0].flags.includes('base_lightning_damage_can_electrocute'),partial=false
     for(const [key,val] of Object.entries(stats)){
       const v=at(val,1)
       const convert=elements.find(el=>key==='non_skill_base_all_damage_%_to_gain_as_'+damageIds[el])
@@ -68,11 +68,12 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
       else if(attack&&key==='attack_speed_+%')speed+=v
       else if(key==='base_penetrate_elemental_resistances_%')penetration+=v
       else if(['inflict_exposure_for_x_ms_on_ignite','inflict_exposure_for_x_ms_on_shock','support_apply_exposure_for_X_ms_on_freeze',
-        'exposure_effect_+%'].includes(key))used=true // Applied by the encounter, never to the panel.
+        'active_skill_electrocute_duration_+%_final','exposure_effect_+%'].includes(key))used=true // Applied by the encounter, never to the panel.
       else if(key==='base_critical_strike_multiplier_+')bonus+=v
       else if(key==='support_critical_damage_critical_strike_chance_+%_final')critMore*=factor(v)
       else if(key==='support_multiple_damage_+%_final')more*=factor(v)
       else if(key==='support_overpower_damage_+%_final')more*=factor(v)
+      else if(key==='support_deliberation_damage_+%_final')more*=factor(v)
       else if(/^support_(overpower|brink|fury)_hit_damage_stun_multiplier_\+%_final$/.test(key))stunMore*=factor(v)
       else if(key==='support_scattershot_skill_speed_+%_final')speedMore*=factor(v)
       else if(!/^supported_\w+_skill_gem_level_\+$/.test(key)){
@@ -86,13 +87,19 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
   return {more,speed,speedMore,critMore,bonus,noCrit,damage,gain,ignored,stunMore,penetration}
 }
 
-export function previewHit(g:Link,p:Profile,selection=0){
+export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal'|'ambush'|'impale'='normal'){
+  if(g.weaponSet&&g.weaponSet!==p.loadout.mode)p=skillProfile(g,p)
   const skill=skills.get(g.id)!,info=mechanics[g.id],level=effectiveLevel(g,p.skillStats)
   const part=partsOf(g.id)[selection]
   if(!part)return
-  const {set,effect}=part
+  // Ambushing shares the primary multiplier. Keep the saved secondary part
+  // index for Grasp of Darkness, which only explodes under separate conditions.
+  const effect=part.effect
+  const set=mode==='ambush'&&g.id==='BladeOfNightPlayer'&&!selection?info.sets[1]:part.set
   const attack=!!part.attack,kind=attack?'攻击':'法术'
   const fail=(reason:string)=>({reason,level,attack} as const)
+  if(set.flags.includes('impales_are_spectral')&&mode!=='impale')
+    return fail('潜行匕首不直接击中。在「战斗设置 → 技能连招」用后续攻击拔除灵体穿刺。')
   if(level<1||level>40)return fail('有效等级超出 1–40 级数据范围。')
   const {main,off,dual}=p.hands
   const weapons=attack?[main,...off?[off]:[]]:[]
@@ -111,14 +118,26 @@ export function previewHit(g:Link,p:Profile,selection=0){
   }
   const value=(key:string)=>skillValue(g,set,level,key)
   const stat=(key:string)=>p.skillStats.get(key+'%')??0
+  const readied=ready&&skill.types.includes('ReadiedSkill')
+  const gems=socketed(g)
+  const linked=(name:string,color:number)=>stat(name)*gems.filter(s=>s.color===color).length
   const links=linkEffects(g,attack,set.flags.includes('is_area_damage'))
   const withBoth=attack&&dual&&set.flags.includes('display_skill_hits_with_both_weapons_when_dual_wielding')
   const dualDamage=attack&&dual?value('active_skill_damage_+%_final_while_dual_wielding'):0
   const dualSpeed=attack&&dual?value('active_skill_attack_speed_+%_final_while_dual_wielding'):0
-  const speed=stat(kind+'速度')+stat('技能速度')+links.speed+(attack?value('attack_speed_+%'):0)
+  const hasType=(type:string)=>skill.types.includes(type)
+  const melee=(hasType('Melee')||set.flags.includes('attack_is_melee_override'))&&!set.flags.includes('attack_is_not_melee_override')
+  const speed=stat(kind+'速度')+stat('技能速度')+linked('绿色辅助技能速度',2)+links.speed+(attack?value('attack_speed_+%'):0)+
+    (attack&&melee?stat('近战攻击速度'):0)+(hasType('Channel')?stat('引导技能速度'):0)+(hasType('Cold')&&!attack?stat('冰霜技能施法速度'):0)+
+    (hasType('Lightning')?stat('闪电技能攻击与施法速度'):0)+(['Cold','Lightning','Fire'].some(hasType)?stat('元素技能攻击与施法速度'):0)
   const speedMore=factor(at(effect.attackSpeedMultiplier,level))*factor(value('supplementary_stat_container_attack_speed_+%_final'))*
-    factor(dualSpeed)*links.speedMore*(attack?1:factor(value('active_skill_cast_speed_+%_final')))
-  const baseTime=attack?at(info.attackTime,level)/1000||weapons.reduce((n,w)=>n+1/w.attacksPerSecond!,0)/weapons.length:skill.time
+    factor(dualSpeed)*links.speedMore*(attack?(set.label==='Ambushing'?factor(value('active_skill_attack_speed_+%_final')):1):factor(value('active_skill_cast_speed_+%_final')))
+  // CN Blade of Night normal strikes match the mean weapon APS. Other
+  // dual-wield actions retain their existing interval-based calibration.
+  const meanRate=dual&&g.id==='BladeOfNightPlayer'&&set.label==='Normal Strikes'
+  const baseTime=attack?at(info.attackTime,level)/1000||(meanRate
+    ?weapons.length/weapons.reduce((n,w)=>n+w.attacksPerSecond!,0)
+    :weapons.reduce((n,w)=>n+1/w.attacksPerSecond!,0)/weapons.length):skill.time
   const addedTime=attack?(set.addedAttackTimeMs??0)/1000:0
   const speedFactor=factor(speed)*speedMore
   const hasUsage=!part.triggered&&!set.flags.includes('display_statset_hide_usage_stats')
@@ -126,19 +145,24 @@ export function previewHit(g:Link,p:Profile,selection=0){
   // The CN panel uses a two-decimal attack rate for both time and DPS.
   const panelRate=attack?round(rawRate):rawRate
   const time=panelRate>0?(attack?round(1/panelRate):1/panelRate):null
-  const melee=(skill.types.includes('Melee')||set.flags.includes('attack_is_melee_override'))&&!set.flags.includes('attack_is_not_melee_override')
   const projectile=set.flags.includes('base_is_projectile')||(!melee&&skill.types.includes('Projectile')&&selection===0)
   const increased=stat('伤害')+stat('击中伤害')+stat(kind+'伤害')+(melee?stat('近战伤害'):0)+(projectile?stat('投射物伤害'):0)+
-    (set.flags.includes('is_area_damage')?stat('范围伤害'):0)+(skill.tags.includes('剑类')?stat('剑类伤害'):0)+
-    (skill.weapon==='Bow'?stat('弓类伤害'):0)
+    (set.flags.includes('is_area_damage')?stat('范围伤害')+stat(kind+'范围伤害'):0)+(skill.tags.includes('剑类')?stat('剑类伤害'):0)+
+    (hasType('Channel')?stat('引导技能伤害'):0)+
+    (skill.weapon==='Bow'?stat('弓类伤害'):0)+linked('红色辅助伤害',1)+
+    (hasType('Plant')?stat('植物技能伤害'):0)+(hasType('ShieldSkill')?stat('盾牌技能伤害'):0)+(hasType('Warcry')?stat('战吼伤害'):0)
   const multiplier=attack?at(part.attack,level):1
   const more=links.more*factor(dualDamage)*factor(stat('伤害总增'))*(attack?factor(stat('攻击伤害总增')):factor(stat('法术伤害总增')))
   const conversion=types(e=>value('active_skill_base_physical_damage_%_to_convert_to_'+damageIds[e])/100)
   const converted=Object.values(conversion).reduce((n,v)=>n+v,0)
   if(converted>1)return fail('多重伤害转化比例需要额外核对。')
-  const criticalBonus=(100+stat('额外暴击伤害加成')+links.bonus)*factor(stat('暴击伤害加成')+stat(kind+'暴击伤害加成'))
+  const criticalBonus=(100+stat('额外暴击伤害加成')+links.bonus)*factor(stat('暴击伤害加成')+stat(kind+'暴击伤害加成')+
+    (projectile?stat('投射物暴击伤害加成'):0)+(readied?stat('就绪暴击伤害加成'):0))
   const flags=new Set([...set.flags,...socketed(g).flatMap(s=>mechanics[s.id].sets[0].flags)])
   const noAilments=flags.has('cannot_inflict_elemental_ailments')||flags.has('active_skill_never_freeze_shock_ignite')
+  const canElectrocute=!flags.has('cannot_inflict_elemental_ailments')&&!flags.has('cannot_electrocute')&&
+    (flags.has('base_lightning_damage_can_electrocute')||stat('闪电可触电')>0)
+  const electrocuteDuration=socketed(g).reduce((n,s)=>n*factor(at(mechanics[s.id].sets[0].stats['active_skill_electrocute_duration_+%_final'],1)),1)
   const canIgnite=!noAilments&&!flags.has('never_ignite')
   const noShock=noAilments||flags.has('never_shock')
   const rarity=stat('物品稀有度')
@@ -148,24 +172,38 @@ export function previewHit(g:Link,p:Profile,selection=0){
     const pen=(el:string)=>stat(el+'穿透')+stat(kind+el+'穿透')+(name?p.equipment.weaponPenetration[name].get(el)??0:0)
     const penetration=types(el=>el==='物理'?0:pen(el)+(elemental(el)?pen('元素')+links.penetration:0))
     const baseCrit=item?.criticalChance??at(effect.critChance,level)
-    const crit=links.noCrit?0:round(Math.max(0,Math.min(100,(baseCrit+stat('基础暴击率'))*factor(stat('暴击率')+stat(kind+'暴击率'))*links.critMore)))
+    const critInc=stat('暴击率')+stat(kind+'暴击率')+linked('蓝色辅助暴击率',3)
+    const crit=links.noCrit?0:round(Math.max(0,Math.min(100,(baseCrit+stat('基础暴击率'))*factor(critInc)*links.critMore)))
     const basis=elements.map(el=>{
       const amounts:Range[]=[]
       if(item&&item.damage[el])amounts.push(item.damage[el]!)
       else if(!item&&part.spell.includes(el))amounts.push({min:value('spell_minimum_base_'+damageIds[el]+'_damage'),
         max:value('spell_maximum_base_'+damageIds[el]+'_damage')})
+      if(attack&&melee&&el==='物理'&&p.skillStats.has('碎片物理下限'))
+        amounts.push({min:p.skillStats.get('碎片物理下限')!,max:p.skillStats.get('碎片物理上限')!})
       for(const a of p.equipment.added)if(a.scope===(attack?'attack':'spell')&&a.element===el)amounts.push({min:a.low!.value,max:a.high!.value})
       return sum(amounts)
     })
     const all=sum(basis)
+    let extraLightning=0
     const ranges=elements.map((element,i)=>{
-      const inc=increased+stat(element+'伤害')+(elemental(element)?stat('元素伤害')+(attack?stat('攻击元素伤害'):0):0)
+      const inc=increased+stat(element+'伤害')+(attack?stat('攻击'+element+'伤害'):0)+
+        (elemental(element)?stat('元素伤害')+(attack?stat('攻击元素伤害'):0):0)
       const scale=multiplier*factor(inc)*more*links.damage[element]*factor(value('active_skill_'+damageIds[element]+'_damage_+%_final'))
       // Convert physical damage once. "Gain as extra" uses the same unmodified pool
       // for each element so the result is independent of support order.
+      const gainAll=links.gain[element]+value('non_skill_base_all_damage_%_to_gain_as_'+damageIds[element])+stat('全部额外'+element)+
+        (readied&&element==='物理'?stat('就绪额外物理'):0)
+      const gainPhys=stat('物理额外'+element),gainCold=stat('冰霜额外'+element)
       const endpoint=(k:'min'|'max')=>(basis[i][k]+basis[0][k]*(element==='物理'?-converted:conversion[element])+
-        all[k]*(links.gain[element]+value('non_skill_base_all_damage_%_to_gain_as_'+damageIds[element]))/100)*scale
+        (all[k]*gainAll+basis[0][k]*gainPhys+basis[elements.indexOf('冰霜')][k]*gainCold)/100)*scale
       const display=(n:number)=>attack?Math.round(n):n
+      // Round the complete lightning range per hand before taking its delta.
+      if(element==='闪电'&&stat('对触电敌人物理额外闪电')){
+        const gain=stat('对触电敌人物理额外闪电')/100
+        const delta=(k:'min'|'max')=>display(endpoint(k)+basis[0][k]*gain*scale)-display(endpoint(k))
+        extraLightning=(delta('min')+delta('max'))/2
+      }
       return {element,min:display(endpoint('min')),max:display(endpoint('max'))}
     }).filter(d=>d.max>0)
     const totals=sum(ranges)
@@ -183,7 +221,7 @@ export function previewHit(g:Link,p:Profile,selection=0){
       const mult=(melee?1.5:1)*(element==='物理'?1.5:1)*factor(stunInc+localStun)*stunMore
       return {element,mult,modifier:Math.round(mult*100+1e-8)-100}
     })
-    return {name,crit,criticalBonus,min,max,average,ranges,accuracy,ignite,stun,localStun,penetration}
+    return {name,extraLightning,crit,criticalBonus,min,max,average,ranges,accuracy,ignite,stun,localStun,penetration}
   }
   const hands=attack?weapons.map((w,i)=>hand(i?'副手':'主手',w)):[hand('')]
   const average=attack?Math.round(hands.reduce((n,h)=>n+Math.round(h.average*100),0)/hands.length)/100:hands[0].average
@@ -192,6 +230,6 @@ export function previewHit(g:Link,p:Profile,selection=0){
   const rate=time==null||averageOnly?null:panelRate
   const dps=rate==null?null:attack?round(average*rate*(withBoth?2:1)):average*rate
   const conversionText=elements.filter(e=>conversion[e]).map(e=>round(conversion[e]*100)+'% 物理转'+e)
-  return {level,attack,hands,average,baseTime,addedTime,time,rate,dps,increased,multiplier,more,dualDamage,withBoth,noShock,triggered:part.triggered,
+  return {level,canElectrocute,electrocuteDuration,attack,hands,average,baseTime,addedTime,time,rate,dps,increased,multiplier,more,dualDamage,withBoth,noShock,triggered:part.triggered,
     conversionText,ignored:links.ignored,speed,speedMore,melee,panelRate,stunInc,stunMore,rarity,canIgnite,noAilments,reason:null}
 }

@@ -1,126 +1,220 @@
-import {buffed,clamp,equipped,factor,flagStats,ids,mod,row,supplies,warcry,type Conditions,type Profile} from './battleRules.ts'
+import {buffed,clamp,equipped,factor,flagStats,ids,mod,row,supplies,warcry,withPassives,type Conditions,type Profile} from './battleRules.ts'
 import {comboHits} from './comboHits.ts'
-import {channel,resolveStep,utility,type Combo} from './comboSteps.ts'
+import {channel,cooldownTargets,dagger,resolveStep,usesShroud,utility,type Combo} from './comboSteps.ts'
+import {comboCooldowns} from './comboCooldowns.ts'
+import {daggerCombo} from './daggerCombo.ts'
+import {skills} from './gems.ts'
+import {weaponLabel} from './equipment.ts'
 import {previewHit} from './damage.ts'
 import {skillRotation,type Stream} from './skillRotation.ts'
 
 type Prepared=NonNullable<ReturnType<typeof skillRotation>>
-type Event={start:number,end:number,round:number,index:number,label:string,mana:number,glory:number}
+type DaggerPhase=ReturnType<ReturnType<typeof daggerCombo>['phase']>
+type Event={start:number,end:number,round:number,index:number,label:string,mode:1|2,mana:number,glory:number}
 type Pending={time:number,index:number,streams:Stream[],profile:Profile}
 const epsilon=1e-8
+export const gearCycles={warmup:2,rounds:10} as const
+export type ComboTiming='window'|'cycles'
 
 // Replay one clock per loadout. No skill gets its own mana pool or independent
 // sustained DPS budget. Only hits completed inside the window enter the score.
-export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
+export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming='window'){
+  p=withPassives(p,conditions)
   const fixed=conditions.simple
   const c={...conditions,intimidate:fixed&&conditions.intimidate,charged:0,skipCooldown:false}
-  const seconds=c.seconds,groups=p.loadout.groups
+  const cycles=timing==='cycles'
+  const seconds=cycles?Infinity:c.seconds,groups=p.loadout.groups
   // Preserve the saved sequence and its indices, including stale utility
   // references. Fixed effects never consume an action, mana or ready stance.
-  const steps=combo.steps.map(step=>({...resolveStep(groups,step),
-    step:fixed&&utility(step.skill?.id)?{...step,enabled:false}:step}))
-  const rows=steps.map(({name,group,step})=>({name,group:group?groups.indexOf(group)+1:null,
+  let alternate:Profile|undefined
+  const steps=combo.steps.map(step=>{
+    if(fixed&&utility(step.skill?.id))step={...step,enabled:false}
+    const resolved=resolveStep(groups,step)
+    const change=step.enabled&&step.skill&&resolved.mode&&resolved.mode!==p.loadout.mode
+    const base=change?(alternate??=withPassives(p.alternate(),conditions)):p
+    return {...resolved,step,base}
+  })
+  const rows=steps.map(({name,group,step,base})=>({name,group:group?groups.indexOf(group)+1:null,
+    mode:step.skill?base.loadout.mode:undefined,
     enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,elapsed:0,uptime:0,skipped:0}))
   const notes=new Set<string>(),timeline:Event[]=[]
-  const banner=fixed?(c.banner===2?equipped(p,ids.banner):undefined):steps.find(s=>s.step.enabled&&s.group?.id===ids.banner)?.group
-  const flag=banner?flagStats(banner,p,c,1):undefined
-  const manaMax=row(p,'魔力上限'),supply=supplies(p,c),regen=supply.regen+supply.mana
-  let mana=manaMax,glory=!fixed&&flag?clamp(c.glory,0,flag.cost):0,now=0,wait=0,round=0,actions=0,unfinished=''
+  const automatic=usesShroud(combo.steps)
+  const shadow=automatic||steps.some(s=>s.step.enabled&&s.group&&[dagger.assault,dagger.viper,dagger.knives].includes(s.group.id))
+    ?daggerCombo(c,automatic,notes):undefined
+  const cooldown=comboCooldowns()
+  let resetOnKill=false
+  const planted=steps.find(s=>s.step.enabled&&s.group?.id===ids.banner)?.group
+  function resources(profile:Profile){
+    const banner=fixed?(c.banner===2?equipped(profile,ids.banner):undefined):planted
+    const supply=supplies(profile,c)
+    return {profile,manaMax:row(profile,'魔力上限'),regen:supply.regen+supply.mana,
+      flag:banner?flagStats(banner,profile,c,1):undefined}
+  }
+  const primary=resources(p),secondary=alternate&&resources(alternate)
+  const using=(base:Profile)=>base===p?primary:secondary!
+  let current=primary,flag=primary.flag
+  let mana=current.manaMax,glory=!fixed&&flag?clamp(c.glory,0,flag.cost):0,now=0,wait=0,round=0,actions=0,unfinished=''
+  let swaps=0,swapTime=0
   let area=0,casts=0
   let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error=''
   const pending:Pending[]=[]
   const hits=comboHits(p,c,(index,value)=>{rows[index].damage+=value})
-  if(c.intimidate&&equipped(p,ids.cry))hits.apply(-1,'威吓',10,seconds)
-  const cooldown=new Map<string,number>()
-  const cache=new Map<string,{profile:Profile,action:Prepared}>()
+  const cache=new Map<string,{profile:Profile,action:Prepared,phase?:DaggerPhase}>()
+  let measuredFrom=0,priorShock=0
+  const coverage:{index:number,from:number,to:number}[]=[]
+  function cover(index:number,from:number,to:number){
+    if(cycles)coverage.push({index,from,to})
+    else rows[index].uptime+=Math.max(0,Math.min(seconds,to)-from)
+  }
+  function startMeasurement(){
+    // Keep the simulation clock, pending hits, resources, cooldowns and buffs
+    // alive. Reset just the counters credited to the measured rounds.
+    measuredFrom=now
+    priorShock=hits.electrocutedSeconds
+    for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.elapsed=r.skipped=0
+    area=casts=actions=wait=swaps=swapTime=0
+    timeline.length=0
+  }
   function finish(reason=''){
+    const elapsed=cycles?now-measuredFrom:seconds
+    if(cycles){
+      if(!reason&&(!(elapsed>0)||!Number.isFinite(elapsed)))reason='无法计算完整循环耗时。'
+      for(const {index,from,to} of coverage)
+        rows[index].uptime+=Math.max(0,Math.min(now,to)-Math.max(measuredFrom,from))
+    }
+    if(swaps)notes.add('切换武器组 '+swaps+' 次，'+(swapTime?'耗时 '+Number(swapTime.toFixed(2))+' 秒。':'未计切换耗时。'))
+    const shock=hits.electrocutedSeconds-priorShock
+    if(!reason&&(shock||[p,alternate].some(q=>q&&(mod(q,'对触电敌人物理额外闪电%')||mod(q,'触电承伤%')))))
+      notes.add('触电覆盖率'+(c.electrocuted?'（手动）':' ')+(100*shock/elapsed).toFixed(1)+'%')
     const damage=rows.reduce((n,r)=>n+r.damage,0)
-    return {error:reason,notes:[...notes],rows,timeline,actions,wait,mana,glory,damage,unfinished,
-      dps:reason?null:damage/seconds,area:!reason&&casts?area/casts:null,seconds}
+    const cycle=cycles&&!reason?{...gearCycles,averageDamage:damage/gearCycles.rounds,averageSeconds:elapsed/gearCycles.rounds}:undefined
+    return {error:reason,notes:[...notes],rows,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
+      dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,seconds:elapsed,cycle}
   }
   let position=0
-  for(const {step,error,name} of steps){
+  for(const [index,{step,error,name,group}] of steps.entries()){
     if(fixed&&utility(step.skill?.id))continue
     position++
     if(step.enabled&&error)return finish('第 '+position+' 步「'+name+'」'+error)
+    if(!step.enabled)continue
+    if(step.untilReady&&!cooldownTargets(combo.steps,index,fixed).has(step.untilReady))
+      return finish('第 '+position+' 步请在前面启用同轮使用的「'+(skills.get(step.untilReady)?.name??'冷却技能')+'」，或更改重复方式。')
+    if(step.resetOnKill&&group?.id!==dagger.shroud)return finish('击杀重置只能用于幽影。')
+    if(step.shadeHits&&group?.id!==dagger.assault)return finish('幽影冲刺命中上限只能用于暗影突袭。')
   }
   if(!steps.some(({step,group})=>step.enabled&&group&&!utility(group.id)&&step.every===1))
     return finish('请至少设置一个每轮使用的输出技能。')
   if(conditions.charged)notes.add('连招暂未计入埋藏之刃的持续电击。')
-  if(flag&&p.spirit.left<0)notes.add('精魂不足，战旗未生效。')
+  for(const {base,step,group} of steps){
+    if(step.enabled&&group&&using(base).flag&&(fixed||group.id===ids.banner)&&base.spirit.left<0)
+      notes.add('武器组 '+weaponLabel(base.loadout.mode)+' 精魂不足，战旗未生效。')
+  }
+  if(automatic)notes.add('幽影进入潜行，下一次近战伏击。假设中途未被发现。')
+  if(automatic&&steps.some(s=>s.step.enabled&&s.group?.id===dagger.knives))
+    notes.add('潜行虚空匕首只铺穿刺，拔除时伤害记在虚空匕首。')
+  if(steps.some(s=>s.step.enabled&&s.group?.id===dagger.assault))
+    notes.add('末击按在场幽影数和冲刺命中上限估算，不计幽影提前死亡和走位。')
+  if(steps.some(s=>s.step.enabled&&s.step.resetOnKill))notes.add('假设每次脱离潜行后击杀敌人，幽影次数用尽时重置冷却。')
   function strike(index:number,streams:Stream[],profile:Profile){
     const result=hits.strike(index,streams,profile)
     if(!fixed&&flag)glory=Math.min(flag.cost,glory+flag.gain*result.hits)
-    return result.connected
+    return result
   }
   function advance(end:number){
     while(pending.length&&pending[0].time<=end){
       const tick=pending.shift()!
-      hits.advance(tick.time)
+      hits.advance(tick.time,current.profile)
       strike(tick.index,tick.streams,tick.profile)
     }
-    hits.advance(end)
-    mana=clamp(mana+regen*(end-now),0,manaMax)
+    hits.advance(end,current.profile)
+    mana=clamp(mana+current.regen*(end-now),0,current.manaMax)
     now=end
   }
   function prepare(index:number){
-    const {step,group:g}=steps[index]
+    const {step,group:g,base}=steps[index]
     if(!g)return
-    const aura=fixed?!!flag&&p.spirit.left>=0:hits.has('战旗'),more=hits.strongest('伤害总增'),speed=hits.strongest('攻击速度提高')
-    const key=[index,ready,aura,more,speed].join('/')
+    const aura=fixed?(base.spirit.left>=0?using(base).flag:undefined):hits.has('战旗')?flag:undefined
+    const more=hits.strongest('伤害总增'),speed=hits.strongest('攻击速度提高')
+    const phase=shadow?.phase(g,now)
+    const key=[index,ready,aura?.damage,aura?.speed,aura?.accuracy,more,speed,phase?.key].join('/')
     const cached=cache.get(key)
     if(cached)return cached
-    const profile=buffed(p,c,aura?flag:undefined)
+    const profile=buffed(base,phase?.settings??c,aura)
+    phase?.adjust(profile)
     if(speed)profile.skillStats.set('攻击速度%',mod(profile,'攻击速度%')+speed)
     if(more)profile.skillStats.set('伤害总增%',(factor(mod(profile,'伤害总增%'))*factor(more)-1)*100)
-    const settings={...c,stance:ready?1:0,hold:step.hold,frenzy:step.frenzy}
-    const action=skillRotation(g,profile,settings,0,true)
+    const settings={...(phase?.settings??c),stance:ready?1:0,hold:step.hold,frenzy:step.frenzy}
+    const action=skillRotation(g,profile,settings,phase?.spectral?1:0,true)
     if(!action||(!action.cry&&!action.hit.panelRate)){
-      error=rows[index].name+' · '+(previewHit(g,profile)?.reason||'无法计算施放时间或伤害，请调整此步骤。')
+      error='武器组 '+weaponLabel(base.loadout.mode)+' · '+rows[index].name+' · '+(previewHit(g,profile)?.reason||'无法计算施放时间或伤害，请调整此步骤。')
       return
     }
-    if(action.hit.ignored.length)notes.add(rows[index].name+' · 辅助未完整计入 '+action.hit.ignored.join('、'))
+    const ignored=action.hit.ignored.filter(name=>!(
+      g.id===dagger.shroud&&/^(助力之风 |冷却回复 |隐匿$)/.test(name)||
+      g.id===dagger.assault&&name.startsWith('渐入佳境 ')||
+      g.id===dagger.knives&&/^(撤退 |从容不迫)/.test(name)))
+    if(ignored.length)notes.add(rows[index].name+' · 辅助未完整计入 '+ignored.join('、'))
     if(step.frenzy)notes.add('假设每次勾选消耗狂怒球的动作均有球可用。')
-    const result={profile,action}
+    const result={profile,action,phase}
     cache.set(key,result)
     return result
   }
 
-  loop:while(now<seconds-epsilon){
+  loop:while(cycles?round<gearCycles.warmup+gearCycles.rounds:now<seconds-epsilon){
+    if(cycles&&round===gearCycles.warmup)startMeasurement()
     round++
-    for(const [i,{step,group:g,name}] of steps.entries()){
+    for(const [i,{step,group:g,name,base}] of steps.entries()){
       if(!step.enabled||(round-1)%step.every)continue
       const r=rows[i],id=g?.id,cry=id===ids.cry,plant=id===ids.banner
-      const times=g&&!utility(id)?step.repeat:1
-      for(let n=0;n<times;n++){
+      const times=step.untilReady?Infinity:g&&!utility(id)?step.repeat:1
+      repeat:for(let n=0;n<times;n++){
         if(now>=seconds-epsilon)break loop
-        if(actions>=10000)return finish('连招动作过多，请缩短观察时间。')
-        const cd=id?(cooldown.get(id)??0)-now:0
-        if((plant&&(!flag||p.spirit.left<0||glory+epsilon<flag.cost||hits.has('战旗')))||
+        // Always use the step once. Later attempts stop even if waiting
+        // for their own cooldown or mana when the selected skill recovers.
+        const stop=n&&step.untilReady?Math.min(seconds,cooldown.readyAt(step.untilReady,now)):seconds
+        if(now>=stop-epsilon)break
+        if(actions>=10000)return finish(cycles?'完整循环动作过多，请检查连招设置。':'连招动作过多，请缩短观察时间。')
+        const cd=id?cooldown.readyAt(id,now)-now:0
+        if((plant&&(!flag||base.spirit.left<0||glory+epsilon<flag.cost||hits.has('战旗')))||
           (cry&&cd>epsilon)||(step.effect&&hits.has(step.effect))){
           r.skipped++
           continue
         }
         if(cd>epsilon){
-          const delay=Math.min(seconds-now,cd)
+          const delay=Math.min(stop-now,cd)
           wait+=delay
           advance(now+delay)
           if(now>=seconds-epsilon)break loop
+          if(now>=stop-epsilon)break
         }
+        // Switch only for an action that will actually be attempted. Travel
+        // time advances ongoing hits and recovery on the leaving set.
+        if(g&&current.profile!==base){
+          const delay=Math.min(seconds-now,c.swapSeconds??0)
+          swaps++
+          swapTime+=delay
+          advance(now+delay)
+          if(now>=seconds-epsilon){unfinished='切换武器组';break loop}
+          current=using(base)
+          mana=Math.min(mana,current.manaMax)
+        }
+        const {manaMax,regen}=current
         let move=g&&!plant?prepare(i):undefined
         if(error)return finish(error)
-        const war=cry&&g?warcry(g,p,c):undefined
+        const war=cry&&g?warcry(g,base,c):undefined
         // WarBannerPlayer uses the placed skill's 0.5s cast, not its reservation.
-        const cast=()=>plant?0.5/Math.max(0.01,factor(mod(p,'技能速度%')+mod(p,'施法速度%'))):
+        const cast=()=>plant?0.5/Math.max(0.01,factor(mod(base,'技能速度%')+mod(base,'施法速度%'))):
           war?war.time:move?1/move.action.hit.panelRate:step.cast
         const expense=()=>move?move.action.use.cost+move.action.use.upkeep*cast():0
         while(c.manaLimited&&mana+epsilon<expense()){
           if(cry)break
           if(expense()>manaMax+epsilon)return finish(name+' 的单次魔力消耗超过魔力上限。')
-          const delay=regen>0?Math.min(seconds-now,(expense()-mana)/regen):seconds-now
+          const delay=regen>0?Math.min(stop-now,(expense()-mana)/regen):stop-now
+          if(!Number.isFinite(delay))return finish(name+'缺少可持续的魔力回复，无法完成循环。')
           wait+=delay
           advance(now+delay)
           if(now>=seconds-epsilon)break loop
+          if(now>=stop-epsilon)break repeat
           move=prepare(i)
           if(error)return finish(error)
         }
@@ -128,19 +222,21 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
         const start=now,end=start+cast()
         if(!Number.isFinite(end))return finish(name+' 无法计算动作时间。')
         mana=Math.max(0,mana-expense())
-        if(id&&move)cooldown.set(id,start+move.action.use.cooldown)
+        if(g&&move)cooldown.spend(g,move.action.hit.level,start,move.action.use.cooldown)
+        if(id===dagger.shroud)resetOnKill=!!step.resetOnKill
         advance(Math.min(end,seconds))
         if(end>seconds+epsilon){unfinished=name;break loop}
         r.elapsed+=now-start
         actions++
         r.casts++
         let label=name
-        const uptime=(duration:number)=>{r.uptime+=Math.min(duration,seconds-now)}
+        const uptime=(duration:number)=>cover(i,now,now+duration)
         if(step.effect){
           hits.apply(i,step.effect,step.amount,step.seconds)
           uptime(step.seconds)
           if(step.cast>0)ready=false
-        }else if(plant&&flag){
+        }else if(plant&&current.flag){
+          flag=current.flag
           glory=Math.max(0,glory-flag.cost)
           hits.apply(i,'战旗',1,flag.seconds)
           uptime(flag.seconds)
@@ -151,7 +247,7 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
           charges=war.empowered
           hits.apply(i,'威吓',10,war.seconds)
           const until=Math.min(seconds,now+war.seconds)
-          r.uptime+=Math.max(0,until-Math.max(now,cryUntil))
+          cover(i,Math.max(now,cryUntil),until)
           cryUntil=Math.max(until,cryUntil)
         }else if(move){
           const {action,profile}=move
@@ -161,7 +257,19 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
             label+=ready?' · 就绪回旋':' · 基本'
           }
           const disks=action.streams.filter(s=>action.sand&&s.index===1)
-          const connected=strike(i,action.streams.filter(s=>!disks.includes(s)),profile)
+          const streams=action.streams.filter(s=>!disks.includes(s))
+          const attack=(batch:Stream[])=>strike(i,batch,profile)
+          let connected:number
+          if(shadow&&move.phase&&g){
+            const event=shadow.complete(g,action,profile,move.phase,now,attack,streams,step.shadeHits)
+            connected=event.connected
+            label+=event.label
+            if(id===dagger.shroud&&c.distance<=(c.grade===3?8:2.5))hits.apply(i,'致盲',1,4)
+            if(resetOnKill&&!event.stealth&&connected>0){
+              if(cooldown.restoreIfEmpty(dagger.shroud,now))label+=' · 击杀重置'
+              resetOnKill=false
+            }
+          }else connected=attack(streams).connected
           if(disks.length&&action.diskTicks){
             const streams=disks.map(s=>({...s,attempts:s.attempts/action.diskTicks,pack:s.pack/action.diskTicks}))
             for(let k=1;k<=action.diskTicks;k++){
@@ -182,12 +290,12 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
           if(id!==ids.dash)ready=channel(id)&&step.hold
           if(ready&&channel(id))label+=' · 长按'
         }
-        if(timeline.length<100)timeline.push({start,end:now,index:i,label,round,mana,glory})
+        if(timeline.length<100)timeline.push({start:start-measuredFrom,end:now-measuredFrom,index:i,label,mode:current.profile.loadout.mode,round,mana,glory})
       }
     }
   }
-  advance(seconds)
-  if(!fixed&&flag&&!hits.has('战旗')&&rows.every((r,i)=>steps[i].group!==banner||!r.casts)&&glory<flag.cost)
+  if(!cycles)advance(seconds)
+  if(!fixed&&flag&&!hits.has('战旗')&&rows.every((r,i)=>steps[i].group!==planted||!r.casts)&&glory<flag.cost)
     notes.add('观察期内荣耀未满 '+flag.cost+'，战旗未放置。可调整初始荣耀或延长观察时间。')
   if(!rows.some((r,i)=>r.casts&&steps[i].group&&!utility(steps[i].group?.id)))
     return finish('观察期内未完成输出动作，请延长观察时间或检查魔力。')

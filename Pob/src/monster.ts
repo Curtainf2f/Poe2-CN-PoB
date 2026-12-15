@@ -11,7 +11,7 @@ export const monsterFields={
   level:['怪物等级',1,100],power:['每只威力',0.1,100],
   life:['生命',1,1e12],shield:['能量护盾',0,1e12],
   armour:['护甲',0,1e9],evasion:['闪避值',0,1e9],
-  threshold:['异常阈值',1,1e10],poise:['晕眩与冻结阈值',1,1e10],
+  threshold:['异常阈值',1,1e10],poise:['晕眩、冻结与触电阈值',1,1e10],
   fire:['火焰抗性 %',-200,300],cold:['冰霜抗性 %',-200,300],
   lightning:['闪电抗性 %',-200,300],chaos:['混沌抗性 %',-200,300]
 } as const
@@ -19,7 +19,7 @@ export type Field=keyof typeof monsterFields
 export const fields=Object.keys(monsterFields) as Field[]
 const auto=Object.fromEntries(fields.map(k=>[k,null])) as Record<Field,number|null>
 export const monsterDefaults={
-  ...auto,grade:0,model:'',targets:1,distance:0,moving:false,broken:false,
+  ...auto,grade:0,model:'',targets:1,distance:0,moving:false,electrocuted:false,broken:false,
   exposeFire:false,exposeCold:false,exposeLightning:false,exposure:30,disableAutoExposure:false,
   extraPhysical:0,lessDamage:0
 }
@@ -43,7 +43,7 @@ export function monsterSettings(source:unknown){
     const [,min,max]=monsterFields[k],n=v[k]
     if(typeof n==='number'&&n>=min&&n<=max)c[k]=k==='power'?n:Math.round(n)
   }
-  for(const k of ['moving','broken','exposeFire','exposeCold','exposeLightning','disableAutoExposure'] as const)c[k]=v[k]===true
+  for(const k of ['moving','electrocuted','broken','exposeFire','exposeCold','exposeLightning','disableAutoExposure'] as const)c[k]=v[k]===true
   for(const k of ['targets','distance','exposure','extraPhysical','lessDamage'] as const){
     const n=v[k]
     if(typeof n==='number'&&n>=(k==='targets'?1:0)&&n<=(k==='extraPhysical'?75:100))

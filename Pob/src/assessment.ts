@@ -1,28 +1,27 @@
 import {battle} from './battle.ts'
-import {enemy,row,type Conditions,type Profile} from './battleRules.ts'
+import {enemy,row,withPassives,type Conditions,type Profile} from './battleRules.ts'
 import {character,round} from './character.ts'
-import {simulateCombo} from './combo.ts'
+import {simulateCombo,type ComboTiming} from './combo.ts'
 import type {Combo} from './comboSteps.ts'
 import {previewHit} from './damage.ts'
 import {encounter} from './encounter.ts'
-import {slots,type Gear,type Item} from './equipment.ts'
-import {emptyLoadout,skills,type Link} from './gems.ts'
+import {slots,weaponLabel,withGear,type Gear,type Item} from './equipment.ts'
+import {enabledIn,skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
 import {areaChange} from './output.ts'
 import type {Plan} from './plans.ts'
 
 function profile(items:Item[],plan:Plan,mode?:1|2){
-  const selected=mode&&mode!==plan.skills?.mode?{...plan,skills:{...plan.skills??emptyLoadout(),mode}}:plan
-  return character({items,plans:[selected],active:0})
+  return character({items,plans:[plan],active:0},0,mode)
 }
 
 // The character panel and equipment trials use the same main-target rotation.
-export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?:Combo){
-  const rotation=combo?.enabled?simulateCombo(p,c,combo):undefined
+export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?:Combo,timing:ComboTiming='window'){
+  const rotation=combo?.enabled?simulateCombo(p,c,combo,timing):undefined
   const {active,notice,results}=rotation?{active:undefined,notice:rotation.error,results:[]}:encounter(p,c,group,choice)
   const dps=rotation?rotation.dps:active?.sim.total??null
   const area=rotation?.area??active?.sim.area??null
-  return {c,active,target:enemy(p,c),notice,combo,rotation,dps,area,available:results.map(r=>r.index)}
+  return {c,active,target:enemy(p,c),notice,combo,timing,rotation,dps,area,available:results.map(r=>r.index)}
 }
 
 // Keep the current rotation and target fixed when the other plan has a different
@@ -31,7 +30,7 @@ export function compareDamage(current:ReturnType<typeof damagePreview>,other:Pro
   const {combo,active,target}=current
   const c={...current.c,level:target.level}
   if(combo?.enabled){
-    const {dps,area,error}=simulateCombo(other,c,combo)
+    const {dps,area,error}=simulateCombo(other,c,combo,current.timing)
     return {dps,area,error}
   }
   const peers=other.loadout.groups.filter(g=>g.enabled&&g.id===active?.g.id)
@@ -41,9 +40,9 @@ export function compareDamage(current:ReturnType<typeof damagePreview>,other:Pro
 }
 
 // Reuse the same target, rotation and baseline across all legal destinations.
-export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:1|2,combo?:Combo){
-  const before=profile(items,plan,mode)
-  return {items,plan,before,...damagePreview(before,c,group,choice,combo)}
+export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:1|2,combo?:Combo,timing:ComboTiming='window'){
+  const before=withPassives(profile(items,plan,mode),c)
+  return {items,plan,before,...damagePreview(before,c,group,choice,combo,timing)}
 }
 type Baseline=ReturnType<typeof baseline>
 const attributes={力量:'strength',敏捷:'dexterity',智慧:'intelligence'} as const
@@ -53,7 +52,7 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile){
   const issues:string[]=[],notes:string[]=[]
   // One attribute increase counts towards all slots. Only the largest deficit matters.
   const gaps:Record<string,number>={力量:0,敏捷:0,智慧:0}
-  const gear=plan.gear
+  const gear=p.gear
   if(!plan.skills)notes.push('角色等级未设置，穿戴需求需核对。')
   if(items[gear.副手!]?.category==='箭袋'&&gear.主手==null)issues.push('箭袋需要弓作为主手')
   for(const slot of slots){
@@ -80,10 +79,11 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile){
   return {issues,notes,gaps}
 }
 
-function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile){
+function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,steps?:NonNullable<Baseline['rotation']>['rows']){
   const {issues,notes,gaps}=gearRequirements(items,plan,p)
-  for(const g of p.loadout.groups){
-    if(!g.enabled)continue
+  for(const [index,g] of p.loadout.groups.entries()){
+    if(!enabledIn(g,p.loadout.mode))continue
+    if(steps&&!steps.some(s=>s.enabled&&s.group===index+1&&s.mode===p.loadout.mode))continue
     const s=skills.get(g.id)!,level=s.req[g.level-1],int=s.hits?.[g.level-s.tier]?.[2]
     if(level>p.loadout.level)issues.push(s.name+'需要角色等级 '+level)
     if(int&&int>row(p,'智慧'))issues.push(s.name+'需要智慧 '+int)
@@ -104,13 +104,23 @@ function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile){
 }
 
 export function assessSwap(start:Baseline,next:Gear){
-  return assessPlan(start,{...start.plan,gear:next})
+  return assessPlan(start,withGear(start.plan,next,start.before.loadout.mode))
 }
 
 export function assessPlan(start:Baseline,candidate:Plan){
   const {items,c,before,active,target,notice}=start
-  const after=profile(items,candidate,before.loadout.mode)
-  const {issues,notes,gaps}=checkRequirements(items,candidate,after,before)
+  const after=withPassives(profile(items,candidate,before.loadout.mode),c)
+  const steps=start.rotation?.rows
+  const mixed=active&&active.sim.mode!==before.loadout.mode||steps?.some(s=>s.enabled&&s.mode&&s.mode!==before.loadout.mode)
+  const {issues,notes,gaps}=checkRequirements(items,candidate,after,before,mixed?steps:undefined)
+  if(mixed){
+    const other=withPassives(after.alternate(),c)
+    const extra=checkRequirements(items,candidate,other,withPassives(before.alternate(),c),steps)
+    const prefix='武器组 '+weaponLabel(other.loadout.mode)+' · '
+    issues.push(...extra.issues.map(s=>prefix+s))
+    notes.push(...extra.notes.map(s=>prefix+s))
+    for(const key of Object.keys(gaps))gaps[key]=Math.max(gaps[key],extra.gaps[key])
+  }
   if(notice)notes.push(notice)
   const rows=before.rows.flatMap(r=>{
     const to=row(after,r.name),delta=round(to-r.value)
@@ -120,7 +130,7 @@ export function assessPlan(start:Baseline,candidate:Plan){
     rows.push({name:'剩余精魂',from:before.spirit.left,to:after.spirit.left,delta:after.spirit.left-before.spirit.left,unit:''})
   }
   let damage
-  const rotation=start.combo?.enabled?simulateCombo(after,c,start.combo):undefined
+  const rotation=start.combo?.enabled?simulateCombo(after,c,start.combo,start.timing):undefined
   if(rotation&&start.rotation){
     const from=start.rotation.dps,to=rotation.dps
     if(rotation.error&&rotation.error!==notice)notes.push('试穿后 · '+rotation.error)
@@ -139,6 +149,6 @@ export function assessPlan(start:Baseline,candidate:Plan){
     damage={name,part,index:active.index,from:sim.total,to,area:areaChange(start.area,result.area),
       percent:to!=null&&sim.total>0?(to-sim.total)*100/sim.total:null}
   }
-  return {after,rows,issues,notes,gaps,damage,rotation,target,mode:before.loadout.mode,seconds:c.seconds}
+  return {after,rows,issues,notes,gaps,damage,rotation,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
 }
 export type Assessment=ReturnType<typeof assessSwap>

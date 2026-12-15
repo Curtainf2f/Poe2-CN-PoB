@@ -1,4 +1,5 @@
 import snapshot from '../data/passives.json' with {type:'json'}
+import {passiveEffect,type PassiveEffect} from './passiveConditions.ts'
 
 export const kinds={start:'起点',small:'小型',notable:'核心',key:'基石',attribute:'属性',socket:'珠宝'}
 export type Mode=0|1|2
@@ -28,6 +29,18 @@ export function profession(r:Route){
   return {role,asc:role.asc.find(a=>a.id===r.asc)}
 }
 export function active(r:Route,id:number,mode:Mode){return !r.weapons[id]||r.weapons[id]===mode}
+export type PassiveAdjustment=`passiveMore:${number}:${string}:${number}`
+export function passiveAdjustment(r:Route,id:number):PassiveAdjustment{
+  const variant=data.overrides[r.asc]?.[id]?r.asc:data.overrides[r.role]?.[id]?r.role:'base'
+  return `passiveMore:${id}:${variant}:${r.choices[id]??0}`
+}
+export function validAdjustment(key:string,value:unknown):key is PassiveAdjustment{
+  if(typeof value!=='number'||!Number.isInteger(value)||value< -99||value>500)return false
+  const m=key.match(/^passiveMore:(\d+):([A-Za-z0-9]+):(\d+)$/)
+  if(!m)return false
+  const n=m[2]==='base'?tree.get(+m[1]):data.overrides[m[2]]?.[+m[1]]
+  return !!n&&(n.options?n.options.some(o=>o.id===+m[3]):m[3]==='0')
+}
 export function resolve(r:Route,id:number):Passive{
   const n=node(id)
   const override=data.overrides[r.asc]?.[id]??data.overrides[r.role]?.[id]
@@ -210,17 +223,32 @@ export function readRoute(r:Route):Route{
 }
 
 const flat:Record<string,string>={
+  'Shade Limit':'幽影上限','Maximum Darkness':'黑暗上限',
   'Strength':'力量','Dexterity':'敏捷','Intelligence':'智慧','Armour':'护甲','Evasion Rating':'闪避值',
   'maximum Energy Shield':'能量护盾上限','maximum Life':'生命上限','maximum Mana':'魔力上限',
   'Fire Resistance':'火焰抗性','Lightning Resistance':'闪电抗性','Cold Resistance':'冰霜抗性','Chaos Resistance':'混沌抗性'
 }
 const increases:Record<string,string>={
+  'Shade duration':'幽影持续时间',
   'maximum Energy Shield':'能量护盾上限','Evasion Rating':'闪避值','Armour':'护甲',
   'Attack Speed':'攻击速度','Cast Speed':'施法速度','Movement Speed':'移动速度',
   'Attack Damage':'攻击伤害','Projectile Damage':'投射物伤害','Melee Damage':'近战伤害',
   'Physical Damage':'物理伤害','Lightning Damage':'闪电伤害','Cold Damage':'冰霜伤害',
   'Fire Damage':'火焰伤害','Elemental Damage':'元素伤害','Spell Damage':'法术伤害',
   'Chaos Damage':'混沌伤害','Damage':'伤害','Critical Hit Chance':'暴击率',
+  'Damage with Plant Skills':'植物技能伤害','Damage with Shield Skills':'盾牌技能伤害','Damage with Warcries':'战吼伤害',
+  'Skill Speed with Channelling Skills':'引导技能速度','Cast Speed with Cold Skills':'冰霜技能施法速度',
+  'Attack and Cast Speed with Elemental Skills':'元素技能攻击与施法速度','Attack and Cast Speed with Lightning Skills':'闪电技能攻击与施法速度',
+  'Elemental Damage with Attacks':'攻击元素伤害',
+  'Critical Spell Damage Bonus':'法术暴击伤害加成','Warcry Speed':'战吼速度',
+  'Attack Area Damage':'攻击范围伤害','Spell Area Damage':'法术范围伤害','Melee Attack Speed':'近战攻击速度',
+  'Attack Physical Damage':'攻击物理伤害','Attack Cold Damage':'攻击冰霜伤害',
+  'Life Recovery from Flasks':'药剂生命回复','Mana Recovery from Flasks':'药剂魔力回复',
+  'Flask Charges gained':'获得的药剂充能','Life Flask Charges gained':'获得的生命药剂充能','Mana Flask Charges gained':'获得的魔力药剂充能',
+  'Duration of Damaging Ailments on Enemies':'伤害型异常持续时间','Bleeding Duration':'流血持续时间',
+  'Ignite Duration on Enemies':'点燃持续时间','Magnitude of Damaging Ailments you inflict':'伤害型异常强度',
+  'Magnitude of Bleeding you inflict':'流血强度','Flammability Magnitude':'易燃强度',
+  'Ignite Magnitude':'点燃强度','Magnitude of Shock you inflict':'感电强度',
   'Critical Damage Bonus':'暴击伤害加成','Mana Regeneration Rate':'魔力再生率',
   'maximum Mana':'魔力上限','maximum Life':'生命上限','Block chance':'格挡率',
   'Flask Life Recovery rate':'药剂生命回复速度','Critical Hit Chance for Spells':'法术暴击率',
@@ -229,6 +257,7 @@ const increases:Record<string,string>={
   'Accuracy Rating':'命中值','Stun Buildup':'眩晕积累','Stun Threshold':'眩晕门槛',
   'Rarity of Items found':'物品稀有度','Rarity of Items Dropped by Slain Enemies':'物品稀有度',
   'Stun Buildup with Melee Damage':'近战眩晕积累',
+  'Electrocute Buildup':'触电积蓄','Electrocution Duration':'触电持续时间',
   'Freeze Buildup':'冻结积累','Skill Effect Duration':'技能效果持续时间','Skill Speed':'技能速度',
   'Damage with Hits against Rare and Unique Enemies':'对稀有或传奇击中伤害',
   'damage with Hits against Unique enemies':'对传奇击中伤害',
@@ -247,29 +276,42 @@ const defenceCombos:Record<string,string[]>={
   'Armour and Energy Shield':['护甲','能量护盾上限'],
   'Evasion and Energy Shield':['闪避值','能量护盾上限']
 }
-type WeaponContext={dual:boolean,oneHand:boolean,twoHand:boolean,main?:{category:string},off?:{category:string}}
-function applicable(line:string,w?:WeaponContext){
+type WeaponContext={dual:boolean,oneHand:boolean,twoHand:boolean,shield?:boolean,main?:{category:string},off?:{category:string}}
+function applicable(line:string,w?:WeaponContext):string{
   if(!w)return line
   const heavyMelee=w.twoHand&&!['弓','弓类','战弩','长杖'].includes(w.main?.category??'')
   const suffixes:[string,boolean][]=[
+    ['while holding a Shield',!!w.shield],['with One Handed Weapons',w.oneHand],
+    ['while wielding a Martial Weapon',w.oneHand||w.twoHand||['弓','弓类','战弩'].includes(w.main?.category??'')],
+    ['while wielding a Quarterstaff',w.main?.category==='节杖'],
+    ['with Two Handed Weapons',heavyMelee||['弓','弓类','战弩','长杖'].includes(w.main?.category??'')],
     ['while Dual Wielding',w.dual],['with One Handed Melee Weapons',w.oneHand],
     ['with Two Handed Melee Weapons',heavyMelee],['while wielding a Two Handed Melee Weapon',heavyMelee]
   ]
-  const kinds:Record<string,string>={Swords:'剑',Bows:'弓',Maces:'锤',Quarterstaves:'节杖',Daggers:'匕首',Spears:'战矛',Crossbows:'战弩'}
+  const kinds:Record<string,string>={Swords:'剑',Bows:'弓',Maces:'锤',Axes:'斧',Flails:'连枷',Quarterstaves:'节杖',Daggers:'匕首',Spears:'战矛',Crossbows:'战弩'}
   for(const [type,name] of Object.entries(kinds)){
     const match=(s?:string)=>!!s?.includes(name)
     suffixes.push(['with '+type,match(w.main?.category)&&(!w.dual||match(w.off?.category))])
   }
   for(const [condition,active] of suffixes)if(active&&line.endsWith(' '+condition)){
-    const base=line.slice(0,-condition.length-1)
+    const base=line.slice(0,-condition.length-1).replace(/^Attack Skills deal (\d+% increased) Damage$/,'$1 Attack Damage')
+      .replace('Attack Area of Effect','Area of Effect for Attacks')
+      .replace(/^(\d+% more) Damage against /,'$1 Attack Damage against ')
     // Weapon-specific hit modifiers must not leak into spell hits.
     return base.replace(/^(\d+% (?:increased|reduced)) (Damage|Critical Hit Chance|Critical Damage Bonus)$/,(_,prefix,what)=>
       prefix+(what==='Damage'?' Attack Damage':what==='Critical Hit Chance'?' Critical Hit Chance for Attacks':' Critical Damage Bonus for Attack Damage'))
+  }
+  // Some weapon constraints precede the event or counter in the stat text.
+  if(/^(\d+)% increased (Attack Speed with Swords per |Damage with Crossbows for each |(?:Melee|Projectile) Damage with Spears while )/.test(line)){
+    const cut=line.search(/ (?:per |for each |while )/)
+    return applicable(line.slice(0,cut),w)+line.slice(cut)
   }
   return line
 }
 export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
   const totals=new Map<string,number>()
+  const conditional:PassiveEffect[]=[]
+  const scaling:{stat:string,source:string,step:number,value:number,cap?:number}[]=[]
   let recentKillDamage=0
   let ignoreArmourPenalty=false
   const extra:{id:number,lines:string[]}[]=[]
@@ -282,7 +324,25 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
     const cn=nodeText(n,r.choices[id])
     for(const [idx,original] of nodeText(n,r.choices[id],true).entries()){
       const line=applicable(original,context)
+      const effect=context&&passiveEffect(line,id,n.name)
+      if(effect){
+        conditional.push(effect)
+        if(effect.key==='recent'&&effect.stat==='伤害')recentKillDamage+=effect.value
+        continue
+      }
       if(line==='No Rage effect'){add('无怒火效果',1);continue}
+      const darkness=line.match(/^Skills that consume Darkness count as consuming (\d+)% increased amount of Darkness$/)
+      if(darkness){add('黑暗效果%',+darkness[1]);continue}
+      const channel=line.match(/^Channelling Skills deal (\d+)% increased Damage$/)
+      if(channel){add('引导技能伤害%',+channel[1]);continue}
+      const flask=line.match(/^(\d+)% increased Life and Mana Recovery from Flasks$/)
+      if(flask){add('药剂生命回复%',+flask[1]);add('药剂魔力回复%',+flask[1]);continue}
+      const scaled=line.match(/^(\d+)% increased (Damage|Spell Damage|Evasion Rating|Attack Speed|Attack Damage) per (\d+) (Strength|Intelligence|Dexterity|maximum Mana|of your lowest Attribute|Item Armour and Evasion on Equipped Shield)(?:, up to a maximum of (\d+)%)?$/)
+      if(scaled){
+        scaling.push({stat:increases[scaled[2]]+'%',source:flat[scaled[4]]??(scaled[4].startsWith('Item')?'盾牌护甲闪避':'最低属性'),
+          step:+scaled[3],value:+scaled[1],cap:scaled[5]?+scaled[5]:undefined})
+        continue
+      }
       const area=line.match(/^(Spell|Slam|Warcry) Skills have (\d+)% (increased|reduced) Area of Effect$/)
       if(area){
         const kind=area[1]==='Spell'?'法术':area[1]==='Slam'?'猛击':'战吼'
@@ -291,19 +351,27 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
       }
       const readyArea=line.match(/^Skills used while Readied have (\d+)% increased Area of Effect$/)
       if(readyArea){add('就绪范围效果%',+readyArea[1]);continue}
+      const readyCrit=line.match(/^Skills used while Readied have (\d+)% increased Critical Damage Bonus$/)
+      if(readyCrit){add('就绪暴击伤害加成%',+readyCrit[1]);continue}
+      const readyPhys=line.match(/^Skills used while Readied Gain (\d+)% of Damage as Extra Physical Damage$/)
+      if(readyPhys){add('就绪额外物理%',+readyPhys[1]);continue}
+      const linked=line.match(/^Skills (?:deal|have) (\d+)% increased (Damage|Critical Hit Chance|Skill Speed) per Connected (Red|Blue|Green) Support Gem$/)
+      if(linked){add(({Red:'红色',Blue:'蓝色',Green:'绿色'}[linked[3]]??'')+'辅助'+increases[linked[2]]+'%',+linked[1]);continue}
       const penetration=line.match(/^(Attack )?Damage Penetrates (\d+)% (?:of Enemy )?(Fire|Cold|Lightning|Elemental) Resistances?$/)
       if(penetration){
         const element=penetration[3]==='Elemental'?'元素':flat[penetration[3]+' Resistance'].slice(0,2)
         add((penetration[1]?'攻击':'')+element+'穿透%',+penetration[2])
         continue
       }
+      const extraLightning=line.match(/^Gain (\d+)% of Physical Damage as Extra Lightning Damage against Electrocuted Enemies$/)
+      if(extraLightning){add('对触电敌人物理额外闪电%',+extraLightning[1]);continue}
+      const taken=line.match(/^Enemies you Electrocute have (\d+)% increased Damage taken$/)
+      if(taken){add('触电承伤%',+taken[1]);continue}
       const elite=line.match(/^(\d+)% more Damage against Rare and Unique enemies$/)
       if(elite){add('对稀有或传奇伤害总增%',+elite[1]);continue}
       const exposure=line.match(/^Exposure you inflict lowers Resistances by an additional (\d+)%$/)
       if(exposure){add('额外曝露%',+exposure[1]);continue}
       if(line==='Ignore all Movement Penalties from Armour'){ignoreArmourPenalty=true;continue}
-      const onKill=line.match(/^(\d+)% increased Damage if you've Killed Recently$/)
-      if(context&&onKill){recentKillDamage+=+onKill[1];continue}
       const regen=line.match(/^Regenerate ([\d.]+)% of maximum Life per second$/)
       const fixed=line.match(/^([+-]\d+)(%?) to (.+)$/)
       const inc=line.match(/^(\d+)% (increased|reduced) (.+)$/)
@@ -320,5 +388,5 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
     }
     if(omitted.length) extra.push({id,lines:omitted})
   }
-  return {totals,extra,recentKillDamage,ignoreArmourPenalty}
+  return {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}
 }

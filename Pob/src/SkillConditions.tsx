@@ -1,10 +1,12 @@
 import {useContext,useState} from 'react'
 import {Scenario,NumberField} from './BattlePanel'
-import {flagStats,ids,rageBonus,type Conditions,type Profile} from './battleRules'
+import {flagStats,ids,rageBonus,skillProfile,type Conditions,type Profile} from './battleRules'
 import {canReserve,skills,type Link} from './gems'
 import {round} from './character'
-import {channel,resolveStep,utility} from './comboSteps'
+import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
 import {partsOf} from './mechanics'
+import {passiveAdjustment,resolve} from './passives'
+import {automaticKey,normalizePassiveOptions,passiveLabels,passiveValue,type PassiveEffect,type PassiveKey} from './passiveConditions'
 import './conditions.css'
 
 function Switch({label,on,toggle}:{label:string,on:boolean,toggle:(v:boolean)=>void}){
@@ -17,6 +19,7 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
   const [open,show]=useState(false)
   const {id}=g
   if(!g.enabled)return null
+  p=skillProfile(g,p,c)
   const name=skills.get(id)!.name
   const steps=combo.enabled?combo.steps.flatMap((step,i)=>
     step.enabled&&step.skill?.id===id&&resolveStep(p.loadout.groups,step).group===g?[i]:[]):[]
@@ -79,7 +82,7 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
       {id===ids.dash&&<>{field('dashInterval','冲刺间隔（秒）',0,300,0.1)}
         <small>填 0 按技能冷却，手填间隔不能短于冷却。未计入消耗失血和疾风刃的效果。</small></>}
       {custom&&<>
-        {partsOf(id).length>0&&<>{field(`hits:${id}`,attack?'攻击命中段数倍率':'施法命中段数倍率',0.1,100,0.1)}
+        {id===dagger.knives&&steps.length?<small>在连招编辑区设置每次命中主目标的匕首数。</small>:partsOf(id).length>0&&<>{field(`hits:${id}`,attack?'攻击命中段数倍率':'施法命中段数倍率',0.1,100,0.1)}
           <small>填 1 保留原有段数，填 2 按两倍段数估算。仅作用于可计算的技能形态。</small></>}
         <small>其他增益可按实测手填，默认 0。应用于所有输出技能，同名技能只计一次。</small>
         {field(`more:${id}`,'额外伤害总增 %',-99,500)}
@@ -87,6 +90,66 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
       </>}
       {outside&&id!==ids.berserk&&<small>未编入连招。动作设置仅在使用该技能时生效。</small>}
     </div>}
+  </div>
+}
+
+function PassiveControls({p}:{p:Profile}){
+  const {c,change,combo}=useContext(Scenario)
+  const shroud=combo.enabled&&usesShroud(combo.steps)
+  const groups=new Map<PassiveKey,PassiveEffect[]>()
+  for(const e of p.conditional){
+    for(const k of e.also?[e.key,e.also]:[e.key]){
+      if(!groups.has(k))groups.set(k,[])
+      groups.get(k)!.push(e)
+    }
+  }
+  if(!groups.size&&!p.extra.length)return null
+  const active=(e:PassiveEffect)=>passiveValue(e,c,p.conditional)
+  const immune=c.grade===3&&c.highAlert&&groups.has('highAlert')
+  return <div className="passiveConditions">
+    <div className="monsterSub"><h4>天赋条件</h4><small>武器组 {p.loadout.mode} · {groups.size} 项</small></div>
+    {!!groups.size&&<small>仅列本组已点亮的相关天赋。{combo.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)&&'切换顶部武器组可查看另一组天赋。'}{shroud?'幽影连招按动作判断潜行、伏击及相关条件，其余开关按全程估算。':'按整个观察期满足条件估算，数值会随开关和层数更新。'}</small>}
+    {[...groups].map(([key,effects])=>{
+      const label=passiveLabels[key],on=effects.some(active)
+      const byStep=shroud&&shroudConditions.includes(key)
+      const totals=new Map<string,number>()
+      for(const e of effects){
+        const n=active(e),prev=totals.get(e.stat)??0
+        totals.set(e.stat,e.stat.endsWith('总增')?prev+n+prev*n/100:prev+n)
+      }
+      const format=(name:string,n:number)=>name+' '+(n>0?'+':'')+round(n)+(name==='固定护甲'?'':'%')
+      const current=[...totals].filter(([,n])=>n).map(([stat,n])=>format(stat,n)).join('、')
+      const sources=[...new Set(effects.map(e=>e.name))]
+      return <div key={key} className="skillCondition" data-condition={key}>
+        <div className="skillOption">
+          {byStep?<span>{label}</span>:automaticKey(key)?<span>{label} · 随首领设置</span>:
+            typeof c[key]==='number'?<NumberField k={key} title={label} min={0} max={1000}/>:
+            <Switch label={label} on={!!c[key]} toggle={v=>change(normalizePassiveOptions({...c,[key]:v},{[key]:v}))}/>}
+          <small className={byStep||on?'effectActive':''}>{byStep?'随连招判断':on?current||'合计 0%':'未生效'}</small>
+        </div>
+        <details><summary>{sources.join('、')}{effects.length>1?' · '+effects.length+' 条':''}</summary>
+          {effects.map((e,i)=><small key={i}>{e.name} #{e.id} · {format(e.stat,e.value)}
+            {e.min?'（至少 '+e.min+'）':e.cap?'（上限 '+e.cap+'%）':''}
+            {e.also&&' · 同时需要'+passiveLabels[key===e.key?e.also:e.key]}</small>)}
+        </details>
+        {!byStep&&key==='ambush'&&<small>假设每次攻击均从潜行发动并打破潜行。仅计攻击，法术不变。</small>}
+        {!byStep&&key==='stealth'&&<small>只计算潜行期间的天赋加成。伏击和近期脱离潜行单独设置。</small>}
+        {key==='highAlert'&&<small>进入潜行时，附近敌人获得 8 秒高度戒备。{!byStep&&'这里按全程覆盖估算。'}{immune?'传奇敌人此时免疫致盲。':''}</small>}
+        {key==='enemyBlinded'&&immune&&<small className="loss">当前传奇敌人高度戒备，致盲无效。</small>}
+      </div>
+    })}
+    {!!p.extra.length&&<details className="unmodelled"><summary>未自动计入的天赋 · {p.extra.length} 个节点
+      {p.extra.some(e=>c[passiveAdjustment(p.route,e.id)])&&' · 有手填增益'}</summary>
+      <small>仅在有实测依据时，手填该节点剩余效果折算的伤害总增。默认 0%，对该节点生效的武器组计算，各节点相乘。请勿重复填写已计入的效果。</small>
+      {p.extra.map(e=>{
+        const key=passiveAdjustment(p.route,e.id)
+        const name=resolve(p.route,e.id).name+' #'+e.id
+        return <div className="skillFields" key={key}>
+          <small>{name} · {e.lines.join('，')}</small>
+          <NumberField k={key} title={name+' 伤害总增 %'} min={-99} max={500}/>
+        </div>
+      })}
+    </details>}
   </div>
 }
 
@@ -99,7 +162,7 @@ export function CombatControls({p}:{p:Profile}){
       <div className="gainTabs">{[true,false].map(simple=><button key={String(simple)} aria-pressed={c.simple===simple}
         onClick={()=>change({...c,simple,banner:simple&&c.banner===1?2:c.banner})}>{simple?'简化':'详细'}</button>)}</div>
     </div>
-    {groups.some(g=>utility(g.id))&&<small>{c.simple?'开启的战旗和威吓全程生效，不占出招时间。':'按战斗条件或连招步骤计算荣耀、放旗和战吼。'}</small>}
+    {groups.some(g=>utility(g.id))&&<small>{c.simple?'开启的战旗和威吓在所属武器组全程生效，不占出招时间。':'按战斗条件或连招步骤计算荣耀、放旗和战吼。'}</small>}
     <div className="skillCondition">
       <div className="skillOption">
         <Switch label="输出计入魔力限制" on={c.manaLimited} toggle={manaLimited=>change({...c,manaLimited})}/>
@@ -113,6 +176,9 @@ export function CombatControls({p}:{p:Profile}){
       </div>
       {c.rageEnabled&&<small>攻击伤害总增 {round(rageBonus(p,c))}%。默认上限 30，超出请自行核对。按固定值估算。</small>}
     </div>}
+    <PassiveControls p={p}/>
+    {['就绪暴击伤害加成%','就绪额外物理%','就绪范围效果%'].some(k=>p.skillStats.has(k))&&
+      <Switch label="开场已就绪" on={c.stance!==0} toggle={v=>change({...c,stance:v?1:0})}/>}
     {groups.map((g,i)=><SkillConditions key={g.id+i} g={g} p={p}/>)}
     {!groups.length&&<small>在「技能」启用宝石后，这里会显示对应设置。</small>}
     {attacks&&<Switch label="首领已被招架" on={c.parry} toggle={parry=>change({...c,parry})}/>}

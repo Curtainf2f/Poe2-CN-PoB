@@ -175,6 +175,7 @@ def combat_data():
                 movementPenalties=movement_penalties(),
                 armour=table('monsterArmourTable'), poise=table('monsterPoiseThresholdTable'),
                 stunScale=constant('HeavyStunDamageScale'), freezeScale=constant('FreezeDamageScale'),
+                electrocuteScale=constant('ElectrocuteDamageScale'), electrocuteSeconds=constant('ElectrocuteDuration') / 1000,
                 parryMs=constant('ParryBaseDurationMS'), parryMore=constant('ParryBaseDamageTakenPluspercentFinalMagnitude'),
                 shockChance=constant('ShockChanceMultiplier'), shockEffect=constant('BaseShockMagnitude'),
                 shockSeconds=constant('BaseShockDuration'), flammableSeconds=constant('BaseFlammabilityDuration'),

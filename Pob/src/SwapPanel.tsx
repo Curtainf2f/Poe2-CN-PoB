@@ -22,10 +22,10 @@ function CharacterChanges({result:r}:{result:Assessment}){
   const {opts}=useRating()
   const output=d?outputGain(d.percent,d.area.percent,opts.area):null
   return <div className="swapResult">
-    <div className="swapTitle">角色试穿 <small>武器组 {r.mode===1?'Ⅰ':'Ⅱ'} · 两组共用装备</small></div>
+    <div className="swapTitle">角色试穿 <small>武器组 {r.mode===1?'Ⅰ':'Ⅱ'} · 主副手仅改本组</small></div>
     {r.issues.length>0&&<div className="swapWarning"><strong>当前条件未满足 · 仅供规划</strong>
       {r.issues.map((s,i)=><small key={i}>{s}</small>)}</div>}
-    {d?<><small>{d.name}{d.index>=0&&' · 第 '+(d.index+1)+' 组'}{d.part&&' · '+d.part} · {r.target.name} Lv.{r.target.level} · {r.seconds} 秒</small>
+    {d?<><small>{d.name}{d.index>=0&&' · 第 '+(d.index+1)+' 组'}{d.part&&' · '+d.part} · {r.target.name} Lv.{r.target.level} · {r.rotation?'完整循环均值':r.seconds+' 秒'}</small>
       <div className="swapDps">首领秒伤 <span>{d.from.toFixed(2)} → {d.to==null?'无法计算':d.to.toFixed(2)}</span>
         {d.to!=null&&<strong className={d.to>d.from?'gain':d.to<d.from?'loss':''}>
           {d.percent==null?signed(d.to-d.from):signed(d.percent)+'%'}</strong>}</div>
@@ -46,7 +46,7 @@ export function Comparison({items,gear,id,apply,draft=false,original=false,plan}
   items:Item[],gear:Gear,id:number,apply?:(next:Gear)=>void,draft?:boolean,original?:boolean,plan?:Plan
 }){
   const {c,group,choice,notice,combo}=useContext(Scenario)
-  const start=useMemo(()=>plan?baseline(items,plan,c,group,choice,undefined,combo):null,[items,plan,c,group,choice,combo])
+  const start=useMemo(()=>plan?baseline(items,plan,c,group,choice,undefined,combo,'cycles'):null,[items,plan,c,group,choice,combo])
   const choices=useMemo(()=>comparisons(items,gear,id).filter((_,i)=>!original||i===0).map(option=>({
     ...option,result:start&&!option.blocked?assessSwap(start,option.next):null
   })),[items,gear,id,original,start])

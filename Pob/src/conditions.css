@@ -20,3 +20,12 @@
 .effectSwitch input:checked:before{background:#89e6ce;transform:translateX(13px)}
 .skillFields .effectSwitch{margin-right:12px}
 .combatControls>.effectSwitch{margin-top:8px}
+.passiveConditions{border-top:1px solid #34404b}
+.passiveConditions>.monsterSub{padding-inline:0}
+.passiveConditions>small{margin-bottom:8px}
+.passiveConditions .effectActive{color:#8cdac9}
+.passiveConditions .skillOption label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.monsterPage .passiveConditions details{padding:3px 0;font-size:12px;color:#a6bacb}
+.monsterPage .passiveConditions details[open]>summary{margin-bottom:4px}
+.monsterPage .passiveConditions .unmodelled{padding:10px 0;color:#dec699}
+.passiveConditions details small{padding:3px 0 3px 12px;overflow-wrap:anywhere}

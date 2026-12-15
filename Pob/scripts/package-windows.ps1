@@ -43,18 +43,18 @@ try {
             [IO.Compression.ZipFileExtensions]::ExtractToFile($dist.GetEntry("$nodeDist/$file"), "$runtime\$file")
         }
     } finally { $dist.Dispose() }
-    Copy-Item -LiteralPath "$pob\server.mjs","$pob\wegame.mjs" -Destination $runtime
+    Copy-Item -LiteralPath "$pob\server.mjs","$pob\wegame.mjs","$pob\market.mjs" -Destination $runtime
     Copy-Item -LiteralPath "$pob\assistant\snapshot.ts" -Destination "$runtime\assistant"
     $modules = @(
         'affixes','assessment','battle','battleRules','campaign','character','combo','comboHits','comboSteps',
-        'craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passives',
-        'plans','rating','skillRotation','totals'
+        'comboCooldowns','daggerCombo','weaponTrees','craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passiveConditions','passives',
+        'plans','rating','skillRotation','totals','tradeScoring'
     )
     foreach ($file in $modules) {
         Copy-Item -LiteralPath "$pob\src\$file.ts" -Destination "$runtime\src"
     }
     Copy-Item -LiteralPath "$pob\src\batch.txt","$pob\src\gloves.txt" -Destination "$runtime\src"
-    foreach ($file in 'gems','mechanics','monsters','passives','references','special','workbench') {
+    foreach ($file in 'gems','mechanics','monsters','passives','references','special','trade','workbench') {
         Copy-Item -LiteralPath "$pob\data\$file.json" -Destination "$runtime\data"
     }
     '{"type":"module"}' | Set-Content -LiteralPath "$runtime\package.json" -Encoding Ascii

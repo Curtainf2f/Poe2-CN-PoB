@@ -100,6 +100,8 @@ pnpm test
 
 ## V0.7.1 国服双持面板校准
 
+后续校准例外：暗夜之刃普通打击按两把武器的平均每秒攻击次数推算基础间隔。国服 12 级技能样本中，双匕首攻速为 1.70 和 1.80，乘 1.19、0.8 和 1.3 后显示每秒 2.17 次，满血平均击中 528.26，秒伤 1146.32。该推算只验证了这个形态。
+
 - [浸血之刃](https://poe2db.tw/cn/Bloodied_Blade) 的 90% 基础攻速来自技能表。锁定的社区 PoB 数据缺少[演示版技能提示](https://lockit.gg/poe2/1-0/duelist/)中的额外攻击时间，生成脚本仅对打击补入 500 毫秒。先给武器间隔加上额外时间，再应用速度倍率。双持的武器间隔取两把武器每秒攻击次数的倒数的平均值。
 - 每只手先将各伤害类型的上下限四舍五入到整数，再相加并按面板暴击率算该手期望。各手期望分别保留两位小数后才取平均。攻击频率保留两位小数，攻击时间取其倒数并保留两位，秒伤乘法也使用该频率。以上为样本推定，国服等级 16 双持的浸血之刃打击、裂地斩裂缝、充能挥砍基本形态分别复现平均击中 59.98、36.15、80.88。技能表要求只显示平均伤害的形态不列每秒伤害。触发和隐藏使用数据的独立形态不推算频率。
 - 生成数据还需同一提交的 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua)，由 extended.py --fetch 下载到 .tmp/skills。提取同级普通怪物闪避和异常门槛、命中及点燃常量。命中值基础取 (等级 − 1) × 6 + [敏捷](https://poe2db.tw/cn/Dexterity) × 6，武器局部固定命中仅计入对应手。按[命中距离惩罚](https://poe2db.tw/cn/Accuracy)与 [CalcDefence](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcDefence.lua) 估算几率。近战展示 0 与 2.3 米，其他攻击展示 0 与 9 米，均为举例距离。
@@ -112,6 +114,8 @@ pnpm test
 - [晕眩积蓄](../src/damage.ts)按手和类型计算。基础倍率为 1 加适用提高之和，乘技能与辅助倍率。物理与玩家近战各乘 1.5，显示相对基础值的百分比修正。参考 [近战](https://poe2db.tw/cn/Melee) 和 [Stun](https://www.poe2wiki.net/wiki/Stun)。武器上的局部提高仅影响对应手。掉落物品稀有度按常驻修正计入，识别明确的提高、降低和禁止提高效果，不推算实际掉落数量。
 
 ## V0.8.0 实战估算
+
+[天赋条件](../src/passiveConditions.ts)依据当前天赋快照的英文数值行匹配，在职业、升华、可选效果和武器组解析后应用。参考[伏击](https://poe2db.tw/cn/Ambushing)与[高度戒备](https://poe2db.tw/cn/High_Alert)，伏击按破除潜行的攻击处理，进入潜行时附近敌人的高度戒备持续 8 秒，传奇敌人在该状态下免疫致盲。手动开关表示固定情境，未模拟侦测、逐次破潜、再次潜行或潜行期暂停冷却。异常状态与近期事件的天赋判定取手动设置。未实现的机制保留在未自动计入列表，手填值仅作整体伤害估算。
 
 [battleRules.ts](../src/battleRules.ts) 处理目标、药剂、资源、战旗和威吓，[battle.ts](../src/battle.ts) 按各伤害来源的每秒击中次数求和。游戏面板沿用 V0.7.1 的单次击中规则。战斗条件保存在当前浏览器，默认不触发药剂、咒符、近期击杀、招架、消耗球和战旗。默认目标为同级首领，按传奇稀有度计算，抗性默认 0%。
 
@@ -132,12 +136,14 @@ pnpm test
 | 生命和护盾 | 等级基础生命乘形态生命倍率。普通、魔法、稀有、传奇的生命倍率依次为 1、2.48、8、29。护盾按未乘稀有度的形态生命乘资料中的护盾占比，再分别乘 1、1.21、2、5。仅作单阶段参考，未计入隐藏阶段倍率、额外词缀、地图和队伍人数 |
 | 护甲和闪避 | 沿用 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua) 等级表，乘以形态加成后取整。PoE2DB 总表的护甲列与详情页不同。例如 80 级总表列出 6867，按 PoB 的 4803 加 [吉恩诺伯爵](https://poe2db.tw/cn/Count_Geonor)人形 100% 得到 9606，与地图人形详情一致 |
 | 威力 | [威力](https://poe2db.tw/cn/Monster_Power)按一般怪基础 1 计算，依稀有度为 1、2、5、20，用于战吼、荣耀和药剂等。特殊怪物可覆盖 |
-| 两类阈值 | 异常阈值沿用独立等级表。晕眩和冻结阈值乘 1、1.26、2.25、6。参考 [PoB 配置](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/ConfigOptions.lua)，地图首领再乘 3.13、巅峰再乘 9.38。后两者是共用估算倍率 |
+| 两类阈值 | 异常阈值沿用独立等级表。晕眩、冻结和触电阈值乘 1、1.26、2.25、6。参考 [PoB 配置](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/ConfigOptions.lua)，地图首领再乘 3.13、巅峰再乘 9.38。后两者是共用估算倍率 |
 | 抗性 | 通用怪不臆测额外抗性。通用地图与巅峰首领参考 PoB 的 30% 和 50% 三元素抗性，混沌为 0%。具名目标用本体数据替代，例如[惩罚者](https://poe2db.tw/cn/The_Executioner)、[亚曼拉](https://poe2db.tw/cn/Jamanra%2C_the_Abomination)、[灰烬仲裁官](https://poe2db.tw/cn/The_Arbiter_of_Ash) |
 
 物理直击按每手、每段的非暴击和暴击均值分别计算。[护甲减免](https://www.poe2wiki.net/wiki/Armour)为护甲 ÷（护甲 + 10 × 物理击中），与额外物理减免合计按怪物表上限 75% 处理。[护甲完全粉碎](https://poe2db.tw/cn/Armour_Break)清零护甲且物理击中承伤提高 25%，和感电等提高承伤相加。流血仅受额外物理减免影响，不吃护甲或完全粉碎增伤。承伤总降独立作用于直击和持续伤害。
 
 [曝露](https://poe2db.tw/cn/Exposure)先扣抗，魔法、稀有、传奇效果分别总降 15%、30%、50%。之后应用怪物 75% 抗性上限，再计算[穿透](https://poe2db.tw/cn/Resistance_Penetration)。默认穿透至多使正抗降到 0%，原有负抗保留。穿透不直接改变点燃伤害。普通装备与天赋的无条件全局穿透、限攻击穿透、武器限定穿透和[元素穿透辅助](https://poe2db.tw/cn/Elemental_Penetration)按来源分别处理。另计入已识别的对稀有或传奇击中、攻击、暴击伤害和异常几率词条。未模拟特殊负穿透、抗性反转或复杂条件。
+
+[触电](https://poe2db.tw/us/Electrocution)独立于感电。带触电标记的技能、触电辅助或识别到的闪电可触电词缀，按减免后闪电击中伤害 × 1.7 ÷ 晕眩与冻结共用阈值估算积蓄，基础持续 5 秒。单技能按观察期内积蓄与生效的交替周期估算，连招按各批次期望命中累积，触发后下一批才享受增益。触电期间不重复积蓄。未模拟积蓄衰减、反复控制后的阈值变化和特殊技能额外机制。勾选常驻触电会跳过积蓄阶段。「电击曝露」以转化前物理基础按手计算额外闪电，受闪电伤害修正、抗性与穿透影响，不改变面板。常数来自同版本 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua)。
 
 [火焰曝露](https://poe2db.tw/cn/Fire_Exposure)与[闪电曝露](https://poe2db.tw/cn/Lightning_Exposure)按本技能施加点燃、感电的概率和辅助持续时间估算覆盖，[冰霜曝露](https://poe2db.tw/cn/Cold_Exposure)按每秒冻结积蓄乘辅助持续时间近似，忽略冻结后的免疫窗口。手动勾选视为外部常驻曝露，和自动来源取较强值。以施加前的触发率估算，按有无曝露分别封顶、穿透后加权。感电按减免后闪电击中、易燃按减免前火焰击中估算，沿用 [CalcOffence](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcOffence.lua) 的区分。
 
@@ -167,7 +173,27 @@ pnpm test
 - [怒火](https://poe2db.tw/cn/Rage)按固定值估算，每点使攻击伤害总增 1%，默认上限 30。输入允许 0–100 以便手填特殊情况，未校验个人上限和怒火获取、消耗或衰减。盛怒须另行启用，按技能等级与品质修正怒火效果。未计盛怒的生命流失。
 - 其他技能的额外全局伤害和效果区域修正仅按用户输入生效，默认 0。同名技能只计一次。段数倍率只作用于已有可计算击中的技能。模型与界面的回归用例见 [output.test.mjs](../tests/output.test.mjs)。
 
+## 两组武器与天赋
+
+第 7 版存档用 `gear` 保存共享部位及武器组 Ⅰ 的主副手，`weapon2` 只保存 Ⅱ 组主副手的装备库下标。空对象表示已卸空，缺少字段的旧方案沿用原主副手。读取、试穿、复制、删库和合并时保留这一区分。WeGame 的第二组槽位映射用构造样本验证，未验证所有分享页都会返回这两个字段。
+
+第 8 版存档用 `route` 和 `route2` 记录两棵完整的普通天赋树，共用职业、升华和点数预算。旧存档保留原分组数据，分开编辑时[按组展开](../src/weaponTrees.ts)。技能组可设 `weaponSet` 为 1 或 2，优先于连招步骤中的 `mode`，未指定时沿用步骤或方案选择。
+
+[角色计算](../src/character.ts)先选主副手，再算双持、持盾等武器条件和分组天赋。[连招](../src/combo.ts)按每次施放使用的组取对应面板，延时击中保留施放时的面板。换组按手填时间推进同一条时间线，期间按切换前的组回复魔力，到达新组时将现有魔力限制在新上限以内。单技能只扣一次起手换组时间。未模拟切换动画与动作重叠或换组清除特定状态，也未校验可用的武器组专属点数。手填精魂总量由两组共用，填 0 时按各组装备和剧情计算。以上为模型假设，尚未在国服逐项实测。
+
 ## V0.11.0 技能连招
+
+### 匕首技能联动
+
+[匕首技能联动](../src/daggerCombo.ts)根据连招中的实际步骤判断，数值取本地技能、辅助及天赋快照，未在国服逐帧核准。每次试穿都从无幽影、无穿刺、无黑暗开始。可用 `hits:EtherealKnivesPlayer` 指定每次覆盖主目标的匕首数，默认 1。暗影突袭步骤的 `shadeHits` 限制每次末击的幽影冲刺数量，默认 0 表示全部。
+
+- [幽影](https://poe2db.tw/cn/Shroud)完成后进入潜行。冷却从动作开始计，助力之风使可用次数翻倍并降低回复速度，按次排队恢复。可给幽影步骤设置 `resetOnKill:true` 假设脱离潜行后击杀，次数耗尽时恢复一次。未模拟提前被发现、手动取消或怪物死亡换目标。
+- [伏击](https://poe2db.tw/cn/Ambushing)只作用于破潜攻击。隐匿提供黑暗，按每点总增 2% 并考虑黑暗效果天赋。按进入潜行后 8 秒高度戒备及脱离后 4 秒近期状态估算。未计黑暗之握的条件爆炸、残片、其他黑暗来源和幽影对普通近战伏击的回响。
+- [虚空匕首](https://poe2db.tw/cn/Ethereal_Knives)潜行时不直接击中，保留潜行，按覆盖数量和双手物理期望值储存[穿刺](https://poe2db.tw/cn/Impale)。基础为减免前物理的 30%，最多 20 层，后续可提取的攻击按主目标命中期望每次提取一层，优先高伤。[灵体穿刺](https://poe2db.tw/cn/Spectral_Impale)的附加混沌与 60% 爆炸一起计算，对主目标应用抗性和承伤修正并记入匕首步骤。[锯齿锋刃](https://poe2db.tw/cn/Jagged_Edge)按每层提取获得一块碎片估算，从下一动作起提供近战物理点伤。未模拟穿刺超时、中毒目标被提取时的额外爆发及逐投射物轨迹。
+- [暗影突袭](https://poe2db.tw/cn/Shadow_Assault)按每次攻击一个动作，第三次为末击，伏击直接末击，渐入佳境 I、II 允许再打一段末击。[幽影分身](https://poe2db.tw/cn/Shade)基础上限 3，持续 6 秒，计入适用天赋。每次末击生成一个幽影，现有幽影按数量和命中上限触发冲刺，双持每把武器各算一次。冲刺随末击结算，未模拟延迟和提前阵亡。打击本身取双手平均。
+- [蝮蛇打击](https://poe2db.tw/cn/Viper_Strike)假设从幽影拉开的距离伏击，计入当次和后续强化刺击的剧毒爆发。[中毒](https://poe2db.tw/cn/Poison)以减免前物理与混沌的 20% 为基础每秒伤害，基础持续 4 秒，双持按两层估算。未还原其他技能消耗强化或中毒扩散。
+
+### 通用循环与剑类技能
 
 [combo.ts](../src/combo.ts) 对每套试穿方案从同一初始条件重新排出动作。主目标秒伤等于观察期内完成的直击、震波、沙盘和持续伤害之和除以秒数。攻速、施放速度及自身增益在动作开始时取值，命中与敌人减益在结束时结算。每次使用扣除魔力，回复按当前战斗条件的平均每秒值计算，上限为角色魔力。普通输出动作等冷却和魔力。详细模式下，威吓与战旗跳过不可用的轮次。动作尚未结束也会消费魔力。
 
@@ -178,7 +204,9 @@ pnpm test
 
 ## 物品过滤器
 
-[filterBases.json](filterBases.json) 收录 30 个类别的 960 个装备基底。英文内部名、穿戴需求和防具类型来自与做装目录相同提交的[社区 PoB Bases](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Bases)，许可见 [source/LICENSE.txt](source/LICENSE.txt)。物品数据归 Grinding Gear Games 所有。按分类页面的链接与英文名交叉匹配 [PoE2DB 简中单手剑](https://poe2db.tw/cn/One_Hand_Swords)、[戒指](https://poe2db.tw/cn/Rings)等页面的名称，逐一核对做装目录。页面与 Lua 文件的 SHA-256 记录在快照中。英文同名且需求不同的条目不入库，中文重名时保留英文标识，实物回放不猜测对应关系。没有等级要求的基底按 1 级处理。
+[filterBases.json](filterBases.json) 收录 30 个类别的 960 个装备基底。英文内部名、穿戴需求、防具类型和武器基础面板来自与做装目录相同提交的[社区 PoB Bases](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Bases)，许可见 [source/LICENSE.txt](source/LICENSE.txt)。物品数据归 Grinding Gear Games 所有。按分类页面的链接与英文名交叉匹配 [PoE2DB 简中单手剑](https://poe2db.tw/cn/One_Hand_Swords)、[戒指](https://poe2db.tw/cn/Rings)等页面的名称，逐一核对做装目录。页面与 Lua 文件的 SHA-256 记录在快照中。英文同名且需求不同的条目不入库，中文重名时保留英文标识，实物回放不猜测对应关系。没有等级要求的基底按 1 级处理。带有武器面板的 285 个基底保留各类基础伤害、基础暴击率和每秒攻击次数，用于市集跨类型试算，不含品质和固有词缀。
+
+其中 550 个基底另有护甲、闪避值、能量护盾、格挡几率或精魂面板。市集通过 [tradeStrategy.ts](../src/tradeStrategy.ts) 合并白装面板与同名固有属性进行试算，区间按中值估算。结果仅用于选参考基底和搜索下限。无法识别的特殊效果及基底自带技能不自动换入连招。导入挂牌后，按实物可见面板、需求和词缀重新试穿，不再叠加基底样本。
 
 [推荐逻辑](../src/filterBuild.ts)优先沿用当前武器类型和防具防御类型，对候选武器和防具先移除原槽位再核对基底需求。武器每类取需求等级最高的两个候选，防具每部位取一个。抗性按角色面板与模型上限的差值推荐对应戒指，已穿装备有属性缺口时加入对应属性项链。已装备的模拟目标可提前规划。未模拟装备词缀、完整连锁换装、特殊需求减免、掉落区域和市场价值。
 

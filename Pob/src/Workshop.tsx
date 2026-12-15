@@ -3,7 +3,7 @@ import {Card} from './Card'
 import {Icon} from './Icon'
 import {Comparison} from './SwapPanel'
 import {describe,type Component} from './catalogRules'
-import {targets,type Item} from './equipment'
+import {gearFor,targets,type Item} from './equipment'
 import type {Plan} from './plans'
 import {bases,candidateIssues,changeTier,context,counts,findBase,limits,maximize,mods,pool,preview,
   rollFor,saveDraft,sourceVersion,switchBase,tierOf,types,validate,valueError,
@@ -96,7 +96,7 @@ function Candidates({draft,replace,choose,stop}:{
 export function Workshop({initial,items,plan,original,cancel,save}:{
   initial:Draft,items:Item[],plan:Plan,original?:Item,cancel:()=>void,save:(it:Item)=>void
 }){
-  const {gear}=plan
+  const gear=gearFor(plan)
   const [draft,set]=useState(initial)
   const [replace,mark]=useState<number|null>(null)
   const [againstOriginal,compare]=useState(!!original&&!targets(original).some(s=>gear[s]!==undefined&&items[gear[s]!]===original))

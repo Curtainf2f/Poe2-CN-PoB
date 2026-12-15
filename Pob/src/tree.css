@@ -60,7 +60,8 @@
 .allocation{background:#19232d;padding:14px 14px 10px}
 .allocation button{font-size:12px}
 .allocation .segments span{font-family:Consolas,monospace}
-.allocation button:nth-child(2) span{color:#68d5ed}
+.allocation>button{margin-top:8px;width:100%}
+.allocation button:first-child span{color:#68d5ed}
 .allocation button:last-child span{color:#ce9efc}
 .allocation small,.allocation em{display:block;margin-top:8px;text-align:center}
 .inspectorTabs{display:flex;border-block:1px solid #36414b}

@@ -1,9 +1,10 @@
 import {campaignBonus,elementalResists} from './campaign.ts'
 import type {Library} from './plans.ts'
-import {weapons,type Item} from './equipment.ts'
+import {gearFor,weapons,type Item} from './equipment.ts'
 import {combat} from './mechanics.ts'
 import {summarize} from './totals.ts'
-import {attributes,bonuses,emptyRoute,profession} from './passives.ts'
+import {treeFor} from './weaponTrees.ts'
+import {attributes,bonuses,profession} from './passives.ts'
 import {emptyLoadout,ledger} from './gems.ts'
 
 export const round=(v:number)=>Math.round(v*100)/100
@@ -20,6 +21,9 @@ function movementPenalty(item:Item|undefined,shield:boolean){
 }
 export function movementSpeed(body:Item|undefined,off:Item|undefined,increased:number,ignore=false){
   const chest=movementPenalty(body,false),shield=movementPenalty(off,true)
+  return movementFromPenalties({chest,shield,ignore},increased)
+}
+export function movementFromPenalties({chest,shield,ignore}:{chest:number,shield:number,ignore:boolean},increased:number){
   const penalty=ignore?0:chest+shield
   const raw=round((100-penalty)*(100+increased)/100-100)
   // Keep the base penalty (including 1.5% on hybrid shields). The CN
@@ -29,13 +33,24 @@ export function movementSpeed(body:Item|undefined,off:Item|undefined,increased:n
 }
 export const displayMovement=(n:number)=>(n>0?'+':'')+n.toFixed(1)+'%'
 export type Row={name:string,base:number,gear:number,flat:number,story:number,penalty:number,storyInc:number,inc:number,value:number,percent?:boolean}
-export function character(library:Library,index=library.active){
-  const plan=library.plans[index],loadout=plan.skills??emptyLoadout(),route=plan.route??emptyRoute()
+type Character=ReturnType<typeof computeCharacter>&{alternate:()=>Character}
+
+// Build the second profile lazily. Most trials only use one set. The two
+// profiles share skill identities so a saved step always resolves the same gem.
+export function character(library:Library,index=library.active,mode=library.plans[index].skills?.mode??1):Character{
+  const base=computeCharacter(library,index,mode)
+  let other:Character|undefined
+  return {...base,alternate:()=>other??=character(library,index,mode===1?2:1)}
+}
+function computeCharacter(library:Library,index:number,mode:1|2){
+  const plan=library.plans[index],skills=plan.skills??emptyLoadout(),route=treeFor(plan,mode)
+  const loadout=skills.mode===mode?skills:{...skills,mode}
+  const worn=gearFor(plan,mode)
   const {role,asc}=profession(route)
-  const hands=weapons(library.items,plan.gear)
-  const {totals,extra,recentKillDamage,ignoreArmourPenalty}=bonuses(route,loadout.mode,hands)
+  const hands=weapons(library.items,worn)
+  const {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands)
   const get=(key:string)=>totals.get(key)??0
-  const equipment=summarize(library.items,plan.gear)
+  const equipment=summarize(library.items,worn)
   const {totals:gear,excluded}=equipment
   const gearBonus=(key:string)=>equipment.bonuses.get(key)??0
   const skillStats=new Map(totals)
@@ -55,10 +70,20 @@ export function character(library:Library,index=library.active){
     rows.push({name,base,gear:equipment,flat,story,penalty,storyInc,inc,value,percent})
     return value
   }
-  const [str,,int]=attributes.map((key,i)=>add(key,role.attributes[i],[gear.strength,gear.dexterity,gear.intelligence][i]))
+  const [str,dex,int]=attributes.map((key,i)=>add(key,role.attributes[i],[gear.strength,gear.dexterity,gear.intelligence][i]))
   const level=loadout.level
   add('生命上限',16+12*level+2*str,gear.maximum_life)
-  add('魔力上限',30+4*level+2*int,gear.maximum_mana)
+  const mana=add('魔力上限',30+4*level+2*int,gear.maximum_mana)
+  if(scaling.length){
+    const shield=hands.shield?library.items[worn.副手!].defences:undefined
+    const sources:Record<string,number>={力量:str,敏捷:dex,智慧:int,魔力上限:mana,最低属性:Math.min(str,dex,int),
+      盾牌护甲闪避:(shield?.护甲??0)+(shield?.闪避值??0)}
+    for(const {stat,source,step,value,cap} of scaling){
+      const inc=Math.min(cap??Infinity,Math.floor(sources[source]/step)*value)
+      totals.set(stat,get(stat)+inc)
+      skillStats.set(stat,(skillStats.get(stat)??0)+inc)
+    }
+  }
   add('能量护盾上限',0,gear.energy_shield)
   add('护甲',0,gear.armour)
   add('闪避值',7,gear.evasion)
@@ -67,16 +92,16 @@ export function character(library:Library,index=library.active){
   add('闪电抗性',0,gear.lightning_resistance,true)
   add('混沌抗性',0,gear.chaos_resistance,true)
   const moveGear=gear.movement_speed_increased,movePassive=get('移动速度%'),moveStory=campaign.mods['移动速度%']??0
-  const movement=movementSpeed(library.items[plan.gear.胸甲!],library.items[plan.gear.副手!],
+  const movement=movementSpeed(library.items[worn.胸甲!],library.items[worn.副手!],
     moveGear+movePassive+moveStory,ignoreArmourPenalty||equipment.ignoreArmourPenalty)
   skillStats.set('移动速度%',movement.value)
   rows.push({name:'移动速度修正',base:-movement.penalty,gear:moveGear,flat:movePassive,story:moveStory,
     penalty:0,inc:movement.increased,storyInc:0,value:movement.value,percent:true})
   const byName=(name:string)=>rows.find(r=>r.name===name)!.value
   const regen=(gear.life_regeneration_per_second+byName('生命上限')*get('每秒再生生命上限%')/100)*(1+(skillStats.get('生命再生率%')??0)/100)
-  const hand=plan.gear['主手'],weapon=hand===undefined?undefined:library.items[hand]
+  const weapon=hands.main
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
-  return {role,asc,rows,hands,equipment,skillStats,regen,excluded,extra,totals,recentKillDamage,movement,loadout,campaign,storySpirit,spiritTotal,spirit:ledger({...loadout,spirit:spiritTotal}),route,
+  return {role,asc,rows,hands,gear:worn,equipment,skillStats,regen,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,spiritTotal,spirit:ledger({...loadout,spirit:spiritTotal}),route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

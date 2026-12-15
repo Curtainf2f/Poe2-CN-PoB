@@ -15,11 +15,13 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   const samples=['batch','gloves'].flatMap(file=>parseItems(readFileSync(new URL('./src/'+file+'.txt',import.meta.url),'utf8')))
   const normalize=s=>s.replace(/\([\d.]+-[\d.]+\)/g,'').replace(/\s/g,'')
   const signature=lines=>JSON.stringify(lines.map(normalize).sort())
-  const gear={},items=[]
+  const gear={},weapon2={},items=[]
   for(const e of equipments){
     const props=e.properties??[]
     const category=e.inventoryId==='Flask'&&e.baseType.endsWith('咒符')?'咒符':e.inventoryId==='Flask'?e.baseType.match(/(生命|魔力)药剂$/)?.[0]:clean(props.find(p=>p.type===109)?.name??'').replace(/^艾兹麦\s+单手剑$/,'单手剑')
-    const slot=category==='咒符'?['咒符一','咒符二','咒符三'][e.x-2]:e.inventoryId==='Flask'?category:slots[e.inventoryId]
+    const second={Weapon2:'主手',Offhand2:'副手'}[e.inventoryId]
+    const target=second?weapon2:gear
+    const slot=second??(category==='咒符'?['咒符一','咒符二','咒符三'][e.x-2]:e.inventoryId==='Flask'?category:slots[e.inventoryId])
     const rarity=['普通','魔法','稀有','传奇'][e.frameType]
     if(!category||!rarity) throw Error('未知类别或稀有度 '+e.typeLine)
     const lines=['物品类别: '+category,'稀有度: '+rarity,e.name,e.typeLine,'--------']
@@ -43,7 +45,7 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
       lines.push('{ '+label+' }',line)
     }
     const item=parseItem(lines.filter(Boolean).join('\n'))
-    if(slot && targets(item).includes(slot) && gear[slot]===undefined) gear[slot]=items.length
+    if(slot && targets(item).includes(slot) && target[slot]===undefined) target[slot]=items.length
     else warnings.push('仅入库 '+e.typeLine)
     items.push(item)
   }
@@ -52,6 +54,7 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   const wegame=id?{id,label:name}:undefined
   if(!id) warnings.push('缺少角色 ID，本次仅追加独立方案')
   read.gear=!warnings.some(w=>w.startsWith('仅入库'))
+  read.weapon2=Object.keys(weapon2).length>0
   read.spirit=spirit!=null&&spirit!==''
   const sheet={...emptyLoadout(),level:Number(role.level),spirit:Number(spirit??0)}
   if(!read.spirit) warnings.push('精魂总量待填写')
@@ -107,7 +110,7 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   const missing=tree?.hashes?.filter(id=>!route?.ids.includes(id))??[]
   if(missing.length)warnings.push('未计入天赋编号 '+missing.join('、'))
   read.route=!!route&&Array.isArray(tree?.hashes)&&!missing.some(id=>node(id)?.kind!=='start')
-  return decode(encode({items,plans:[{name,gear,route,skills:sheet,wegame}],active:0}))
+  return decode(encode({items,plans:[{name,gear,weapon2,route,skills:sheet,wegame}],active:0}))
 }
 
 const sections={GetRoleInfo:'角色信息',GetEquipments:'装备',GetTalentTree:'天赋',GetSkills:'技能',GetPanelAttr:'角色面板'}

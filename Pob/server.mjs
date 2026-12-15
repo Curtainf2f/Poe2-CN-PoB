@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {fetchPlan,WeGameError} from './wegame.mjs'
+import {createMarket} from './market.mjs'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
@@ -33,7 +34,8 @@ function streamItems(res,watch){
   })
 }
 
-export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncSnapshot){
+export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncSnapshot,market=createMarket()){
+  let leagues,expires=0
   return createServer(async(req,res)=>{
     const host='127.0.0.1:'+req.socket.localPort
     res.setHeader('Cache-Control','no-store')
@@ -45,7 +47,7 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     }
     if(req.headers.host!==host)return send(403,{})
     if(req.url==='/health'&&req.method==='GET')return send(200,'poe2-cn-pob','text/plain')
-    if(req.url!=='/api/context'&&req.url!=='/api/wegame'&&req.url!=='/api/gear-stream'){
+    if(!['/api/context','/api/wegame','/api/gear-stream','/api/trade-leagues','/api/trade'].includes(req.url)){
       if(vite)return vite.middlewares(req,res)
       if(req.url!=='/'||req.method!=='GET')return send(404,{})
       try{return send(200,await readFile(new URL('装备解析器.html',appRoot)),'text/html; charset=utf-8')}
@@ -54,6 +56,32 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     if(req.headers.origin!=='http://'+host)return send(403,{})
     if(req.method!=='POST')return send(405,{})
     if(req.headers['content-type']!=='application/json')return send(415,{})
+    if(req.url==='/api/trade'){
+      if(!(Number(req.headers['content-length'])<=32768))return send(413,{error:'市集请求过长。'})
+      const controller=new AbortController()
+      res.once('close',()=>controller.abort())
+      try{
+        const chunks=[]
+        for await(const chunk of req)chunks.push(chunk)
+        const [status,result]=await market(JSON.parse(Buffer.concat(chunks).toString('utf8')),controller.signal)
+        if(!res.destroyed)send(status,result)
+      }catch{if(!res.destroyed)send(400,{error:'市集请求格式错误。'})}
+      return
+    }
+    if(req.url==='/api/trade-leagues'){
+      if(Number(req.headers['content-length'])!==0)return send(400,{})
+      try{
+        if(Date.now()>=expires){
+          const r=await fetch('https://poe.game.qq.com/api/trade2/data/leagues',{redirect:'error',signal:AbortSignal.timeout(6000)})
+          if(!r.ok)return send(502,{})
+          const names=(await r.json()).result.filter(l=>l.realm==='poe2'&&typeof l.id==='string').map(l=>l.id)
+          if(!names.length)return send(502,{})
+          leagues=names
+          expires=Date.now()+3600000
+        }
+        return send(200,{leagues})
+      }catch{return send(502,{})}
+    }
     if(req.url==='/api/context'){
       if(!(Number(req.headers['content-length'])<=maxBytes))return send(413,{})
       try{

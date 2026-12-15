@@ -1,17 +1,18 @@
 import {assessSwap,baseline,type Assessment} from './assessment.ts'
 import {elements,type Element} from './affixes.ts'
 import {mitigatedPhysical} from './battle.ts'
-import {clamp,cooldownRecovery,factor,mod,row,type Profile} from './battleRules.ts'
+import {clamp,cooldownRecovery,equipped,factor,mod,row,skillProfile,type Profile} from './battleRules.ts'
 import {previewHit} from './damage.ts'
 import {skills,type Loadout} from './gems.ts'
-import {slots,targets,tryEquip,type Gear,type Item} from './equipment.ts'
+import {slots,targets,tryEquip,type Gear,type Item,type Slot} from './equipment.ts'
 import {at,combat,effectiveLevel,mechanics} from './mechanics.ts'
 import {parseItem} from './parser.ts'
 import {outputGain,percent,weighted} from './output.ts'
+import {hasEffect,speedId,trialItem} from './tradeScoring.ts'
 export {percent,weighted}
 
 export const ratingDefaults={
-  dps:50,area:50,defence:35,travel:15,oneShot:40,walk:100,dash:0,blink:0,
+  dps:50,area:50,defence:35,travel:15,oneShot:40,walk:100,dash:0,blink:0,attackSpeedAffix:100,
   hit:0,element:'全部' as Element|'全部',avoid:true,attackSkill:''
 }
 export type Preferences=typeof ratingDefaults
@@ -19,6 +20,8 @@ export function preferences(source:unknown){
   const opts={...ratingDefaults}
   if(!source||typeof source!=='object')return opts
   const raw=source as Record<string,unknown>
+  const speed=raw.attackSpeedAffix
+  if(typeof speed==='number'&&Number.isInteger(speed)&&speed>=0&&speed<=200)opts.attackSpeedAffix=speed
   for(const k of ['dps','area','defence','travel','oneShot','walk','dash','blink','hit'] as const){
     const n=raw[k]
     if(typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=(k==='hit'?1e9:100))opts[k]=n
@@ -38,12 +41,12 @@ export function readCandidate(raw:string){
 }
 export const unidentified=(item:Item)=>/^\s*未鉴定\s*$/m.test(item.raw)
 export function trials(start:ReturnType<typeof baseline>,id:number){
-  const {items,plan}=start
+  const {items,before:{gear}}=start
   if(unidentified(items[id]))return []
   return targets(items[id]).map(slot=>{
     // A library item stays a single object. Moving a worn ring vacates the old slot.
-    const {next,blocked}=tryEquip(plan.gear,items,slot,id)
-    const affected=slots.filter(s=>next[s]!==plan.gear[s])
+    const {next,blocked}=tryEquip(gear,items,slot,id)
+    const affected=slots.filter(s=>next[s]!==gear[s])
     const result=blocked?null:assessSwap(start,next)
     return {slot,next,affected,blocked,result}
   })
@@ -96,12 +99,12 @@ export function travel(p:Profile,attackSkill=''){
     const g=chosen.g,hit=previewHit(g,p)
     if(hit?.reason===null&&hit.panelRate>0){
       const effect=mechanics[g.id]
-      const cd=at(effect.cooldown,hit.level)/cooldownRecovery(g,p)
+      const cd=at(effect.cooldown,hit.level)/cooldownRecovery(g,skillProfile(g,p))
       const minimum=at(effect.sets[0].stats.skill_minimum_use_time_ms,hit.level)/1000
       dash=1/Math.max(1/hit.panelRate,cd,minimum)
     }else dash=null
   }
-  const teleport=p.loadout.groups.find(g=>g.enabled&&g.id==='BlinkReservationPlayer')
+  const teleport=equipped(p,'BlinkReservationPlayer')
   const blink=100*(teleport?cooldownRecovery(teleport,p):factor(mod(p,'冷却回复速度%')))
   let distance=0,cooldown=0
   if(teleport){
@@ -117,8 +120,46 @@ export function measures(profile:Profile,gear:Gear,items:Item[],level:number,o:P
   return {survival:survival(profile,items[gear.副手!],level,o),travel:travel(profile,o.attackSkill)}
 }
 type Measures=ReturnType<typeof measures>
+export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences){
+  const {items,before:{gear},target}=start
+  const before=measures(start.before,gear,items,target.level,o)
+  const ratings=new Map<Slot,{rating:ReturnType<typeof rate>,issues:string[],single:boolean}>()
+  for(const slot of slots){
+    if(gear[slot]==null)continue
+    const {next}=tryEquip(gear,items,slot)
+    // Compare either remaining weapon as a single wielder, only in this preview.
+    const single=slot==='主手'&&start.before.hands.dual
+    if(single){
+      next.主手=next.副手
+      delete next.副手
+    }
+    const result=assessSwap(start,next)
+    const after=measures(result.after,next,items,target.level,o)
+    const rating=rateSwap(start,next,before,after,result,o)
+    ratings.set(slot,{rating,issues:result.issues,single})
+  }
+  return ratings
+}
 type RatingInput={issues:Assessment['issues'],damage?:Pick<NonNullable<Assessment['damage']>,'to'|'percent'|'area'>}
-export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences){
+// Only a gear change can change an affix. Keep the actual combat simulation,
+// including passive speed, for the displayed DPS and all eligibility checks.
+export function rateSwap(start:ReturnType<typeof baseline>,next:Gear,before:Measures,after:Measures,r:RatingInput,o:Preferences){
+  const weight=o.attackSpeedAffix??100
+  if(weight===100)return rate(before,after,r,o)
+  const gear=start.before.gear
+  const changed=new Set(slots.filter(s=>gear[s]!==next[s]).flatMap(s=>[gear[s],next[s]]))
+  const ids=[...changed].filter((id):id is number=>id!=null&&hasEffect(start.items[id],speedId))
+  if(!ids.length)return rate(before,after,r,o)
+  const items=start.items.slice()
+  const rules={effects:new Set([speedId])}
+  for(const id of ids)items[id]=trialItem(items[id],rules)
+  const base=baseline(items,start.plan,start.c,start.active?.g,start.active?.selected,start.before.loadout.mode,start.combo,start.timing)
+  const swap=assessSwap(base,next)
+  const neutral=rate(measures(base.before,gear,items,start.target.level,o),
+    measures(swap.after,next,items,start.target.level,o),swap,o)
+  return rate(before,after,r,o,neutral.score)
+}
+export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences,withoutSpeed?:number|null){
   const a=before.survival,b=after.survival
   const mean=percent(a.mean,b.mean),limit=percent(a.weakest.limit,b.weakest.limit)
   const defence=weighted([[mean,100-o.oneShot],[limit,o.oneShot]])
@@ -131,7 +172,10 @@ export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences)
   const dps=r.damage?.percent??null
   const area=r.damage?.area.percent??null
   const output=outputGain(dps,area,o.area)
-  const score=weighted([[output,o.dps],[defence,o.defence],[travel,o.travel]])
+  const standard=weighted([[output,o.dps],[defence,o.defence],[travel,o.travel]])
+  const score=standard==null||withoutSpeed==null||o.attackSpeedAffix==null||o.attackSpeedAffix===100?
+    standard:withoutSpeed+(standard-withoutSpeed)*o.attackSpeedAffix/100
+  const speedAdjustment=standard!=null&&score!=null?score-standard:0
   const lost=b.lines.filter((v,i)=>v.included&&v.limit<a.lines[i].limit-1e-6)
   const lethal=lost.filter(v=>v.limit<=b.hit&&a.lines.find(l=>l.type===v.type)!.limit>a.hit)
   const missing=(o.dps>0&&(output==null||dps==null&&o.area<100))||(o.travel>0&&(travel==null||dash==null&&o.dash>0||blink==null&&o.blink>0||walk==null&&o.walk>0))
@@ -139,5 +183,5 @@ export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences)
   const verdict=r.issues.length?'暂不可用':score==null||r.damage?.to===null?'资料不足':
     lethal.length?'有一击风险':missing?'部分评分':score< -0.005?'综合下降':tradeoff?'有取舍':
     score>0.005?'推荐换上':'基本持平'
-  return {output,dps,area,mean,limit,defence,walk,dash,blink,travel,score,verdict,missing,lost,lethal}
+  return {output,dps,area,mean,limit,defence,walk,dash,blink,travel,score,speedAdjustment,verdict,missing,lost,lethal}
 }

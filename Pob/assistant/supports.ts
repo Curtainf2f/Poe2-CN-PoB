@@ -33,14 +33,15 @@ export const links=tool('基于实际技能组试加或替换一个辅助，按�
     const plan={...start.plan,skills:{...start.before.loadout,groups}}
     const p=character({items:library.items,plans:[plan],active:0})
     const result=battle(next,p,start.c,selected)
+    const {spirit}=result.mode===p.loadout.mode?p:p.alternate()
     const phase=result.active===1&&result.boosted?result.boosted:result.base
     const incomplete=phase?.hit.ignored.some(v=>v===s.name||v===s.name+'（部分）')
     const skip=!phase?'无法计算循环':incomplete?'该辅助效果未完整计入':
-      p.spirit.left<0?'精魂不足':p.spirit.unknown||next.override!=null?'精魂保留需复核':''
+      spirit.left<0?'精魂不足':spirit.unknown||next.override!=null?'精魂保留需复核':''
     if(skip||!phase){excluded.push({...info,reason:skip});continue}
     const {delta,percent,area,output}=gain(s.name,{dps:sim.total,area:sim.area},{dps:result.total,area:result.area},areaWeight)
     rows.push({...info,dps:result.total,delta,percent,area,output,
-      manaCost:phase.use.cost,manaPerSecond:phase.use.demand,depletionSeconds:phase.use.depletion,spiritLeft:p.spirit.left})
+      manaCost:phase.use.cost,manaPerSecond:phase.use.demand,depletionSeconds:phase.use.depletion,spiritLeft:spirit.left})
   }
   rows.sort((a,b)=>(b.output??-Infinity)-(a.output??-Infinity))
   const skipped:Record<string,number>={}

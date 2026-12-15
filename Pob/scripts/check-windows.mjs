@@ -29,6 +29,9 @@ try{
   assert.equal(ready?.[0],1,'启动器未能启动包内服务，请查看托盘日志')
   const origin='http://127.0.0.1:'+port
   assert.equal(await (await fetch(origin+'/health')).text(),'poe2-cn-pob')
+  const market=await fetch(origin+'/api/trade',{method:'POST',headers:{origin,'Content-Type':'application/json'},
+    body:JSON.stringify({action:'status'})})
+  assert.deepEqual(await market.json(),{connected:false,verified:false})
   const page=await fetch(origin+'/')
   assert.equal(page.status,200)
   assert.deepEqual(Buffer.from(await page.arrayBuffer()),file('装备解析器.html'))

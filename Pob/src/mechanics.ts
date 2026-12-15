@@ -31,7 +31,8 @@ export function effectiveLevel(g:Link,mods:Map<string,number>){
 const translated:Record<string,string>={Base:'基本',Projectile:'投射物',Projectiles:'投射物',Explosion:'爆炸',Impact:'冲击',
   Strike:'打击',Strikes:'打击',Fissures:'裂缝',Aftershock:'余震',Shockwave:'震波',Eruption:'喷发','Charged Blades':'充能之刃',
   'Readied Spin':'就绪回旋','Sand Disks':'沙盘','Damage over Time':'持续伤害', 'Final Strike':'最后一击',
-  'Normal Strikes':'普通打击',Beam:'光束',Wave:'波动','War Banner':'战旗'}
+  'Normal Strikes':'普通打击','Shade Dash':'幽影冲刺','Virulent Burst':'剧毒爆发',
+  Standard:'标准',Stealth:'潜行',Beam:'光束',Wave:'波动','War Banner':'战旗'}
 export type Part={name:string,set:StatSet,effect:Effect,triggered:boolean,attack?:Series,spell:Element[]}
 // The snapshot does not change during a session. Each rotation reads a part
 // many times (per hand, target and affix); only its level-dependent values vary.

@@ -1,9 +1,37 @@
+import type {Plan} from './plans.ts'
 import type {parseItem} from './parser'
 import type {Simulation} from './craft.ts'
 export type Item = ReturnType<typeof parseItem> & {simulation?:Simulation,locked?:boolean}
 export const slots = ['主手','头盔','副手','手套','胸甲','项链','左戒','腰带','右戒','生命药剂','鞋子','魔力药剂','咒符一','咒符二','咒符三'] as const
 export type Slot = typeof slots[number]
 export type Gear = Partial<Record<Slot,number>>
+export type WeaponPair = Pick<Gear,'主手'|'副手'>
+export const weaponSlots=['主手','副手'] as const
+export const weaponLabel=(mode:1|2)=>mode===1?'Ⅰ':'Ⅱ'
+
+function pair(gear:Gear):WeaponPair{
+  const result:WeaponPair={}
+  for(const slot of weaponSlots)if(gear[slot]!=null)result[slot]=gear[slot]
+  return result
+}
+
+// gear holds shared slots and set I. Only older plans lack weapon2. An explicit
+// empty pair is unequipped, including after the last item is deleted.
+export function gearFor(plan:Plan,mode=plan.skills?.mode??1):Gear{
+  if(mode===1||!plan.weapon2)return plan.gear
+  const {主手,副手,...shared}=plan.gear
+  return {...shared,...plan.weapon2}
+}
+export function withGear(plan:Plan,gear:Gear,mode=plan.skills?.mode??1):Plan{
+  // Freeze the old pair on the first weapon change in either set.
+  if(!plan.weapon2&&weaponSlots.every(s=>gear[s]===plan.gear[s]))return {...plan,gear}
+  if(mode===1)return {...plan,gear,weapon2:plan.weapon2??pair(plan.gear)}
+  const {主手,副手,...shared}=gear
+  return {...plan,gear:{...shared,...pair(plan.gear)},weapon2:pair(gear)}
+}
+export function equippedIds(plan:Plan){
+  return new Set([...Object.values(plan.gear),...Object.values(plan.weapon2??{})])
+}
 
 const byCategory = new Map<string, Slot[]>([
   ['单手剑',['主手','副手']], ['盾牌',['副手']], ['头盔',['头盔']],
@@ -24,7 +52,8 @@ for(const name of ['塔盾','圆盾','轻盾','纹章盾','法器','箭袋'])byC
 export function weapons(items:Item[],gear:Gear){
   const main=items[gear.主手!],off=items[gear.副手!]
   const dual=dualTypes.includes(main?.category)&&dualTypes.includes(off?.category)
-  return {main,off:dual?off:undefined,dual,oneHand:dualTypes.includes(main?.category)||main?.category==='战矛',
+  return {main,off:dual?off:undefined,dual,shield:!!off&&['塔盾','圆盾','轻盾','纹章盾','盾牌'].includes(off.category),
+    oneHand:dualTypes.includes(main?.category)||main?.category==='战矛',
     twoHand:twoHanded.includes(main?.category)&&!['弓','弓类','战弩','长杖'].includes(main?.category)}
 }
 export function targets(item:Item) {

@@ -1,6 +1,6 @@
 import {z} from 'zod'
 
-export function tool<T extends z.ZodRawShape>(description:string,shape:T,run:(args:z.output<z.ZodObject<T>>) => unknown){
+export function tool<T extends z.ZodRawShape>(description:string,shape:T,run:(args:z.output<z.ZodObject<T>>,signal?:AbortSignal) => unknown){
   return {description,inputSchema:z.strictObject(shape),run}
 }
 

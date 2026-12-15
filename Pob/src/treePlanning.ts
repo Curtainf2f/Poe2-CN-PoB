@@ -1,11 +1,13 @@
 import {assessPlan,baseline,gearRequirements} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
+import {passiveLabels,passiveValue} from './passiveConditions.ts'
 import {round} from './character.ts'
 import type {Combo} from './comboSteps.ts'
 import {readLoadout,skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
-import {appendPath,attributes,bonuses,counts,emptyRoute,node,nodeText,paths,price,profession,prune,readRoute,
+import {appendPath,attributes,bonuses,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,
   resolve,tree,type Mode,type Route} from './passives.ts'
+import {editTree,treeFor} from './weaponTrees.ts'
 import {unique,type Library,type Plan} from './plans.ts'
 import {measures,preferences,rate,type Preferences} from './rating.ts'
 import {clusterDefaults,searchClusters,type Cluster,type ClusterSort} from './treeClusters.ts'
@@ -39,12 +41,16 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
       dps:start.rotation.dps,area:start.area}:null
   const effective=before.loadout.mode
   const gaps=gearRequirements(items,plan,before).gaps
-  const base=measures(before,plan.gear,items,target.level,weights)
+  if(start.active&&start.active.sim.mode!==effective||start.rotation?.rows.some(s=>s.enabled&&s.mode&&s.mode!==effective)){
+    const other=gearRequirements(items,plan,before.alternate()).gaps
+    for(const key of attributes)gaps[key]=Math.max(gaps[key],other[key])
+  }
+  const base=measures(before,before.gear,items,target.level,weights)
   const originalCounts=counts(before.route)
   function evaluate(route:Route,cost:number){
-    const result=assessPlan(start,{...plan,route})
+    const result=assessPlan(start,{...plan,...editTree(plan,effective,route)})
     const {after,damage,issues,rows,notes}=result
-    const next=measures(after,plan.gear,items,target.level,weights)
+    const next=measures(after,after.gear,items,target.level,weights)
     const rating=rate(base,next,result,weights)
     const {mean,limit,defence,walk,dash,blink,travel}=rating
     const missing=result.gaps
@@ -63,6 +69,10 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
     const unchanged=new Set(other.route.ids)
     const omitted=source.extra.filter(e=>!unchanged.has(e.id))
       .flatMap(e=>e.lines.map(line=>resolve(route,e.id).name+' · '+line))
+    for(const {id} of source.extra){
+      const more=c[passiveAdjustment(source.route,id)]
+      if(!unchanged.has(id)&&more)bonuses['手填 #'+id+' 伤害总增%']=removing?-more:more
+    }
     if(removing){
       for(const id of before.route.ids){
         if(unchanged.has(id))continue
@@ -73,10 +83,12 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
       const grants=originalCounts.granted-allocation.granted
       if(grants)notes.push('额外普通天赋点减少 '+grants+' 点。')
     }
-    const recent=after.recentKillDamage-before.recentKillDamage
-    if(recent){
-      if(c.recent)bonuses['近期击杀伤害%']=recent
-      else omitted.push('近期击杀伤害 '+(recent>0?'+':'')+recent+'%（当前条件未开启）')
+    for(const e of source.conditional){
+      if(unchanged.has(e.id))continue
+      const name=(e.key==='recent'?'近期击杀':passiveLabels[e.key]+' · ')+e.stat
+      const value=passiveValue(e,c,source.conditional),unit=e.stat==='固定护甲'?'':'%'
+      if(value)bonuses[name+unit]=(bonuses[name+unit]??0)+(removing?-value:value)
+      else omitted.push(name+' '+(removing?'':'+')+(removing?-e.value:e.value)+unit+'（当前条件未满足）')
     }
     if(route.ids.slice(before.route.ids.length).some(k=>node(k).specialCost))
       notes.push('特殊点数规则待核对，暂按每个节点 1 点。')
@@ -88,7 +100,7 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
 }
 
 export function planTree(library:Library,c:Conditions,options:TreeRequest,group?:Link,choice=0){
-  const {action='add',points,targets,goal='weighted',mode=0,ascendancy=false,attr,choices={},limit=5}=options
+  const {action='add',points,targets,goal='weighted',mode:requested=0,ascendancy=false,attr,choices={},limit=5}=options
   const removing=action==='refund',clustering=action==='cluster'
   const {horizon=clusterDefaults.horizon,spacing=clusterDefaults.spacing}=options
   const sort=removing?'total':options.sort??(clustering?'notables':goal==='requirements'?'total':'perPoint')
@@ -104,12 +116,14 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     if(!Number.isInteger(horizon)||horizon<1||horizon>999)throw Error('远期上限应为 1 到 999 的整数')
     if(!Number.isInteger(spacing)||spacing<1||spacing>10)throw Error('大点间距应为 1 到 10 的整数')
   }
-  if(![0,1,2].includes(mode)||ascendancy&&mode)throw Error('升华天赋只能共享，普通天赋请选择共享或武器组')
+  const source=library.plans[library.active]
+  const mode=source.route2?0:requested
+  if(![0,1,2].includes(requested)||ascendancy&&requested)throw Error('升华天赋只能共享，普通天赋请选择共享或武器组')
   if(attr!=null&&![0,1,2].includes(attr))throw Error('属性选项无效')
-  const r=library.plans[library.active].route??emptyRoute()
+  const r=treeFor(source,requested||source.skills?.mode||1)
   if(ascendancy&&!profession(r).asc)throw Error('请先选择升华')
   const budget=treeBudget(r,mode,ascendancy)
-  const {start,effective,skill,gaps,evaluate,travel}=comparison(library,c,mode,scoring,group,choice)
+  const {start,effective,skill,gaps,evaluate,travel}=comparison(library,c,requested,scoring,group,choice)
   const {target}=start
   const notes:string[]=[]
   if(start.notice)notes.push(start.notice)
@@ -204,9 +218,12 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     const cache=new Map<string,number|null>()
     function benefit(id:number){
       const route=extend([id])
-      const {totals,recentKillDamage,ignoreArmourPenalty}=bonuses({...route,ids:[id]},effective,start.before.hands)
-      if(!totals.size&&!recentKillDamage&&!ignoreArmourPenalty)return null
-      const key=JSON.stringify([[...totals].sort(),recentKillDamage,ignoreArmourPenalty])
+      const {totals,conditional,scaling,extra,ignoreArmourPenalty}=bonuses({...route,ids:[id]},effective,start.before.hands)
+      const applied=conditional.filter(e=>passiveValue(e,c)).map(e=>[e.stat,passiveValue(e,c)])
+      const manual=extra.length&&c[passiveAdjustment(route,id)]
+      if(manual)applied.push(['手填',manual])
+      if(!totals.size&&!applied.length&&!scaling.length&&!ignoreArmourPenalty)return null
+      const key=JSON.stringify([[...totals].sort(),applied,scaling,ignoreArmourPenalty])
       if(!cache.has(key))cache.set(key,evaluate(route,1).score)
       return cache.get(key)!
     }
@@ -273,7 +290,8 @@ export function previewStep(library:Library,c:Conditions,candidate:TreeCandidate
   if(step===candidate.steps.length)return candidate.full
   const route=candidate.full.route
   const cost=candidate.steps[step-1]?.spent??0
-  const original=library.plans[library.active].route??emptyRoute()
+  const source=library.plans[library.active]
+  const original=treeFor(source,mode||source.skills?.mode||1)
   const removed=new Set(candidate.steps.slice(0,step).map(s=>s.id))
   const partial=candidate.action==='refund'?prune({...original,ids:original.ids.filter(id=>!removed.has(id))}):
     prefix(route,route.ids.length-candidate.steps.length+step)
@@ -284,10 +302,16 @@ export function previewStep(library:Library,c:Conditions,candidate:TreeCandidate
 export function copyTreePlan(library:Library,route:Route,mode:Mode,label:string):Library{
   const source=library.plans[library.active]
   const name=unique(library.plans,source.name+' · '+label)
-  const copy:Plan={name,gear:{...source.gear},route:readRoute(route)}
-  const used=counts(route)
-  if(used.total>counts(source.route??emptyRoute()).total)
-    copy.route!.budget=Math.max(route.budget,used.total-used.granted)
+  const selected=mode||source.skills?.mode||1
+  const used=counts(route),next=readRoute(route)
+  if(used.total>counts(treeFor(source,selected)).total)
+    next.budget=Math.max(route.budget,used.total-used.granted)
+  const copy:Plan={name,gear:{...source.gear},...editTree(source,selected,next)}
+  if(copy.route2){
+    copy.route=readRoute(copy.route!)
+    copy.route2=readRoute(copy.route2)
+  }
+  if(source.weapon2)copy.weapon2={...source.weapon2}
   if(source.skills)copy.skills=readLoadout({...source.skills,mode:mode||source.skills.mode})
   if(source.campaign)copy.campaign={...source.campaign}
   return {...library,active:library.plans.length,plans:[...library.plans,copy]}

@@ -5,7 +5,8 @@ import {at as valueAt,mechanics,partsOf} from './mechanics'
 import {DataNotes} from './SkillData'
 import {bases,blank,mods,pool,tierOf,type Base,type Draft} from './craft'
 import {describe} from './catalogRules'
-import {emptyRoute,inBranch,kinds,node,profession,resolve,type Passive} from './passives'
+import {treeFor} from './weaponTrees'
+import {inBranch,kinds,node,profession,resolve,type Passive} from './passives'
 import {conflict,emptyLoadout,link,skills,supports,type Loadout,type Skill,type Support} from './gems'
 import type {Plan} from './plans'
 import {GemIcon,Source,note,weapon} from './SkillPlanner'
@@ -170,7 +171,7 @@ function BaseDetails({b,work,filter}:{b:Base,work:Actions['work'],filter:(q:Filt
   </>
 }
 function Talent({n,actions,jump}:{n:Passive,actions:Actions,jump:Jump}){
-  const route=actions.plan.route??emptyRoute(),{role,asc}=profession(route)
+  const route=treeFor(actions.plan,actions.plan.skills?.mode??1),{role,asc}=profession(route)
   const current=resolve(route,n.id),changes=variants(n.id)
   const owners=branches.filter(a=>a.branch===n.branch)
   const available=inBranch(route,n)&&(!n.variant||route.choices[n.variant[0]]===n.variant[1])

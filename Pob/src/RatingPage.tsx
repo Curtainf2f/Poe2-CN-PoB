@@ -8,7 +8,7 @@ import {skills} from './gems'
 import {combat,partsOf} from './mechanics'
 import {round} from './character'
 import {areaText} from './output'
-import {measures,percent,rate,trials,unidentified,type Preferences} from './rating'
+import {measures,percent,rateSwap,trials,unidentified,type Preferences} from './rating'
 import {Icon} from './Icon'
 import {Card} from './Card'
 import {ItemInput,titleOf,type Candidate,type Inspect} from './RatingInputs'
@@ -18,7 +18,7 @@ import './rating.css'
 
 export type {Candidate}
 type Stats=ReturnType<typeof measures>
-type Rating=ReturnType<typeof rate>
+type Rating=ReturnType<typeof rateSwap>
 const direction=(delta:number)=>round(delta)>0?'gain':round(delta)<0?'loss':'same'
 const signed=(v:number)=>(round(v)>0?'+':'')+round(v)
 const fmt=(v?:number|null)=>v!=null&&Number.isFinite(v)?String(round(v)):'—'
@@ -110,19 +110,19 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const scenario=useContext(Scenario)
   const {c,group,choice,combo}=scenario
   const {opts:o}=useRating()
-  const [pick,choose]=useState<{item:Candidate,slot:Slot}>()
+  const [pick,choose]=useState<{item:Candidate,slot:Slot}|undefined>(()=>candidate?.slot?{item:candidate,slot:candidate.slot}:undefined)
   const idx=candidate?items.indexOf(candidate.item):-1
   const item=candidate?.source==='装备库'&&idx<0?undefined:candidate?.item
   const pool=useMemo(()=>item&&idx<0?[...items,item]:items,[item,items,idx])
-  const start=useMemo(()=>baseline(pool,plan,c,group,choice,undefined,combo),[pool,plan,c,group,choice,combo])
+  const start=useMemo(()=>baseline(pool,plan,c,group,choice,undefined,combo,'cycles'),[pool,plan,c,group,choice,combo])
   const itemId=idx<0?items.length:idx
   const options=useMemo(()=>item?trials(start,itemId):[],[start,item,itemId])
   const {target,before:p,active:skill,rotation}=start
-  const before=measures(p,plan.gear,pool,target.level,o)
+  const before=measures(p,p.gear,pool,target.level,o)
   const evaluated=options.map(t=>{
     if(!t.result)return {...t,after:undefined,rating:undefined}
     const after=measures(t.result.after,t.next,pool,target.level,o)
-    return {...t,after,rating:rate(before,after,t.result,o)}
+    return {...t,after,rating:rateSwap(start,t.next,before,after,t.result,o)}
   })
   const eligible=evaluated.filter(v=>v.rating&&v.rating.score!=null&&!v.result?.issues.length&&v.result?.damage?.to!==null)
   const best=eligible.sort((a,b)=>b.rating!.score!-a.rating!.score!)[0]
@@ -179,7 +179,8 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
         <div className="baseLine"><div><small>首领秒伤</small>{fmt(start.dps)}</div><div><small>平均承伤量</small>{fmt(before.survival.mean)}</div>
           <div><small>最低一击线</small>{fmt(before.survival.weakest.limit)}</div><div><small>移速倍率</small>{before.travel.walk}%</div></div>}
         <div className="reportBody">
-          {result&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(plan.gear[slot])+' → '+
+          {!!rating?.speedAdjustment&&<small>攻速词条权重 {o.attackSpeedAffix}% · 综合评分调整 {signed(rating.speedAdjustment)} 个百分点</small>}
+          {result&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(p.gear[slot])+' → '+
             (selected.next[slot]==null?'空位':item?.base||item?.name)).join('　·　'):'当前已穿戴在此槽位'}</small>}
           {!item&&<small>粘贴一件装备或从装备库选择，查看各槽位的换装收益。试穿不会入库或改动方案。</small>}
           {!!result?.issues.length&&<div className="ratingAlert">仅供规划 · {result.issues.join('，')}</div>}
@@ -195,7 +196,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
               {rating&&<>　<Delta value={rating.dps}/></>}
               <small>技能范围 {areaText(start.area)}{result?.damage&&<> → {areaText(result.damage.area.to)}　<Delta value={rating?.area}/></>}</small>
               <small>{start.area==null?o.area===100?'无范围数据，输出不计分':'无范围数据，仅按首领秒伤计分':
-                '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {p.loadout.mode===1?'Ⅰ':'Ⅱ'} · {target.name} Lv.{target.level} · {c.seconds} 秒</small></div>
+                '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {p.loadout.mode===1?'Ⅰ':'Ⅱ'} · {target.name} Lv.{target.level} · {rotation?'完整循环均值':c.seconds+' 秒'}</small></div>
             <button onClick={scenario.open}>战斗设置 →</button>
           </div>
         </div>

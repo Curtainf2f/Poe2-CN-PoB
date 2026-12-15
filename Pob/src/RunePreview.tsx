@@ -1,6 +1,7 @@
 import {useMemo,useState} from 'react'
 import {character,round} from './character'
 import {previewHit} from './damage'
+import {gearFor} from './equipment'
 import type {Library} from './plans'
 import {skills} from './gems'
 import {partsOf} from './mechanics'
@@ -13,7 +14,8 @@ export function RunePreview({state,id}:{state:Library,id:number}){
   const plan=state.plans[state.active],source=state.items[id]
   const options=useMemo(()=>open?elementalRunes(source.category):[],[open,source.category])
   const choice=options.find(r=>r.line===line)
-  if(plan.gear.主手!==id&&plan.gear.副手!==id)return null
+  const gear=gearFor(plan)
+  if(gear.主手!==id&&gear.副手!==id)return null
   const socket=elementalSocket(source)
   if(!socket)return null
   const trial=open&&socket.replace(line)

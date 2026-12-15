@@ -1,4 +1,6 @@
 import {battle} from './battle.ts'
+import {previewHit} from './damage.ts'
+import {weaponLabel} from './equipment.ts'
 import {ids,type Conditions,type Profile} from './battleRules.ts'
 import type {Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
@@ -33,7 +35,12 @@ export function encounter(p:Profile,c:Conditions,group?:Link,choice=0){
     const fallback=selected?battle(g,p,c):null
     return fallback?.base?[{g,index,sim:fallback,selected:0}]:[]
   })
-  const active=results.find(r=>r.g===group)??results[0]
+  const match=results.find(r=>r.g===group)
+  if(group?.enabled&&!match&&!(c.simple&&group.id===ids.cry)){
+    const hit=previewHit(group,p,choice)
+    if(hit?.attack&&hit.reason)return {results,active:undefined,notice:'武器组 '+weaponLabel(group.weaponSet??p.loadout.mode)+' · '+hit.reason}
+  }
+  const active=match??results[0]
   const notice=group&&active&&(active.g!==group||active.selected!==choice)?
     '已选技能或形态没有可用循环，当前显示可计算的默认结果。':''
   return {results,active,notice}

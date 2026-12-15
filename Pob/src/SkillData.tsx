@@ -3,6 +3,7 @@ import {skills,socketed,type Link} from './gems'
 import {type character,round} from './character'
 import {at,combat,mechanics,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
 import {previewHit} from './damage'
+import {skillProfile} from './battleRules'
 import {BattlePanel,Scenario} from './BattlePanel'
 import {effects,supportValues} from './reference'
 
@@ -114,12 +115,13 @@ function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof p
       {equipment.map((e,i)=><small key={i}>{e.slot} · {e.raw}（{e.reason}）</small>)}
     </details>}
     {!items.length&&!passives.length&&!equipment.length&&<small>当前方案未发现额外遗漏。战斗结果依赖上方条件。</small>}
-    <small>战斗条件影响实战估算。游戏面板不加入条件增益、多段重叠、点燃或流血持续伤害。</small>
+    <small>单次击中计入「战斗设置 → 天赋条件」，不含多段重叠、点燃或流血持续伤害。</small>
   </details>
 }
 
-export function HitCard({g,profile}:{g:Link,profile:Profile}){
+export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
   const scenario=useContext(Scenario)
+  const profile=skillProfile(g,origin,scenario.c)
   const choice=scenario.group===g?scenario.choice:0
   const s=skills.get(g.id)!,parts=partsOf(g.id)
   const part=parts[choice]
@@ -208,7 +210,7 @@ export function HitCard({g,profile}:{g:Link,profile:Profile}){
         {socketed(g).map(s=><small key={s.id}>{s.name}　{supportValues[s.id]?.join(' · ')??effects[s.id]}</small>)}
       </details>
     </>}
-    <BattlePanel g={g} p={profile} choice={choice}/>
+    <BattlePanel g={g} p={origin} choice={choice}/>
     <Pending g={g} profile={profile} hit={hit}/>
     <details><summary>技能效果与词条资料</summary>
       {hit&&hit.reason===null&&<small>{effects[g.id]}</small>}<DataNotes id={g.id} level={level}/>

@@ -2,18 +2,20 @@ import {z} from 'zod'
 import {closeSync,mkdirSync,openSync,readFileSync,unlinkSync} from 'node:fs'
 import {basename,resolve} from 'node:path'
 import {decode,encode,type Plan} from '../src/plans.ts'
-import {defaults} from '../src/battleRules.ts'
+import {defaults,withPassives} from '../src/battleRules.ts'
+import {passiveLabels,passiveValue} from '../src/passiveConditions.ts'
 import {bossSettings,monsterDefaults,resolveMonster} from '../src/monster.ts'
 import {areaChange} from '../src/output.ts'
 import {captureFocus,restoreFocus} from '../src/encounter.ts'
 import {readCombo,utility} from '../src/comboSteps.ts'
-import {character} from '../src/character.ts'
+import {character,round} from '../src/character.ts'
 import {emptyLoadout,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
-import {emptyRoute,readRoute} from '../src/passives.ts'
+import {editTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
+import {readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
 import {measures,movementSkills,percent,preferences,rate} from '../src/rating.ts'
 import {name,numberOrName,select,tool} from './common.ts'
-import {buildInput,describeBuild,openSave,projectRoot,saveFiles,selectPlan} from './saves.ts'
+import {buildInput,describeBuild,openSave,projectRoot,saveFiles,selectPlan,stats} from './saves.ts'
 import {conditions,context,rotationScenario} from './combat.ts'
 import {weightInput} from './weights.ts'
 import {hash,latest,maxBytes,replaceFile,snapshotPath} from './snapshot.ts'
@@ -24,10 +26,12 @@ const integer=z.int().nonnegative()
 const group=z.strictObject({
   skill:name.describe('主动或精魂技能名称、英文名或 ID'),level:z.int().min(1).max(20).optional(),
   quality:integer.max(20).optional(),count:z.int().positive().optional(),enabled:z.boolean().optional(),
+  weaponSet:z.union([z.literal(1),z.literal(2)]).optional().describe('限定技能使用的武器组，施放时自动切换。省略则两组均可'),
   supports:z.array(name).max(5).optional(),override:integer.optional().describe('手动精魂保留')
 })
 const simulation={...input,target:rotationScenario.target,conditions:rotationScenario.conditions,weights:weightInput,
   before:attack.optional().describe('原方案输出选择，省略沿用同步设置'),after:attack.optional().describe('新方案输出选择，重排或换主技能时指定'),
+  treeSet:z.union([z.literal(1),z.literal(2)]).optional().describe('单独替换一棵普通天赋树，另一组保留。职业、升华和预算共享'),
   route:z.strictObject({ids:z.array(integer),choices:z.record(z.string(),integer).optional(),
     weapons:z.record(z.string(),z.union([z.literal(1),z.literal(2)])).optional(),
     jewels:z.record(z.string(),z.string()).optional(),asc:z.string().optional(),role:name.optional()}).optional()
@@ -77,8 +81,14 @@ function candidate(opened:Opened,args:Args){
   const plan={...opened.plan}
   delete plan.wegame
   delete plan.previousFor
-  const r=plan.route??emptyRoute()
-  if(args.route||args.budget)plan.route=readRoute({...r,...(args.route?{choices:{},weapons:{},jewels:{},...args.route}:{}),budget:args.budget??r.budget})
+  const mode=args.treeSet??plan.skills?.mode??1
+  if(args.treeSet&&!args.route)throw Error('单独替换武器组天赋时请提供 route')
+  if(args.treeSet)Object.assign(plan,splitTrees(plan))
+  const r=treeFor(plan,mode)
+  if(args.route||args.budget){
+    const next=readRoute({...r,...(args.route?{choices:{},weapons:{},jewels:{},...args.route}:{}),budget:args.budget??r.budget})
+    Object.assign(plan,editTree(plan,mode,next))
+  }
   const s=plan.skills??emptyLoadout()
   const groups=args.groups?.map(({skill,supports:ids,...values})=>({...link(gem(skills,skill)),...values,
     supports:(ids??[]).map(v=>gem(supports,v).id)}))??structuredClone(s.groups)
@@ -93,17 +103,26 @@ function candidate(opened:Opened,args:Args){
   return {...opened,plan,library,source:{...opened.source,level:plan.skills?.level??null}}
 }
 
-function evaluate(current:Opened,which:Args['before'],info:ReturnType<typeof load>['info']){
+function planEncounter(current:Opened,which:Args['before'],info:ReturnType<typeof load>['info'],trade=false){
   const combo=!which&&info.combo?.enabled?info.combo:undefined
   const groups=current.plan.skills?.groups??[]
   const focused=restoreFocus(groups,info.focus)
-  if(!which&&!combo&&focused.notice)throw Error(focused.notice+' 请指定 before 或 after。')
+  if(!which&&!combo&&focused.notice)throw Error(focused.notice+' 请明确指定技能组或连招。')
   const action=which??(!combo&&focused.group?{skill:groups.indexOf(focused.group)+1,part:focused.choice+1}:{})
-  const {summary,start}=context(action,false,current,info.conditions,combo)
+  return context(action,trade?'trade':false,current,info.conditions,combo)
+}
+
+export function tradeContext(args:Args){
+  const {opened,info}=load(args,projectRoot,snapshotPath)
+  return {...planEncounter(opened,args.before,info,true),info}
+}
+
+function evaluate(current:Opened,which:Args['before'],info:ReturnType<typeof load>['info']){
+  const {summary,start}=planEncounter(current,which,info)
   const {before,target,rotation,active,dps}=start
   if(info.weights.attackSkill&&!movementSkills(before.loadout).some(s=>s.key===info.weights.attackSkill))
     summary.notes.push('所选位移技能已失效，按通用攻速计算。')
-  const metrics=measures(before,current.plan.gear,current.library.items,target.level,info.weights)
+  const metrics=measures(before,before.gear,current.library.items,target.level,info.weights)
   return {summary:{...summary,dps,mana:rotation?{left:rotation.mana,wait:rotation.wait}:active?.sim.base?.use},metrics}
 }
 
@@ -113,8 +132,10 @@ function simulate(args:Args,root:string,path:string){
   const a=evaluate(opened,args.before,info)
   const b=evaluate(next,args.after??args.before,{...info,conditions:{...info.conditions,level:a.summary.target.level}})
   const issues=b.summary.issues
-  const budget=treeBudget(next.plan.route??emptyRoute(),0,false)
-  if(budget.over||budget.used.asc>8)issues.push('天赋点数超出预算')
+  const mode=args.treeSet??next.plan.skills?.mode??1
+  const budget=treeBudget(treeFor(next.plan,mode),0,false)
+  const other=next.plan.route2&&treeBudget(treeFor(next.plan,mode===1?2:1),0,false)
+  if(budget.over||other?.over||budget.used.asc>8)issues.push('天赋点数超出预算')
   const groups=next.plan.skills?.groups??[],all=groups.flatMap(socketed)
   const {sockets=5,maxTier=Infinity,tier2=Infinity}=args.limits??{}
   if(groups.some(g=>g.supports.length>sockets))issues.push('辅助插槽不足')
@@ -139,8 +160,9 @@ function inventory({library}:Opened){
 export function planTools(root=projectRoot,path=snapshotPath){
   const current=tool('读取最近同步的角色、方案、天赋、技能、权重、战斗条件和连招。指定 file 从磁盘读取。',input,args=>{
     const {opened,info}=load(args,root,path)
-    const p=character(opened.library)
-    return {...info,...describeBuild(opened,true),route:p.route,loadout:p.loadout,campaign:opened.plan.campaign,
+    const p=withPassives(character(opened.library),info.conditions)
+    return {...info,...describeBuild(opened,true),...stats(p),lifeRegen:round(p.regen),route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined,loadout:p.loadout,campaign:opened.plan.campaign,
+      passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,info.conditions,p.conditional)})),
       target:resolveMonster(p.loadout.level,info.conditions)}
   })
   const trial=tool('只读试算整套 BD，与原方案独立计算并按权重评分。保存需保留参数和 validation。',simulation,

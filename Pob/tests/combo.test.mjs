@@ -12,6 +12,7 @@ import {defaultCombo,makeStep,readCombo} from '../src/comboSteps.ts'
 import {measures,rate,ratingDefaults} from '../src/rating.ts'
 import {battle} from '../assistant/combat.ts'
 import {swap,upgrades} from '../assistant/gear.ts'
+import {trade} from '../assistant/trade.ts'
 
 const file='Pob/examples/双持测试.json'
 const library=decode(readFileSync('examples/双持测试.json','utf8'))
@@ -165,7 +166,50 @@ test('综合伤害按同一套连招和目标比较，不把缺少步骤的方�
   assert.equal(damagePreview(other,defaults,undefined,0,combo).dps,null)
 })
 
-test('MCP、命令行和网页共用连招，支持顺序、单步选项及自定义效果',()=>{
+test('重复方式可跟随其他技能的冷却，简化模式停用来源后提示重选',()=>{
+  const options={conditions:{simple:false,seconds:20}}
+  const args={...options,combo:[4,{skill:6,untilReady:4}]}
+  const r=command(battle,args).rotation
+  const named=command(battle,{...options,combo:['威吓',{skill:'沙暴斩',untilReady:'威吓'}]}).rotation
+  assert.equal(r.dps,named.dps)
+  assert.equal(r.wait,0)
+  assert.ok(r.rows[1].casts>r.rows[0].casts)
+  const cries=r.timeline.filter(e=>e.index===0)
+  assert.ok(cries.length>=2)
+  assert.ok(cries[1].start>=8&&cries[1].start<9)
+  assert.throws(()=>command(battle,{combo:args.combo}),/前面.*威吓/)
+  assert.throws(()=>command(battle,{combo:[6,{skill:3,untilReady:6}]}),/更改重复方式/)
+  assert.throws(()=>command(battle,{...options,combo:[{skill:4,every:2},{skill:6,untilReady:4}]}),/同轮/)
+})
+
+test('换装取连续完整轮次，保留预热的增益和延迟伤害，分母包含实际回蓝等待',()=>{
+  const [sand]=preset().steps
+  const effect={...makeStep(groups,'敌人承伤提高'),seconds:60,amount:20}
+  const combo={enabled:true,steps:[effect,{...sand,frenzy:true}]}
+  const all=run(combo,{seconds:60})
+  const end=n=>all.timeline.find(e=>e.round===n&&e.index===1).end
+  const before=run(combo,{seconds:end(2)}),after=run(combo,{seconds:end(12)})
+  const sample=simulateCombo(p,{...defaults,seconds:1},combo,'cycles')
+  assert.equal(sample.error,'')
+  assert.equal(sample.cycle.warmup,2)
+  assert.equal(sample.cycle.rounds,10)
+  assert.equal(sample.rows[0].casts,0)
+  near(sample.rows[0].uptime,sample.seconds)
+  near(sample.seconds,end(12)-end(2))
+  near(sample.damage,after.damage-before.damage)
+  near(sample.dps,sample.damage/sample.seconds)
+  near(sample.dps,sample.cycle.averageDamage/sample.cycle.averageSeconds)
+  near(sample.timeline[0].start,0)
+  near(sample.timeline.at(-1).end,sample.seconds)
+  const costly={enabled:true,steps:[{...sand,repeat:5}]}
+  const test=manaLimited=>simulateCombo(p,{...defaults,manaLimited},costly,'cycles')
+  const normal=test(false),limited=test(true)
+  assert.equal(limited.rows[0].casts,50)
+  assert.ok(limited.wait>0&&limited.dps<normal.dps)
+  near(limited.seconds,limited.wait+limited.rows[0].elapsed)
+})
+
+test('MCP 市集和试穿共用完整连招均值，战斗观察仍按指定时间结算',async()=>{
   const expected=run()
   near(command(battle,{combo:true}).rotation.dps,expected.dps)
   near(command(battle,{combo:['沙暴斩',4,3,2]}).rotation.dps,expected.dps)
@@ -173,11 +217,15 @@ test('MCP、命令行和网页共用连招，支持顺序、单步选项及自�
   assert.equal(custom.rotation.rows[2].spins,0)
   assert.equal(custom.rotation.rows[1].casts,3)
   const swapResult=command(swap,{item:4,combo:true})
-  near(swapResult.combo.dps,expected.dps)
-  near(command(swap,{item:4}).combo.dps,expected.dps)
+  const averaged=simulateCombo(p,defaults,preset(),'cycles')
+  near(swapResult.combo.dps,averaged.dps)
+  near(command(swap,{item:4}).combo.dps,averaged.dps)
+  const preview=await command(trade,{action:'preview',slot:'主手',combo:true,conditions:{seconds:1}})
+  near(preview.dps,averaged.dps)
+  assert.deepEqual(preview.cycle,swapResult.combo.cycle)
   assert.equal(command(swap,{item:4,skill:1}).combo,undefined)
   assert.ok(swapResult.results.some(r=>r.combo?.length===4))
-  near(command(upgrades,{combo:true}).combo.dps,expected.dps)
+  near(command(upgrades,{combo:true}).combo.dps,averaged.dps)
   assert.throws(()=>command(battle,{skill:1,combo:true}),/不能同时指定/)
   assert.throws(()=>command(battle,{combo:[4,2]}),/输出技能/)
 })
@@ -198,6 +246,7 @@ test('评估和面板共用战斗设置的连招，切换方案和单技能，�
   w.eval(el('script').textContent)
   const click=label=>[...d.querySelectorAll('button')].find(b=>b.textContent===label).click()
   await until(()=>el('.comboStrip'))
+  assert.match(el('.comboPanel').textContent,/预热 2 轮.*10 个完整循环.*每轮平均伤害.*平均耗时/)
   const first=el('.ratingContext').textContent
   assert.equal(el('.comboEdit'),null)
   click('战斗设置 →')
@@ -235,7 +284,12 @@ test('评估和面板共用战斗设置的连招，切换方案和单技能，�
   assert.equal(el('.damageNumbers div:nth-child(2) strong').textContent,run().area*100+'%')
   click('装备评估')
   await until(()=>el('.comboStrip'))
-  assert.equal(el('.ratingContext .ratingPair').textContent,run().dps.toFixed(2))
+  const cycleDps=simulateCombo(p,defaults,preset(),'cycles').dps.toFixed(2)
+  assert.equal(el('.ratingContext .ratingPair').textContent,cycleDps)
+  click('市集')
+  await until(()=>el('.rankContext'))
+  assert.ok(el('.rankContext').textContent.includes('当前秒伤 '+cycleDps))
+  assert.match(el('.rankContext').textContent,/预热 2 轮.*10 轮总伤害/)
   assert.equal(w.localStorage.getItem(storageKey),raw)
 })
 

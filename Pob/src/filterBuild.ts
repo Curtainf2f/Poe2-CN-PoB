@@ -3,7 +3,7 @@ import {gearRequirements} from './assessment.ts'
 import {row} from './battleRules.ts'
 import {character} from './character.ts'
 import {defaultCombo,resolveStep,utility,type Combo} from './comboSteps.ts'
-import {slots,weaponTypes,type Item,type Slot} from './equipment.ts'
+import {slots,weaponTypes,withGear,type Item,type Slot} from './equipment.ts'
 import {skills,type Link,type Skill} from './gems.ts'
 import {combat} from './mechanics.ts'
 import type {Library} from './plans.ts'
@@ -55,7 +55,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
   const endgame=stage?stage===7:(level??0)>=65
   const {groups,mode}=p.loadout
   const rotation=combo??defaultCombo(groups)
-  const current=(slot:Slot)=>items[plan.gear[slot]!]
+  const current=(slot:Slot)=>items[p.gear[slot]!]
   const main=category(current('主手')?.category),off=category(current('副手')?.category)
   const pastStart=stage?stage>=2:(level??0)>=20
   const hands:Slot[]=!off&&['双手剑','双手锤','战弩','长杖','魔符'].includes(main)?['主手']:['主手','副手']
@@ -71,11 +71,12 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
   const add=(base:FilterBase|undefined,topic:Topic,reason:string)=>{
     if(base&&!suggestions.some(s=>s.base===base))suggestions.push({base,topic,reason})
   }
-  const attacking=groups.filter(g=>g.enabled&&!utility(g.id)&&skills.get(g.id)!.types.some(t=>t==='Attack'||t==='Spell'))
-  const chosen=focus?.enabled&&groups.includes(focus)?focus:attacking[0]
+  const attacking=groups.filter(g=>g.enabled&&(!g.weaponSet||g.weaponSet===mode)&&!utility(g.id)&&skills.get(g.id)!.types.some(t=>t==='Attack'||t==='Spell'))
+  const chosen=focus?.enabled&&(!focus.weaponSet||focus.weaponSet===mode)&&groups.includes(focus)?focus:attacking[0]
   const steps=rotation.enabled?rotation.steps.flatMap(step=>{
     if(!step.enabled||!step.skill||utility(step.skill.id))return []
-    const {group,error}=resolveStep(groups,step)
+    const {group,error,mode:bound}=resolveStep(groups,step)
+    if(bound&&bound!==mode)return []
     if(error)notes.push('连招有失效步骤，请到装备评估检查。')
     return group&&!error?[group]:[]
   }):[]
@@ -123,10 +124,10 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
     // Remove the item being replaced before checking attributes. A two-handed
     // weapon can also cost the offhand. These are base requirements only.
     const candidates=(type:string,slot:Slot)=>{
-      const gear={...plan.gear}
+      const gear={...p.gear}
       delete gear[slot]
       if(['双手剑','双手锤','战弩','节杖','长杖','魔符','弓类'].includes(type)&&!(type==='弓类'&&off==='箭袋'))delete gear.副手
-      const bare=character({items,plans:[{...plan,gear}],active:0})
+      const bare=character({items,plans:[withGear(plan,gear)],active:0})
       const str=row(bare,'力量'),dex=row(bare,'敏捷'),int=row(bare,'智慧')
       return (byCategory.get(type)??[]).filter(b=>b.level<=level&&b.str<=str&&b.dex<=dex&&b.int<=int)
         .sort((a,b)=>b.level-a.level||(b.str-a.str)*str+(b.dex-a.dex)*dex+(b.int-a.int)*int)

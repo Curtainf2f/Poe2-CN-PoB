@@ -1,6 +1,6 @@
 import {memo,useMemo} from 'react'
 import {Icon} from './Icon'
-import {slots,targets,type Item} from './equipment'
+import {equippedIds,gearFor,slots,targets,weaponLabel,weaponSlots,type Item} from './equipment'
 import type {Library} from './plans'
 
 export function color(item?:Item){
@@ -11,7 +11,7 @@ export type Selection={ids:ReadonlySet<number>,allowWorn:boolean}
 
 export function confirmRemoval({items,plans}:Library,ids:ReadonlySet<number>,hidden=0){
   if(!ids.size||[...ids].some(i=>items[i]?.locked))return false
-  const affected=plans.filter(p=>slots.some(s=>ids.has(p.gear[s]!))).map(p=>p.name)
+  const affected=plans.filter(p=>[...equippedIds(p)].some(i=>ids.has(i))).map(p=>p.name)
   const names=[...ids].slice(0,8).map(i=>'#'+(i+1)+'「'+(items[i].name||items[i].base||'待识别')+'」')
   const message=[
     '从装备库删除选中的 '+ids.size+' 件装备？',
@@ -29,11 +29,20 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
   selection?:Selection,mark:(value:Selection)=>void,remove:(ids:ReadonlySet<number>,hidden?:number)=>void
 }){
   const {plans,active}=state
-  const gear=plans[active].gear
-  const worn=useMemo(()=>new Map(slots.filter(s=>gear[s]!=null).map(s=>[gear[s]!,s])),[gear])
+  const plan=plans[active]
+  const worn=useMemo(()=>{
+    const gear=gearFor(plan),other=plan.skills?.mode===2?1:2
+    const result=new Map<number,string>(slots.filter(s=>gear[s]!=null).map(s=>[gear[s]!,s]))
+    const pair=gearFor(plan,other)
+    for(const slot of weaponSlots){
+      const id=pair[slot]
+      if(id!=null&&!result.has(id))result.set(id,'武器组 '+weaponLabel(other)+' · '+slot)
+    }
+    return result
+  },[plan])
   const used=useMemo(()=>{
     const result=new Map<number,string[]>()
-    if(selection)for(const plan of plans)for(const i of Object.values(plan.gear)){
+    if(selection)for(const plan of plans)for(const i of equippedIds(plan)){
       if(!result.has(i))result.set(i,[])
       result.get(i)!.push(plan.name)
     }

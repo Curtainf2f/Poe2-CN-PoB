@@ -1,8 +1,34 @@
 # 在对话里查国服 PoB
 
+天赋条件可在 `pob_context`、`pob_battle` 的 `passiveConditions` 查看，含来源节点、条件键、数值和当前生效值。`pob_list` 的 `conditions`、`ranges`、`passiveLabels` 分别列出可写条件、范围和中文名称。例如 `{"conditions":{"ambush":true,"highAlert":true,"fullLife":true}}` 假设每次攻击都伏击，目标全程高度戒备且自身满血。`stealth` 单独控制潜行期属性，`stealthBroken` 表示近期已破潜。未点亮或不属于当前武器组的天赋不生效。距离、手动曝露等派生条件沿用首领设置。手填的天赋伤害总增另列在战斗结果的 `manualPassives`。
+
 可以直接让助手查资料、评估换装或筛选辅助。比如「按我已保存的方案，分别用普通怪和剧情亚曼拉试算浸血之刃，比较库存里的单手剑」。
 
-助手在本机计算，无需联网或登录。只有 `pob_save_plan` 写入个人存档。现有查询工具仍读取磁盘。规划整套 BD 时，使用以下三个工具读取同步配置、试算和追加方案。
+本地计算无需联网或登录。只有 `pob_trade` 的状态与实时查询会使用本机市集服务，只有 `pob_save_plan` 写入个人存档。规划整套 BD 时，使用以下三个工具读取同步配置、试算和追加方案。
+
+## 搜索国服市集
+
+使用源码版本机服务的默认地址 [127.0.0.1:18742](http://127.0.0.1:18742/#trade)。在网页点「POESESSID 设置」，按浮窗教程连接一次，可关闭网页并保持托盘运行。MCP 只调用状态、交易区、搜索和翻页，不能读取、设置或清除凭据。请勿向对话、命令或配置文件粘贴会话值。重启本机服务后需重新设置。
+
+```powershell
+node Pob/pob.mjs trade '{"action":"status"}'
+node Pob/pob.mjs trade '{"action":"preview","slot":"主手","price":1}'
+node Pob/pob.mjs trade '{"action":"preview","slot":"主手","goal":"score","weights":{"attackSpeedAffix":0}}'
+node Pob/pob.mjs trade '{"slot":"手套","goal":"score","excludeAffixes":["攻速"],"affixWeights":{"生命上限":1.5}}'
+node Pob/pob.mjs trade '{"slot":"主手","price":1,"minGain":5,"minDefenceGain":0,"raw":true}'
+node Pob/pob.mjs trade '{"slot":"左戒","goal":"score","minDpsGain":0,"minResists":{"火焰":30,"闪电":30}}'
+node Pob/pob.mjs trade '{"slot":"鞋子","minTravelGain":0,"noLethal":true,"limit":3}'
+```
+
+- 先用 `pob_context` 核对同步时间和选择。搜索沿用同一草稿、技能形态或连招、武器组、目标、条件和全局权重。显式 `file` 读取磁盘。可以用 `skill` 和 `part` 或 `combo` 指定输出。`mode` 仍表示武器组。
+- 所有部位默认按综合提升 `goal:"score"` 排名，包括主、副手。`weights.attackSpeedAffix` 控制攻速词条的综合评分贡献，100 默认，200 加倍。设为 0 时，市集跳过攻速加权和自动 DPS 排序、下限，综合和单项排名均忽略攻速词条。基础攻速保留，其他属性带来提升的装备仍可入榜。单项排名采用调整后的秒伤时，原始秒伤见 `actualDps`。手填 `floors` 仍按市集面板筛选。
+- 使用连招时，`trade`、`swap` 和 `upgrades` 各自预热 2 轮，再按连续 10 轮的总伤害除以实际总耗时计算换装秒伤。用 `cycle.averageDamage` 和 `cycle.averageSeconds` 核对平均每轮伤害和耗时。`trade` 的当前与候选分别见 `cycle` 和 `rows[].cycle`，试穿见 `combo.cycle` 和 `results[].damage.cycle`。需要固定时间的爆发时使用 `battle`。
+- 网页按部位保存的市集设置不向 MCP 同步。用 `affixWeights` 指定词条倍率，0 为归零，1 为原值，上限 10。返回的 `preference` 为调整排序后的偏好分。用 `excludeAffixes` 排除含任一指定词条的候选。可用「攻速」、词条原名或市集编号，同一属性各来源共用设置。前往藏身处仅可在网页手动点击。
+- `action` 默认 `search`。用 `status` 查看连接、交易区和通货，用 `preview` 离线预览查询和链接。自适应模式只能提前确定第一轮。默认交易区取国服列表第一项，失联回退至标明日期的快照。使用专家区、永久区时请显式传 `league`。
+- 默认限 1 崇高石、立即购买、非传奇、当前等级。`currency` 支持中文名或编号，`price:null` 不限价。`weaponType` 指定主副手类型，`base` 限定所有轮次的中文基底，`floors` 指定市集面板下限，例如 `{"dps":130,"pdps":75}`。最终逐件检查整套穿戴需求。
+- `scope` 默认 `adaptive`，按[实际试穿反馈](../README.md#自适应搜索)选择下一轮，最多 5 轮各 30 件。传统策略可用 `quick`、`normal`、`deep`。深搜可能需数分钟，客户端超时较短时改用快速或自适应。遇限流停止，已收到的条目保留并标注 `partial`。
+- `goal` 支持 `dps`、`output`、`score`、`defence`、`travel`。`minGain` 和各项 `min…Gain` 是百分比，0 表示不允许下降。`minResists` 是换装后的整套面板底线。只返回符合全部限制且目标有正收益的装备，`limit` 默认 5。查看 `excluded` 了解各项首个排除原因。
+- `rows[].source` 对应 `rounds[].name`，`rounds[].url` 为该轮查询链接。重开市集时需按名称、基底、属性和价格复核。装备原文用 `raw:true` 获取。对照 `pob_swap` 时需显式对齐磁盘角色、条件、技能与连招。结果为单件换装模型估算，挂牌会变化。
 
 ## 规划整套 BD
 
@@ -39,6 +65,7 @@ node Pob/pob.mjs help swap
 | 命令 | 用途 |
 | --- | --- |
 | `context` | 读取最近同步的方案和配置，指定 file 可读磁盘 |
+| `trade` | 查询国服挂牌，按当前 BD 逐件试穿并筛选升级 |
 | `simulate` | 在内存中替换天赋和技能，比较两套 BD 并返回校验值 |
 | `save_plan` | 复核试算，追加命名方案 |
 | `list` | 列出存档、方案、快照版本、目标、默认战斗条件和评分权重 |
@@ -80,7 +107,12 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","points":2,"goal
 node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund","points":2,"skill":"浸血之刃","keep":[28370]}'
 ```
 
-- `mode` 默认取存档武器组。`swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。
+- `mode` 默认取存档武器组，可传 1 或 2，同时切换主副手及分组天赋。`build` 和 `context` 的 `weaponSets` 列出两组主副手编号，`legacyShared` 表示仍沿用旧方案的同一对主副手。`gear` 列出当前组全部装备。`swap` 和 `upgrades` 试穿武器时只替换选中组，其他部位共用。
+- `context` 的 `route` 对应当前组，独立双树同时返回 `trees.route`、`trees.route2`。在 `simulate` 中用 `treeSet: 1` 或 `treeSet: 2` 配合完整 `route` 单独替换一组普通天赋，职业、升华和预算共用。独立树无需再传分组标记。对已有独立双树省略 `treeSet` 时修改当前组。
+- `groups` 中各技能可带 `weaponSet: 1` 或 `weaponSet: 2`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在两组使用。
+- `combo` 的未限定技能步骤可指定 `mode`，省略则跟随顶层武器组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
+- `swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。
+- 输出步骤可用 `untilReady` 代替 `repeat`，值为前面同轮启用的冷却技能组编号、名称或 ID。例如 `"combo":[1,{"skill":2,"untilReady":1}]` 表示第 1 组施放后反复使用第 2 组，直到第 1 组恢复可用。第 2 组至少施放一次。多次使用的技能按剩余次数判断。技能专属条件见[计算说明](../data/README.md#匕首技能联动)。
 - `battle`、`gains`、`swap`、`upgrades`、`tree` 支持 `combo:true` 使用[预设连招](../README.md#编辑技能连招)，也可传最多 16 个有序步骤。与顶层 `skill`、`part` 互斥。技能用组编号、名称或对象，`repeat` 是连续次数，`every` 是间隔轮数，`hold` 指长按，`frenzy` 假定每次有狂怒球。自定义效果支持伤害总增、攻击速度提高、敌人承伤提高、护甲完全粉碎。`amount` 为百分数，`seconds` 和 `cast` 为持续及施放秒数。简化模式会跳过战旗和威吓步骤，详细模式按步骤施放。网页本机保存的编排不会写进存档，查询自定义连招时要提供步骤。
 - 默认按同级首领、0 米、10 秒和简化模式计算。用 `conditions` 覆盖条件。`banner:2` 开启全程战旗，`banner:0` 关闭。`intimidate:true` 让威吓全程生效，`empowered` 指定震波强化占比（0–100，默认 0）。战旗和威吓需要对应技能已启用。`simple:false` 恢复详细模式。单技能指定 `banner:1` 自动转为详细模式并按满荣耀放置。
 - `rageEnabled:true` 启用固定怒火值 `rage`（默认 30），`berserk:true` 启用已装备的盛怒。`dashInterval` 为撕裂冲刺的最短间隔，单位为秒。其他没有专属条件的技能可按技能 ID 填写 `hits:ArcPlayer` 等命中段数倍率（0.1–100），或用 `more:技能ID` 和 `area:技能ID` 手填额外全局伤害总增与效果区域提高（-99 至 500 的整数百分比）。同名技能只计一次。

@@ -1,7 +1,9 @@
 import {z} from 'zod'
 import {assessSwap,baseline} from '../src/assessment.ts'
-import {defaults,isSkillOption,rageBonus,type Conditions} from '../src/battleRules.ts'
-import {defaultCombo,effects,makeStep,maxSteps,type Combo} from '../src/comboSteps.ts'
+import {defaults,isSkillOption,rageBonus,skillProfile,type Conditions} from '../src/battleRules.ts'
+import {incompatible,normalizePassiveOptions,passiveCounters,passiveLabels,passiveValue} from '../src/passiveConditions.ts'
+import {passiveAdjustment,validAdjustment} from '../src/passives.ts'
+import {defaultCombo,effects,makeStep,maxSteps,shroudConditions,usesShroud,type Combo} from '../src/comboSteps.ts'
 import {previewHit} from '../src/damage.ts'
 import {skills} from '../src/gems.ts'
 import {partsOf} from '../src/mechanics.ts'
@@ -16,13 +18,14 @@ import {buildInput,groupInfo,listSaves,omissions,openSave,stats} from './saves.t
 
 const named=bosses.map(b=>({key:b.key,name:b.stage+' · '+bossName(b),level:b.level}))
 const ranges:Record<string,number[]>={
-  seconds:[1,300],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
+  ...Object.fromEntries(passiveCounters.map(k=>[k,[0,1000]])),
+  seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
   projectiles:[0,100],disks:[0,3],contact:[0,100],driver:[0,1000],banner:[0,2],glory:[0,100],
   fireInterval:[0,300],extraMana:[0,10000],rage:[0,100],empowered:[0,100],dashInterval:[0,300]
 }
 export const list=tool('列出磁盘 JSON 存档和方案编号、怪物预设、快照及可覆盖的战斗条件。不读取浏览器草稿。',{},()=>{
   const {model,grade,...conditions}=defaults
-  return {saves:listSaves(),snapshots,targets:[levelBoss,...models,...named],conditions,ranges,ratingDefaults,
+  return {saves:listSaves(),snapshots,targets:[levelBoss,...models,...named],conditions,ranges,ratingDefaults,passiveLabels,
     note:'默认同级首领。简化模式 banner 0/2 关闭/常驻，intimidate 开启威吓，empowered 为震波强化占比。rageEnabled 开启固定 rage。simple=false 恢复按连招步骤施放，单技能 banner=1 满荣耀放置。'}
 })
 
@@ -48,19 +51,20 @@ export const scenario={
 type Options=z.infer<z.ZodObject<typeof scenario>>
 const every=z.int().min(1).max(20).optional()
 const comboStep=z.union([numberOrName,
-  z.strictObject({skill:numberOrName,repeat:every,every,hold:z.boolean().optional(),frenzy:z.boolean().optional()}),
+  z.strictObject({skill:numberOrName,mode:buildInput.mode,repeat:every,every,hold:z.boolean().optional(),frenzy:z.boolean().optional(),
+    untilReady:numberOrName.optional(),resetOnKill:z.boolean().optional(),shadeHits:z.int().min(0).max(20).optional()}),
   z.strictObject({effect:z.enum(effects),amount:z.number().min(-99).max(1000).optional(),
     seconds:z.number().min(0.1).max(300),cast:z.number().min(0).max(10).optional(),every})])
 export const rotationScenario={...scenario,
   combo:z.union([z.literal(true),z.array(comboStep).min(1).max(maxSteps)]).optional()
-    .describe('true 使用沙暴斩连招预设，也可按顺序传技能组编号、名称或步骤对象。与 skill、part 互斥。例 [6,4,3,2]')}
+    .describe('true 使用默认连招，也可传有序技能组或步骤。技能限定组优先，其余步骤 mode 可固定武器组 1/2，否则跟随方案。conditions.swapSeconds 为每次换组耗时，默认 0。repeat 指定固定次数，untilReady 指定前面已使用的冷却技能组编号或名称，重复当前动作直到它可用。与 skill、part 互斥。')}
 type RotationOptions=z.infer<z.ZodObject<typeof rotationScenario>>
 export function conditions(args:Options,base:Conditions=defaults):Conditions{
   const changes=args.conditions??{}
   const c={...base,...(args.target?targetPreset(args.target):{}),...changes}
   const checked=monsterSettings(c)
   for(const [k,v] of Object.entries(changes)){
-    if(isSkillOption(k,v))continue
+    if(isSkillOption(k,v)||validAdjustment(k,v))continue
     if(!Object.hasOwn(defaults,k)||k==='grade'||k==='model')throw Error('未知战斗条件 '+k+'，选怪请用 target')
     if(Object.hasOwn(monsterDefaults,k)){
       if(checked[k as keyof typeof checked]===v)continue
@@ -68,12 +72,13 @@ export function conditions(args:Options,base:Conditions=defaults):Conditions{
       if(typeof v==='boolean')continue
     }else if(ranges[k]){
       const [min,max]=ranges[k]
-      if(typeof v==='number'&&v>=min&&v<=max&&(Number.isInteger(v)||['driver','fireInterval','extraMana','dashInterval'].includes(k)))continue
+      if(typeof v==='number'&&v>=min&&v<=max&&(Number.isInteger(v)||['driver','fireInterval','extraMana','dashInterval','swapSeconds'].includes(k)))continue
     }
     throw Error('战斗条件 '+k+' 类型或范围不正确')
   }
   if(c.banner===1)c.simple=false
-  return c
+  for(const group of incompatible)if(group.every(k=>changes[k]===true))throw Error('战斗条件不能同时开启 '+group.map(k=>passiveLabels[k]).join('、'))
+  return normalizePassiveOptions(c,changes)
 }
 
 export function selection(args:Options,opened=openSave(args),base=defaults){
@@ -87,16 +92,16 @@ export function selection(args:Options,opened=openSave(args),base=defaults){
   if(!g&&args.part!=null)throw Error('选择形态时必须指定 skill')
   const choice=g&&args.part!=null?select(partsOf(g.id),args.part,'技能形态',p=>[p.name,p.set.label]):0
   const c=conditions(args,base)
-  const settings={seconds:c.seconds,distance:c.distance,targets:c.targets,moving:c.moving,banner:c.banner,parry:c.parry,
+  const settings={seconds:c.seconds,distance:c.distance,targets:c.targets,moving:c.moving,electrocuted:c.electrocuted,banner:c.banner,parry:c.parry,
     manaLimited:c.manaLimited,simple:c.simple,intimidate:c.intimidate,empowered:c.empowered,rageEnabled:c.rageEnabled,rage:c.rage,frenzy:c.frenzy,...args.conditions}
   return {library,plan,source,g,choice,c,settings}
 }
 
-export function context(args:RotationOptions,preferCombo=false,opened=openSave(args),base=defaults,savedCombo?:Combo){
+export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,opened=openSave(args),base=defaults,savedCombo?:Combo){
   const {library,plan,source,g,choice,c,settings}=selection(args,opened,base)
   const groups=plan.skills?.groups??[]
   let combo:Combo|undefined=savedCombo
-  if(preferCombo&&!g&&!args.combo){
+  if(purpose==='gear'&&!g&&!args.combo){
     const preset=defaultCombo(groups)
     if(preset.enabled)combo=preset
   }else if(args.combo){
@@ -105,35 +110,44 @@ export function context(args:RotationOptions,preferCombo=false,opened=openSave(a
       combo=defaultCombo(groups)
       if(!combo.enabled)throw Error('预设需要唯一启用的沙暴斩和充能挥砍，请指定连招步骤')
     }else{
+      const findGroup=(key:number|string)=>groups[select(groups,key,'连招技能组',s=>[skills.get(s.id)!.name,skills.get(s.id)!.en,s.id])]
       combo={enabled:true,steps:args.combo.map(value=>{
         const item=typeof value==='object'?value:{skill:value}
         if('effect' in item)return {...makeStep(groups,item.effect),...item}
-        const {skill,...options}=item
-        const index=select(groups,skill,'连招技能组',s=>[skills.get(s.id)!.name,skills.get(s.id)!.en,s.id])
-        return {...makeStep(groups,groups[index]),...options}
+        const {skill,untilReady,...options}=item
+        return {...makeStep(groups,findGroup(skill)),...options,...(untilReady?{untilReady:findGroup(untilReady).id}:{})}
       })}
     }
   }
-  const start=baseline(library.items,plan,c,g,choice,undefined,combo)
+  const start=baseline(library.items,plan,c,g,choice,undefined,combo,purpose?'cycles':'window')
   if(start.rotation?.error)throw Error(start.rotation.error)
   const {target:t,before,active}=start
   if(g&&(active?.g!==g||active.selected!==choice))
     throw Error(previewHit(g,before,choice)?.reason||'该技能或形态没有可计算的输出循环，请查看 pob_build')
-  const {issues,notes,gaps}=assessSwap(start,plan.gear)
+  const {issues,notes,gaps}=assessSwap(start,before.gear)
   if(!g&&!combo)notes.push(active?'未指定 skill，采用第一个可计算的技能组。':'无可计算输出，仅比较角色属性。')
   if(combo&&!args.combo&&!savedCombo)notes.push('未指定 skill 或 combo，按装备评估页的沙暴斩连招预设计算。')
-  const summary={source,...stats(before),area:start.area,rageMore:rageBonus(before,c),skill:active?{...groupInfo(active.g,active.index),
+  const automatic=combo?.enabled&&usesShroud(combo.steps)
+  const cast=active?skillProfile(active.g,before,c):before
+  const summary={source,...stats(cast),area:start.area,rageMore:rageBonus(cast,c),
+    passiveConditions:cast.conditional.map(e=>({...e,label:passiveLabels[e.key],
+      ...(automatic&&shroudConditions.includes(e.key)?{byStep:true}:{applied:passiveValue(e,c,cast.conditional)})})),
+    manualPassives:cast.extra.flatMap(({id})=>{
+      const key=passiveAdjustment(cast.route,id)
+      return c[key]?[{id,key,more:c[key]}]:[]
+    }),
+    skill:active?{...groupInfo(active.g,active.index),mode:active.sim.mode,swapTime:active.sim.swapTime,
     part:partsOf(active.g.id)[active.selected].name,effectiveLevel:active.sim.base!.hit.level,
     ignored:active.sim.base!.hit.ignored,dps:active.sim.total}:null,
     target:{name:t.name,key:t.boss?.key,stage:t.stage,level:t.level,armour:t.armour,evasion:t.evasion,
       resist:t.resist,life:t.life,shield:t.shield},
-    conditions:combo?{...settings,glory:c.simple?undefined:c.glory,projectiles:c.projectiles,stance:c.stance,
+    conditions:combo?{...settings,swapSeconds:c.swapSeconds,glory:c.simple?undefined:c.glory,projectiles:c.projectiles,stance:c.stance,
       banner:c.simple?c.banner:undefined,intimidate:c.simple?c.intimidate:undefined,skipCooldown:undefined,frenzy:undefined,hold:undefined}:settings,
-    combo:start.rotation&&{dps:start.rotation.dps,steps:start.rotation.rows.map((row,i)=>{
+    combo:start.rotation&&{dps:start.rotation.dps,cycle:start.rotation.cycle,steps:start.rotation.rows.map((row,i)=>{
       const {skill,enabled,...options}=combo!.steps[i]
-      return {...row,...options}
+      return {...options,...row}
     })},
-    issues,notes,attributeGaps:plan.skills?gaps:null,omitted:omissions(before)}
+    issues,notes,attributeGaps:plan.skills?gaps:null,omitted:omissions(cast)}
   return {library,start,summary}
 }
 
@@ -143,7 +157,7 @@ export const battle=tool('估算单个技能或 combo 连招的主目标秒伤�
     note:'area 为相对基础效果区域的倍率，按完成的范围技能动作平均。'+(start.c.simple?'战旗和威吓按开关固定，跳过对应步骤。':'战旗和威吓只按连招步骤施放。')}
   if(!start.active)throw Error('没有可计算的输出技能，请用 pob_build 检查')
   const {g,selected,sim}=start.active
-  const hit=previewHit(g,start.before,selected)
+  const hit=previewHit(g,skillProfile(g,start.before,start.c),selected)
   const phase=sim.active===1&&sim.boosted?sim.boosted:sim.base!
   const {use}=phase
   return {...summary,panel:hit?.reason===null?{averageHit:hit.average,panelDps:hit.dps,rate:hit.rate,hands:hit.hands}:null,
@@ -158,7 +172,7 @@ export const gains=tool('按范围与秒伤加权的输出收益排序，试加�
   ...rotationScenario,...paging,weights:weightInput,kind:z.enum(['trial','equipped']).optional(),amount:z.int().min(1).max(1000).optional()
 },args=>{
   const {library,start,summary}=context(args)
-  const source=start.active??gainSource(encounter(start.before,start.c),start.rotation)
+  const source=start.active??gainSource(encounter(start.before,start.c),start.rotation,start.before,start.c)
   if(!source)throw Error('没有可计算的输出技能')
   const {g,selected,sim}=source
   const options={areaWeight:args.weights?.area??ratingDefaults.area,combo:start.combo}

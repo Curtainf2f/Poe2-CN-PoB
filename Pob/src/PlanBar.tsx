@@ -1,6 +1,7 @@
 import {localService,staticLabel} from './runtime'
 import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
-import {decode,encode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
+import {decode,encode,merge,prepareImport,SnapshotMismatch,switchWeaponSet,syncRole,unique,type Library} from './plans'
+import {equippedIds} from './equipment'
 import {NumberBox} from './NumberBox'
 import {emptyLoadout,readLoadout} from './gems'
 import {readRoute} from './passives'
@@ -35,7 +36,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       const incoming=decode(result.json)
       const {library,updated,notes}=syncRole(latest.current,incoming,result.read,bind)
       const p=library.plans[library.active]
-      const report=[(updated?'已更新 ':'已追加 ')+p.name,Object.keys(p.gear).length+' 件已穿戴',(p.route?.ids.length??0)+' 个天赋',
+      const report=[(updated?'已更新 ':'已追加 ')+p.name,equippedIds(p).size+' 件已穿戴',(p.route?.ids.length??0)+(p.route2?' / '+p.route2.ids.length:'')+' 个天赋',
         (p.skills?.groups.length??0)+' 组技能',...notes,...result.warnings].join(' · ')
       set(library)
       bindCurrent(false)
@@ -61,8 +62,9 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       set({...state,plans:plans.map((p,i)=>i===active?{...p,name:title}:p)})
     }else{
       const gear=mode==='复制'?{...current.gear}:{}
-      const copy=mode==='复制'&&current.route?{route:readRoute(current.route)}:{}
-      set({...state,plans:[...plans,{name:title,gear,...copy,...(mode==='复制'&&current.campaign?{campaign:{...current.campaign}}:{}),...(mode==='复制'&&current.skills?{skills:readLoadout(current.skills)}:{})}],active:plans.length})
+      const secondary=mode==='新建'?{weapon2:{}}:current.weapon2?{weapon2:{...current.weapon2}}:{}
+      const copy=mode==='复制'&&current.route?{route:readRoute(current.route),...(current.route2?{route2:readRoute(current.route2)}:{})}:{}
+      set({...state,plans:[...plans,{name:title,gear,...secondary,...copy,...(mode==='复制'&&current.campaign?{campaign:{...current.campaign}}:{}),...(mode==='复制'&&current.skills?{skills:readLoadout(current.skills)}:{})}],active:plans.length})
     }
     edit(null)
   }
@@ -100,10 +102,17 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     {!mode ? <div className="line">
       <label htmlFor="plan">配装方案</label>
       <select disabled={loading} id="plan" value={active} onChange={e=>{bindCurrent(false);notify('');set({...state,active:Number(e.target.value)})}}>
-        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {Object.keys(p.gear).length} 件{p.route?' · 天赋 '+p.route.ids.length+' 项':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>)}
+        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {equippedIds(p).size} 件{p.route?' · 天赋 '+p.route.ids.length+(p.route2?' / '+p.route2.ids.length:'')+' 项':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>)}
       </select>
       <NumberBox key={active} label="角色等级" min={1} max={100} value={current.skills?.level}
         change={level=>set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,skills:{...(p.skills??emptyLoadout()),level}}:p)}))}/>
+      <select aria-label="当前武器组" disabled={loading} value={current.skills?.mode??1}
+        onChange={e=>{
+          const mode=Number(e.target.value) as 1|2
+          set(s=>switchWeaponSet(s,mode))
+        }}>
+        <option value={1}>武器组 Ⅰ</option><option value={2}>武器组 Ⅱ</option>
+      </select>
       {(['新建','复制','重命名','删除'] as const).map(action=>
         <button key={action} disabled={loading||action==='删除'&&plans.length===1} onClick={()=>{
           notify('')

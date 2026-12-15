@@ -9,8 +9,9 @@ import {links} from './assistant/supports.ts'
 import {planning} from './assistant/tree.ts'
 import {filter} from './assistant/filter.ts'
 import {planTools} from './assistant/plans.ts'
+import {trade} from './assistant/trade.ts'
 
-const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,...planTools()}
+const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,trade,...planTools()}
 const entries=Object.entries(tools)
 
 // Keep CLI and stdio results identical. Preserve integers (including IDs)
@@ -23,9 +24,9 @@ async function serve(){
   const {StdioServerTransport}=await import('@modelcontextprotocol/sdk/server/stdio.js')
   const server=new McpServer({name:'pob_cn',version:pkg.version})
   for(const [key,{description,inputSchema,run}] of entries){
-    const annotations={readOnlyHint:key!=='save_plan',destructiveHint:false,idempotentHint:key!=='save_plan',openWorldHint:false}
-    server.registerTool('pob_'+key,{description,inputSchema,annotations},args=>{
-      const text=encode(run(args))
+    const annotations={readOnlyHint:key!=='save_plan',destructiveHint:false,idempotentHint:key!=='save_plan',openWorldHint:key==='trade'}
+    server.registerTool('pob_'+key,{description,inputSchema,annotations},async(args,extra)=>{
+      const text=encode(await run(args,extra.signal))
       return {content:[{type:'text',text}],structuredContent:JSON.parse(text)}
     })
   }
@@ -46,7 +47,7 @@ try{
   const [cmd,arg,...extra]=process.argv.slice(2)
   if(extra.length)throw Error('请将参数合并为一个 JSON 对象')
   if(cmd==='--mcp')await serve()
-  else console.log(encode(cli(cmd,arg)))
+  else console.log(encode(await cli(cmd,arg)))
 }catch(error){
   console.error(encode({error:error instanceof z.ZodError?z.prettifyError(error):error.message}))
   process.exitCode=1

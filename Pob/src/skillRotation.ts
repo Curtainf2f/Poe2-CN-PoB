@@ -3,7 +3,7 @@ import {areaRadius,skillArea} from './output.ts'
 import {hitChance,previewHit} from './damage.ts'
 import {round} from './character.ts'
 import type {Link} from './gems.ts'
-import {clamp,duration,enemy,factor,ids,mod,usage,warcry,type Conditions,type Profile} from './battleRules.ts'
+import {clamp,duration,enemy,equipped,factor,ids,mod,usage,warcry,type Conditions,type Profile} from './battleRules.ts'
 
 type Hit=Extract<ReturnType<typeof previewHit>,{reason:null}>
 type Hand=Hit['hands'][number]
@@ -21,7 +21,9 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   const cry=g.id===ids.cry,ready=c.stance!==0||(charged&&selection>0)
   const bespoke=blood||sand||charged||earth||cry
   const index=charged&&ready?1:bespoke?0:selection
-  const hit=previewHit(g,p,index)
+  const mode=perAction&&partsOf(g.id)[index]?.set.flags.includes('impales_are_spectral')?'impale':
+    perAction&&c.ambush?'ambush':'normal'
+  const hit=previewHit(g,p,index,ready,mode)
   if(!valid(hit)||!bespoke&&!hit.panelRate)return
   const target=enemy(p,c)
   const dual=hit.hands.length===2
@@ -36,7 +38,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   const detail=(label:string,v:number|string,unit='')=>details.push({label,value:(typeof v==='number'?round(v):v)+unit})
   function emit(skill:Link,i:number,perSecond:number,all:number,parried=false,side?:number){
     if(all<=0)return
-    const h=skill===g&&i===index?hit:previewHit(skill,p,i)
+    const h=skill===g&&i===index?hit:previewHit(skill,p,i,ready&&skill===g)
     if(!valid(h))return
     const name=partsOf(skill.id)[i].name
     const hands=side==null?h.hands:[h.hands[side]]
@@ -111,7 +113,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   }
   if((blood||sand)&&c.frenzy)detail('维持此循环需狂怒球',rate,' 个/秒')
   if(earth||charged){
-    const blade=earth?g:p.loadout.groups.find(x=>x.enabled&&x.id===ids.earth)
+    const blade=earth?g:equipped(p,ids.earth)
     if(blade){
       const get=(key:string)=>stats(blade,2,key)
       const life=get('base_skill_effect_duration')/1000*duration(p)
@@ -133,7 +135,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
       detail('电击目标数',reached?count:0)
     }else detail('埋藏之刃联动','需启用裂地斩')
   }
-  const shout=cry?g:c.intimidate?p.loadout.groups.find(x=>x.enabled&&x.id===ids.cry):undefined
+  const shout=cry?g:c.intimidate?equipped(p,ids.cry):undefined
   const war=shout?warcry(shout,p,c):undefined
   let intimidation=0
   if(shout&&war){

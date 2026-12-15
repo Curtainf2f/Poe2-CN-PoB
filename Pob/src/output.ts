@@ -11,6 +11,7 @@ export function skillArea(g:Link,p:Profile,index:number,level:number,ready:boole
   let inc=mod(p,'范围效果%')+mod(p,'效果区域%')+mod(p,part.attack?'攻击范围效果%':'法术范围效果%')+
     skillValue(g,part.set,level,'base_skill_area_of_effect_+%')
   if(skill.types.includes('Slam'))inc+=mod(p,'猛击范围效果%')
+  if(skill.tags.includes('剑类'))inc+=mod(p,'剑类范围效果%')
   if(skill.types.includes('Warcry'))inc+=mod(p,'战吼范围效果%')
   if(ready&&skill.types.includes('ReadiedSkill'))inc+=mod(p,'就绪范围效果%')
   let more=1

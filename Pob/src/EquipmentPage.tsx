@@ -1,6 +1,10 @@
-import {useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useContext,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {Scenario} from './BattlePanel'
+import {useRating} from './GlobalRating'
+import {useGearCalculation} from './useGearCalculation'
+import {round} from './character'
 import {baseOf,limits} from './craft'
-import {removeItems,type Library} from './plans'
+import {removeItems,switchWeaponSet,type Library} from './plans'
 import {Inventory,color,confirmRemoval,type Selection} from './Inventory'
 import {Comparison} from './SwapPanel'
 import {Summary} from './Summary'
@@ -11,9 +15,13 @@ import {categoryName,runeCategories,uniques} from './equipmentLibrary'
 import {fresh,keyOf,type Filter} from './reference'
 import {Icon} from './Icon'
 import {parseItems} from './parser'
-import {slots,type Item} from './equipment'
+import {gearFor,slots,weaponLabel,weaponSlots,withGear,type Item} from './equipment'
 import batch from './batch.txt?raw'
 import sample from './gloves.txt?raw'
+
+function delta(value:number|null){
+  return value==null?'—':(round(value)>0?'+':'')+round(value)+'%'
+}
 
 function ParsedItems({list}:{list:Item[]}){
   const [open,toggle]=useState(false)
@@ -53,11 +61,18 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   draft:string|null,edit:(s:string|null)=>void,query:string,search:(q:string)=>void,open:(item?:Item)=>void,evaluate:(item:Item)=>void
 }){
   const {items,plans,active}=state
-  const gear=plans[active].gear
+  const plan=plans[active],mode=plan.skills?.mode??1
+  const gear=useMemo(()=>gearFor(plan),[plan])
+  const {c,group,choice,combo}=useContext(Scenario)
+  const {opts}=useRating()
+  const inputs=useMemo(()=>({library:state,c,group,choice,combo,opts}),[state,c,group,choice,combo,opts])
+  const removals=useGearCalculation('removals',inputs)
   const [hover,preview]=useState<number>()
   const importing=draft!==null
   const details=useRef<HTMLElement>(null)
   const displayedId=hover??id
+  const worn=slots.find(slot=>gear[slot]===displayedId)
+  const previewScore=!importing&&worn?removals?.value?.get(worn):undefined
   useLayoutEffect(()=>{
     if(details.current)details.current.scrollTop=0
   },[displayedId,importing])
@@ -120,26 +135,53 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
         search={search} preview={preview} select={select} selection={importing?undefined:selection} mark={mark} remove={remove}/>
       {!!list.length&&<ParsedItems list={list}/>}
       </section>
-      <section><nav><h2>角色装备</h2><small>{Object.keys(gear).length} / {slots.length}</small></nav>
+      <section><nav><h2>角色装备</h2><small>{removals?.error??(removals?'卸下后综合评分变化':'正在试算卸下评分…')}</small><small>{Object.keys(gear).length} / {slots.length}</small></nav>
+      <div className="weaponSets" aria-label="切换武器组">
+        {([1,2] as const).map(n=>{
+          const pair=gearFor(plan,n)
+          return <button key={n} aria-pressed={mode===n} disabled={importing}
+            onClick={()=>{preview(undefined);set(switchWeaponSet(state,n))}}>
+            <b>武器组 {weaponLabel(n)}</b>
+            {weaponSlots.map(slot=>{
+              const index=pair[slot],item=items[index!]
+              const name=item?'#'+(index!+1)+' '+(item.name||item.base):'空'
+              return <small key={slot} title={name}>{slot}　{name}</small>
+            })}
+          </button>
+        })}
+      </div>
+      <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案沿用同一对主副手，首次换武器后分开保存。':'主副手与分组天赋一起切换，其他部位共用。'}</small>
       <div className="slots">{slots.map(slot=>{
         const n=gear[slot], it=n===undefined?undefined:items[n]
+        const trial=removals?.value?.get(slot),score=trial?.rating.score
         return <button key={slot} className={color(it)} disabled={importing||!it} aria-pressed={n===id&&!importing}
           onMouseEnter={()=>!importing&&preview(n)} onMouseLeave={()=>preview(undefined)} onClick={()=>{search('');if(n!==undefined)select(n)}}>
-          <small>{slot}</small><Icon slot={slot}/><span>{it?'#'+(n!+1)+' '+(it.base||it.name):'空'}</span></button>
+          <small>{slot}</small><Icon slot={slot}/><span>{it?'#'+(n!+1)+' '+(it.base||it.name):'空'}</span>
+          {trial&&<strong className={score==null||!round(score)?'':score>0?'gain':'loss'}>
+            {score==null?'无法评分':delta(score)}{trial.issues.length?' ⚠':trial.rating.missing&&score!=null?' *':''}
+          </strong>}</button>
       })}</div>
-      <footer>悬浮预览，点击固定详情。<br/>同一件装备换槽时会从原槽位移走。</footer></section>
+      <footer>每次只试卸一件，降幅越小，当前贡献越低。双持时按剩下的武器单持计算。<br/>
+        * 仅计可算分项　⚠ 需求未满足。悬浮查看分项，点击固定详情。</footer></section>
       <section className="gearDetails" ref={details}><nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}</h2>{visible && <small>#{displayedId+1}</small>}
       {visible&&<button aria-pressed={trialFirst} onClick={()=>prioritize(!trialFirst)}>试穿优先</button>}
       {!importing && !selection && visible && displayedId===id && <><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
         title={supported?'在独立草稿中调整词缀':'尚未收录此基底或稀有度'} onClick={()=>open(visible)}>复制并编辑</button>
         <button onClick={toggleLock}>{visible.locked?'解锁':'上锁'}</button>
         <button className="loss" disabled={visible.locked} title={visible.locked?'请先解锁装备':undefined} onClick={()=>remove(new Set([id]))}>删除装备</button></>}</nav>
-      {visible ? <>{!importing&&!selection&&displayedId===id&&<GearLookup item={visible} browse={browse}/>}
+      {visible ? <>{previewScore&&<div className="removalPreview">
+        <strong>卸下{worn} · 综合评分 {delta(previewScore.rating.score)}</strong>
+        <small>输出 {delta(previewScore.rating.output)}　生存 {delta(previewScore.rating.defence)}　跑图 {delta(previewScore.rating.travel)}</small>
+        {previewScore.single&&<small>仅此评分按副手移至主手单持估算，实际卸下不会自动换手。</small>}
+        {previewScore.rating.missing&&<small>部分指标无法计算，仅按可用权重评分。</small>}
+        {!!previewScore.issues.length&&<small className="loss">{previewScore.issues.join('，')}</small>}
+      </div>}
+      {!importing&&!selection&&displayedId===id&&<GearLookup item={visible} browse={browse}/>}
       {!trialFirst&&<Card item={visible} plan={plans[active]}/>}
       {!importing&&!selection&&displayedId===id&&<RunePreview key={id} state={state} id={id}/>}
       {importing&&visible.category&&<Comparison draft items={previewItems} gear={gear} plan={plans[active]} id={items.length}/>}
       {!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={displayedId}
-        draft={!!selection} apply={selection || displayedId!==id ? undefined : next=>set({...state,plans:plans.map((p,i)=>i===active?{...p,gear:next}:p)})}/>}
+        draft={!!selection} apply={selection || displayedId!==id ? undefined : next=>set({...state,plans:plans.map((p,i)=>i===active?withGear(p,next):p)})}/>}
       {trialFirst&&<Card item={visible} plan={plans[active]}/>}</>:<p>{needle?'从搜索结果中选择一件装备':'粘贴装备后可在此预览'}</p>}
       </section>
     </div></>

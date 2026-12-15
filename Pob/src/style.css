@@ -68,9 +68,16 @@ label.row[data-locked=false]:hover{filter:brightness(1.18)}
 .itemBadges .wornBadge{background:#173e38;color:#92efcf;border:1px solid #397566}
 .blue{color:#abbcff}.gold{color:#ecc889}.white{color:#dedfe4}.empty{color:#546372}
 .row svg,.slots svg{color:inherit;flex-shrink:0}
+.weaponSets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 14px 8px}
+.weaponSets button{min-width:0;text-align:left;display:grid;gap:4px;padding:8px 10px}
+.weaponSets button[aria-pressed=true]{color:#ffd99b;border-color:#ba995f;background:#362e23}
+.weaponSets small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.weaponHint{display:block;margin:0 14px 10px}
 .slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px;background:radial-gradient(ellipse,#303541,#141a20)}
 .slots button{display:grid;justify-items:center;align-content:center;gap:7px;background:#191f28;min-height:120px;padding:5px;font-size:13px}
 .slots svg{width:43px;height:43px}
+.slots strong{font-variant-numeric:tabular-nums}
+.removalPreview{display:grid;gap:5px;padding:12px 18px;background:#191f28;border-bottom:1px solid #394453}
 .slots .empty{border:1px dashed #3a4551;background:#14191ec9}
 .row.white,.slots .white{background:#262d32}
 .row.blue,.slots .blue{background:#22293b}
@@ -149,6 +156,7 @@ summary{margin-bottom:10px}
 .plans .line{gap:8px}
 .plans .push{margin-left:auto}
 .plans select,.plans input{font:inherit;background:#111820;color:#ecc889;border:1px solid #726049;border-radius:6px;padding:6px 10px;width:clamp(170px,21vw,360px);max-width:100%;color-scheme:dark}
+.plans select[aria-label="当前武器组"]{width:auto}
 .plans input[type=number]{width:5.5em;margin-left:8px}
 .plans button:disabled{opacity:.45}
 .plans small{display:block;margin-top:8px}

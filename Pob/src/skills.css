@@ -72,6 +72,13 @@ main.treePage .plans select{width:min(400px,32vw);min-width:0}
 .damageNumbers strong{font:600 22px/1.4 Consolas,monospace}
 .damageNumbers>div:first-child strong{color:#efcd94}
 .damageNumbers>div:nth-child(3) strong{font-size:17px}
+.setDamage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 18px 14px}
+.setDamage>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:9px 12px;background:#141c25;border:1px solid #35404c;border-radius:6px;font-size:14px}
+.setDamage>div[data-current=true]{border-color:#927544;background:#312b23}
+.setDamage b{margin-left:auto;font-variant-numeric:tabular-nums;color:#efcd94}
+.setDamage small{width:100%}
+.setDamage>small{grid-column:1/-1}
+@media(max-width:660px){.setDamage{grid-template-columns:1fr;padding:0 12px 12px}}
 .damagePreview footer{padding-top:0;color:#edc392}
 .ratingPage.usageSettings{display:block;border-top:1px solid #37414d;padding:14px 4px}
 .usageSettings .comboPanel>.line{padding:0 14px}

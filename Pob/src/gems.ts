@@ -5,7 +5,7 @@ export type Skill=Gem&{support?:false,types:string[],minions:string[],time:numbe
   efficiency:number,spirit?:number[],mana?:number[],crit?:number[],element?:string,hits?:[number,number,number][]}
 export type Support=Gem&{support:true,need:string[],ban:string[],add:string[],ignore:boolean,family:string[],
   reserve:number,extra:number,cost:number,spell?:{speed:number,speedMore:number,damageMore:number,noCrit:boolean}}
-export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,supports:string[],override?:number}
+export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,supports:string[],override?:number,weaponSet?:1|2}
 export type Loadout={version:string,spirit:number,level:number,mode:1|2,groups:Link[]}
 const gems=snapshot.gems as unknown as (Skill|Support)[]
 export const skills=new Map(gems.filter((g):g is Skill=>!g.support).map(g=>[g.id,g]))
@@ -60,10 +60,12 @@ export function reservation(g:Link){
   const estimate=each===null?null:each*g.count
   return {base,extra,multiplier,efficiency,each,estimate,total:g.override??estimate}
 }
+export const enabledIn=(g:Link,mode:1|2)=>g.enabled&&(!g.weaponSet||g.weaponSet===mode)
+
 export function ledger(plan:Loadout){
   let used=0,unknown=0
   for(const group of plan.groups){
-    if(!group.enabled) continue
+    if(!enabledIn(group,plan.mode)) continue
     const value=reservation(group).total
     if(value===null) unknown++
     else used+=value
@@ -80,6 +82,10 @@ export function readLoadout(data:Loadout):Loadout{
     if(!skill||!int(g.level,skill.tier,20)||!int(g.quality,0,20)||!int(g.count,1,isMulti(skill)?99:1)||
        typeof g.enabled!=='boolean'||!Array.isArray(g.supports)) invalid()
     const next:Link={id:g.id,level:g.level,quality:g.quality,count:g.count,enabled:g.enabled,supports:[]}
+    if(g.weaponSet!==undefined){
+      if(g.weaponSet!==1&&g.weaponSet!==2)invalid()
+      next.weaponSet=g.weaponSet
+    }
     for(const id of g.supports){
       const s=supports.get(id)
       if(!s||conflict(next,s)) invalid()

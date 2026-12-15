@@ -1,10 +1,10 @@
 import {localService as local,staticLabel} from './runtime'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import type {Item} from './equipment'
+import type {Item,Slot} from './equipment'
 import {readCandidate} from './rating'
 
-export type Candidate={item:Item,source:'装备库'|'手动粘贴'|'游戏复制',at?:number}
+export type Candidate={item:Item,source:'装备库'|'手动粘贴'|'游戏复制'|'国服市集',slot?:Slot,at?:number}
 export type Inspect=(s?:Candidate)=>void
 export const titleOf=(it:Item)=>[it.name,it.base].filter(Boolean).join(' · ')
 

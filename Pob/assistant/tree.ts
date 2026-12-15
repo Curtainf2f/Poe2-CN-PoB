@@ -1,5 +1,6 @@
 import {z} from 'zod'
-import {attributes,emptyRoute,inBranch,resolve,tree,type Route} from '../src/passives.ts'
+import {treeFor} from '../src/weaponTrees.ts'
+import {attributes,inBranch,resolve,tree,type Route} from '../src/passives.ts'
 import {partsOf} from '../src/mechanics.ts'
 import {planTree,type TreeCandidate} from '../src/treePlanning.ts'
 import {context,rotationScenario,selection} from './combat.ts'
@@ -66,9 +67,10 @@ function treeOptions(route:Route,args:z.infer<z.ZodObject<typeof treeInput>>){
 
 export const planning=tool('比较天赋路线、推荐近期加点，用 cluster 规划长期大点组合，或寻找损失最少的退点组合。返回输出、生存、跑图、点数和未计入效果。',treeInput,args=>{
   const {library,plan,source,g,choice,c,settings}=selection(args)
-  const options=treeOptions(plan.route??emptyRoute(),args)
+  const selected=args.allocation==='weapon2'?2:args.allocation==='weapon1'?1:plan.skills?.mode??1
+  const options=treeOptions(treeFor(plan,selected),args)
   const weights=checkedWeights(args.weights,plan.skills)
-  const combo=args.combo?context(args).start.combo:undefined
+  const combo=args.combo?context({...args,mode:options.mode||args.mode}).start.combo:undefined
   const result=planTree(library,c,{...options,weights,combo},g,choice)
   const {mode,target,skill,budget,available,notes,routes}=result
   if(g&&(!skill||skill.index!==plan.skills!.groups.indexOf(g)||skill.part!==partsOf(g.id)[choice]?.name))

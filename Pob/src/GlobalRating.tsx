@@ -68,6 +68,7 @@ export function RatingSummary(){
   return <div className="ratingSummary">
     <span>全局权重</span>
     {axes.map(([k,name])=><span className={k} key={k}>{name} {opts[k]}</span>)}
+    {opts.attackSpeedAffix!==100&&<span>攻速词条 {opts.attackSpeedAffix}%</span>}
     <Ratio o={opts}/>
     <button aria-haspopup="dialog" onClick={open}>调整权重</button>
     {failed&&<em>存储不可用，设置仅在本次打开期间有效。</em>}
@@ -111,6 +112,18 @@ function Settings({hit,loadout,apply,close}:{hit:number,loadout:Loadout,apply:(o
         {axes.map(([k,name])=>slider(k,name))}
         {total?<small>按比例加权，无需凑足 100。无法计算的分项不参与评分。</small>:<em role="alert">请至少设置一项正权重。</em>}
         <OutputWeight value={o.area} change={area=>change({area})}/>
+        <div className="affixWeight">
+          <div className="weightLine">
+            <label htmlFor="score-attackSpeedAffix">攻速词条</label>
+            <input id="score-attackSpeedAffix" type="range" min="0" max="200" value={o.attackSpeedAffix}
+              aria-valuetext={o.attackSpeedAffix+'%'} onChange={e=>change({attackSpeedAffix:+e.target.value})}/>
+            <label><input aria-label="攻速词条权重" type="number" min="0" max="200" value={o.attackSpeedAffix}
+              onFocus={e=>e.target.select()} onChange={e=>change({attackSpeedAffix:Math.min(200,Math.max(0,Math.round(+e.target.value)))})}/> %</label>
+          </div>
+          <div>{[0,50,100,150,200].map(n=><button key={n} type="button" aria-pressed={o.attackSpeedAffix===n}
+            onClick={()=>change({attackSpeedAffix:n})}>{n===0?'忽略':n===100?'默认 100%':n+'%'}</button>)}</div>
+          <small>调整攻速词条对换装综合评分的贡献。0% 时市集搜索和排名也忽略该词条，200% 时综合评分中的贡献加倍。实际秒伤、武器基础攻速和天赋攻速保持原值。</small>
+        </div>
         <div className="weightDetails">
           <div>
             <h3>生存条件</h3>

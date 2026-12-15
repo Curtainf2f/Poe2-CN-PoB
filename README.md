@@ -4,14 +4,19 @@
 
 ## 快速开始
 
+**[打开在线静态版](https://curtainf2f.github.io/Poe2-CN-PoB/)** · [下载 Windows 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/latest)
+
+在线静态版和离线网页都支持手动粘贴装备、读写 JSON 存档、比较配装和规划天赋。**WeGame 角色导入与更新、剪贴板监听、向本机助手同步草稿**需要启动本机服务。想在网页上使用 WeGame 角色，可先在本机版导入角色，点「导出全部方案」，再到网页点「打开存档」。
+
 下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.11.0/Poe2-CN-PoB-v0.11.0-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
 
 | 使用方式 | 启动步骤 | 适合的场景 |
 | --- | --- | --- |
+| 在线静态版 | [浏览器直接打开](https://curtainf2f.github.io/Poe2-CN-PoB/) | 无需下载，手动粘贴装备或打开 JSON |
 | Windows 本机服务 | 双击免安装包中的 `装备解析器.exe` | 支持 WeGame 角色导入和可选的剪贴板监听 |
 | 离线网页 | 双击 [装备解析器.html](Pob/装备解析器.html) | 手动粘贴装备、打开 JSON、规划天赋 |
 
-GitHub 的 **Code → Download ZIP** 提供源码，包含离线网页。要从源码启动本机服务，请先[安装项目依赖](#从源码运行)。两个入口的浏览器存储相互独立，切换时先「导出全部方案」，再到另一入口「打开存档」。
+GitHub 的 **Code → Download ZIP** 提供源码，包含离线网页。要从源码启动本机服务，请先[安装项目依赖](#从源码运行)。在线静态版、离线网页和本机服务的浏览器存储相互独立，切换时先「导出全部方案」，再到另一入口「打开存档」。
 
 ## 第一次比较两件装备
 

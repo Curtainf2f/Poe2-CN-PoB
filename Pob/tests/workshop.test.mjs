@@ -5,8 +5,8 @@ import {JSDOM} from 'jsdom'
 import {decode,storageKey} from '../src/plans.ts'
 
 const page=readFileSync('装备解析器.html','utf8')
-async function open(t,initial){
-  const dom=new JSDOM(page,{url:'https://local.test',runScripts:'outside-only'})
+async function open(t,initial,url='https://curtainf2f.github.io/Poe2-CN-PoB/'){
+  const dom=new JSDOM(page,{url,runScripts:'outside-only'})
   const w=dom.window,d=w.document
   t.after(()=>w.close())
   if(initial) w.localStorage.setItem(storageKey,initial)
@@ -133,8 +133,16 @@ test('主线进度独立于奖励，清空奖励保留惩罚',async t=>{
   assert.match(el('table').textContent,/-60%/)
 })
 
+test('静态网页提示使用本机服务，不显示 WeGame 分享输入框',async t=>{
+  const {click,el,button}=await open(t)
+  await click('WeGame 导入')
+  assert.equal(el('input[aria-label="WeGame 分享链接"]'),null)
+  assert.match(el('.plans a[href$="/releases/latest"]').parentElement.textContent,/静态网页版.*本机服务/)
+  assert.ok(button('导出全部方案'))
+})
+
 test('WeGame 导入界面首次绑定旧方案，再导入只刷新关联方案',async t=>{
-  const {click,change,el,saved}=await open(t)
+  const {click,change,el,saved}=await open(t,undefined,'http://127.0.0.1:18742/')
   const w=el('main').ownerDocument.defaultView
   let level=14
   w.fetch=async()=>Response.json({json:JSON.stringify({format:'pob-cn',version:6,entries:[],active:0,

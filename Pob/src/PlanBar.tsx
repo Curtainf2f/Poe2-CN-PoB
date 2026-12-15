@@ -1,3 +1,4 @@
+import {localService,staticLabel} from './runtime'
 import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
 import {decode,encode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
 import {NumberBox} from './NumberBox'
@@ -127,10 +128,10 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
         {mode==='删除'?'确认删除':'保存'}</button>
       <button type="button" onClick={()=>edit(null)}>取消</button>
     </form>}
-    {wegame&&!mode&&window.location.protocol==='file:'&&<small role="status">
-      当前为离线版。请打开同目录的「装备解析器.exe」导入 WeGame 角色。若要沿用这里的方案，请先「导出全部方案」，再在新版中「打开存档」。
+    {wegame&&!mode&&!localService&&<small role="status">
+      {staticLabel}支持手动粘贴装备和打开 JSON 存档。导入或更新 WeGame 角色需要本机服务，请<a href="https://github.com/Curtainf2f/Poe2-CN-PoB/releases/latest" target="_blank" rel="noopener noreferrer">下载 Windows 版</a>，解压后运行「装备解析器.exe」。切换版本时先「导出全部方案」，再到另一端「打开存档」。
     </small>}
-    {wegame&&!mode&&window.location.protocol!=='file:'&&<form onSubmit={e=>{e.preventDefault();if(!loading)void fetchRole()}}>
+    {wegame&&!mode&&localService&&<form onSubmit={e=>{e.preventDefault();if(!loading)void fetchRole()}}>
       <small>粘贴 WeGame 公开角色分享链接。本存档已关联的角色会更新原方案，保留剧情。配置变化时仅保留上一版，想长期保留请先复制。新角色默认追加。</small>
       {!current.wegame&&!current.previousFor&&<div><label><input type="checkbox" disabled={loading} checked={bind} onChange={e=>bindCurrent(e.target.checked)}/> 首次关联旧方案「{current.name}」，用角色数据更新该方案的装备、天赋和技能</label></div>}
       {current.wegame&&<small>当前关联角色 · {current.wegame.label}</small>}

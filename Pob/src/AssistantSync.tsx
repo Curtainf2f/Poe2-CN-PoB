@@ -1,3 +1,4 @@
+import {localService} from './runtime'
 import {useContext,useEffect,useMemo,useState} from 'react'
 import {Scenario} from './BattlePanel'
 import {useRating} from './GlobalRating'
@@ -13,7 +14,7 @@ export function AssistantSync({state,target}:{state:Library,target?:Target}){
   const skill=group?state.plans[state.active].skills!.groups.indexOf(group)+1:null
   const steps=JSON.stringify(combo)
   useEffect(()=>{
-    if(location.hostname!=='127.0.0.1'||location.protocol!=='http:')return
+    if(!localService)return
     let active=true
     function sync(){
       if(document.hidden)return

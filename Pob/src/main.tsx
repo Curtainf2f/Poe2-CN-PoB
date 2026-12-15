@@ -125,7 +125,7 @@ function App(){
       plans:s.plans.map((p,i)=>i===s.active?{...p,attackSkill:attackSkill||undefined}:p)}))}>
     {!files.busy&&<AssistantSync state={state} target={files.target}/>}
     {work?<Workshop initial={work.draft} original={work.original} items={items} plan={plan} cancel={()=>start(null)} save={saveItem}/>:
-    <main className={page==='equipment'?'':'treePage'}>
+    <main className="treePage">
       <header><div className="brand"><Icon slot="胸甲"/><div><small>POE 2　/　国服 PoB　·　v0.11.0</small><h1>{pages[page][1]}</h1></div></div>
       {!importing&&<div className="pageTabs">
         {(Object.keys(pages) as Page[]).map(p=><button key={p} aria-pressed={page===p} onClick={()=>navigate(p)}>{pages[p][0]}</button>)}

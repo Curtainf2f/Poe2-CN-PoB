@@ -1,4 +1,4 @@
-import {useCallback,useLayoutEffect,useMemo,useState} from 'react'
+import {useCallback,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {baseOf,limits} from './craft'
 import {removeItems,type Library} from './plans'
 import {Inventory,color,confirmRemoval,type Selection} from './Inventory'
@@ -55,10 +55,15 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   const {items,plans,active}=state
   const gear=plans[active].gear
   const [hover,preview]=useState<number>()
+  const importing=draft!==null
+  const details=useRef<HTMLElement>(null)
+  const displayedId=hover??id
+  useLayoutEffect(()=>{
+    if(details.current)details.current.scrollTop=0
+  },[displayedId,importing])
   const [trialFirst,prioritize]=useState(false)
   const [selection,mark]=useState<Selection>()
   const incoming=useMemo(()=>parseItems(draft??''),[draft])
-  const importing=draft!==null
   // 换库、切换方案或进入粘贴页时立即丢弃旧编号，避免作用于新列表。
   useLayoutEffect(()=>mark(undefined),[state,importing])
   const list:Item[]=importing?incoming:items
@@ -68,7 +73,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
     return [it.base,it.name,it.category,'#'+(i+1),it.simulation?'模拟':'实物',it.raw]
       .join(' ').toLowerCase().includes(needle)
   }),[needle,list])
-  const visible=needle&&!matches.some(m=>m.i===(hover??id))?undefined:list[hover??id]
+  const visible=needle&&!matches.some(m=>m.i===displayedId)?undefined:list[displayedId]
   const supported=visible&&baseOf(visible)&&Object.hasOwn(limits,visible.rarity)
   const previewItems=useMemo(()=>importing&&visible?[...items,visible]:items,[importing,visible,items])
   const select=useCallback((i:number)=>{choose(i);preview(undefined)},[choose])
@@ -123,18 +128,18 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
           <small>{slot}</small><Icon slot={slot}/><span>{it?'#'+(n!+1)+' '+(it.base||it.name):'空'}</span></button>
       })}</div>
       <footer>悬浮预览，点击固定详情。<br/>同一件装备换槽时会从原槽位移走。</footer></section>
-      <section className="gearDetails"><nav><h2>{hover!=null&&hover!==id?'悬浮预览':'装备详情'}</h2>{visible && <small>#{(hover??id)+1}</small>}
+      <section className="gearDetails" ref={details}><nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}</h2>{visible && <small>#{displayedId+1}</small>}
       {visible&&<button aria-pressed={trialFirst} onClick={()=>prioritize(!trialFirst)}>试穿优先</button>}
-      {!importing && !selection && visible && (hover??id)===id && <><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
+      {!importing && !selection && visible && displayedId===id && <><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
         title={supported?'在独立草稿中调整词缀':'尚未收录此基底或稀有度'} onClick={()=>open(visible)}>复制并编辑</button>
         <button onClick={toggleLock}>{visible.locked?'解锁':'上锁'}</button>
         <button className="loss" disabled={visible.locked} title={visible.locked?'请先解锁装备':undefined} onClick={()=>remove(new Set([id]))}>删除装备</button></>}</nav>
-      {visible ? <>{!importing&&!selection&&(hover??id)===id&&<GearLookup item={visible} browse={browse}/>}
+      {visible ? <>{!importing&&!selection&&displayedId===id&&<GearLookup item={visible} browse={browse}/>}
       {!trialFirst&&<Card item={visible} plan={plans[active]}/>}
-      {!importing&&!selection&&(hover??id)===id&&<RunePreview key={id} state={state} id={id}/>}
+      {!importing&&!selection&&displayedId===id&&<RunePreview key={id} state={state} id={id}/>}
       {importing&&visible.category&&<Comparison draft items={previewItems} gear={gear} plan={plans[active]} id={items.length}/>}
-      {!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={hover??id}
-        draft={!!selection} apply={selection || (hover!=null && hover!==id) ? undefined : next=>set({...state,plans:plans.map((p,i)=>i===active?{...p,gear:next}:p)})}/>}
+      {!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={displayedId}
+        draft={!!selection} apply={selection || displayedId!==id ? undefined : next=>set({...state,plans:plans.map((p,i)=>i===active?{...p,gear:next}:p)})}/>}
       {trialFirst&&<Card item={visible} plan={plans[active]}/>}</>:<p>{needle?'从搜索结果中选择一件装备':'粘贴装备后可在此预览'}</p>}
       </section>
     </div></>

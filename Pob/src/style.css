@@ -137,6 +137,10 @@ summary{margin-bottom:10px}
 .swapWarning{margin:7px 0;padding:6px 10px;border-left:2px solid #e6a175;background:#302727}
 .swapWarning small,.choice .swapNote{color:#edb692;margin-top:4px}
 .choice button:disabled{cursor:default;opacity:.55}
+/* 三栏时由装备库和角色栏决定行高，避免预览切换改变页面滚动位置。 */
+@media(width > 1030px){
+  .gearDetails{contain:size;align-self:stretch;position:sticky;top:12px;max-height:calc(100vh - 40px);overflow-y:auto;scrollbar-gutter:stable}
+}
 .gearDetails>nav{gap:8px;padding:10px 14px}
 .gearDetails>nav button{padding:5px 9px;font-size:13px}
 .gearDetails>nav button[aria-pressed=true]{color:#8cdecf;border-color:#48877c;background:#193633}

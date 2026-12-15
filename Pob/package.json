@@ -9,6 +9,7 @@
     "start": "node server.mjs",
     "dev": "node server.mjs --dev",
     "build": "tsc --noEmit && vite build && node offline.mjs",
+    "package:win": "pnpm build && powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File scripts/package-windows.ps1",
     "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {

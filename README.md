@@ -4,14 +4,14 @@
 
 ## 快速开始
 
-在 GitHub 点击 **Code → Download ZIP**，解压后打开 `Pob` 文件夹。推荐使用 Edge 或 Chrome。
+下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.11.0/Poe2-CN-PoB-v0.11.0-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
 
 | 使用方式 | 启动步骤 | 适合的场景 |
 | --- | --- | --- |
-| 离线网页 | 双击 [装备解析器.html](Pob/装备解析器.html) | 无需安装，手动粘贴装备、打开 JSON、规划天赋 |
-| Windows 本机服务 | 安装 [Node.js 24](https://nodejs.org/)，双击 [装备解析器.exe](Pob/装备解析器.exe) | 支持 WeGame 角色导入和可选的剪贴板监听 |
+| Windows 本机服务 | 双击免安装包中的 `装备解析器.exe` | 支持 WeGame 角色导入和可选的剪贴板监听 |
+| 离线网页 | 双击 [装备解析器.html](Pob/装备解析器.html) | 手动粘贴装备、打开 JSON、规划天赋 |
 
-也可以在仓库根目录运行 `node Pob/server.mjs`，然后访问 [本机页面](http://127.0.0.1:18742/)。请保留解压后的目录结构。两个入口的浏览器存储相互独立，切换时先「导出全部方案」，再到另一入口「打开存档」。
+GitHub 的 **Code → Download ZIP** 提供源码，包含离线网页。要从源码启动本机服务，请先[安装项目依赖](#从源码运行)。两个入口的浏览器存储相互独立，切换时先「导出全部方案」，再到另一入口「打开存档」。
 
 ## 第一次比较两件装备
 
@@ -38,8 +38,14 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-访问 [开发页面](http://127.0.0.1:5173/)。修改源码后先执行 `pnpm build` 生成单文件网页，再执行 `pnpm test` 运行测试。Windows 启动器可用 `powershell -File scripts/build-launcher.ps1` 重新生成。
+访问 [开发页面](http://127.0.0.1:5173/)。也可在 `Pob/` 中运行 `pnpm start`，访问 [本机页面](http://127.0.0.1:18742/)。修改源码后先执行 `pnpm build` 生成单文件网页，再执行 `pnpm test` 运行测试。Windows 启动器可用 `powershell -NoProfile -ExecutionPolicy RemoteSigned -File scripts/build-launcher.ps1` 重新生成。
 
 安装依赖后，在 `Pob/` 中执行 `node pob.mjs list` 列出存档，或执行 `node pob.mjs help` 查看查询命令。接入 MCP 时用 Node.js 运行 `Pob/pob.mjs --mcp`。
+
+## 制作 Windows x64 免安装包
+
+在 Windows 上安装依赖后，在 `Pob/` 中运行 `pnpm run package:win`。脚本会构建网页和启动器，从 Node.js 官网下载并校验固定版本的 Windows x64 运行时，打包后在独立目录解压自检。首次下载需要联网，后续可复用 `.tmp/node-dist/` 中已校验的缓存。
+
+分发仓库根目录 `outputs/` 下的 `国服PoB-v*-win-x64.zip` 即可。包内包含示例，个人存档、开发工具和 MCP 命令行工具不随包分发。
 
 [完整操作手册](Pob/README.md) · [命令行与 MCP](Pob/assistant/README.md) · [数据来源与计算边界](Pob/data/README.md)

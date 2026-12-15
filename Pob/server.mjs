@@ -7,8 +7,11 @@ import {fetchPlan,WeGameError} from './wegame.mjs'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
+// 免安装包将服务放在 runtime/，供用户双击的两个入口保留在上一级。
+const appRoot=new URL(process.argv.includes('--portable')?'../':'./',import.meta.url)
+
 function startWatcher(){
-  return spawn(fileURLToPath(new URL('./装备解析器.exe',import.meta.url)),['--watch-gear'],
+  return spawn(fileURLToPath(new URL('装备解析器.exe',appRoot)),['--watch-gear'],
     {windowsHide:true,stdio:['pipe','pipe','ignore']})
 }
 
@@ -45,7 +48,7 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     if(req.url!=='/api/context'&&req.url!=='/api/wegame'&&req.url!=='/api/gear-stream'){
       if(vite)return vite.middlewares(req,res)
       if(req.url!=='/'||req.method!=='GET')return send(404,{})
-      try{return send(200,await readFile(new URL('./装备解析器.html',import.meta.url)),'text/html; charset=utf-8')}
+      try{return send(200,await readFile(new URL('装备解析器.html',appRoot)),'text/html; charset=utf-8')}
       catch{return send(500,'请运行 pnpm build 生成装备解析器。','text/plain; charset=utf-8')}
     }
     if(req.headers.origin!=='http://'+host)return send(403,{})
@@ -82,7 +85,8 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const dev=process.argv.includes('--dev')
-  const port=dev?5173:18742
+  const trayPort=process.argv.includes('--tray')&&process.argv.find(arg=>arg.startsWith('--port='))
+  const port=dev?5173:trayPort?Number(trayPort.slice(7)):18742
   const vite=dev?await (await import('vite')).createServer({server:{middlewareMode:true}}):null
   const server=app(fetchPlan,vite)
   if(process.argv.includes('--tray')){

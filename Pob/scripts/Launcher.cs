@@ -40,8 +40,9 @@ class Launcher {
             output.WriteLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(value)));
         }
     }
-    const string Url = "http://127.0.0.1:18742/";
-    static bool Ready() {
+    int port = 18742;
+    string Url { get { return "http://127.0.0.1:" + port + "/"; } }
+    bool Ready() {
         var req = WebRequest.Create(Url+"health");
         req.Proxy = null;
         req.Timeout = 500;
@@ -127,22 +128,38 @@ class Launcher {
             return;
         }
         Status("服务启动中", false);
-        var node = Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe");
-        if (!File.Exists(node)) node = "node.exe";
-        var child = new Process { StartInfo = new ProcessStartInfo(node, "server.mjs --tray") {
-            WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+        var root = AppDomain.CurrentDomain.BaseDirectory;
+        var runtime = Path.Combine(root, "runtime");
+        bool portable = Directory.Exists(runtime);
+        var directory = portable ? runtime : root;
+        var node = Path.Combine(directory, "node.exe");
+        if (!File.Exists(Path.Combine(directory, "server.mjs")) ||
+            !File.Exists(Path.Combine(root, "装备解析器.html")) || (portable && !File.Exists(node)))
+            throw new Exception("缺少运行文件，请完整解压 Windows 免安装包，保留 runtime 文件夹和装备解析器.html。");
+        if (!portable && !File.Exists(node)) node = "node.exe";
+        var args = "server.mjs --tray --port=" + port + (portable ? " --portable" : "");
+        var child = new Process { StartInfo = new ProcessStartInfo(node, args) {
+            WorkingDirectory = directory,
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         }};
+        if (portable) {
+            child.StartInfo.EnvironmentVariables.Remove("NODE_OPTIONS");
+            child.StartInfo.EnvironmentVariables.Remove("NODE_PATH");
+        }
         child.OutputDataReceived += (s,e) => { if (e.Data != null) Log(e.Data); };
         child.ErrorDataReceived += (s,e) => { if (e.Data != null) Log("[stderr] " + e.Data); };
         try {
-            child.Start();
+            try { child.Start(); }
+            catch (System.ComponentModel.Win32Exception ex) {
+                if (ex.NativeErrorCode != 2) throw;
+                throw new Exception("找不到 Node.js。请完整解压 Windows 免安装包。使用源码时请安装 Node.js 24 和项目依赖。", ex);
+            }
             server = child;
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
-            Log("启动服务 PID " + child.Id);
+            Log("启动服务 PID " + child.Id + "，运行环境 " + node);
             for (int i=0; i<80 && !child.HasExited; i++) {
                 if (Ready() && !child.HasExited) {
                     Status("服务运行中", false);
@@ -150,12 +167,25 @@ class Launcher {
                 }
                 Thread.Sleep(100);
             }
-            throw new Exception("服务启动失败，请查看托盘日志，检查 Node.js 24 或端口 18742。");
+            throw new Exception(portable ? "服务启动失败，请检查解压是否完整、端口 18742 是否被占用，或查看托盘日志。"
+                : "服务启动失败，请查看托盘日志，检查 Node.js 24、项目依赖和端口 18742。");
         } catch {
             if (server != null) StopServer(); else child.Dispose();
             Status("启动失败", false);
             throw;
         }
+    }
+    // 用和托盘相同的启动流程自检。测试端关闭管道时退出，不复用已运行的服务。
+    static int CheckPackage(int testPort) {
+        if (testPort < 1024 || testPort > 65535 || testPort == 18742) return 1;
+        var check = new Launcher { port = testPort };
+        try {
+            check.StartServer();
+            if (check.server == null) return 1;
+            using (var output = Console.OpenStandardOutput()) output.WriteByte(1);
+            Console.OpenStandardInput().ReadByte();
+            return 0;
+        } finally { check.StopServer(); }
     }
     void Open() {
         StartServer();
@@ -205,6 +235,7 @@ class Launcher {
     static int Main(string[] args) {
         try {
             if (args.Length == 1 && args[0] == "--watch-gear") return WatchGear();
+            if (args.Length == 2 && args[0] == "--check-port") return CheckPackage(int.Parse(args[1]));
             bool first;
             using (var open = new EventWaitHandle(false, EventResetMode.AutoReset,
                 @"Local\Poe2CN.Gear.Open.18742", out first)) {

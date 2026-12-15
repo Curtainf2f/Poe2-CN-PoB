@@ -47,7 +47,7 @@ node Pob/pob.mjs help swap
 | `build` | 读取角色、当前穿戴、技能组及形态。传 `passives: true` 展开节点和武器组归属 |
 | `items` | 按 `query` 搜装备库，传 `item` 单查物品原文及未识别行 |
 | `filter` | 按磁盘方案生成物品过滤器。`text` 是完整的 UTF-8 文件内容，`targets` 是推荐理由。传 `preview: true` 附带模拟命中，不写文件 |
-| `battle` | `panel` 对应单个形态，`rotation` 对应主目标实战循环，`phase` 给出分段伤害与魔力 |
+| `battle` | `panel` 对应单个形态，`rotation` 对应主目标实战循环，`phase` 给出分段伤害与魔力。默认按魔力充足估算输出，传入 `conditions.manaLimited=true` 可计入缺蓝影响 |
 | `gains` | `kind` 选 `trial` 试加单条属性或 `equipped` 反推当前词条贡献。各行独立计算，不可相加 |
 | `supports` | 指定 `skill`，试加一个辅助或用 `replace` 指定要替换的辅助序号。支持 `maxTier`。传入 `query` 还会列出匹配但被排除的辅助及原因 |
 | `swap` | 传 `item` 或一件装备的完整 `raw` 原文，逐槽比较。对已穿戴物品执行移位会腾空原槽 |

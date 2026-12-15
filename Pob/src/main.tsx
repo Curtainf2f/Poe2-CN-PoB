@@ -31,7 +31,7 @@ function initial():Library{
 }
 const pages={
   equipment:['装备','装备模拟器'],rating:['装备评估','装备评估'],tree:['天赋树','天赋规划器'],skills:['技能','技能与辅助'],
-  panel:['面板','角色面板'],catalogue:['词条库','词条库'],campaign:['剧情','剧情词条库'],monster:['怪物','怪物设置'],
+  panel:['面板','角色面板'],catalogue:['词条库','词条库'],campaign:['剧情','剧情词条库'],monster:['战斗设置','战斗设置'],
   filter:['过滤器','物品过滤器']
 }
 type Page=keyof typeof pages

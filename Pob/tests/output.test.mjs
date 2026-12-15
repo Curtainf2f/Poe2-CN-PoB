@@ -150,7 +150,7 @@ test('助手可指定范围权重和连招，拒绝无效手填，停用后额�
   near(battle(sand,extra,c).area,1)
 })
 
-test('离线怪物页按装备显示设置，旧多目标迁移到单首领，开关和权重不改角色 JSON',async t=>{
+test('离线战斗设置页按装备显示设置，旧多目标迁移到单首领，开关和权重不改角色 JSON',async t=>{
   const {library,run}=fixture()
   const raw=encode(library)
   const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://local.test/#monster',runScripts:'outside-only'})
@@ -168,6 +168,14 @@ test('离线怪物页按装备显示设置，旧多目标迁移到单首领，�
   assert.equal(dps(),run().dps.toFixed(2))
   assert.match(find('.monsterBanner').textContent,/同级首领/)
   assert.ok(label('沙暴斩设置')&&label('威吓效果')&&label('战旗效果')&&!label('撕裂冲刺设置'))
+  const mana=label('输出计入魔力限制')
+  assert.ok(mana.closest('.combatControls')&&!mana.closest('details')&&!mana.checked)
+  assert.equal(d.querySelectorAll('[aria-label="输出计入魔力限制"]').length,1)
+  for(const manaLimited of [true,false]){
+    mana.click()
+    await wait(()=>JSON.parse(w.localStorage.getItem('pob.cn.battle.1')||'{}').manaLimited===manaLimited)
+    assert.equal(dps(),run({manaLimited}).dps.toFixed(2))
+  }
   for(const [name,key] of [['战旗效果','banner'],['威吓效果','intimidate'],['怒火','rageEnabled']]){
     label(name).click()
     await wait(()=>JSON.parse(w.localStorage.getItem('pob.cn.battle.1')||'{}')[key])

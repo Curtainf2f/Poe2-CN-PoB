@@ -214,7 +214,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.name).join(' → ')}</h4><small>{c.seconds} 秒</small></div>
         {rotation.error&&<footer role="alert">{rotation.error}</footer>}
         {rotation.notes.map(note=><small key={note}>{note}</small>)}
-        <details className="comboPanel"><summary>编辑连招</summary><ComboEditor groups={p.loadout.groups}/></details>
+        <div className="comboPanel" role="group" aria-label="技能连招设置"><ComboEditor groups={p.loadout.groups}/></div>
       </div>:active?<>{(notice||report.notice)&&<footer role="status">{notice||report.notice}</footer>}
         <div className="monsterSub"><h4>选择输出技能</h4><small>{c.seconds} 秒 · 首领秒伤</small></div>
         <div className="rotationList">{results.map(({g,index,sim})=><button key={index} aria-pressed={g===active.g}

@@ -11,7 +11,7 @@ const baseConditions={
   ...monsterDefaults,grade:3,seconds:10,stance:0,hold:false,frenzy:false,parry:false,primed:false,
   blades:3,overlap:1,charged:0,projectiles:1,disks:1,contact:100,driver:1,skipCooldown:false,
   simple:true,rageEnabled:false,rage:30,berserk:false,empowered:0,dashInterval:0,
-  intimidate:false,banner:0,glory:0,kills:0,recent:false,flasks:false,fireInterval:0,extraMana:0
+  intimidate:false,banner:0,glory:0,kills:0,recent:false,manaLimited:false,flasks:false,fireInterval:0,extraMana:0
 }
 // Keep per-skill assumptions flat so snapshots and CLI overrides use the same keys.
 type SkillOption=`${'hits'|'more'|'area'}:${string}`
@@ -116,7 +116,7 @@ export function usage(g:Link,p:Profile,c:Conditions,baseRate:number){
   const pool=mana+c.seconds*regen
   const requested=Math.min(baseRate,cap)
   const demand=cost*requested+(requested?upkeep:0)
-  const rate=demand?requested*clamp(pool/(demand*c.seconds)):requested
+  const rate=c.manaLimited&&demand?requested*clamp(pool/(demand*c.seconds)):requested
   const sustained=demand?requested*clamp(regen/demand):requested
   return {cost,upkeep,cooldown,skip,rate,requested,sustained,demand,regen,supply,
     manaLeft:clamp(pool-demand*c.seconds,0,mana),depletion:demand>regen?mana/(demand-regen):null}

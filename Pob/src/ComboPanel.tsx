@@ -21,11 +21,11 @@ function Amount({label,value,change,min,max,step=1}:{label:string,value:number,c
     }} onBlur={()=>edit(undefined)}/></label>
 }
 
-export function OutputModes({onCombo}:{onCombo?:()=>void}){
+export function OutputModes(){
   const {combo,setCombo}=useContext(Scenario)
   return <div className="ratingModes">
     <button aria-pressed={!combo.enabled} onClick={()=>setCombo({...combo,enabled:false})}>单技能</button>
-    <button aria-pressed={combo.enabled} onClick={()=>{setCombo({...combo,enabled:true});onCombo?.()}}>技能连招</button>
+    <button aria-pressed={combo.enabled} onClick={()=>setCombo({...combo,enabled:true})}>技能连招</button>
   </div>
 }
 
@@ -89,7 +89,7 @@ export function ComboEditor({groups}:{groups:Link[]}){
             <Amount label="施放秒数" value={s.cast} change={cast=>patch({cast})} min={0} max={10} step={0.1}/>
           </>}
           {id===ids.banner&&<small>荣耀满且光环结束后放置</small>}
-          {id===ids.cry&&<small>冷却和魔力允许时使用，保留就绪</small>}
+          {id===ids.cry&&<small>冷却结束后尝试使用，保留就绪</small>}
           {id===ids.charged&&<small>就绪时自动回旋并发射投射物</small>}
         </div>
       </div>
@@ -100,7 +100,7 @@ export function ComboEditor({groups}:{groups:Link[]}){
       {choices()}
     </select><button onClick={()=>write(preset.steps)}>{preset.enabled?'恢复沙暴斩连招':'恢复默认顺序'}</button></div>
     <small>从第 1 轮开始循环。每 2 轮使用表示第 1、3、5 轮尝试施放。同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
-    <small>顺序按方案保存。{c.simple?'战旗与威吓由「怪物」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。'}</small>
+    <small>顺序按方案保存。{c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。'}</small>
     {!comboSaved&&<em>本机保存失败，这次修改只在当前页面有效。</em>}
   </div>
 }
@@ -116,18 +116,14 @@ function Timeline({result:r}:{result:Result}){
   </div>
 }
 
-export function ComboPanel({groups,before,after}:{groups:Link[],before?:Result,after?:Result}){
+export function ComboPanel({before,after}:{before?:Result,after?:Result}){
   const {combo,c}=useContext(Scenario)
-  const [editing,edit]=useState(false)
   const [trial,showTrial]=useState(false)
   const usable=after?.error?undefined:after
   const notes=[...(before?.notes??[]).map(s=>after&&!after.notes.includes(s)?'当前 · '+s:s),
     ...(after?.notes??[]).filter(s=>!before?.notes.includes(s)).map(s=>'试穿后 · '+s)]
   return <section className="comboPanel">
-    <nav><h2>输出循环</h2>
-      <OutputModes onCombo={()=>edit(true)}/>
-      {combo.enabled&&<button aria-expanded={editing} onClick={()=>edit(!editing)}>{editing?'收起设置':'编辑连招'}</button>}
-    </nav>
+    <nav><h2>输出循环</h2><small>{combo.enabled?'技能连招':'单技能'} · {c.seconds} 秒</small></nav>
     {before&&<>
       <div className="comboStrip">
         {before.rows.map((r,i)=>{
@@ -143,9 +139,8 @@ export function ComboPanel({groups,before,after}:{groups:Link[],before?:Result,a
           </div>
         })}
       </div>
-      {editing&&<ComboEditor groups={groups}/>}
       {!before.error&&<div className="comboFoot">
-        <small>总伤害 {display(before.damage,usable?.damage)}　剩余魔力 {display(before.mana,usable?.mana)}　等待 {display(before.wait,usable?.wait,' 秒')}</small>
+        <small>总伤害 {display(before.damage,usable?.damage)}　{c.manaLimited?'剩余魔力':'魔力充足模式 · 模拟余量'} {display(before.mana,usable?.mana)}　等待 {display(before.wait,usable?.wait,' 秒')}</small>
         {notes.map(s=><small key={s}>{s}</small>)}
       </div>}
       <details>
@@ -157,7 +152,7 @@ export function ComboPanel({groups,before,after}:{groups:Link[],before?:Result,a
         {usable&&<div className="ratingModes"><button aria-pressed={!trial} onClick={()=>showTrial(false)}>当前顺序</button>
           <button aria-pressed={trial} onClick={()=>showTrial(true)}>试穿后顺序</button></div>}
         <Timeline result={trial&&usable?usable:before}/>
-        <small>按动作开始时的攻速和增益估算，完成时结算击中。{c.simple?'战旗和威吓在「怪物」中设置。':'荣耀按期望值计算。'}沙盘按间隔结算。观察期末未完成的动作不计伤害。</small>
+        <small>按动作开始时的攻速和增益估算，完成时结算击中。{c.simple?'战旗和威吓在「战斗设置」中设置。':'荣耀按期望值计算。'}沙盘按间隔结算。观察期末未完成的动作不计伤害。</small>
       </details>
     </>}
   </section>

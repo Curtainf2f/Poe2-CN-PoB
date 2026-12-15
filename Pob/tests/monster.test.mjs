@@ -143,7 +143,7 @@ test('试加与逐条移除都复算实战，穿透收益随目标而变，存�
   assert.deepEqual(lib,before)
 })
 
-test('离线怪物页和技能卡共用目标，刷新可恢复，返回同一技能',async t=>{
+test('离线战斗设置页和技能卡共用目标，刷新可恢复，返回同一技能',async t=>{
   const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://test.local',runScripts:'outside-only'})
   t.after(()=>w.close())
   const d=w.document,wait=()=>new Promise(r=>setTimeout(r,90))
@@ -158,7 +158,7 @@ test('离线怪物页和技能卡共用目标，刷新可恢复，返回同一�
     b.click()
     await wait()
   }
-  await click('怪物')
+  await click('战斗设置')
   assert.match(d.querySelector('.monsterBanner').textContent,/亚曼拉.*冰霜 -15%/)
   await click('试加词条')
   assert.match(d.querySelector('.gainTable').textContent,/元素穿透/)
@@ -168,7 +168,7 @@ test('离线怪物页和技能卡共用目标，刷新可恢复，返回同一�
   await click('技能详情 →')
   assert.match(d.querySelector('.targetLink').textContent,/地图首领/)
   assert.equal(+d.querySelector('.battleMetrics strong').textContent,+value)
-  await click('怪物设置与词条收益 →')
+  await click('战斗设置与词条收益 →')
   await click('恢复默认')
   assert.equal(JSON.parse(w.localStorage.getItem(monsterKey)).model,'')
   assert.deepEqual(JSON.parse(w.localStorage.getItem(storageKey)),JSON.parse(original))

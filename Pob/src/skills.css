@@ -78,11 +78,7 @@ main.treePage .plans select{width:min(400px,32vw);min-width:0}
 .usageSettings .comboPanel>.line label{max-width:100%}
 .usageSettings .comboPanel>.line select{min-width:88px}
 .usageSettings .comboPanel input[type=number]{margin:0;width:74px}
-@media(min-width:1120px){
- .usageSettings .comboStep{display:grid;grid-template-columns:minmax(355px,35%) minmax(0,1fr);align-items:center;gap:20px}
- .usageSettings .comboHead+.comboOptions{margin-top:0}
- .usageSettings .comboAdd{max-width:520px}
-}
+
 .characterStats{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}
 .characterStats th,.characterStats td{font-weight:400;padding:8px 12px;border-bottom:1px solid #2c3541}
 .characterStats th:first-child,.characterStats td:first-child{text-align:left;padding-left:18px}

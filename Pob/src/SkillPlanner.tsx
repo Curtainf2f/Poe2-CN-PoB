@@ -1,7 +1,6 @@
 import {NumberBox} from './NumberBox'
 import {useContext,useState} from 'react'
 import {NumberField,Scenario} from './BattlePanel'
-import {ComboEditor,OutputModes} from './ComboPanel'
 import {compareDamage,damagePreview} from './assessment'
 import {SkillConditions} from './SkillConditions'
 import {areaChange,areaText,outputGain,percent} from './output'
@@ -146,15 +145,14 @@ function DamagePreview({profile,other}:{profile:Profile,other:Profile|null}){
         {output!=null&&<div><small>输出收益</small><strong className={output>0?'gain':output<0?'loss':''}>{output>0?'+':''}{round(output)}%</strong></div>}
       </div>:!notice&&<small>请在「技能」页启用输出技能，并核对武器要求。</small>}
       <div className="line">
-        <button aria-expanded={editing} onClick={()=>edit(!editing)}>{editing?'收起技能设置':'设置技能使用'}</button>
-        <button onClick={open}>调整战斗条件</button>
+        {!combo.enabled&&active&&<button aria-expanded={editing} onClick={()=>edit(!editing)}>{editing?'收起技能设置':'设置技能使用'}</button>}
+        <button onClick={open}>战斗设置 →</button>
       </div>
     </div>
     {(notice||peer?.error)&&<footer role="status">{notice||'对比方案无法比较，'+peer?.error}</footer>}
-    {editing&&<div className="ratingPage usageSettings">
+    {editing&&!combo.enabled&&active&&<div className="ratingPage usageSettings">
       <div className="comboPanel">
-        <div className="line"><OutputModes/>
-          {!combo.enabled&&active&&<>
+        <div className="line">
             <label>输出技能<select aria-label="输出技能" value={active.index} onChange={e=>select(groups[+e.target.value],0)}>
               {available.map(i=><option key={i} value={i}>第 {i+1} 组 · {skills.get(groups[i].id)?.name}</option>)}
             </select></label>
@@ -163,9 +161,7 @@ function DamagePreview({profile,other}:{profile:Profile,other:Profile|null}){
               {parts.map((part,i)=><option key={i} value={i}>{part.name}</option>)}
             </select></label>}
             <NumberField k="seconds" title="观察秒数" min={1} max={300}/>
-          </>}
         </div>
-        {combo.enabled&&<ComboEditor groups={groups}/>}
       </div>
     </div>}
   </section>

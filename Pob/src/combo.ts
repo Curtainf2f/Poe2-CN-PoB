@@ -114,7 +114,7 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
         const cast=()=>plant?0.5/Math.max(0.01,factor(mod(p,'技能速度%')+mod(p,'施法速度%'))):
           war?war.time:move?1/move.action.hit.panelRate:step.cast
         const expense=()=>move?move.action.use.cost+move.action.use.upkeep*cast():0
-        while(mana+epsilon<expense()){
+        while(c.manaLimited&&mana+epsilon<expense()){
           if(cry)break
           if(expense()>manaMax+epsilon)return finish(name+' 的单次魔力消耗超过魔力上限。')
           const delay=regen>0?Math.min(seconds-now,(expense()-mana)/regen):seconds-now
@@ -124,7 +124,7 @@ export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo){
           move=prepare(i)
           if(error)return finish(error)
         }
-        if(cry&&mana+epsilon<expense()){r.skipped++;continue}
+        if(c.manaLimited&&cry&&mana+epsilon<expense()){r.skipped++;continue}
         const start=now,end=start+cast()
         if(!Number.isFinite(end))return finish(name+' 无法计算动作时间。')
         mana=Math.max(0,mana-expense())

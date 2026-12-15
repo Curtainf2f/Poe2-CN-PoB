@@ -57,7 +57,10 @@
 .monsterReport nav{flex-wrap:wrap;gap:8px}
 .monsterReport .ratingModes{display:flex;gap:4px}
 .monsterReport .rangeNote,.monsterCombo>small{padding:0 16px}
-.monsterCombo .comboEdit{padding:8px 0}
+.monsterCombo .comboEdit{padding:8px 16px 16px;grid-template-columns:minmax(0,1fr)}
+.monsterCombo .comboAdd{flex-wrap:wrap}
+.monsterCombo .comboAdd select{min-width:min(175px,100%)}
+.monsterCombo .comboAdd button{white-space:nowrap}
 .monsterCombo .comboStep .comboHead{flex-wrap:wrap}
 .monsterCombo .comboHead select{min-width:100px}
 .monsterCombo .comboOptions input[type=number]{width:70px}

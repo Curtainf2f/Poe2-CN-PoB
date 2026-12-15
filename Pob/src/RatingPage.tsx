@@ -196,11 +196,11 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
               <small>技能范围 {areaText(start.area)}{result?.damage&&<> → {areaText(result.damage.area.to)}　<Delta value={rating?.area}/></>}</small>
               <small>{start.area==null?o.area===100?'无范围数据，输出不计分':'无范围数据，仅按首领秒伤计分':
                 '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {p.loadout.mode===1?'Ⅰ':'Ⅱ'} · {target.name} Lv.{target.level} · {c.seconds} 秒</small></div>
-            <button onClick={scenario.open}>调整战斗条件</button>
+            <button onClick={scenario.open}>战斗设置 →</button>
           </div>
         </div>
       </section>
-      <ComboPanel before={rotation} after={result?.rotation} groups={p.loadout.groups}/>
+      <ComboPanel before={rotation} after={result?.rotation}/>
       <Defence before={before} after={after} rating={rating} opts={o}/>
       <AttributeChanges start={start} result={result}/>
     </div>

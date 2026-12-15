@@ -222,7 +222,7 @@ test('战旗覆盖、技能消耗、威吓跳过冷却与震波覆盖按战斗�
   assert.equal(full.boosted.hit.hands[0].accuracy.rating,734)
   assert.equal(full.boosted.hit.rate,1.02)
   assert.equal(run(1,{banner:1,glory:100}).active,1)
-  assert.equal(run(1,{seconds:300}).base.use.rate<0.82,true)
+  assert.equal(run(1,{seconds:300,manaLimited:true}).base.use.rate<0.82,true)
   const cry=warcry(l.groups[3],p,{...defaults,targets:8,power:20})
   assert.deepEqual([cry.empowered,cry.maxHits,cry.use.rate],[5,5,0.125])
   assert.ok(run(3,{skipCooldown:true}).total>run(3).total)

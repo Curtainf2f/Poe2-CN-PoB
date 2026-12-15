@@ -146,7 +146,7 @@ export function HitCard({g,profile}:{g:Link,profile:Profile}){
         <Row label="攻击速度提高">{at(banner.stats['base_skill_buff_banner_attack_speed_+%_to_apply'],level)}%</Row>
         <Row label="命中值提高">{at(banner.stats['base_skill_buff_banner_accuracy_+%_to_apply'],level)}%</Row>
       </div>}
-      <small className="pending">{hit?.reason??(banner?'在「怪物」设置实战中的战旗效果。':'此技能未计算直接击中，请查阅下方效果资料。')}</small>
+      <small className="pending">{hit?.reason??(banner?'在「战斗设置」中调整战旗效果。':'此技能未计算直接击中，请查阅下方效果资料。')}</small>
     </>:<>
       <div className="breakdown">
         <h4>伤害</h4>

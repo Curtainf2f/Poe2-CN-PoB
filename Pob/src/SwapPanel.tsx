@@ -52,7 +52,7 @@ export function Comparison({items,gear,id,apply,draft=false,original=false,plan}
   })),[items,gear,id,original,start])
   if(!choices.length) return <div className="choice"><em>尚未适配此类别</em></div>
   return <div className="compare">
-    <nav><h2>换装对比</h2><small>{draft?'预览不会改变当前方案':apply?combo.enabled?'在装备评估页调整连招':'在怪物页选择技能与目标':'点击装备库中的物品固定预览'}</small></nav>
+    <nav><h2>换装对比</h2><small>{draft?'预览不会改变当前方案':apply?combo.enabled?'在战斗设置页调整连招':'在战斗设置页选择技能与目标':'点击装备库中的物品固定预览'}</small></nav>
     {notice&&plan&&!combo.enabled&&<em>{notice}</em>}
     {choices.map(({slot,action,next,blocked,result,changes,excluded,affected,panel})=>
       <div className="choice" key={slot} data-slot={slot}>

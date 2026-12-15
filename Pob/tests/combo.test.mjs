@@ -6,7 +6,7 @@ import {decode,encode,storageKey} from '../src/plans.ts'
 import {baseline,assessSwap,damagePreview,compareDamage} from '../src/assessment.ts'
 import {character} from '../src/character.ts'
 import {parseItem} from '../src/parser.ts'
-import {defaults,ids} from '../src/battleRules.ts'
+import {defaults,ids,usage,readConditions} from '../src/battleRules.ts'
 import {simulateCombo} from '../src/combo.ts'
 import {defaultCombo,makeStep,readCombo} from '../src/comboSteps.ts'
 import {measures,rate,ratingDefaults} from '../src/rating.ts'
@@ -103,7 +103,11 @@ test('共享魔力、冷却与同一观察期，不计算未完成的动作及�
   assert.equal(short.rows[1].damage,0)
   assert.equal(short.rows[2].casts,0)
   near(short.dps*2,short.rows[0].damage)
-  const long=run(combo,{seconds:60}),supplied=run(combo,{seconds:60,extraMana:200})
+  const long=run(combo,{seconds:60,manaLimited:true}),supplied=run(combo,{seconds:60,manaLimited:true,extraMana:200})
+  const normal=run(combo,{seconds:60})
+  near(normal.dps,supplied.dps)
+  assert.equal(normal.wait,0)
+  assert.deepEqual(normal.rows.map(r=>r.casts),supplied.rows.map(r=>r.casts))
   assert.ok(long.wait>0&&long.mana>=0&&long.actions<supplied.actions)
   const cries=supplied.timeline.filter(s=>s.index===1)
   assert.ok(cries.length>2&&cries.slice(1).every((e,i)=>e.start-cries[i].start>=8-1e-8))
@@ -185,7 +189,7 @@ async function until(fn){
   }
   assert.fail('界面超时 '+fn)
 }
-test('成品评估页可以改连招、切换方案和单技能，不改原始方案',async t=>{
+test('评估和面板共用战斗设置的连招，切换方案和单技能，不改原始方案',async t=>{
   const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'http://localhost/#rating',runScripts:'outside-only'})
   t.after(()=>w.close())
   const raw=encode({...library,plans:[plan,{...plan,name:'副本',wegame:undefined}],active:0})
@@ -194,16 +198,24 @@ test('成品评估页可以改连招、切换方案和单技能，不改原始�
   w.eval(el('script').textContent)
   const click=label=>[...d.querySelectorAll('button')].find(b=>b.textContent===label).click()
   await until(()=>el('.comboStrip'))
-  click('编辑连招')
-  await until(()=>el('.comboStep'))
   const first=el('.ratingContext').textContent
+  assert.equal(el('.comboEdit'),null)
+  click('战斗设置 →')
+  await until(()=>el('.monsterCombo .comboStep'))
+  assert.equal(el('.comboStep').closest('details'),null)
   el('.comboStep .comboOptions input[type=checkbox]').click()
-  await until(()=>el('.ratingContext').textContent!==first)
+  click('装备评估')
+  await until(()=>el('.ratingContext')&&el('.ratingContext').textContent!==first)
   assert.match(el('.comboStrip').textContent,/回旋 0 次/)
   const pick=i=>{el('#plan').value=i;el('#plan').dispatchEvent(new w.Event('change',{bubbles:true}))}
   pick(1)
   await until(()=>el('.ratingContext').textContent===first)
+  click('战斗设置 →')
+  await until(()=>el('.comboStep'))
   click('单技能')
+  await until(()=>!el('.comboEdit'))
+  click('装备评估')
+  await until(()=>el('.ratingContext'))
   await until(()=>!el('.comboStrip'))
   pick(0)
   await until(()=>el('.comboStrip'))
@@ -215,13 +227,26 @@ test('成品评估页可以改连招、切换方案和单技能，不改原始�
   const value=()=>el('.damageNumbers strong')?.textContent
   assert.equal(value(),run(combo).dps.toFixed(2))
   assert.equal(el('.comboStep,.hitCard,.comboStrip,.skillJump'),null)
-  click('设置技能使用')
+  click('战斗设置 →')
   await until(()=>el('.comboStep'))
   el('.comboStep .comboOptions input[type=checkbox]').click()
+  click('面板')
   await until(()=>value()===run().dps.toFixed(2))
   assert.equal(el('.damageNumbers div:nth-child(2) strong').textContent,run().area*100+'%')
   click('装备评估')
   await until(()=>el('.comboStrip'))
   assert.equal(el('.ratingContext .ratingPair').textContent,run().dps.toFixed(2))
   assert.equal(w.localStorage.getItem(storageKey),raw)
+})
+
+test('旧存档与新方案默认魔力充足，单技能保留消耗估算并可开启限制',()=>{
+  const g=groups.find(g=>g.id===ids.sand)
+  const c=readConditions({seconds:60})
+  assert.equal(c.manaLimited,false)
+  const normal=usage(g,p,c,10)
+  const limited=usage(g,p,readConditions({...c,manaLimited:true}),10)
+  assert.equal(normal.rate,normal.requested)
+  assert.ok(limited.rate<normal.rate)
+  assert.equal(normal.depletion,limited.depletion)
+  assert.ok(normal.depletion>0)
 })

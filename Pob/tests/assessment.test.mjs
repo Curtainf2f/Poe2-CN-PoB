@@ -157,7 +157,7 @@ test('离线换装禁用空操作，JSON 按需渲染，刷新后形态及试穿
   assert.equal(JSON.parse(details.querySelector('pre').textContent).length,items.length)
   details.querySelector('summary').click()
   await waitFor(()=>!details.querySelector('pre'))
-  click('怪物')
+  click('战斗设置')
   await waitFor(()=>el('.rotationList'))
   d.querySelectorAll('.rotationList button')[1].click()
   await waitFor(()=>el('[aria-label="实战技能形态"]')?.options.length===3)

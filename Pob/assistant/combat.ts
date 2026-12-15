@@ -43,7 +43,7 @@ export const scenario={
   ...buildInput,skill:numberOrName.optional().describe('技能组编号、名称或 ID。若省略会标明默认选中的输出技能'),
   part:numberOrName.optional().describe('形态名称或编号，从 1 开始，须指定 skill'),
   target:name.optional().describe('默认同级首领。命名首领用 key 或唯一名称，如「剧情 亚曼拉」'),
-  conditions:z.record(z.string(),z.union([z.boolean(),z.number()])).optional().describe('只传要覆盖的项，如 seconds、distance、moving、parry，完整列表见 pob_list')
+  conditions:z.record(z.string(),z.union([z.boolean(),z.number()])).optional().describe('只传要覆盖的项，默认魔力充足，manaLimited=true 计入缺蓝。可设 seconds、distance、moving、parry，完整列表见 pob_list')
 }
 type Options=z.infer<z.ZodObject<typeof scenario>>
 const every=z.int().min(1).max(20).optional()
@@ -88,7 +88,7 @@ export function selection(args:Options,opened=openSave(args),base=defaults){
   const choice=g&&args.part!=null?select(partsOf(g.id),args.part,'技能形态',p=>[p.name,p.set.label]):0
   const c=conditions(args,base)
   const settings={seconds:c.seconds,distance:c.distance,targets:c.targets,moving:c.moving,banner:c.banner,parry:c.parry,
-    simple:c.simple,intimidate:c.intimidate,empowered:c.empowered,rageEnabled:c.rageEnabled,rage:c.rage,frenzy:c.frenzy,...args.conditions}
+    manaLimited:c.manaLimited,simple:c.simple,intimidate:c.intimidate,empowered:c.empowered,rageEnabled:c.rageEnabled,rage:c.rage,frenzy:c.frenzy,...args.conditions}
   return {library,plan,source,g,choice,c,settings}
 }
 

@@ -143,7 +143,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
   const {c,select,open}=useContext(Scenario)
   if(c.simple&&g.id===ids.cry)return <div className="battleBox">
     <small>{g.enabled&&c.intimidate?'威吓已开启，震波强化占比 '+c.empowered+'%。':'威吓已关闭。'}简化模式将效果计入输出技能，切换到详细模式可单独估算震波。</small>
-    <button onClick={open}>怪物设置与词条收益 →</button>
+    <button onClick={open}>战斗设置与词条收益 →</button>
   </div>
   const sim=battle(g,p,c,choice)
   const {base,flag,active,boosted}=sim
@@ -155,7 +155,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
   return <div className="battleBox">
     <div className="battleTitle"><b>{bannerOnly?'战旗循环':'实战估算'}</b><span>{c.seconds} 秒 · {c.targets} 个目标</span></div>
     <div className="battleActions targetLink"><small>{target.level} 级 · {target.name} · {target.power} 威力 · {c.distance} 米</small>
-      <button onClick={()=>{select(g,choice);open()}}>怪物设置与词条收益 →</button></div>
+      <button onClick={()=>{select(g,choice);open()}}>战斗设置与词条收益 →</button></div>
     <Settings g={g} p={p}/>
     {base&&selected&&<>
       <div className="battleMetrics">
@@ -211,7 +211,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <Value label="每秒击中回复生命" v={selected.lifeOnHit}/>
         <Value label="每秒击败回复生命" v={selected.lifeOnKill}/>
         <Value label="每秒生命回复合计" v={selected.life}/>
-        <small>满魔开始，按平均消耗和可用回复估算。生命回复列出潜在总量，溢出部分未扣除。</small>
+        <small>{!c.manaLimited&&'魔力不足不降低输出。'}满魔开始，按平均消耗和可用回复估算。生命回复列出潜在总量，溢出部分未扣除。</small>
       </details>
       {!!selected.use.supply.rows.length&&<details><summary>药剂充能与咒符触发</summary>
         {selected.use.supply.rows.map(f=><Fragment key={f.slot}>

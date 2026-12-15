@@ -100,6 +100,12 @@ export function CombatControls({p}:{p:Profile}){
         onClick={()=>change({...c,simple,banner:simple&&c.banner===1?2:c.banner})}>{simple?'简化':'详细'}</button>)}</div>
     </div>
     {groups.some(g=>utility(g.id))&&<small>{c.simple?'开启的战旗和威吓全程生效，不占出招时间。':'按战斗条件或连招步骤计算荣耀、放旗和战吼。'}</small>}
+    <div className="skillCondition">
+      <div className="skillOption">
+        <Switch label="输出计入魔力限制" on={c.manaLimited} toggle={manaLimited=>change({...c,manaLimited})}/>
+        <small>{c.manaLimited?'按消耗和回复计算':'假定魔力充足'}</small>
+      </div>
+    </div>
     {attacks&&<div className="skillCondition">
       <div className="skillOption">
         <Switch label="怒火" on={c.rageEnabled} toggle={rageEnabled=>change({...c,rageEnabled})}/>

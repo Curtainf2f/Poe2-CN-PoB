@@ -8,7 +8,7 @@
 
 在线静态版和离线网页都支持手动粘贴装备、读写 JSON 存档、比较配装和规划天赋。**WeGame 角色导入与更新、剪贴板监听、向本机助手同步草稿**需要启动本机服务。想在网页上使用 WeGame 角色，可先在本机版导入角色，点「导出全部方案」，再到网页点「打开存档」。
 
-下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.11.0/Poe2-CN-PoB-v0.11.0-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
+下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.11.1/Poe2-CN-PoB-v0.11.1-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
 
 | 使用方式 | 启动步骤 | 适合的场景 |
 | --- | --- | --- |

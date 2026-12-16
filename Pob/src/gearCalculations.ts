@@ -1,4 +1,4 @@
-import {baseline} from './assessment.ts'
+import {baseline,currentRequirements} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
 import type {Link} from './gems.ts'
@@ -20,7 +20,8 @@ function start({library,c,group,choice,combo}:Setup){
 // the loadout. Profiles have lazy alternate() functions and stay in the worker.
 export const calculations={
   removals(input:Setup){
-    return removalRatings(start(input),input.opts)
+    const base=start(input),current=currentRequirements(base)
+    return {ratings:removalRatings(base,input.opts,current),issues:current.map(d=>d.message)}
   },
   prepare(input:Market&{weaponType:string,level?:number}){
     const {library,slot,level,opts,rules}=input

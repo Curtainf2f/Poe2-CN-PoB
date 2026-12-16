@@ -48,13 +48,21 @@ type Baseline=ReturnType<typeof baseline>
 const attributes={力量:'strength',敏捷:'dexterity',智慧:'intelligence'} as const
 const spiritFromGear=(p:Profile)=>p.equipment.bonuses.get('精魂')??0
 
-export function gearRequirements(items:Item[],plan:Plan,p:Profile){
+type Deficit={key:string,amount:number,message:string}
+function reporter(issues:string[],deficits?:Deficit[]){
+  return (message:string,key=message,amount=1)=>{
+    issues.push(message)
+    deficits?.push({key,amount,message})
+  }
+}
+export function gearRequirements(items:Item[],plan:Plan,p:Profile,deficits?:Deficit[]){
   const issues:string[]=[],notes:string[]=[]
+  const report=reporter(issues,deficits)
   // One attribute increase counts towards all slots. Only the largest deficit matters.
   const gaps:Record<string,number>={力量:0,敏捷:0,智慧:0}
   const gear=p.gear
   if(!plan.skills)notes.push('角色等级未设置，穿戴需求需核对。')
-  if(items[gear.副手!]?.category==='箭袋'&&gear.主手==null)issues.push('箭袋需要弓作为主手')
+  if(items[gear.副手!]?.category==='箭袋'&&gear.主手==null)report('箭袋需要弓作为主手')
   for(const slot of slots){
     const item=items[gear[slot]!]
     if(!item)continue
@@ -62,7 +70,7 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile){
       notes.push(slot+'有待核对的装备数据')
     if(!plan.skills)continue
     if(item.requiredLevel!=null&&item.requiredLevel>p.loadout.level)
-      issues.push(slot+'需要等级 '+item.requiredLevel+'，当前 '+p.loadout.level)
+      report(slot+'需要等级 '+item.requiredLevel+'，当前 '+p.loadout.level)
     for(const [key,id] of Object.entries(attributes)){
       const needed=item.requirements[key]
       if(!needed)continue
@@ -72,29 +80,30 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile){
       const available=Math.floor((stat.base+stat.gear-own+stat.flat+stat.story)*(100+stat.inc+stat.storyInc)/100)
       if(available<needed){
         gaps[key]=Math.max(gaps[key],needed-available)
-        issues.push(slot+'需要'+key+' '+needed+'，其他来源提供 '+available)
+        report(slot+'需要'+key+' '+needed+'，其他来源提供 '+available,'item:'+gear[slot]+':'+key,needed-available)
       }
     }
   }
   return {issues,notes,gaps}
 }
 
-function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,steps?:NonNullable<Baseline['rotation']>['rows']){
-  const {issues,notes,gaps}=gearRequirements(items,plan,p)
+function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,steps?:NonNullable<Baseline['rotation']>['rows'],deficits?:Deficit[]){
+  const {issues,notes,gaps}=gearRequirements(items,plan,p,deficits)
+  const report=reporter(issues,deficits)
   for(const [index,g] of p.loadout.groups.entries()){
     if(!enabledIn(g,p.loadout.mode))continue
     if(steps&&!steps.some(s=>s.enabled&&s.group===index+1&&(s.mixed||s.mode===p.loadout.mode)))continue
     const s=skills.get(g.id)!,level=s.req[g.level-1]
-    if(level>p.loadout.level)issues.push(s.name+'需要角色等级 '+level)
+    if(level>p.loadout.level)report(s.name+'需要角色等级 '+level)
     for(const {name,value} of skillRequirements(s,g.level)){
       const available=row(p,name)
       if(available<value){
-        issues.push(s.name+'需要'+name+' '+value+'，当前 '+available)
+        report(s.name+'需要'+name+' '+value+'，当前 '+available,'skill:'+index+':'+name,value-available)
         gaps[name]=Math.max(gaps[name],value-available)
       }
     }
     const pairIssue=daggerPairIssue(s.weapon,p.hands)
-    if(pairIssue)issues.push(s.name+pairIssue)
+    if(pairIssue)report(s.name+pairIssue)
     else if(g.id==='DuplicityPlayer')notes.push('双面诡诈需敌人即将击中才可反制，连续输出按每次都能触发估算。')
     const hit=previewHit(g,p)
     if(hit?.reason&&previewHit(g,previous)?.reason===null)notes.push(s.name+'无法继续计算，'+hit.reason)
@@ -105,7 +114,7 @@ function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,ste
     notes.push('精魂总量固定为 '+p.spiritTotal+'，装备精魂变化 '+(delta>0?'+':'')+delta+
       '。若原总量包含装备，预计'+(estimate<0?'缺少 '+(-estimate):'剩余 '+estimate)+'，请在技能页复核。')
   }
-  if(p.spirit.left<0)issues.push('精魂不足，缺少 '+(-p.spirit.left))
+  if(p.spirit.left<0)report('精魂不足，缺少 '+(-p.spirit.left),'spirit',-p.spirit.left)
   if(p.spirit.unknown)notes.push('有未确定的精魂保留')
   const uncertain=new Set(p.excluded.filter(e=>['unknown','hiddenPrefix','hiddenSuffix','missing','unverified','condition','unsupported'].includes(e.code)).map(e=>e.slot))
   if(uncertain.size)notes.push([...uncertain].join('、')+'含未计入的条件或未识别效果')
@@ -116,20 +125,35 @@ export function assessSwap(start:Baseline,next:Gear){
   return assessPlan(start,withGear(start.plan,next,start.before.loadout.mode))
 }
 
-export function assessPlan(start:Baseline,candidate:Plan){
-  const {items,c,before,active,target,notice}=start
-  const after=withPassives(profile(items,candidate,before.loadout.mode),c)
+function requirements(start:Baseline,candidate:Plan,after:Profile,deficits:Deficit[]){
+  const {items,c,before,active}=start
   const steps=start.rotation?.rows
   const mixed=active&&active.sim.mode!==before.loadout.mode||steps?.some(s=>s.enabled&&(s.mixed||s.mode&&s.mode!==before.loadout.mode))
-  const {issues,notes,gaps}=checkRequirements(items,candidate,after,before,mixed?steps:undefined)
+  const {issues,notes,gaps}=checkRequirements(items,candidate,after,before,mixed?steps:undefined,deficits)
   if(mixed){
     const other=withPassives(after.alternate(),c)
-    const extra=checkRequirements(items,candidate,other,withPassives(before.alternate(),c),steps)
+    const alternate:Deficit[]=[]
+    const extra=checkRequirements(items,candidate,other,withPassives(before.alternate(),c),steps,alternate)
     const prefix='武器组 '+weaponLabel(other.loadout.mode)+' · '
+    for(const d of alternate)deficits.push({...d,key:prefix+d.key,message:prefix+d.message})
     issues.push(...extra.issues.map(s=>prefix+s))
     notes.push(...extra.notes.map(s=>prefix+s))
     for(const key of Object.keys(gaps))gaps[key]=Math.max(gaps[key],extra.gaps[key])
   }
+  return {issues,notes,gaps}
+}
+
+export function currentRequirements(start:Baseline){
+  const deficits:Deficit[]=[]
+  requirements(start,start.plan,start.before,deficits)
+  return deficits
+}
+
+export function assessPlan(start:Baseline,candidate:Plan){
+  const {items,c,before,active,target,notice}=start
+  const after=withPassives(profile(items,candidate,before.loadout.mode),c)
+  const deficits:Deficit[]=[]
+  const {issues,notes,gaps}=requirements(start,candidate,after,deficits)
   if(notice)notes.push(notice)
   const rows=before.rows.flatMap(r=>{
     const to=row(after,r.name),delta=round(to-r.value)
@@ -158,6 +182,6 @@ export function assessPlan(start:Baseline,candidate:Plan){
     damage={name,part,index:active.index,from:sim.total,to,area:areaChange(start.area,result.area),
       percent:to!=null&&sim.total>0?(to-sim.total)*100/sim.total:null}
   }
-  return {after,rows,issues,notes,gaps,damage,rotation,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
+  return {after,rows,deficits,issues,notes,gaps,damage,rotation,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
 }
 export type Assessment=ReturnType<typeof assessSwap>

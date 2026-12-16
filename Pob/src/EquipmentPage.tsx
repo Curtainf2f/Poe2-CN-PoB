@@ -74,7 +74,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   const details=useRef<HTMLElement>(null)
   const displayedId=hover??id
   const worn=slots.find(slot=>gear[slot]===displayedId)
-  const previewScore=!importing&&worn?removals?.value?.get(worn):undefined
+  const previewScore=!importing&&worn?removals?.value?.ratings.get(worn):undefined
   useLayoutEffect(()=>{
     if(details.current)details.current.scrollTop=0
   },[displayedId,importing])
@@ -163,7 +163,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案沿用同一对主副手，首次换武器后分开保存。':'复制沿用装备库编号，之后可独立换装。两组共用其他部位。'}</small>
       <div className="slots">{slots.map(slot=>{
         const n=gear[slot], it=n===undefined?undefined:items[n]
-        const trial=removals?.value?.get(slot),score=trial?.rating.score
+        const trial=removals?.value?.ratings.get(slot),score=trial?.rating.score
         return <button key={slot} className={color(it)} disabled={importing||!it} aria-pressed={n===id&&!importing}
           onMouseEnter={()=>!importing&&preview(n)} onMouseLeave={()=>preview(undefined)} onClick={()=>{search('');if(n!==undefined)select(n)}}>
           <small>{slot}</small><Icon slot={slot}/><span>{it?'#'+(n!+1)+' '+(it.base||it.name):'空'}</span>
@@ -171,8 +171,9 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
             {score==null?'无法评分':delta(score)}{trial.issues.length?' ⚠':trial.rating.missing&&score!=null?' *':''}
           </strong>}</button>
       })}</div>
+      {!!removals?.value?.issues.length&&<footer className="loss">当前方案已有需求缺口 · {removals.value.issues.join('，')}</footer>}
       <footer>每次只试卸一件，降幅越小，当前贡献越低。双持时按剩下的武器单持计算。<br/>
-        * 仅计可算分项　⚠ 需求未满足。悬浮查看分项，点击固定详情。</footer></section>
+        * 仅计可算分项　⚠ 卸下后新增或加重需求缺口。悬浮查看分项，点击固定详情。</footer></section>
       <section className="gearDetails" ref={details}><nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}</h2>{visible && <small>#{displayedId+1}</small>}
       {visible&&<button aria-pressed={trialFirst} onClick={()=>prioritize(!trialFirst)}>试穿优先</button>}
       {!importing && !selection && visible && displayedId===id && <><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}

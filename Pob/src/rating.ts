@@ -1,4 +1,4 @@
-import {assessSwap,baseline,type Assessment} from './assessment.ts'
+import {assessSwap,baseline,currentRequirements,type Assessment} from './assessment.ts'
 import {elements,type Element} from './affixes.ts'
 import {mitigatedPhysical} from './battle.ts'
 import {clamp,cooldownRecovery,equipped,factor,mod,row,skillProfile,type Profile} from './battleRules.ts'
@@ -122,7 +122,8 @@ export function measures(profile:Profile,gear:Gear,items:Item[],level:number,o:P
   return {survival:survival(profile,items[gear.副手!],level,o),travel:travel(profile,o.attackSkill)}
 }
 type Measures=ReturnType<typeof measures>
-export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences){
+export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,current=currentRequirements(start)){
+  const existing=new Map(current.map(d=>[d.key,d.amount]))
   const {items,before:{gear},target}=start
   const before=measures(start.before,gear,items,target.level,o)
   const ratings=new Map<Slot,{rating:ReturnType<typeof rate>,issues:string[],single:boolean}>()
@@ -138,7 +139,8 @@ export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences){
     const result=assessSwap(start,next)
     const after=measures(result.after,next,items,target.level,o)
     const rating=rateSwap(start,next,before,after,result,o)
-    ratings.set(slot,{rating,issues:result.issues,single})
+    const issues=result.deficits.filter(d=>d.amount>(existing.get(d.key)??0)).map(d=>d.message)
+    ratings.set(slot,{rating,issues,single})
   }
   return ratings
 }

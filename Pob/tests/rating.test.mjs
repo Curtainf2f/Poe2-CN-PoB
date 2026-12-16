@@ -5,7 +5,7 @@ import {once,EventEmitter} from 'node:events'
 import {PassThrough} from 'node:stream'
 import {JSDOM} from 'jsdom'
 import {app} from '../server.mjs'
-import {baseline} from '../src/assessment.ts'
+import {baseline,currentRequirements} from '../src/assessment.ts'
 import {mitigatedPhysical} from '../src/battle.ts'
 import {defaults,ids} from '../src/battleRules.ts'
 import {emptyLoadout,skills,link} from '../src/gems.ts'
@@ -50,6 +50,17 @@ test('单件卸下评分独立试算，双持换手后分差跟随武器，保�
   const solo=baseline(items,plan({主手:0},[group(ids.blood)]),defaults)
   assert.equal(removalRatings(solo,ratingDefaults).get('主手').rating.missing,true)
   assert.equal(removalRatings(solo,settings({defence:0,travel:0})).get('主手').rating.score,null)
+})
+
+test('卸下仅提示新增或加重的缺口，按单件比较并保留原方案警告',()=>{
+  const items=[item('鞋子','需求: 智慧 14','--------','+9 智慧'),item('手套','需求: 智慧 13'),item('戒指'),item('戒指','+2 智慧')]
+  const build=plan({鞋子:0,手套:1,左戒:2,右戒:3})
+  const start=baseline(items,build,defaults)
+  const ratings=removalRatings(start,ratingDefaults)
+  assert.deepEqual(ratings.get('左戒').issues,[])
+  assert.deepEqual(ratings.get('右戒').issues,['鞋子需要智慧 14，其他来源提供 7'])
+  assert.deepEqual(ratings.get('鞋子').issues,['手套需要智慧 13，其他来源提供 9'])
+  assert.deepEqual(currentRequirements(start).map(d=>d.message),['鞋子需要智慧 14，其他来源提供 9'])
 })
 
 test('破碎移速与普通移速等效，分裂之物只标记状态',()=>{

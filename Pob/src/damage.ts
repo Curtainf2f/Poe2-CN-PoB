@@ -3,7 +3,8 @@ import {elements,damageIds,type Element} from './affixes.ts'
 import {weaponTypes,type Item} from './equipment.ts'
 import {round} from './character.ts'
 import {skillProfile,type Profile} from './battleRules.ts'
-import {at,combat,effectiveLevel,mechanics,partsOf,skillValue} from './mechanics.ts'
+import {at,combat,effectiveLevel,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
+import summons from '../data/minions.json' with {type:'json'}
 
 type Range={min:number,max:number}
 const sum=(ranges:Range[])=>ranges.reduce((n,r)=>({min:n.min+r.min,max:n.max+r.max}),{min:0,max:0})
@@ -123,6 +124,39 @@ export function daggerPairIssue(weapon:string,hands:Profile['hands']){
     return '需要匕首和招架盾（轻盾）或双持匕首。'
 }
 
+// A summon owns its attack. Only explicitly scoped bonuses and linked
+// supports apply. Player weapons, attack modifiers and on-hit effects do not.
+function summonHit(g:Link,p:Profile,level:number,actor:NonNullable<ReturnType<typeof minionAttack>>){
+  const stat=(name:string)=>p.skillStats.get('召唤生物'+name+'%')??0
+  const melee=!actor.radius,links=linkEffects(g,true,!melee)
+  const base=summons.base[level-1]*actor.damage
+  const low=Math.floor(base*(1-actor.spread)),high=Math.floor(base*(1+actor.spread))
+  const increased=stat('伤害'),more=links.more
+  const ranges=elements.flatMap(element=>{
+    const share=element==='物理'?100-actor.fire:element==='火焰'?actor.fire:0
+    const scale=(share+links.gain[element])/100*factor(increased+stat(element+'伤害'))*more*links.damage[element]
+    const min=Math.round(low*scale),max=Math.round(high*scale)
+    return max?[{element,min,max}]:[]
+  })
+  const speed=stat('攻击速度')+links.speed,speedMore=links.speedMore
+  const rate=round(factor(speed)*speedMore/actor.time)
+  const crit=links.noCrit?0:Math.min(100,actor.crit*factor(stat('暴击率'))*links.critMore)
+  const criticalBonus=(summons.critBonus+links.bonus)*factor(stat('暴击伤害加成'))
+  const {min,max}=sum(ranges),average=round((min+max)/2*(1+crit*criticalBonus/10000))
+  const penetration=types(el=>elemental(el)?links.penetration:0)
+  const stun=ranges.map(({element})=>{
+    const mult=(melee?1.5:1)*(element==='物理'?1.5:1)*links.stunMore
+    return {element,mult,modifier:Math.round(mult*100)-100}
+  })
+  const hand={name:'' as const,extraLightning:0,crit,criticalBonus,min,max,average,ranges,accuracy:null,ignite:null,
+    stun,localStun:0,penetration,lucky:false,physicalLucky:false}
+  return {level,attack:true,hands:[hand],average,baseTime:actor.time,addedTime:0,time:rate?round(1/rate):null,
+    rate,dps:round(average*rate),increased,multiplier:1,more,dualSpeed:0,dualDamage:0,withBoth:false,triggered:false,
+    conversionText:actor.fire?[actor.fire+'% 物理转火焰']:[],ignored:links.ignored,speed,speedMore,melee,panelRate:rate,
+    stunInc:0,stunMore:links.stunMore,rarity:0,allowElectrocute:false,canElectrocute:false,electrocuteDuration:1,
+    noShock:true,noFreeze:true,canIgnite:false,noAilments:true,reason:null}
+}
+
 export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal'|'ambush'|'impale'='normal'){
   if(g.weaponSet&&g.weaponSet!==p.loadout.mode)p=skillProfile(g,p)
   const skill=skills.get(g.id)!,info=mechanics[g.id],level=effectiveLevel(g,p.skillStats)
@@ -132,8 +166,10 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   // index for Grasp of Darkness, which only explodes under separate conditions.
   const effect=part.effect
   const set=mode==='ambush'&&g.id==='BladeOfNightPlayer'&&!selection?info.sets[1]:part.set
-  const attack=!!part.attack,kind=attack?'攻击':'法术'
+  const actor=minionAttack(g.id)
+  const attack=!!part.attack||!!actor,kind=attack?'攻击':'法术'
   const fail=(reason:string)=>({reason,level,attack} as const)
+  if(actor)return level<1||level>summons.base.length?fail('召唤生物有效等级超出 1–40 级数据范围。'):summonHit(g,p,level,actor)
   if(skill.types.includes('Warcry')&&p.skillStats.get('无法使用战吼'))return fail('装备限制，无法使用战吼。')
   if(attack&&skill.types.includes('Projectile')&&p.skillStats.get('无法使用投射物攻击'))return fail('装备限制，无法使用投射物攻击。')
   if(set.flags.includes('impales_are_spectral')&&mode!=='impale')

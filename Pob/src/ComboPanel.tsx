@@ -172,8 +172,16 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
         <small>总伤害 {display(before.damage,usable?.damage)}　{c.manaLimited?'剩余魔力':'魔力充足模式 · 模拟余量'} {display(before.mana,usable?.mana)}　等待 {display(before.wait,usable?.wait,' 秒')}</small>
         {notes.map(s=><small key={s}>{s}</small>)}
       </div>}
-      <details>
+        {!!before.minions.length&&<div className="minionSummary">
+          <strong>召唤物 {display(before.minionDamage/before.seconds,usable&&usable.minionDamage/usable.seconds)} 秒伤</strong>
+          {before.minions.map(s=><small key={s.mode+'-'+s.group}>武器组 {weaponLabel(s.mode)} · {s.name} × {s.count}　{round(s.dps)} 秒伤 {s.reason}</small>)}
+          <small>按各武器组实际停留时间折算常规直击，不占用连招动作。</small>
+        </div>}
+        <details>
         <summary>伤害占比与施放顺序{usable?' · 当前 → 试穿':''}</summary>
+          {!!before.minions.length&&<div className="comboShare"><span>召唤物合计</span>
+            <span>{display(before.minionDamage,usable?.minionDamage)}</span>
+            <span>{display(100*before.minionDamage/(before.damage||1),usable&&100*usable.minionDamage/(usable.damage||1),'%')}</span></div>}
         {before.rows.map((r,i)=>r.enabled&&(r.damage>0||!!usable?.rows[i].damage)&&
           <div key={i} className="comboShare"><span>{r.mixed?'Ⅰ / Ⅱ · ':r.mode&&weaponLabel(r.mode)+' · '}{r.name}{combo.steps[i].skill?.id===ids.cry?'震波':''}{compact?' ×'+r.casts:''}</span>
           <span>{display(r.damage,usable?.rows[i].damage)}</span>

@@ -31,6 +31,10 @@ try {
     & "$PSScriptRoot\build-launcher.ps1" -OutputPath "$app\装备解析器.exe"
     Copy-Item -LiteralPath "$pob\装备解析器.html" -Destination $app
     Copy-Item -LiteralPath "$PSScriptRoot\portable.txt" -Destination "$app\使用说明.txt"
+    $diagnostic = Get-Content -LiteralPath "$PSScriptRoot\diagnose.cmd" -Encoding UTF8
+    [IO.File]::WriteAllLines("$app\启动诊断.cmd", $diagnostic, [Text.UTF8Encoding]::new($false))
+    $consoleScript = Get-Content -LiteralPath "$PSScriptRoot\console.cmd" -Encoding UTF8
+    [IO.File]::WriteAllLines("$app\控制台启动.cmd", $consoleScript, [Text.UTF8Encoding]::new($false))
     New-Item -ItemType Directory -Path "$app\examples" | Out-Null
     foreach ($example in '手套对比示例','技能对比示例','天赋对比示例','双持测试') {
         Copy-Item -LiteralPath "$pob\examples\$example.json" -Destination "$app\examples"
@@ -54,7 +58,7 @@ try {
         Copy-Item -LiteralPath "$pob\src\$file.ts" -Destination "$runtime\src"
     }
     Copy-Item -LiteralPath "$pob\src\batch.txt","$pob\src\gloves.txt" -Destination "$runtime\src"
-    foreach ($file in 'gems','mechanics','monsters','passives','references','special','trade','workbench') {
+    foreach ($file in 'gems','mechanics','minions','monsters','passives','references','special','trade','workbench') {
         Copy-Item -LiteralPath "$pob\data\$file.json" -Destination "$runtime\data"
     }
     '{"type":"module"}' | Set-Content -LiteralPath "$runtime\package.json" -Encoding Ascii

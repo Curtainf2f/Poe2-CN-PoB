@@ -8,12 +8,12 @@ import {compareDamage,damagePreview} from './assessment'
 import {SkillConditions} from './SkillConditions'
 import {areaChange,areaText,outputGain,percent} from './output'
 import {useRating} from './GlobalRating'
-import {canReserve,conflict,detach,isMulti,link,reservation,skillRequirements,skills,socketed,supports,
+import {canReserve,conflict,detach,countLimit,isMulti,link,skillRequirements,skills,socketed,supports,
   type Skill,type Support,type Link,type Loadout} from './gems'
 import {character,displayMovement,round} from './character'
 import {HitCard} from './SkillData'
 import {unmodelled} from './totals'
-import {effectiveLevel,partsOf} from './mechanics'
+import {effectiveLevel,minionAttack,partsOf} from './mechanics'
 import {previewHit} from './damage'
 import {effects,supportValues} from './reference'
 import type {Library} from './plans'
@@ -88,7 +88,7 @@ function Finder({current,addSkill,connect,pick,toggle}:{current?:Link,addSkill:(
 }
 function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,connect:()=>void}){
   const profile=skillProfile(g,origin,useContext(Scenario).c)
-  const s=skills.get(g.id)!,r=reservation(g),level=g.level-1,req=s.req[level]
+  const s=skills.get(g.id)!,r=profile.reservations.get(g)!,level=g.level-1,req=s.req[level]
   return <section className="skillEditor">
     <nav><GemIcon gem={s}/><h2>{s.name}</h2><label><input type="checkbox" checked={g.enabled}
       onChange={e=>set({...g,enabled:e.target.checked})}/>启用</label><button className="loss" onClick={remove}>移除技能</button></nav>
@@ -102,7 +102,13 @@ function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,se
       {canReserve(g)&&origin!==profile&&<small>武器组 {weaponLabel(profile.loadout.mode)} 剩余精魂 {profile.spirit.left} / {profile.spiritTotal}</small>}
       <div className="line"><NumberBox label="宝石等级" min={s.tier} max={20} value={g.level} change={level=>set({...g,level})}/>
         <NumberBox label="品质 %" max={20} value={g.quality} change={quality=>set({...g,quality})}/>
-        {isMulti(s)&&<NumberBox label="数量" min={1} max={99} value={g.count} change={count=>set({...g,count})}/>}</div>
+        {isMulti(s)&&<label><input type="checkbox" checked={r.auto} disabled={g.override!==undefined}
+          onChange={e=>set({...g,autoCount:e.target.checked})}/>按精魂自动计算数量</label>}
+        {r.auto?<strong>自动 {r.total===null?'待核对':r.count+' 个'}</strong>:
+          countLimit(s)>1&&<NumberBox label="数量" min={1} max={countLimit(s)} value={g.count}
+            change={count=>set({...g,count,...(isMulti(s)?{autoCount:false}:{})})}/>}</div>
+      {r.auto&&<small>先扣除其他固定保留，再按技能组顺序分配剩余精魂。{r.total===null?'请先核对保留未知的技能组。':''}</small>}
+      {minionAttack(g.id)&&<small>按持续在场并攻击的数量估算。{g.id==='RaiseZombiePlayer'?'普通魔卫最多 10 个，未计强化和补召耗时。':'按单目标炸弹命中估算，未计指令引爆。'}</small>}
       <small><span className={req>profile.loadout.level?'loss':''}>需求等级 {req||1}</span>
         {skillRequirements(s,g.level).map(({name,value})=><span key={name}
           className={value>row(profile,name)?'loss':''}> · {name} {value}</span>)}
@@ -112,10 +118,11 @@ function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,se
     <SkillConditions g={g} p={profile}/>
     {canReserve(g)&&<div className="reserveBox">
       <div className="line"><h2>精魂 {r.total??'待核对'}{!g.enabled?' · 未计入':''}</h2>
-      <label><input type="checkbox" checked={g.override!==undefined} onChange={e=>set({...g,override:e.target.checked?r.estimate??0:undefined})}/>手填整组</label></div>
+      <label><input type="checkbox" checked={g.override!==undefined} onChange={e=>set({...g,
+        ...(r.auto?{autoCount:false,count:Math.max(1,r.count)}:{}),override:e.target.checked?r.estimate??0:undefined})}/>手填整组</label></div>
       {g.override!==undefined&&<NumberBox label="实际保留" value={g.override} max={99999} change={override=>set({...g,override})}/>}
       <small>{r.each===null?'需要核对嵌入技能和实际保留，可手填整组精魂。':
-        '（基础 '+(r.base??0)+' + 辅助 '+r.extra+'）× '+r.multiplier+' ÷ '+(100+r.efficiency)+'% ≈ '+r.each+(g.count>1?'，共 '+g.count+' 个':'')}</small>
+        '（基础 '+(r.base??0)+' + 辅助 '+r.extra+'）× '+r.multiplier+' ÷ '+(100+r.efficiency)+'% ≈ '+r.each+(isMulti(s)?' / 个，共 '+r.count+' 个':'')}</small>
     </div>}
     <nav><h2>辅助宝石</h2><small>{g.supports.length} / 5</small>
       <button onClick={connect} disabled={g.supports.length===5}>＋ 连接</button></nav>
@@ -143,13 +150,16 @@ function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null
   const delta=peer?.dps!=null&&dps!=null?round(dps-peer.dps):null
   const groups=profile.loadout.groups
   const parts=active?partsOf(active.g.id):[]
+  const minions=current.rotation?.minions??active?.sim.minions??[]
+  const minionDps=minions.reduce((sum,s)=>sum+s.dps,0)
   const mode=active?[skills.get(active.g.id)?.name,parts.length>1&&parts[active.selected]?.name].filter(Boolean).join(' · '):
     combo.enabled?'技能连招':'单技能'
   return <section className="damagePreview">
     <div className="damageOverview">
       <div><h2>伤害预览 · {mode}</h2><small>{target.name} Lv.{target.level} · {c.distance} 米</small></div>
       {dps!=null?<div className="damageNumbers" aria-live="polite">
-        <div><small>首领综合秒伤</small><strong>{dps.toFixed(2)}</strong></div>
+        <div><small>首领综合秒伤</small><strong>{dps.toFixed(2)}</strong>
+          {!!minions.length&&<small>角色 {round(dps-minionDps)} · 召唤物 {round(minionDps)}</small>}</div>
         <div><small>技能范围{peer?.area!=null?' · 对比 '+areaText(peer.area):''}</small><strong>{areaText(current.area)}</strong></div>
         {peer?.dps!=null&&delta!=null&&<div>
           <small>对比方案秒伤 {round(peer.dps)}</small>
@@ -284,18 +294,22 @@ export function SkillPlanner({library,update,panel,initialGroup=0}:Props){
       <select aria-label="面板武器组" value={plan.mode} onChange={e=>update({...plan,mode:+e.target.value as 1|2})}>
         <option value={1}>武器组 Ⅰ</option><option value={2}>武器组 Ⅱ</option>
       </select>
-      <NumberBox label="精魂总量" value={plan.spirit} max={99999} change={spirit=>update({...plan,spirit})}/>
+      <NumberBox label="手动指定精魂" value={plan.spirit||undefined} max={99999} change={spirit=>update({...plan,spirit})}/>
+      {plan.spirit>0&&<button type="button" onClick={()=>update({...plan,spirit:0})}>恢复自动计算（{profile.autoSpirit}）</button>}
       <SpiritBar profile={profile}/>
       {scenario.notice&&(!panel||!scenario.combo.enabled)&&<em role="status">{scenario.notice}</em>}
-      <small>剧情精魂 +{profile.storySpirit} · 装备 +{profile.equipment.bonuses.get('精魂')??0} · {plan.spirit?'已按总量计算，不重复叠加':'总量填 0 时采用剧情与装备精魂'}</small>
+      <small>剧情精魂 +{profile.storySpirit} · 装备 +{profile.equipment.bonuses.get('精魂')??0} · 自动总量 {profile.autoSpirit}
+        {plan.spirit>0&&<strong className={plan.spirit<profile.autoSpirit?'loss':undefined}> · 已手动指定 {plan.spirit}，不随剧情和装备更新</strong>}
+      </small>
     </section>
     {panel?<Panel library={library} profile={profile}/>:<div className="skillGrid">
       <section className="groupList"><nav><h2>技能组 · {groups.length}</h2><button onClick={()=>toggle(true)}>＋ 添加</button></nav>
         {!groups.length&&<footer>从宝石库添加技能。可按中文、英文、武器和标签搜索。</footer>}
         {groups.map((entry,i)=>{
-          const s=skills.get(entry.id)!,r=reservation(entry)
+          const s=skills.get(entry.id)!
           const choice=entry===scenario.group?scenario.choice:0
           const cast=skillProfile(entry,profile,scenario.c)
+          const r=cast.reservations.get(entry)!
           const hit=previewHit(entry,cast,choice)
           const level=hit?.level??effectiveLevel(entry,cast.skillStats)
           const summary=hit?.reason===null&&!hit.triggered?
@@ -304,7 +318,7 @@ export function SkillPlanner({library,update,panel,initialGroup=0}:Props){
             <GemIcon gem={s}/><span>{s.name}<small>等级 {level}{entry.level!==level&&'（宝石 '+entry.level+'）'} · 辅助 {entry.supports.length}
             {entry.weaponSet&&' · 仅 '+weaponLabel(entry.weaponSet)}
             {!entry.enabled?' · 已停用':canReserve(entry)?' · 精魂 '+(r.total??'待定'):''}</small>
-            {entry.enabled&&summary&&<small className="skillSummary">{summary}</small>}</span>
+            {entry.enabled&&summary&&<small className="skillSummary">{minionAttack(entry.id)&&(r.auto?'自动 ':'')+r.count+' 个 · 每个'}{summary}</small>}</span>
           </button>
         })}
       </section>

@@ -1,4 +1,5 @@
 import snapshot from '../data/gems.json' with {type:'json'}
+import summons from '../data/minions.json' with {type:'json'}
 
 type Gem={id:string,name:string,en:string,path:string,color:number,tier:number,tags:string[]}
 export type Skill=Gem&{support?:false,types:string[],minions:string[],time:number,weapon:string,req:number[],attributes:[number,number,number],
@@ -15,7 +16,7 @@ export function skillRequirements(s:Skill,level:number){
 }
 export type Support=Gem&{support:true,need:string[],ban:string[],add:string[],ignore:boolean,family:string[],
   reserve:number,extra:number,cost:number,spell?:{speed:number,speedMore:number,damageMore:number,noCrit:boolean}}
-export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,supports:string[],override?:number,weaponSet?:1|2}
+export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,autoCount?:boolean,supports:string[],override?:number,weaponSet?:1|2}
 export type Loadout={version:string,spirit:number,level:number,mode:1|2,groups:Link[]}
 const gems=snapshot.gems as unknown as (Skill|Support)[]
 export const skills=new Map(gems.filter((g):g is Skill=>!g.support).map(g=>[g.id,g]))
@@ -23,6 +24,7 @@ export const supports=new Map(gems.filter((g):g is Support=>!!g.support).map(g=>
 export const emptyLoadout=():Loadout=>({version:snapshot.version,spirit:0,level:1,mode:1,groups:[]})
 export const link=(skill:Skill):Link=>({id:skill.id,level:skill.tier,quality:0,enabled:true,count:1,supports:[]})
 export const isMulti=(skill:Skill)=>skill.types.includes('MultipleReservation')
+export const countLimit=(skill:Skill)=>skill.id==='RaiseZombiePlayer'?10:isMulti(skill)?99:1
 export const socketed=(group:Link)=>group.supports.map(id=>supports.get(id)!)
 export const canReserve=(g:Link)=>!!skills.get(g.id)?.types.includes('HasReservation')||socketed(g).some(s=>s.extra>0)
 export function matches(tokens:string[],types:Set<string>){
@@ -59,29 +61,49 @@ export function detach(g:Link,id:string){
   if(!canReserve(next)) delete next.override
   return next
 }
-export function reservation(g:Link){
+export function reservation(g:Link,level=g.level,bonusEfficiency=0){
   const skill=skills.get(g.id)!, links=socketed(g)
-  const base=skill.spirit?.[g.level-1]
+  const extraLevels:Record<string,number[]>=summons.spirit
+  const base=level>20&&skill.spirit?extraLevels[g.id]?.[level-21]:skill.spirit?.[level-1]
   const extra=links.reduce((total,s)=>total+s.extra,0)
   const multiplier=Math.floor(links.reduce((n,s)=>n*(1+s.reserve/100),1)*10000+1e-7)/10000
-  const efficiency=Math.trunc(skill.efficiency*g.quality)
+  const efficiency=Math.trunc(skill.efficiency*g.quality)+bonusEfficiency
   const each=base===undefined&&skill.types.includes('HasReservation')?null:
     Math.round(((base??0)+extra)*multiplier/(1+efficiency/100))
-  const estimate=each===null?null:each*g.count
+  const estimate=each===null?null:each*(isMulti(skill)?g.count:1)
   return {base,extra,multiplier,efficiency,each,estimate,total:g.override??estimate}
 }
 export const enabledIn=(g:Link,mode:1|2)=>g.enabled&&(!g.weaponSet||g.weaponSet===mode)
 
-export function ledger(plan:Loadout){
+// Keep the saved count as the manual setting. Only this weapon set's
+// effective reservations participate, and no allocation mutates the loadout.
+export function spiritBudget(plan:Loadout,reserve:(group:Link)=>ReturnType<typeof reservation>=reservation){
   let used=0,unknown=0
+  const reservations=new Map<Link,ReturnType<typeof reservation>&{auto:boolean,count:number}>()
+  const multi=plan.groups.filter(g=>enabledIn(g,plan.mode)&&isMulti(skills.get(g.id)!))
   for(const group of plan.groups){
-    if(!enabledIn(group,plan.mode)) continue
-    const value=reservation(group).total
-    if(value===null) unknown++
-    else used+=value
+    const r=reserve(group)
+    // Legacy imports stored 1 even if the share did not supply a count.
+    // Preserve explicit counts and mixed rosters unless the user opts in.
+    const auto=group.override===undefined&&isMulti(skills.get(group.id)!)&&
+      (group.autoCount??(group.count===1&&multi.length===1&&multi[0]===group))
+    reservations.set(group,{...r,auto,count:group.count})
+    if(!enabledIn(group,plan.mode))continue
+    if(r.total===null)unknown++
+    else if(!auto)used+=r.total
   }
-  return {used,unknown,left:plan.spirit-used}
+  // Fixed reservations have priority regardless of their position. Multiple
+  // explicitly automatic groups draw from the remaining pool in list order.
+  for(const group of multi){
+    const r=reservations.get(group)!
+    if(!r.auto)continue
+    r.count=!unknown&&r.each&&r.each>0?Math.min(countLimit(skills.get(group.id)!),Math.max(0,Math.floor((plan.spirit-used)/r.each))):0
+    r.total=r.estimate=unknown||!r.each?null:r.count*r.each
+    used+=r.total??0
+  }
+  return {reservations,spirit:{used,unknown,left:plan.spirit-used}}
 }
+export const ledger=(plan:Loadout)=>spiritBudget(plan).spirit
 function invalid():never{throw new Error('技能组合或数据版本不兼容')}
 const int=(n:number,lo:number,hi:number)=>Number.isInteger(n)&&n>=lo&&n<=hi
 export function readLoadout(data:Loadout):Loadout{
@@ -89,9 +111,13 @@ export function readLoadout(data:Loadout):Loadout{
      ![1,2].includes(data.mode)||!Array.isArray(data.groups)) invalid()
   const groups=data.groups.map(g=>{
     const skill=skills.get(g?.id)
-    if(!skill||!int(g.level,skill.tier,20)||!int(g.quality,0,20)||!int(g.count,1,isMulti(skill)?99:1)||
+    if(!skill||!int(g.level,skill.tier,20)||!int(g.quality,0,20)||!int(g.count,1,countLimit(skill))||
        typeof g.enabled!=='boolean'||!Array.isArray(g.supports)) invalid()
     const next:Link={id:g.id,level:g.level,quality:g.quality,count:g.count,enabled:g.enabled,supports:[]}
+    if(g.autoCount!==undefined){
+      if(!isMulti(skill)||typeof g.autoCount!=='boolean'||g.autoCount&&g.override!==undefined)invalid()
+      next.autoCount=g.autoCount
+    }
     if(g.weaponSet!==undefined){
       if(g.weaponSet!==1&&g.weaponSet!==2)invalid()
       next.weaponSet=g.weaponSet

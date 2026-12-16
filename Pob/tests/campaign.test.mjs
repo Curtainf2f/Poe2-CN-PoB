@@ -23,6 +23,20 @@ test('剧情固定值及提高、精魂总量优先、方案隔离和存档校�
   }
 })
 
+test('第三章地炼从固定精魂切回自动，凋零姿态与废料回收共保留 60',()=>{
+  const groups=['WitheringPresencePlayer','ScrapCollectorPlayer'].map(id=>({id,level:4,quality:0,count:1,enabled:true,supports:[]}))
+  const skills={...emptyLoadout(),level:40,spirit:30,groups}
+  const lib={items:[],active:0,plans:[{name:'地炼',gear:{},campaign:{stage:3,mist:1,bog:1},skills}]}
+  const fixed=character(lib)
+  assert.equal(fixed.autoSpirit,60)
+  assert.equal(fixed.spiritTotal,30)
+  skills.spirit=0
+  const auto=character(decode(encode(lib)))
+  assert.equal(auto.spiritTotal,60)
+  assert.equal(auto.spirit.used,60)
+  assert.equal(auto.spirit.left,0)
+})
+
 test('逐章扣三元素抗性，保留奖励、负值及混沌抗性，旧方案不扣',()=>{
   const campaign={beira:1,vorana:1}
   const lib={items:[],active:0,plans:[{name:'当前',gear:{},campaign},{name:'旧',gear:{}}]}

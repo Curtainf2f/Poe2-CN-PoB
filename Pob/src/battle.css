@@ -1,4 +1,7 @@
 .battleBox{margin:16px 0 8px;padding:13px 14px 15px;background:#131f27;border:1px solid #355361;border-radius:8px;font-size:14px}
+.minionSummary{display:grid;gap:4px;padding:10px 12px;margin:8px 0;background:#10191c;border-left:2px solid #71bdb2;line-height:1.5}
+.minionSummary strong{font-size:14px;color:#b1e1d5}
+.minionSummary small{display:block;font-variant-numeric:tabular-nums}
 .battleTitle,.battleActions,.battleFields label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .battleTitle b{color:#f4ddaf;font-size:16px}
 .battleTitle span,.battleBox small,.battleMetrics{color:#a6beca;font-size:12px;line-height:1.6}

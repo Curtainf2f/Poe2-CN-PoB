@@ -3,6 +3,7 @@ import {defaultCombo,readCombo,type Combo} from './comboSteps'
 import {captureFocus,restoreFocus,type Focus} from './encounter'
 import type {Plan} from './plans'
 import {battle} from './battle'
+import {minionAttack} from './mechanics'
 import {clamp,conditionRanges,normalizeNumber,defaults,enemy,equipped,ids,row,skillProfile,type Conditions,type Profile} from './battleRules'
 import {monsterKey,monsterSettings} from './monster'
 import {areaText} from './output'
@@ -18,6 +19,16 @@ const focusKey='pob.cn.skillFocus.1'
 const comboKey='pob.cn.combos.1'
 const battleKey='pob.cn.battle.1'
 const emptyGroups:Link[]=[]
+export function MinionSummary({total,rows}:{total:number,rows:ReturnType<typeof battle>['minions']}){
+  if(!rows.length)return null
+  const dps=rows.reduce((sum,s)=>sum+s.dps,0)
+  return <div className="minionSummary">
+    <strong>{total-dps>0.005&&'角色 '+round(total-dps)+' + '}召唤物 {round(dps)} 秒伤</strong>
+    {rows.map(s=><small key={s.group}>第 {s.group} 组 · {s.name} Lv.{s.level} × {s.count}　{round(s.dps)} 秒伤
+      {s.reason&&' · '+s.reason}{!!s.ignored.length&&' · 辅助未完整计入 '+s.ignored.join('、')}</small>)}
+    <small>假定持续在场。只计普通魔卫和焚焰使炸弹直击，未计补召、走位、指令引爆和召唤物异常伤害。</small>
+  </div>
+}
 function readSettings<T>(key:string):Record<string,T>{
   try{
     const obj=JSON.parse(localStorage.getItem(key)??'{}')
@@ -170,6 +181,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <div>首领秒伤<strong>{sim.total.toFixed(2)}</strong></div>
         <div>技能范围<strong>{areaText(sim.area)}</strong></div>
       </div>
+      <MinionSummary total={sim.total} rows={sim.minions}/>
       <small>按整套技能重复使用估算，含命中、抗性、护甲与异常状态。上方游戏面板仍按单次击中显示。</small>
       {sim.exposures.map(e=><small key={e.element}>{e.element}曝露辅助预计覆盖 {pct(e.uptime)}</small>)}
       {sim.swapTime>0&&<small>综合秒伤已计入起手换组耗时，以下分项按开始施放后的速率显示。</small>}
@@ -256,7 +268,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
       </details>}
     </>}
 
-    {flag&&(base?.hit.attack||bannerOnly)&&<details open={bannerOnly}>
+    {flag&&(!minionAttack(g.id)&&base?.hit.attack||bannerOnly)&&<details open={bannerOnly}>
       <summary>战旗覆盖与光环收益</summary>
       {c.simple?<Value label="固定战旗效果" v={active?'开启':'关闭'}/>:<>
       <Value label="每秒荣耀" v={flag.gain}/>

@@ -96,6 +96,10 @@ node Pob/pob.mjs help swap
 
 ## 对比时固定条件
 
+魔卫复苏和魔侍焚焰使按在场数量估算直击，`minions` 列出已计入总秒伤的分项。默认 `includeMinions=true`，选角色技能时合计角色和召唤物，选召唤技能时合计召唤物。要单看某组，在 `conditions` 传 `includeMinions:false` 并指定 `skill`。连招不需添加召唤物步骤。可选 `painOffering`、`danseMacabre` 和 `hits:SummonSkeletalArsonistsPlayer` 分别指定奉献全覆盖、额外献祭和每次命中主目标的平均炸弹数。献祭后数量减少时可改用手动模式。
+
+多重保留技能的 `skills[].count` 是当前配置的有效数量，另列 `autoCount`、`spiritEach`、`spiritTotal`。原始 `loadout.groups[].count` 保留手动值。试算提供 `count` 时默认固定数量，传 `autoCount:true` 则在扣除固定保留后按技能组顺序分配剩余精魂，不能同时指定整组 `override`。没有指定模式、只有一组启用的多重保留技能且数量为 1 时默认自动计算。
+
 存档范围为项目根目录、`saves/`、`Pob/` 和 `Pob/examples/` 直属的 JSON 文件，单文件最多 32 MiB。用 `list` 返回的 `file` 指定文件。根目录只有一份候选时可以省略。根目录没有候选时，默认选取 `saves/` 中唯一的存档。省略 `plan` 使用文件里的选中方案。方案、技能组、形态、装备和辅助编号从 1 开始。分页用 `offset` 和 `limit`，偏移量从 0 开始。文件变动后请重新核对装备编号。
 
 以下命令使用仓库自带的双持测试方案。换成个人存档时，请按 `list`、`build` 和 `items` 返回的文件名、技能名和装备编号调整参数。

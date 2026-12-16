@@ -196,6 +196,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
             <div>{rotation?<strong>连招秒伤　<Pair a={rotation.dps} b={result?.damage?.to}/></strong>:skill?<>{skills.get(skill.g.id)!.name} · 第 {skill.index+1} 组 · {partsOf(skill.g.id)[skill.selected]?.name??'默认'}
               <strong>　秒伤 <Pair a={skill.sim.total} b={result?.damage?.to}/></strong></>:'未配置可计算的输出技能'}
               {rating&&<>　<Delta value={rating.dps}/></>}
+              {!!skill?.sim.minions.length&&<small>其中召唤物秒伤 <Pair a={skill.sim.minionDps} b={result?.damage?.minions?.to}/></small>}
               <small>技能范围 {areaText(start.area)}{result?.damage&&<> → {areaText(result.damage.area.to)}　<Delta value={rating?.area}/></>}</small>
               <small>{start.area==null?o.area===100?'无范围数据，输出不计分':'无范围数据，仅按首领秒伤计分':
                 '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {p.loadout.mode===1?'Ⅰ':'Ⅱ'} · {target.name} Lv.{target.level} · {rotation?'完整循环均值':c.seconds+' 秒'}</small></div>

@@ -1,9 +1,9 @@
-import {at,combat,mechanics,partsOf,skillValue} from './mechanics.ts'
+import {at,combat,effectiveLevel,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import {skillRotation,type Stream} from './skillRotation.ts'
-import {hitChance,rollMean} from './damage.ts'
+import {hitChance,previewHit,rollMean} from './damage.ts'
 import {elements,type Element} from './affixes.ts'
 import {hitResistance,timeToKill} from './monster.ts'
-import type {Link} from './gems.ts'
+import {canReserve,enabledIn,skills,type Link} from './gems.ts'
 import {buffed,clamp,defaults,enemy,equipped,factor,flagStats,ids,mod,row,skillProfile,viperStrike,type Conditions,type Profile} from './battleRules.ts'
 
 type Target=ReturnType<typeof enemy>
@@ -19,6 +19,69 @@ export const brokenArmourBonus=(p:Profile)=>0.25*factor(mod(p,'护甲完全破�
 export function mitigatedPhysical(amount:number,armour:number,extra=0,cap=0.75){
   if(amount<=0)return 0
   return amount*(1-Math.min(cap,extra/100+armour/(armour+10*amount)))
+}
+
+type DamageTypes=Map<Element,{raw:number,direct:number,pens:Set<number>}>
+// Steady-state direct hits only. The count describes living attackers, not
+// summons cast per second. Never credit their hits to player recovery or procs.
+export function minionOutput(p:Profile,c:Conditions,target:Target,focus?:Link,byType?:DamageTypes,exposures:Exposure[]=[],amp=1){
+  const rows:{group:number,name:string,level:number,count:number,hits:number,dps:number,reason:string,ignored:string[]}[]=[]
+  const offering=c.painOffering&&equipped(p,'PainOfferingPlayer')
+  if(offering){
+    const level=effectiveLevel(offering,p.skillStats),set=mechanics[offering.id].sets[0]
+    const dance='SupportDanseMacabrePlayer'
+    const bonus=c.danseMacabre&&offering.supports.includes(dance)?
+      at(mechanics[dance].sets[0].stats['offering_spells_effect_+%_if_consumed_additional_skeleton'],1):0
+    const skillStats=new Map(p.skillStats)
+    for(const [key,stat] of [['召唤生物伤害%','pain_offering_damage_+%'],['召唤生物攻击速度%','pain_offering_attack_and_cast_speed_+%']]){
+      skillStats.set(key,mod(p,key)+Math.floor(skillValue(offering,set,level,stat)*factor(bonus)))
+    }
+    p={...p,skillStats}
+  }
+  let zombies=0
+  for(const [i,g] of p.loadout.groups.entries()){
+    if(!enabledIn(g,p.loadout.mode)||!minionAttack(g.id)||(!c.includeMinions&&g!==focus))continue
+    const hit=previewHit(g,p)
+    const reservation=p.reservations.get(g)!
+    const row={group:i+1,name:skills.get(g.id)!.name,level:effectiveLevel(g,p.skillStats),count:reservation.count,
+      hits:0,dps:0,reason:'',ignored:[] as string[]}
+    rows.push(row)
+    if(reservation.auto&&!row.count){
+      row.reason=reservation.total===null?'精魂保留待核对，未自动召唤':'剩余精魂不足以召唤 1 个'
+      continue
+    }
+    if(!hit||hit.reason!==null){row.reason=hit?.reason??'无法计算攻击';continue}
+    if(canReserve(g)&&p.spirit.left<0){row.reason='精魂不足，未计入';continue}
+    if(g.id==='RaiseZombiePlayer'){
+      const limit=at(mechanics[g.id].sets[0].stats.base_number_of_zombies_allowed,hit.level)
+      row.count=Math.min(g.count,Math.max(0,limit-zombies))
+      zombies+=row.count
+      if(row.count<g.count)row.reason='已按魔卫总上限截断'
+    }
+    const bombs=g.id==='SummonSkeletalArsonistsPlayer'
+    const projectiles=bombs?1+g.supports.reduce((n,id)=>n+at(mechanics[id].sets[0].stats.number_of_additional_projectiles,1),0):1
+    const overlap=clamp(c[`hits:${g.id}`]??1,1,projectiles)
+    row.hits=hit.panelRate*row.count*overlap
+    row.ignored=hit.ignored
+    const hand=hit.hands[0],crit=hand.crit/100,critical=factor(hand.criticalBonus)
+    for(const range of hand.ranges){
+      const el=range.element,base=rollMean(range),pen=hand.penetration[el]
+      const raw=base*(1-crit+crit*critical)
+      const damage=el==='物理'?
+        mitigatedPhysical(base,target.armour,c.extraPhysical)*(1-crit)+mitigatedPhysical(base*critical,target.armour,c.extraPhysical)*crit:
+        raw*factor(-effectiveResist(target,el,pen,exposures))
+      const direct=damage*factor(-c.lessDamage)*(amp+(c.broken&&el==='物理'?brokenArmourBonus(p):0))*row.hits
+      row.dps+=direct
+      if(byType&&row.hits){
+        const b=byType.get(el)??{raw:0,direct:0,pens:new Set<number>()}
+        b.raw+=raw*row.hits
+        b.direct+=direct
+        b.pens.add(pen)
+        byType.set(el,b)
+      }
+    }
+  }
+  return rows
 }
 
 export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Target,blind:number,exposures:Exposure[]=[],electrocuted=0){
@@ -232,7 +295,7 @@ function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMa
   const stun=sum(s=>(s.stun*amp+s.physicalStun*broken)*s.landed)
   const freeze=sum(s=>s.freeze*s.landed)*amp
   // Increased physical hit damage taken from a full break is additive with shock.
-  const byType=new Map<Element,{raw:number,direct:number,pens:Set<number>}>()
+  const byType:DamageTypes=new Map()
   const sources=lines.map(s=>{
     let damage=0
     for(const [el,v] of s.byType){
@@ -249,8 +312,10 @@ function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMa
     const recovery=hitRecovery(p,target.level,s.hand,(s.byType.get('物理')?.dealt??0)*(amp+broken)*s.parryBonus,damage*s.parryBonus)
     return {...s,...recovery,direct,pack:direct+damage*(s.packHits-s.landed)}
   })
-  const direct=sources.reduce((n,s)=>n+s.direct,0)
-  const packDirect=sources.reduce((n,s)=>n+s.pack,0)
+  const minions=minionOutput(p,c,target,g,byType,exposures,amp)
+  const minionDps=minions.reduce((n,s)=>n+s.dps,0)
+  const direct=sources.reduce((n,s)=>n+s.direct,minionDps)
+  const packDirect=sources.reduce((n,s)=>n+s.pack,minionDps)
   const applied=sources.reduce((n,s)=>n+s.corrupted*s.direct,0)
   const eligible=sources.reduce((n,s)=>n+(s.corrupted?0:s.direct),0)+ignite+bleed+poison
   const corrupted=target.shield?0:Math.min(applied,eligible,target.life/2/c.seconds)
@@ -285,7 +350,8 @@ function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMa
     b.pack+=s.pack
     breakdown.set(s.name,b)
   }
-  return {hit,target,use,details,range:prepared.range,breakdown,byType,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
+  for(const s of minions)breakdown.set('第 '+s.group+' 组 · '+s.name+' ×'+s.count,{hits:s.hits,damage:s.dps,pack:s.dps})
+  return {hit,target,use,details,range:prepared.range,breakdown,byType,minions,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
     shockSeconds:lines[0]?.shockSeconds??combat.shockSeconds,bleedSeconds:lines[0]?.bleedSeconds??combat.bleedSeconds,
     electrocuted,buildup,shock,shockEffect,shockChance:landed?sum(s=>s.landed*s.shock)/landed:0,flammable,igniteChance,ignite,bleed,poison,
     stun,freeze,primed,blind,life,lifeOnHit,lifeOnKill,lifePulse,lifeLeech,manaLeech,manaOnHit,corrupted,packDirect,direct,total,
@@ -306,10 +372,12 @@ export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
   const flag=banner?flagStats(banner,p,c,landed):undefined
   const available=!!banner&&banner.enabled&&p.spirit.left>=0
   const active=available&&flag?(c.banner===2?1:c.banner===1?flag.coverage:0):0
-  const boosted=base&&flag&&available&&base.hit.attack?rotation(g,buffed(p,c,flag),c,selection):undefined
+  const boosted=base&&flag&&available&&base.hit.attack&&!minionAttack(g.id)?rotation(g,buffed(p,c,flag),c,selection):undefined
   const phase=boosted??base
   const weighted=(read:(r:NonNullable<typeof base>)=>number)=>base&&phase?(read(base)*(1-active)+read(phase)*active)*uptime:0
   const total=weighted(r=>r.total)
+  const minions=base?.minions.map((s,i)=>({...s,dps:weighted(r=>r.minions[i].dps),hits:weighted(r=>r.minions[i].hits)}))??[]
+  const minionDps=minions.reduce((n,s)=>n+s.dps,0)
   const gain=base&&phase?(phase.total-base.total)*uptime:0
   const byType=elements.map(element=>({element,raw:weighted(r=>r.byType.get(element)?.raw??0),
     direct:weighted(r=>r.byType.get(element)?.direct??0),pens:[...base?.byType.get(element)?.pens??[]]})).filter(r=>r.raw>0)
@@ -320,5 +388,5 @@ export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
   const attempts=weighted(r=>r.attempts)
   const exposures=base?.exposures.map(e=>({...e,uptime:weighted(r=>r.exposures.find(other=>other.element===e.element)?.uptime??0)}))??[]
   return {base,boosted,flag,mode,swapTime,active,total,gain,available,byType,bleed,ignite,poison,corrupted:weighted(r=>r.corrupted),ttk,area:base?.range?.scale??null,
-    exposures,accuracy:attempts?weighted(r=>r.landed)/attempts:0}
+    exposures,minions,minionDps,accuracy:attempts?weighted(r=>r.landed)/attempts:minionDps?1:0}
 }

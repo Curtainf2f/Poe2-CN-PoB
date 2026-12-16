@@ -4,7 +4,7 @@ import {flagStats,ids,rageBonus,rageCap,skillProfile,type Conditions,type Profil
 import {canReserve,skills,type Link} from './gems'
 import {round} from './character'
 import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
-import {partsOf} from './mechanics'
+import {at,mechanics,minionAttack,partsOf} from './mechanics'
 import {passiveAdjustment,resolve} from './passives'
 import {automaticKey,blindImmune,normalizePassiveOptions,passiveLabels,passiveValue,type PassiveEffect,type PassiveKey} from './passiveConditions'
 import './conditions.css'
@@ -24,6 +24,22 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
   const steps=combo.enabled?combo.steps.flatMap((step,i)=>
     step.enabled&&step.skill?.id===id&&resolveStep(p.loadout.groups,step).group===g?[i]:[]):[]
   const patch=(update:Partial<Conditions>)=>change({...c,...update})
+  if(minionAttack(id)){
+    const r=p.reservations.get(g)!
+    const bombs=id==='SummonSkeletalArsonistsPlayer'
+    const max=1+g.supports.reduce((n,key)=>n+at(mechanics[key].sets[0].stats.number_of_additional_projectiles,1),0)
+    return <div className="skillCondition">
+      <div className="skillOption"><span>{name} × {r.count}</span><small>{r.auto&&'精魂自动 · '}{bombs?'炸弹直击':'普通魔卫'}</small></div>
+      {bombs&&max>1&&<div className="skillFields"><NumberField k={`hits:${id}`} title="每次命中主目标的炸弹数" min={1} max={max} step={0.1}/></div>}
+      {canReserve(g)&&p.spirit.left<0&&<small className="loss">精魂不足，未计入输出。</small>}
+    </div>
+  }
+  if(id==='PainOfferingPlayer')return <div className="skillCondition">
+    <Switch label="苦痛奉献光环" on={c.painOffering} toggle={painOffering=>patch({painOffering})}/>
+    {c.painOffering&&g.supports.includes('SupportDanseMacabrePlayer')&&<Switch label="死亡之舞已额外消耗魔侍"
+      on={c.danseMacabre} toggle={danseMacabre=>patch({danseMacabre})}/>}
+    <small>开启后按全程覆盖估算。请将参战数量设为献祭后实际攻击的数量。</small>
+  </div>
   const flag=id===ids.banner?flagStats(g,p,c,0):null
   const attack=partsOf(id).some(part=>part.attack)
   const outside=combo.enabled&&!steps.length&&!utility(id)
@@ -175,6 +191,10 @@ export function CombatControls({p}:{p:Profile}){
         onClick={()=>change({...c,simple,banner:simple&&c.banner===1?2:c.banner})}>{simple?'简化':'详细'}</button>)}</div>
     </div>
     {groups.some(g=>utility(g.id))&&<small>{c.simple?'开启的战旗和威吓在所属武器组全程生效，不占出招时间。':'按战斗条件或连招步骤计算荣耀、放旗和战吼。'}</small>}
+    {groups.some(g=>minionAttack(g.id))&&<div className="skillCondition">
+      <Switch label="合计在场召唤物秒伤" on={c.includeMinions} toggle={includeMinions=>change({...c,includeMinions})}/>
+      <small>开启后把已启用的魔卫、焚焰使计入单技能或连招。选召唤技能看召唤物合计，关闭开关可单看该组。可在「技能」页切换自动数量或手填。</small>
+    </div>}
     <div className="skillCondition">
       <div className="skillOption">
         <Switch label="输出计入魔力限制" on={c.manaLimited} toggle={manaLimited=>change({...c,manaLimited})}/>

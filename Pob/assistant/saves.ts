@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 import {z} from 'zod'
 import {decode,type Library} from '../src/plans.ts'
 import {hash} from './snapshot.ts'
-import {skills,socketed,type Link} from '../src/gems.ts'
+import {isMulti,skills,socketed,type Link} from '../src/gems.ts'
 import {effectiveLevel,partsOf} from '../src/mechanics.ts'
 import {movementSkills} from '../src/rating.ts'
 import {active,counts,nodeText,resolve as passive} from '../src/passives.ts'
@@ -78,9 +78,10 @@ export function itemInfo(item:Item,id?:number){
   return {item:id==null?undefined:id+1,name:item.name,base:item.base,category:item.category,rarity:item.rarity,
     requiredLevel:item.requiredLevel,requirements:item.requirements,simulated:item.simulation?.status,locked:item.locked}
 }
-export function groupInfo(g:Link,index:number){
-  const s=skills.get(g.id)!
-  return {group:index+1,name:s.name,id:g.id,enabled:g.enabled,weaponSet:g.weaponSet,level:g.level,quality:g.quality,count:g.count,
+export function groupInfo(g:Link,index:number,p:ReturnType<typeof character>){
+  const s=skills.get(g.id)!,r=skillProfile(g,p).reservations.get(g)!
+  return {group:index+1,name:s.name,id:g.id,enabled:g.enabled,weaponSet:g.weaponSet,level:g.level,quality:g.quality,count:r.count,
+    ...(isMulti(s)?{autoCount:r.auto,spiritEach:r.each,spiritTotal:r.total}:{}),
     supports:socketed(g).map(s=>s.name),parts:partsOf(g.id).map(p=>p.name)}
 }
 export function stats(p:ReturnType<typeof character>){
@@ -111,7 +112,7 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
       if(i==null)return []
       const item=library.items[i]
       return [{slot,item:i+1,name:item.name,base:item.base}]
-    }),skills:p.loadout.groups.map((g,i)=>({...groupInfo(g,i),effectiveLevel:effectiveLevel(g,skillProfile(g,p).skillStats),
+    }),skills:p.loadout.groups.map((g,i)=>({...groupInfo(g,i,p),effectiveLevel:effectiveLevel(g,skillProfile(g,p).skillStats),
       movementKey:movement.find(s=>s.index===i)?.key})),points:{...counts(r),budget:r.budget},
     gearIssues:requirements.issues,attributeGaps:plan.skills?requirements.gaps:null,
     passives:passives?r.ids.map(id=>{

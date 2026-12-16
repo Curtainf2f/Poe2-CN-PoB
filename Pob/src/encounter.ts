@@ -3,13 +3,14 @@ import {previewHit} from './damage.ts'
 import {weaponLabel} from './equipment.ts'
 import {ids,type Conditions,type Profile} from './battleRules.ts'
 import type {Link} from './gems.ts'
-import {partsOf} from './mechanics.ts'
+import {minionAttack,partsOf} from './mechanics.ts'
 
 // Store UI selection separately from the build. Skill IDs can repeat.
 export type Focus={id:string,index:number,choice:number,variants:string[]}
 // Preserve the saved signature for unbound groups, but distinguish I from II.
 const variants=(groups:Link[],id:string)=>groups.filter(g=>g.id===id).map(g=>
-  JSON.stringify([g.level,g.quality,g.supports,g.count,g.enabled,g.override,...(g.weaponSet?[g.weaponSet]:[])]))
+  JSON.stringify([g.level,g.quality,g.supports,g.count,g.enabled,g.override,...(g.weaponSet?[g.weaponSet]:[]),
+    ...(g.autoCount===undefined?[]:[g.autoCount])]))
 export function captureFocus(groups:Link[],g:Link,choice:number):Focus{
   return {id:g.id,index:groups.indexOf(g),choice,variants:variants(groups,g.id)}
 }
@@ -42,7 +43,7 @@ export function encounter(p:Profile,c:Conditions,group?:Link,choice=0){
     const hit=previewHit(group,p,choice)
     if(hit?.attack&&hit.reason)return {results,active:undefined,notice:'武器组 '+weaponLabel(group.weaponSet??p.loadout.mode)+' · '+hit.reason}
   }
-  const active=match??results[0]
+  const active=match??results.find(r=>!minionAttack(r.g.id))??results[0]
   const notice=group&&active&&(active.g!==group||active.selected!==choice)?
     '已选技能或形态没有可用循环，当前显示可计算的默认结果。':''
   return {results,active,notice}

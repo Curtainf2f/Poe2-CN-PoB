@@ -9,7 +9,7 @@ import {areaChange} from '../src/output.ts'
 import {captureFocus,restoreFocus} from '../src/encounter.ts'
 import {readCombo,utility} from '../src/comboSteps.ts'
 import {character,round} from '../src/character.ts'
-import {emptyLoadout,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
+import {emptyLoadout,isMulti,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
 import {editTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
 import {readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
@@ -26,6 +26,7 @@ const integer=z.int().nonnegative()
 const group=z.strictObject({
   skill:name.describe('主动或精魂技能名称、英文名或 ID'),level:z.int().min(1).max(20).optional(),
   quality:integer.max(20).optional(),count:z.int().positive().optional(),enabled:z.boolean().optional(),
+  autoCount:z.boolean().optional().describe('多重保留召唤物按剩余精魂计算，指定 count 时默认手动'),
   weaponSet:z.union([z.literal(1),z.literal(2)]).optional().describe('限定技能使用的武器组，施放时自动切换。省略则两组均可'),
   supports:z.array(name).max(5).optional(),override:integer.optional().describe('手动精魂保留')
 })
@@ -90,8 +91,11 @@ function candidate(opened:Opened,args:Args){
     Object.assign(plan,editTree(plan,mode,next))
   }
   const s=plan.skills??emptyLoadout()
-  const groups=args.groups?.map(({skill,supports:ids,...values})=>({...link(gem(skills,skill)),...values,
-    supports:(ids??[]).map(v=>gem(supports,v).id)}))??structuredClone(s.groups)
+  const groups=args.groups?.map(({skill,supports:ids,...values})=>{
+    const main=gem(skills,skill)
+    return {...link(main),...values,...(isMulti(main)&&values.count!==undefined&&values.autoCount===undefined?{autoCount:false}:{}),
+      supports:(ids??[]).map(v=>gem(supports,v).id)}
+  })??structuredClone(s.groups)
   for(const [key,values] of Object.entries(args.links??{})){
     if(!/^[1-9]\d*$/.test(key)||!groups[+key-1])throw Error('无效技能组 '+key)
     groups[+key-1].supports=values.map(v=>gem(supports,v).id)

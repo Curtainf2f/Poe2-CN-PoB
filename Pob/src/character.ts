@@ -1,11 +1,11 @@
 import {campaignBonus,elementalResists} from './campaign.ts'
 import type {Library} from './plans.ts'
 import {gearFor,weapons,type Item} from './equipment.ts'
-import {combat} from './mechanics.ts'
+import {combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
 import {treeFor} from './weaponTrees.ts'
 import {attributes,bondedActive,bonuses,profession} from './passives.ts'
-import {emptyLoadout,ledger} from './gems.ts'
+import {emptyLoadout,spiritBudget} from './gems.ts'
 
 export const round=(v:number)=>Math.round(v*100)/100
 export function resistanceCap(p:{skillStats:Map<string,number>},type:string){
@@ -88,7 +88,8 @@ function computeCharacter(library:Library,index:number,mode:1|2){
   skillStats.set('攻击速度%',get('攻击速度%')+gearBonus('攻击速度%')+gear.attack_speed_increased)
   const campaign=campaignBonus(plan.campaign)
   const storySpirit=campaign.mods['精魂']??0
-  const spiritTotal=skillStats.get('无精魂')?0:loadout.spirit||Math.max(0,Math.floor((storySpirit+gearBonus('精魂'))*(1+gearBonus('精魂%')/100)))
+  const autoSpirit=skillStats.get('无精魂')?0:Math.max(0,Math.floor((storySpirit+gearBonus('精魂'))*(1+gearBonus('精魂%')/100)))
+  const spiritTotal=skillStats.get('无精魂')?0:loadout.spirit||autoSpirit
   const rows:Row[]=[]
   function add(name:string,base:number,equipment:number,percent=false){
     const flat=get(name+(percent?'%':'')),inc=percent?0:get(name+'%')+gearBonus(name+'%')
@@ -143,7 +144,8 @@ function computeCharacter(library:Library,index:number,mode:1|2){
   const {regen,pulseLife}=lifeRecovery(equipment,skillStats,byName('生命上限'))
   const weapon=hands.main
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
-  return {role,asc,rows,hands,gear:worn,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,spiritTotal,spirit:ledger({...loadout,spirit:spiritTotal}),route,
+  const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats))
+  return {role,asc,rows,hands,gear:worn,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

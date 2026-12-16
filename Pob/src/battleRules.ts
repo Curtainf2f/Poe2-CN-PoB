@@ -15,6 +15,7 @@ const baseConditions={
   ...monsterDefaults,grade:3,seconds:10,rounds:10,swapSeconds:0,stance:0,hold:false,frenzy:false,parry:false,primed:false,
   blades:3,overlap:1,charged:0,projectiles:1,disks:1,contact:100,driver:1,skipCooldown:false,
   simple:true,rageEnabled:false,rage:30,berserk:false,empowered:0,dashInterval:0,
+  includeMinions:true,painOffering:false,danseMacabre:false,
   intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,coldInterval:0,lightningInterval:0,freezeInterval:0,extraMana:0,
   ...passiveDefaults
 }

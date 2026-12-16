@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 class Launcher {
@@ -43,9 +44,11 @@ class Launcher {
     int port = 18742;
     string Url { get { return "http://127.0.0.1:" + port + "/"; } }
     bool Ready() {
-        var req = WebRequest.Create(Url+"health");
+        var req = WebRequest.CreateHttp(Url+"health");
         req.Proxy = null;
         req.Timeout = 500;
+        req.ReadWriteTimeout = 500;
+        req.AllowAutoRedirect = false;
         try {
             using (var res = req.GetResponse())
             using (var reader = new StreamReader(res.GetResponseStream()))
@@ -115,15 +118,15 @@ class Launcher {
         server = null;
         tray.Text = "装备解析器 · 服务已停止";
     }
-    void StartServer() {
+    async Task StartServer(bool interactive) {
         if (server != null) {
             if (!server.HasExited) {
-                if (Ready()) return;
+                if (await Task.Run((Func<bool>)Ready).ConfigureAwait(interactive)) return;
                 throw new Exception("服务没有响应，请右键托盘图标重启服务。");
             }
             StopServer();
         }
-        if (Ready()) {
+        if (await Task.Run((Func<bool>)Ready).ConfigureAwait(interactive)) {
             Status("正在使用外部服务", false);
             return;
         }
@@ -160,13 +163,16 @@ class Launcher {
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
             Log("启动服务 PID " + child.Id + "，运行环境 " + node);
-            for (int i=0; i<80 && !child.HasExited; i++) {
-                if (Ready() && !child.HasExited) {
+            var elapsed = Stopwatch.StartNew();
+            while (elapsed.ElapsedMilliseconds < 30000 && !child.HasExited) {
+                if (await Task.Run((Func<bool>)Ready).ConfigureAwait(interactive) && !child.HasExited) {
                     Status("服务运行中", false);
                     return;
                 }
-                Thread.Sleep(100);
+                await Task.Delay(150).ConfigureAwait(interactive);
             }
+            if (child.HasExited)
+                throw new Exception("本机服务已退出，退出码 0x" + child.ExitCode.ToString("X8") + "。请查看日志。");
             throw new Exception(portable ? "服务启动失败，请检查解压是否完整、端口 18742 是否被占用，或查看托盘日志。"
                 : "服务启动失败，请查看托盘日志，检查 Node.js 24、项目依赖和端口 18742。");
         } catch {
@@ -180,52 +186,104 @@ class Launcher {
         if (testPort < 1024 || testPort > 65535 || testPort == 18742) return 1;
         var check = new Launcher { port = testPort };
         try {
-            check.StartServer();
+            check.StartServer(false).GetAwaiter().GetResult();
             if (check.server == null) return 1;
             using (var output = Console.OpenStandardOutput()) output.WriteByte(1);
             Console.OpenStandardInput().ReadByte();
             return 0;
         } finally { check.StopServer(); }
     }
-    void Open() {
-        StartServer();
-        Process.Start(Url);
-    }
-    void Restart() {
-        if (server == null && Ready())
-            throw new Exception("当前服务由其他程序启动，请先关闭外部服务，再重启。");
-        StopServer();
-        StartServer();
-        if (server != null) Status("服务已重启", true);
+    bool busy;
+    readonly Form window = new Form { Text = "装备解析器", ClientSize = new Size(440, 152),
+        StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+        MaximizeBox = false };
+    readonly Label message = new Label { Left = 16, Top = 16, Width = 408, Height = 50 };
+    readonly TextBox address = new TextBox { Left = 16, Top = 68, Width = 408, ReadOnly = true };
+    readonly Button launch = new Button { Left = 220, Top = 108, Width = 100, Height = 28, Text = "打开网页" };
+    readonly System.Windows.Forms.Timer hide = new System.Windows.Forms.Timer { Interval = 12000 };
+    void ViewLog() { Process.Start("notepad.exe", "\"" + LogPath + "\""); }
+    async void Open(bool show, bool restart) {
+        if (show) { window.Show(); window.Activate(); }
+        if (busy) return;
+        busy = true;
+        hide.Stop();
+        launch.Enabled = false;
+        address.Text = "";
+        message.Text = "正在启动本机服务，请稍候…";
+        bool ready = false;
+        try {
+            if (restart) {
+                if (server == null && Ready())
+                    throw new Exception("当前服务由其他程序启动，请先关闭外部服务，再重启。");
+                StopServer();
+            }
+            await StartServer(true);
+            ready = true;
+            address.Text = Url;
+            message.Text = "服务已启动。若浏览器没有打开，请复制下方地址到浏览器。\r\n关闭此窗口后，服务仍在系统托盘运行。";
+            if (show) {
+                Log("请求默认浏览器打开 " + Url);
+                Process.Start(new ProcessStartInfo(Url) { UseShellExecute = true });
+            } else if (restart) Status("服务已重启", true);
+            hide.Start();
+        } catch (Exception ex) {
+            Log(ex.ToString());
+            message.Text = ready ? "服务已启动，但无法打开默认浏览器。请复制下方地址到浏览器。"
+                : "启动失败：" + ex.Message;
+            window.Show();
+            window.Activate();
+        } finally {
+            launch.Text = ready ? "打开网页" : "重新启动";
+            launch.Enabled = true;
+            busy = false;
+        }
     }
     void MainLoop(EventWaitHandle open, bool show) {
         using (var icon = GearIcon())
         using (tray)
         using (menu)
         using (var timer = new System.Windows.Forms.Timer { Interval = 500 }) {
-            menu.Items.Add("打开解析器", null, (s,e) => Run(Open));
-            menu.Items.Add("查看日志", null, (s,e) => Run(() => Process.Start("notepad.exe", "\"" + LogPath + "\"")));
-            menu.Items.Add("重启服务", null, (s,e) => Run(Restart));
+            var logs = new Button { Left = 16, Top = 108, Width = 90, Height = 28, Text = "查看日志" };
+            var close = new Button { Left = 330, Top = 108, Width = 94, Height = 28, Text = "隐藏" };
+            window.Icon = icon;
+            window.Controls.AddRange(new Control[] { message, address, launch, logs, close });
+            window.FormClosing += (s,e) => {
+                if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; window.Hide(); }
+            };
+            hide.Tick += (s,e) => { hide.Stop(); window.Hide(); };
+            address.MouseDown += (s,e) => hide.Stop();
+            close.Click += (s,e) => window.Hide();
+            logs.Click += (s,e) => Run(ViewLog);
+            launch.Click += (s,e) => Open(true, false);
+            menu.Items.Add("打开解析器", null, (s,e) => Open(true, false));
+            menu.Items.Add("查看日志", null, (s,e) => Run(ViewLog));
+            menu.Items.Add("重启服务", null, (s,e) => Open(false, true));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("退出程序", null, (s,e) => Application.ExitThread());
             tray.ContextMenuStrip = menu;
             tray.Icon = icon;
-            tray.DoubleClick += (s,e) => Run(Open);
+            tray.DoubleClick += (s,e) => Open(true, false);
             tray.Visible = true;
             timer.Tick += (s,e) => {
-                if (server != null && server.HasExited) {
+                if (!busy && server != null && server.HasExited) {
+                    hide.Stop();
+                    address.Text = "";
+                    message.Text = "本机服务已退出，请查看日志或重新启动。";
+                    launch.Text = "重新启动";
                     StopServer();
                     Status("服务已退出，请右键重启", true);
                 }
-                if (open.WaitOne(0)) Run(Open);
+                if (open.WaitOne(0)) Open(true, false);
             };
             try {
                 Log("托盘启动");
-                if (show) Run(Open); else Run(StartServer);
+                Open(show, false);
                 timer.Start();
                 Application.Run();
             } finally {
                 tray.Visible = false;
+                hide.Dispose();
+                window.Dispose();
                 StopServer();
                 Log("托盘退出");
             }
@@ -236,6 +294,7 @@ class Launcher {
         try {
             if (args.Length == 1 && args[0] == "--watch-gear") return WatchGear();
             if (args.Length == 2 && args[0] == "--check-port") return CheckPackage(int.Parse(args[1]));
+            Log("进入启动器，PID " + Process.GetCurrentProcess().Id + "，目录 " + AppDomain.CurrentDomain.BaseDirectory);
             bool first;
             using (var open = new EventWaitHandle(false, EventResetMode.AutoReset,
                 @"Local\Poe2CN.Gear.Open.18742", out first)) {
@@ -243,7 +302,10 @@ class Launcher {
                     Application.EnableVisualStyles();
                     new Launcher().MainLoop(open, args.Length == 0);
                 }
-                else if (args.Length == 0) open.Set();
+                else if (args.Length == 0) {
+                    Log("已通知现有托盘进程打开网页");
+                    open.Set();
+                }
             }
             return 0;
         } catch (Exception ex) {

@@ -1,7 +1,7 @@
 import {clamp,ids,viperStrike} from './battleRules.ts'
 import {captureFocus,restoreFocus,type Focus} from './encounter.ts'
 import {skills,type Link} from './gems.ts'
-import {mechanics,partsOf} from './mechanics.ts'
+import {mechanics,minionAttack,partsOf} from './mechanics.ts'
 
 export const effects=['伤害总增','攻击速度提高','敌人承伤提高','护甲完全粉碎'] as const
 export type Effect=typeof effects[number]
@@ -14,7 +14,7 @@ export type Combo={enabled:boolean,steps:ComboStep[]}
 export const maxSteps=16
 export const utility=(id?:string)=>id===ids.banner||id===ids.cry
 export const channel=(id?:string)=>id===ids.sand||id===ids.blood
-export const selectable=(g:Link)=>g.enabled&&(utility(g.id)||partsOf(g.id).some(part=>!part.triggered))
+export const selectable=(g:Link)=>g.enabled&&!minionAttack(g.id)&&(utility(g.id)||partsOf(g.id).some(part=>!part.triggered))
 export const dagger={shroud:'ShroudPlayer',knives:'EtherealKnivesPlayer',blade:'BladeOfNightPlayer',
   assault:'ShadowAssaultPlayer',viper:viperStrike,edge:'JaggedEdgePlayer'}
 export const usesShroud=(steps:ComboStep[])=>steps.some(s=>s.enabled&&s.skill?.id===dagger.shroud)
@@ -57,7 +57,8 @@ export function defaultCombo(groups:Link[]):Combo{
 export function resolveStep(groups:Link[],step:ComboStep){
   const {group,notice}=restoreFocus(groups,step.skill)
   const name=step.effect??skills.get(step.skill?.id??'')?.name??'未知技能'
-  const error=step.effect?'':notice||!group?'请重新选择技能组':!group.enabled?'技能组未启用':''
+  const error=step.effect?'':notice||!group?'请重新选择技能组':!group.enabled?'技能组未启用':
+    minionAttack(group.id)?'为独立攻击的召唤生物，请在实战效果中开启合计':''
   return {group,name,error,mode:group?.weaponSet??step.mode}
 }
 

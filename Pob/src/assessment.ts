@@ -7,7 +7,7 @@ import {daggerPairIssue,previewHit} from './damage.ts'
 import {encounter} from './encounter.ts'
 import {slots,weaponLabel,withGear,type Gear,type Item} from './equipment.ts'
 import {enabledIn,skillRequirements,skills,type Link} from './gems.ts'
-import {partsOf} from './mechanics.ts'
+import {minionAttack,partsOf} from './mechanics.ts'
 import {areaChange} from './output.ts'
 import type {Plan} from './plans.ts'
 
@@ -95,7 +95,7 @@ function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,ste
   const report=reporter(issues,deficits)
   for(const [index,g] of p.loadout.groups.entries()){
     if(!enabledIn(g,p.loadout.mode))continue
-    if(steps&&!steps.some(s=>s.enabled&&s.group===index+1&&(s.mixed||s.mode===p.loadout.mode)))continue
+    if(steps&&!minionAttack(g.id)&&!steps.some(s=>s.enabled&&s.group===index+1&&(s.mixed||s.mode===p.loadout.mode)))continue
     const s=skills.get(g.id)!,level=s.req[g.level-1]
     if(level>p.loadout.level)report(s.name+'需要角色等级 '+level)
     for(const {name,value} of skillRequirements(s,g.level)){
@@ -115,7 +115,8 @@ function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,ste
   if(p.loadout.spirit&&delta){
     const estimate=p.spirit.left+delta
     notes.push('精魂总量固定为 '+p.spiritTotal+'，装备精魂变化 '+(delta>0?'+':'')+delta+
-      '。若原总量包含装备，预计'+(estimate<0?'缺少 '+(-estimate):'剩余 '+estimate)+'，请在技能页复核。')
+      '。试穿按手填总量计算，剩余 '+p.spirit.left+'。'+(delta<0?'若原总量包含卸下的装备，预计'+
+        (estimate<0?'缺少 '+(-estimate):'剩余 '+estimate)+'。':'')+'请在技能页复核。')
   }
   if(p.spirit.left<0)report('精魂不足，缺少 '+(-p.spirit.left),'spirit',-p.spirit.left)
   if(p.spirit.unknown)notes.push('有未确定的精魂保留')
@@ -179,6 +180,8 @@ export function assessPlan(start:Baseline,candidate:Plan){
     notes.push(...new Set([...reference.notes,...rotation.notes]))
     const part=reference.rows.filter(r=>r.enabled).map(r=>r.name).join(' → ')
     if(from!==null)damage={name:'技能连招',part,index:-1,from,to,area:areaChange(reference.area,rotation.area),
+      minions:reference.minions.length||rotation.minions.length?{from:reference.minionDamage/reference.seconds,
+        to:to===null?null:rotation.minionDamage/rotation.seconds}:undefined,
       percent:to!==null&&from>0?(to-from)*100/from:null}
   }else if(active){
     const {g,sim,selected}=active
@@ -189,6 +192,7 @@ export function assessPlan(start:Baseline,candidate:Plan){
     const ignored=result.base?.hit.ignored
     if(ignored?.length)notes.push('辅助未完整计入 · '+ignored.join('、'))
     damage={name,part,index:active.index,from:sim.total,to,area:areaChange(start.area,result.area),
+      minions:sim.minions.length||result.minions.length?{from:sim.minionDps,to:to===null?null:result.minionDps}:undefined,
       percent:to!=null&&sim.total>0?(to-sim.total)*100/sim.total:null}
   }
   return {after,rows,deficits,issues,notes,gaps,damage,rotation,reference,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}

@@ -306,6 +306,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
           if(i<0)return g
           const [saved]=pool.splice(i,1)
           return {...g,enabled:saved.enabled,count:saved.count,
+            ...(saved.autoCount!==undefined?{autoCount:saved.autoCount}:{}),
             ...(saved.weaponSet?{weaponSet:saved.weaponSet}:{}),
             ...(saved.override!==undefined&&canReserve(g)?{override:saved.override}:{})}
         })

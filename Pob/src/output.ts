@@ -1,4 +1,4 @@
-import {at,mechanics,partsOf,skillValue} from './mechanics.ts'
+import {at,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import {skills,socketed,type Link} from './gems.ts'
 import {factor,mod,type Profile} from './battleRules.ts'
 
@@ -8,7 +8,7 @@ export function skillArea(g:Link,p:Profile,index:number,level:number,ready:boole
   const skill=skills.get(g.id)!,part=partsOf(g.id)[index]
   const radius=skillValue(g,part.set,level,'active_skill_base_area_of_effect_radius')
   if(!skill.types.includes('Area')&&!part.set.flags.includes('is_area_damage'))return null
-  let inc=mod(p,'范围效果%')+mod(p,'效果区域%')+mod(p,part.attack?'攻击范围效果%':'法术范围效果%')+
+  let inc=minionAttack(g.id)?mod(p,'召唤生物效果区域%'):mod(p,'范围效果%')+mod(p,'效果区域%')+mod(p,part.attack?'攻击范围效果%':'法术范围效果%')+
     skillValue(g,part.set,level,'base_skill_area_of_effect_+%')
   if(skill.types.includes('Slam'))inc+=mod(p,'猛击范围效果%')
   if(skill.tags.includes('剑类'))inc+=mod(p,'剑类范围效果%')

@@ -78,6 +78,12 @@ pnpm test
 
 首次下载用 `python scripts/gems.py --fetch`，已有缓存时运行 `python scripts/gems.py --check` 复查结构化数据和版本。缓存位于项目根目录的 .tmp/skills。站点 HTML 可能变化，指纹只记录生成当日的原始来源。若语义发生变化，更新版本、迁移和示例，再构建离线文件并执行测试。
 
+## 召唤物常规攻击
+
+在 `Pob/` 运行 `node scripts/minions.mjs` 可从 [manifest.json](manifest.json) 指定的社区 PoB 版本重建 [minions.json](minions.json)。也可传入含 `Misc.lua`、`Minions.lua`、`minion.lua` 和 `act_int.lua` 的缓存目录。前两份来自 [Data](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data)，后两份来自同一目录下的 Skills。保留表沿用 gems.json 的 1–20 级，另取有数据的多重保留技能 21–40 级。
+
+按 [CalcActiveSkill.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcActiveSkill.lua) 将有效宝石等级映射到召唤物等级，取友军基础伤害向下取整，乘怪物伤害系数，按上下浮动分别向下取整。按 [CalcPerform.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcPerform.lua) 估算必定命中和基础暴击伤害加成。魔卫取 MinionMeleeStep，焚焰使取 FireBombSkeletonMinion 的 70% 物理转火焰和 1.6 米半径。只读取召唤物专属属性与已支持的辅助。普通和暴击分别计算护甲，火焰直击计穿透。苦痛奉献按提高伤害和速度计算，光环覆盖与死亡之舞额外消耗需手动确认。以上为持续在场的模型估算，未经国服实测。
+
 ## V0.6.0 分类词条库
 
 [references.py](../scripts/references.py) 生成独立的 [references.json](references.json)，[reference.ts](../src/reference.ts) 将其与已有天赋、装备、宝石快照关联。参考数据不能扩大模拟器可用的词缀或伤害计算范围。

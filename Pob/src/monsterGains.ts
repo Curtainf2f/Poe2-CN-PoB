@@ -1,7 +1,8 @@
 import {battle} from './battle.ts'
 import type {Conditions,Profile} from './battleRules.ts'
 import {character,round} from './character.ts'
-import {skills,type Link} from './gems.ts'
+import {groupReservation,minionAttack} from './mechanics.ts'
+import {spiritBudget,skills,type Link} from './gems.ts'
 import {slots,weaponSlots,weaponLabel,type Item} from './equipment.ts'
 import {elements,type Stat} from './affixes.ts'
 import type {Library} from './plans.ts'
@@ -68,17 +69,24 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
       return {...base,skillStats}
     })
   }
+  const addLevel=(tag:string)=>test('所有'+tag+'技能等级 +1',base=>{
+    const skillStats=new Map(base.skillStats),key='技能等级:'+tag
+    skillStats.set(key,(skillStats.get(key)??0)+1)
+    const budget=spiritBudget({...base.loadout,spirit:base.spiritTotal},g=>groupReservation(g,skillStats))
+    return {...base,skillStats,...budget}
+  })
+  if(sim.minions.length){
+    for(const key of ['召唤生物伤害','召唤生物攻击速度','召唤生物暴击率','召唤生物暴击伤害加成'])inc(key)
+    if(minionAttack(g.id)?.radius)inc('召唤生物效果区域')
+    if(sim.minions.every(s=>s.level<40))addLevel('召唤生物')
+    if(minionAttack(g.id)&&!combo?.enabled)return result.sort(byOutput)
+  }
   inc('伤害')
   if(current.area!=null)inc('效果区域')
   const gem=skills.get(g.id)!
   if(sim.base.hit.level<40){
     const tag=gem.tags.includes('近战')?'近战':gem.tags.includes(kind)?kind:''
-    const key='技能等级:'+tag
-    test('所有'+tag+'技能等级 +1',base=>{
-      const skillStats=new Map(base.skillStats)
-      skillStats.set(key,(skillStats.get(key)??0)+1)
-      return {...base,skillStats}
-    })
+    addLevel(tag)
   }
   inc(kind+'速度')
   inc('暴击率')

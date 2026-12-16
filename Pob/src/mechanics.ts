@@ -1,5 +1,6 @@
 import raw from '../data/mechanics.json' with {type:'json'}
-import {skills,socketed,type Link} from './gems.ts'
+import {reservation,skills,socketed,type Link} from './gems.ts'
+import summons from '../data/minions.json' with {type:'json'}
 import {elements,damageIds,type Element} from './affixes.ts'
 
 type Series=number|number[]
@@ -9,6 +10,11 @@ type GemInfo=Effect&{Mana?:Series,ManaPerMinute?:Series,Life?:Series,Rage?:Serie
   attackTime?:Series,storedUses?:Series,quality:Record<string,number>,extra:(Effect&{id:string})[],lines?:[string,string[]][]}
 export const mechanics=raw.gems as unknown as Record<string,GemInfo>
 export const combat=raw.combat
+export const minionAttack=(id:string)=>Object.hasOwn(summons.attacks,id)?summons.attacks[id as keyof typeof summons.attacks]:undefined
+export function groupReservation(g:Link,mods:Map<string,number>){
+  return skills.get(g.id)!.types.includes('Minion')?
+    reservation(g,effectiveLevel(g,mods),mods.get('召唤生物保留效能%')??0):reservation(g)
+}
 export function at(s:Series|undefined,level:number){return (Array.isArray(s)?s[level-1]:s)??0}
 export function qualityStat(g:Link,key:string){
   return (mechanics[g.id].quality[key]??0)*g.quality
@@ -43,6 +49,13 @@ export function partsOf(id:string):readonly Part[]{
   if(cached)return cached
   const info=mechanics[id],skill=skills.get(id)!
   const parts:Part[]=[]
+  const summon=minionAttack(id)
+  if(summon){
+    const name=summon.radius?'投掷火焰炸弹':'普通攻击'
+    const set:StatSet={label:name,stats:{active_skill_base_area_of_effect_radius:summon.radius,
+      'active_skill_base_physical_damage_%_to_convert_to_fire':summon.fire},flags:summon.radius?['is_area_damage']:[]}
+    parts.push({name,set,effect:info,triggered:false,spell:[]})
+  }
   for(const effect of [info,...info.extra])for(const [i,set] of effect.sets.entries()){
     const spell=elements.filter(el=>set.stats['spell_minimum_base_'+damageIds[el]+'_damage']!=null&&
       at(set.stats['spell_maximum_base_'+damageIds[el]+'_damage'],skill.tier)>0)

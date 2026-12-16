@@ -11,9 +11,9 @@ import {ComboEditor,ComboPanel,OutputModes} from './ComboPanel'
 import {OutputWeight,useRating} from './GlobalRating'
 import {CombatControls} from './SkillConditions'
 import {areaText} from './output'
-import {NumberField,Scenario,Settings} from './BattlePanel'
+import {MinionSummary,NumberField,Scenario,Settings} from './BattlePanel'
 import {skills,type Link} from './gems'
-import {partsOf} from './mechanics'
+import {minionAttack,partsOf} from './mechanics'
 import {bosses,bossName,damageTypes,fields,grades,levelBoss,models,monsterFields,
   preset,resKeys,type Field} from './monster'
 import {equipmentGains,gainSource,trialGains,type Gain} from './monsterGains'
@@ -202,6 +202,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         <span>首领秒伤<strong>{dps?.toFixed(2)??'—'}</strong></span>
         <span>技能范围<strong>{areaText(area)}</strong></span>
       </div>
+      {active&&!rotation&&<MinionSummary total={active.sim.total} rows={active.sim.minions}/>}
       <div className="rangeNote"><small>{area==null?'暂无可计算的范围。':'以技能基础效果区域为 100%。'}
         {rotation?'连招按已完成的范围技能使用次数加权。':active?.sim.base?.range?.radius!=null?'估算半径 '+active.sim.base.range.radius+' 米。':''}</small></div>
       <div className="monsterSub"><h4>输出权重</h4><button onClick={()=>setArea(50)}>均衡</button></div>
@@ -223,7 +224,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         <div className="monsterSub"><h4>选择输出技能</h4><small>{c.seconds} 秒 · 首领秒伤</small></div>
         <div className="rotationList">{results.map(({g,index,sim})=><button key={index} aria-pressed={g===active?.g}
           onClick={()=>select(g,active&&g===active.g?active.selected:0)}>
-          <span>{skills.get(g.id)!.name}{g.weaponSet&&' · 仅 '+weaponLabel(g.weaponSet)}{results.some(r=>r.g!==g&&r.g.id===g.id)&&' · 第 '+(index+1)+' 组'}</span><i><i style={{width:100*sim.total/peak+'%'}}/></i><strong>{sim.total.toFixed(2)}</strong>
+          <span>{skills.get(g.id)!.name}{sim.minions.length>0&&(minionAttack(g.id)?sim.minions.length>1?' · 召唤合计':'':' + 召唤物')}{g.weaponSet&&' · 仅 '+weaponLabel(g.weaponSet)}{results.some(r=>r.g!==g&&r.g.id===g.id)&&' · 第 '+(index+1)+' 组'}</span><i><i style={{width:100*sim.total/peak+'%'}}/></i><strong>{sim.total.toFixed(2)}</strong>
         </button>)}</div>
         {active&&<><div className="monsterSub"><h4>{skills.get(active.g.id)!.name}</h4>
           {parts.length>1&&<select aria-label="实战技能形态" value={active.selected} onChange={e=>select(active.g,+e.target.value)}>

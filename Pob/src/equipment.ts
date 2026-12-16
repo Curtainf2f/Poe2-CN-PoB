@@ -46,8 +46,9 @@ export const weaponTypes:Record<string,string>={
 }
 const dualTypes=['单手剑','单手锤','单手斧','匕首','爪类','连枷']
 const twoHanded=['双手剑','双手斧','双手锤','节杖','弓','弓类','战弩','魔符','长杖']
-for(const name of [...twoHanded,'战矛','法杖','权杖'])byCategory.set(name,['主手'])
-for(const name of dualTypes)byCategory.set(name,['主手','副手'])
+for(const name of [...twoHanded,'战矛','法杖'])byCategory.set(name,['主手'])
+// A sceptre can occupy either slot, but never supplies a dual-wield attack.
+for(const name of [...dualTypes,'权杖'])byCategory.set(name,['主手','副手'])
 for(const name of ['塔盾','圆盾','轻盾','纹章盾','法器','箭袋'])byCategory.set(name,['副手'])
 export function weapons(items:Item[],gear:Gear){
   const main=items[gear.主手!],off=items[gear.副手!]
@@ -67,6 +68,10 @@ export function tryEquip(gear:Gear, items:Item[], slot:Slot, id?:number):{next:G
     for (const key of slots) if (next[key] === id) delete next[key]
     const main=items[slot==='主手'?id:next.主手!]?.category
     const off=items[slot==='副手'?id:next.副手!]?.category
+    if(main==='权杖'&&off==='权杖'){
+      if(slot==='副手')return {next:gear,blocked:'不能同时装备两把权杖'}
+      if(slot==='主手')delete next.副手
+    }
     if(main&&off&&(twoHanded.includes(main)||off==='箭袋')&&!(off==='箭袋'&&['弓','弓类'].includes(main))){
       if(slot==='副手')return {next:gear,blocked:off==='箭袋'?'箭袋需要搭配弓，当前主手为'+main:main+'无法搭配此副手'}
       if(slot==='主手')delete next.副手

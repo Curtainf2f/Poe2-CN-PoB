@@ -341,6 +341,20 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
     const cn=nodeText(n,r.choices[id])
     for(const [idx,original] of nodeText(n,r.choices[id],true).entries()){
       const line=applicable(original,context)
+      const minion=line.match(/^Minions (?:deal|have) (\d+)% (increased|reduced) (Damage|Physical Damage|Attack and Cast Speed|Attack Speed|Area of Effect|Critical Damage Bonus|Critical Hit Chance)$/)
+      if(minion){
+        const stat:Record<string,string>={Damage:'伤害','Physical Damage':'物理伤害','Attack and Cast Speed':'攻击速度',
+          'Attack Speed':'攻击速度','Area of Effect':'效果区域','Critical Damage Bonus':'暴击伤害加成','Critical Hit Chance':'暴击率'}
+        add('召唤生物'+stat[minion[3]]+'%',+minion[1]*(minion[2]==='increased'?1:-1))
+        continue
+      }
+      const reserve=line.match(/^(\d+)% (increased|reduced) Reservation Efficiency of Minion Skills$/)
+      if(reserve){add('召唤生物保留效能%',+reserve[1]*(reserve[2]==='increased'?1:-1));continue}
+      const recentMinion=line.match(/^Minions deal (\d+)% increased Damage if you've Hit Recently$/)
+      if(recentMinion){
+        conditional.push({id,name:n.name,key:'hitRecently',stat:'召唤生物伤害',value:+recentMinion[1]})
+        continue
+      }
       const effect=context&&passiveEffect(line,id,n.name)
       if(effect){
         conditional.push(effect)

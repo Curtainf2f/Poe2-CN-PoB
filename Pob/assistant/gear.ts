@@ -36,7 +36,7 @@ function prepare(args:Options){
       const uncertain=!plan.skills||items[id].unmatched.length||items[id].unknownElements.length
       const rating={score,verdict:uncertain&&verdict==='推荐换上'?'需复核':verdict,
         output,dps,area,defence,travel,speedAdjustment,affixAdjustment,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
-      const damage=r.damage&&{from:r.damage.from,to:r.damage.to,percent:r.damage.percent,area:r.damage.area,cycle:r.rotation?.cycle}
+      const damage=r.damage&&{from:r.damage.from,to:r.damage.to,minions:r.damage.minions,percent:r.damage.percent,area:r.damage.area,cycle:r.rotation?.cycle}
       return {...base,rating,damage,changes:r.rows,issues:r.issues,notes:r.notes,gaps:gaps(r.after),attributeGaps:plan.skills?r.gaps:null,
         combo:verbose?r.rotation?.rows:undefined,omitted:verbose?omissions(r.after):undefined,measures:verbose?after:undefined}
     })

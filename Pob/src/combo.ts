@@ -1,5 +1,6 @@
-import {buffed,clamp,equipped,factor,flagStats,ids,mod,row,supplies,warcry,withPassives,type Conditions,type Profile} from './battleRules.ts'
+import {buffed,clamp,enemy,equipped,factor,flagStats,ids,mod,row,supplies,warcry,withPassives,type Conditions,type Profile} from './battleRules.ts'
 import {comboHits} from './comboHits.ts'
+import {minionOutput} from './battle.ts'
 import {channel,cooldownTargets,dagger,resolveStep,usesShroud,utility,type Combo} from './comboSteps.ts'
 import {comboCooldowns} from './comboCooldowns.ts'
 import {daggerCombo} from './daggerCombo.ts'
@@ -87,7 +88,8 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   function resources(profile:Profile){
     const banner=fixed?(c.banner===2?equipped(profile,ids.banner):undefined):planted
     const supply=supplies(profile,c)
-    return {profile,manaMax:row(profile,'魔力上限'),regen:supply.regen+supply.mana,
+    const minions=minionOutput(profile,c,enemy(profile,c))
+    return {profile,minions,elapsed:0,manaMax:row(profile,'魔力上限'),regen:supply.regen+supply.mana,
       flag:banner?flagStats(banner,profile,c,1):undefined}
   }
   const primary=resources(p),secondary=alternate&&resources(alternate)
@@ -113,6 +115,8 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     // Keep the simulation clock, pending hits, resources, cooldowns and buffs
     // alive. Reset just the counters credited to the measured rounds.
     measuredFrom=now
+    primary.elapsed=0
+    if(secondary)secondary.elapsed=0
     priorShock=hits.electrocutedSeconds
     for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.elapsed=r.skipped=0
     area=casts=actions=wait=swaps=swapTime=0
@@ -129,9 +133,13 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     const shock=hits.electrocutedSeconds-priorShock
     if(!reason&&(shock||[p,alternate].some(q=>q&&(mod(q,'对触电敌人物理额外闪电%')||mod(q,'触电承伤%')))))
       notes.add('触电覆盖率'+(c.electrocuted?'（手动）':' ')+(100*shock/elapsed).toFixed(1)+'%')
-    const damage=rows.reduce((n,r)=>n+r.damage,0)
+    const minions=[primary,secondary].flatMap(set=>!set?.elapsed?[]:set.minions.map(s=>({
+      ...s,mode:set.profile.loadout.mode,damage:s.dps*set.elapsed,dps:elapsed?s.dps*set.elapsed/elapsed:0
+    })))
+    const minionDamage=minions.reduce((n,s)=>n+s.damage,0)
+    const damage=rows.reduce((n,r)=>n+r.damage,minionDamage)
     const cycle=cycles&&!reason?{warmup,rounds,averageDamage:damage/rounds,averageSeconds:elapsed/rounds}:undefined
-    const result={error:reason,notes:[...notes],rows,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
+    const result={error:reason,notes:[...notes],rows,minions,minionDamage,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
       dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
     if(cadence)cadences.set(result,cadence)
     return result
@@ -162,6 +170,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     return result
   }
   function advance(end:number){
+    current.elapsed+=end-now
     while(pending.length&&pending[0].time<=end){
       const tick=pending.shift()!
       hits.advance(tick.time,current.profile)

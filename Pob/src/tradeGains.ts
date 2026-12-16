@@ -48,7 +48,7 @@ const handTypes={
 }
 const aliases:Record<string,string>={弓:'弓类',爪:'爪类',短杖:'权杖',盾:'盾牌',塔盾:'盾牌',圆盾:'盾牌',纹章盾:'盾牌'}
 export const canonicalPart=(part:string)=>Object.hasOwn(aliases,part)?aliases[part]:part
-const labels:Record<string,string>={弓类:'弓',爪类:'爪',权杖:'短杖',盾牌:'盾'}
+const labels:Record<string,string>={弓类:'弓',爪类:'爪',权杖:'权杖（短杖）',盾牌:'盾'}
 export const handLabel=(part:string)=>labels[part]??part
 const choices=Object.entries(handTypes).map(([name,parts])=>({name,parts:parts.filter(p=>categories[p])}))
 export const handOptions={

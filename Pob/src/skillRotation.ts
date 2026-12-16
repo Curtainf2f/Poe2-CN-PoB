@@ -1,4 +1,4 @@
-import {combat,effectiveLevel,partsOf,skillValue} from './mechanics.ts'
+import {combat,effectiveLevel,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import {areaRadius,skillArea} from './output.ts'
 import {hitChance,previewHit} from './damage.ts'
 import {createShades,repeatFinal,nonFinalSpeed} from './shades.ts'
@@ -37,7 +37,8 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   const normalRate=bonus?round(hit.panelRate*factor(hit.speed+bonus)/factor(hit.speed)):hit.panelRate
   const cycle=normals+finals
   const frequency=normals?cycle/(normals/normalRate+finals/hit.panelRate):hit.panelRate
-  const use=cry?warcry(g,p,c).use:usage(g,p,c,frequency)
+  const summon=minionAttack(g.id)
+  const use=cry?warcry(g,p,c).use:usage(g,p,c,summon?0:frequency)
   // A combo pays the cost and advances its own clock once per action.
   const rate=perAction?1:use.rate
   let diskTicks=0,diskGap=0
@@ -58,6 +59,9 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   const parried=c.parry&&hit.attack&&!cry
   const initialHitChance=hit.hands.reduce((s,h)=>s+(h.accuracy?hitChance(h.accuracy.rating,c.distance,target.evasion,h.accuracy)/100:1),0)/hit.hands.length
   const range=skillArea(g,p,index,hit.level,ready)
+  // Summon attacks run in parallel with player actions, including when
+  // inspecting only the summons. Do not spend mana or generate player hits.
+  if(summon)return {hit,target,use:{...use,cost:0,lifeCost:0},rate,streams,details,detail,intimidation:0,sand,cry,diskTicks,diskGap,range}
   const area=range?.scale??1
   const radius=(n:number)=>areaRadius(n,area)
   const stars=['普通','就绪','血','沙']

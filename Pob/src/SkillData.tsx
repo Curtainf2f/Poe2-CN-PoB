@@ -1,7 +1,7 @@
 import {Fragment,useContext,type ReactNode} from 'react'
-import {skills,socketed,type Link} from './gems'
+import {reservation,skills,socketed,type Link} from './gems'
 import {type character,round} from './character'
-import {at,combat,mechanics,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
+import {at,combat,mechanics,minionAttack,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
 import {previewHit} from './damage'
 import {unmodelled} from './totals'
 import {skillProfile} from './battleRules'
@@ -52,7 +52,7 @@ function Usage({g,level,children}:{g:Link,level:number,children?:ReactNode}){
       <Row label="计入的怪物威力上限">{at(info.sets[0].stats.warcry_empowers_per_X_monster_power_mp_cap,level)}</Row>
       <Row label="每次攻击震波上限">{at(info.sets[0].stats.insulting_cry_max_triggered_shockwaves_per_action,level)}</Row>
     </>}
-    {s.spirit&&<Row label="基础精魂保留">{s.spirit[g.level-1]}</Row>}
+    {s.spirit&&<Row label="基础精魂保留">{reservation(g,s.types.includes('Minion')?level:g.level).base??'待核对'}</Row>}
   </div>
 }
 
@@ -129,9 +129,10 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
   const level=effectiveLevel(g,profile.skillStats)
   const hit=previewHit(g,profile,choice)
   const showDps=!!hit&&hit.reason===null&&hit.dps!=null
+  const summon=minionAttack(g.id)
   const banner=mechanics[g.id].extra.find(e=>e.id==='WarBannerPlayer')?.sets[0]
   return <div className="hitCard" data-skill={g.id}>
-    <div className="line"><h2>{s.name}{part?' · 单次击中估算':' · 技能效果'}</h2>
+    <div className="line"><h2>{s.name}{summon?' · 单个召唤物 · '+part.name:part?' · 单次击中估算':' · 技能效果'}</h2>
       {!g.enabled&&<small>已停用，仅预览</small>}
       {parts.length>1&&<select aria-label={s.name+'伤害形态'} value={choice} onChange={e=>scenario.select(g,+e.target.value)}>
         {parts.map((p,i)=><option key={i} value={i}>{p.name}{p.triggered?'（触发）':''}</option>)}
@@ -171,7 +172,7 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
         {hit.hands.map(h=><Row key={h.name} label={h.name+'暴击几率'}>{decimal(h.crit)}%</Row>)}
         {hit.hands.map(h=><Row key={h.name} label={h.name+'暴击伤害加成'}>{h.criticalBonus>=0?'+':''}{round(h.criticalBonus)}%</Row>)}
       </div>
-      {hit.attack&&<div className="breakdown">
+      {summon?<small>召唤物攻击按必定命中估算。下方实战估算按技能组数量计算。</small>:hit.attack&&<div className="breakdown">
         <h4>命中</h4>
         {hit.hands.map(h=><Row key={h.name} label={h.name+'命中值'}>{h.accuracy!.rating}</Row>)}
         {hit.hands.map(h=>h.accuracy!.chances.map(c=><Row key={h.name+c.distance} label={'在 '+c.distance+' 米处的预期'+h.name+'命中几率'}>{c.chance}%</Row>))}
@@ -192,24 +193,25 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
         <h4>击中效果</h4>
         {hit.hands.map(h=>h.stun.map(d=><Row key={h.name+d.element} label={h.name+d.element+'晕眩积蓄修正'}>{d.modifier}%</Row>))}
       </div>
-      <div className="breakdown">
+      {!summon&&<div className="breakdown">
         <h4>击败效果</h4>
         <Row label="击败的怪物掉落物品的稀有度修正">{round(hit.rarity)}%</Row>
-      </div>
+      </div>}
       <Parameters g={g} index={choice} level={level}/>
       {!!hit.ignored.length&&<small className="pending">未完整计入的辅助　{hit.ignored.join('、')}</small>}
       <small>只估算当前形态的直接击中。{showDps?'每秒伤害未扣除敌人防御、命中损失及冷却时间。':''}</small>
       <details><summary>查看计算过程</summary>
         <small>晕眩积蓄提高 {round(hit.stunInc)}%，技能和辅助倍率 ×{round(hit.stunMore)}。物理伤害与近战伤害各乘 1.5。{hit.hands.filter(h=>h.localStun).map(h=>h.name+'局部提高 '+h.localStun+'%。')}</small>
-        {profile.equipment.details.filter(x=>x.raw.includes('稀有度')).map((x,i)=><small key={i}>{x.slot} · {x.raw}</small>)}
-        {hit.attack&&<small>武器面板加装备点伤，技能倍率 {round(hit.multiplier*100)}%。{hit.conversionText.join('、')}</small>}
+        {!summon&&profile.equipment.details.filter(x=>x.raw.includes('稀有度')).map((x,i)=><small key={i}>{x.slot} · {x.raw}</small>)}
+        {summon?<small>按有效等级 {level} 的召唤物基础攻击计算，伤害系数 {summon.damage}。{hit.conversionText.join('、')}</small>:
+          hit.attack&&<small>武器面板加装备点伤，技能倍率 {round(hit.multiplier*100)}%。{hit.conversionText.join('、')}</small>}
         <small>通用及适用类型伤害合计提高 {round(hit.increased)}%，共同伤害倍率 ×{round(hit.more)}。各元素的提高和总增另算。</small>
         {hit.attack&&<small>各类伤害上下限分别取整，合计后按各手暴击率计算期望。{hit.hands.map(h=>h.name+' '+decimal(h.average)).join('，')}。</small>}
         {hit.hands.length>1&&<small>双持攻速修正 {hit.dualSpeed}%，伤害修正 {hit.dualDamage}%，均已计入。{hit.withBoth?'两手各击中一次，合计为双手平均值 × 2。':'每次击中取双手平均。'}</small>}
         {hit.time!=null&&<small>{hit.hands.length>1?'双持平均攻击间隔':'基础动作时间'} {hit.baseTime.toFixed(4)} 秒{hit.addedTime>0&&'，加上额外攻击时间 '+decimal(hit.addedTime)+' 秒'}。速度提高 {round(hit.speed)}%，再乘 {round(hit.speedMore)}。</small>}
         {hit.attack&&hit.time!=null&&<small>每秒攻击次数先保留两位小数，再取倒数计算攻击时间。</small>}
         {hit.attack&&hit.dps!=null&&<small>每秒伤害 = {decimal(hit.average)} × {decimal(hit.rate!)}{hit.withBoth&&' × 2'} = {decimal(hit.dps)}</small>}
-        {profile.equipment.added.filter(a=>a.scope===(hit.attack?'attack':'spell')).map((a,i)=><small key={i}>{a.raw}</small>)}
+        {!summon&&profile.equipment.added.filter(a=>a.scope===(hit.attack?'attack':'spell')).map((a,i)=><small key={i}>{a.raw}</small>)}
         {socketed(g).map(s=><small key={s.id}>{s.name}　{supportValues[s.id]?.join(' · ')??effects[s.id]}</small>)}
       </details>
     </>}

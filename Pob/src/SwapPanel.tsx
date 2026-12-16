@@ -29,6 +29,7 @@ function CharacterChanges({result:r}:{result:Assessment}){
       <div className="swapDps">首领秒伤 <span>{d.from.toFixed(2)} → {d.to==null?'无法计算':d.to.toFixed(2)}</span>
         {d.to!=null&&<strong className={d.to>d.from?'gain':d.to<d.from?'loss':''}>
           {d.percent==null?signed(d.to-d.from):signed(d.percent)+'%'}</strong>}</div>
+      {d.minions&&<small>其中召唤物秒伤 {d.minions.from.toFixed(2)} → {d.minions.to?.toFixed(2)??'无法计算'}</small>}
       {d.area.from!=null&&<div className="swapDps">技能范围 <span>{areaText(d.area.from)} → {areaText(d.area.to)}</span>
         {output!=null&&<strong className={output>0?'gain':output<0?'loss':''}>输出 {signed(output)}%</strong>}</div>}</>:
       <small>没有可计算的已启用输出技能，仅预览角色属性。</small>}

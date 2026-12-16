@@ -106,6 +106,24 @@ test('切换弹药后才会被动装填，快速射击的射速倍率不影响�
   assert.equal(long.rows[2].heated,1)
 })
 
+test('地炼固定辅助禁止快速射击和黏油抢火，保留蓄热、强化点燃及油面附伤',()=>{
+  const {shot,fast,grenade,combo}=setup()
+  const play=()=>combo([[grenade],[fast,10],[shot,2]],{rounds:1})
+  const risky=play()
+  assert.equal(risky.notes.filter(n=>n.includes('抢火风险')).length,2)
+  for(const g of [fast,grenade])g.supports=['SupportElementalFocusPlayer']
+  const safe=play()
+  assert.ok(!safe.notes.some(n=>n.includes('抢火风险')))
+  assert.equal(safe.rows[1].igniteDamage,0)
+  assert.equal(safe.rows[0].igniteDamage,safe.rows[0].oilDamage)
+  assert.equal(safe.rows[2].heated,2)
+  assert.ok(safe.rows[2].igniteDamage>0&&safe.oilDps>0)
+  shot.supports=['SupportElementalFocusPlayer']
+  const none=play()
+  assert.ok(none.notes.some(n=>n.includes('点火失败')))
+  assert.equal(none.ignite,0)
+})
+
 test('易燃独立到期，包含本次击中，弱点燃只在强点燃结束后生效',()=>{
   const f=ignites()
   const h={flammable:0.5,igniteSeconds:3,igniteNormal:100,igniteCritical:200,crit:0,critical:2,criticalMean:1,accuracy:1}
@@ -119,6 +137,54 @@ test('易燃独立到期，包含本次击中，弱点燃只在强点燃结束�
   near(f.flammability(9),0)
 })
 
+test('油面分项只统计重叠区间，点燃可由油面延续，附伤只算一次',()=>{
+  const f=ignites()
+  f.strike(0,0,{flammable:1,igniteSeconds:3,igniteNormal:100,igniteCritical:200,crit:0,critical:2,criticalMean:1,accuracy:1})
+  const amounts=[0,0,0]
+  const add=(_,v,bonus,onOil)=>{amounts[bonus?2:onOil?1:0]+=v}
+  f.tick(0,1,1,add)
+  f.oil(1,1,4,15)
+  f.tick(1,6,1,add)
+  assert.deepEqual(amounts,[100,400,60])
+  const g=ignites()
+  g.oil(0,1,1,15)
+  g.strike(0,0,{flammable:1,igniteSeconds:3,igniteNormal:100,igniteCritical:200,crit:0,critical:2,criticalMean:1,accuracy:1})
+  g.tick(0,3,1,add)
+  assert.deepEqual(amounts,[300,500,75])
+})
+
+test('只踩油的假设分支接火刷新、过池保留首火、附伤不滚入下一池、断开后熄灭',()=>{
+  const f=ignites()
+  const h={flammable:1,igniteSeconds:0.5,igniteNormal:100,igniteCritical:200,crit:0,critical:2,criticalMean:1,accuracy:1}
+  f.oil(0,0,3,15)
+  f.strike(2,1,h)
+  f.strike(2.1,2,{...h,igniteNormal:800})
+  f.tick(2,4,0.5,()=>{})
+  assert.deepEqual(f.relay.result(2),{sourceRawDps:100,bonusRawDps:15,totalRawDps:115,uptime:1})
+  f.relay.reset()
+  f.oil(4,0,3,5)
+  f.tick(4,7,1,()=>{})
+  assert.deepEqual(f.relay.result(3),{sourceRawDps:100,bonusRawDps:5,totalRawDps:105,uptime:1})
+  f.relay.reset()
+  f.oil(7,0,3,100)
+  f.tick(7,8,1,()=>{})
+  near(f.relay.result(1).totalRawDps,0)
+})
+
+test('先点燃再铺油，暴击与普通点燃互斥，未点燃的概率分支可以补火',()=>{
+  const f=ignites()
+  const h={flammable:1,igniteSeconds:1,igniteNormal:100,igniteCritical:200,crit:0.5,critical:2,criticalMean:1.5,accuracy:0.5}
+  f.strike(0,1,h,1,1)
+  f.oil(0.1,0,3,10)
+  f.tick(0.1,1.1,1,()=>{})
+  near(f.relay.result(1).sourceRawDps,75)
+  near(f.relay.result(1).bonusRawDps,5)
+  f.relay.reset()
+  f.strike(1.1,2,{...h,accuracy:1,crit:0,criticalMean:1})
+  f.tick(1.1,2.1,1,()=>{})
+  near(f.relay.result(1).totalRawDps,135)
+})
+
 test('地炼连招只计一次油面附加，曝露不与常驻来源叠加，禁止点燃时不凭空起火',()=>{
   const {p,groups,grenade,shot,combo}=setup()
   const preset=defaultCombo(groups)
@@ -128,6 +194,8 @@ test('地炼连招只计一次油面附加，曝露不与常驻来源叠加，�
   assert.equal(base.rows[0].reloads,0)
   assert.equal(base.rows[1].reloads,11)
   assert.ok(base.ignite>base.oilDps&&base.oilDps>0)
+  assert.ok(base.oilBurn.sourceDps>0&&base.oilBurn.totalDps<=base.ignite+1e-6)
+  near(base.oilBurn.totalDps,base.oilDps+base.rows.reduce((n,r)=>n+r.sourceIgniteOnOil,0)/base.seconds)
   near(base.ignite*base.seconds,base.rows.reduce((n,r)=>n+r.igniteDamage,0))
   near(base.damage,base.rows.reduce((n,r)=>n+r.damage,0))
   assert.ok(play({disableAutoExposure:true}).ignite<base.ignite)
@@ -136,4 +204,5 @@ test('地炼连招只计一次油面附加，曝露不与常驻来源叠加，�
   p.skillStats.set('无法点燃',1)
   assert.equal(play({}).ignite,0)
   assert.equal(play({}).oilDps,0)
+  assert.equal(play({}).oilBurn.connectedFirstIgnite.totalRawDps,0)
 })

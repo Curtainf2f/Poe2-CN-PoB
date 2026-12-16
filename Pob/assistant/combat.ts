@@ -136,7 +136,7 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
       resist:t.resist,life:t.life,shield:t.shield},
     conditions:combo?{...settings,seconds:start.rotation?.seconds,rounds:c.rounds,swapSeconds:c.swapSeconds,glory:c.simple?undefined:c.glory,projectiles:c.projectiles,stance:c.stance,
       banner:c.simple?c.banner:undefined,intimidate:c.simple?c.intimidate:undefined,skipCooldown:undefined,frenzy:undefined,hold:undefined}:settings,
-    combo:start.rotation&&{dps:start.rotation.dps,cycle:start.rotation.cycle,steps:start.rotation.rows.map((row,i)=>{
+    combo:start.rotation&&{dps:start.rotation.dps,oilBurn:start.rotation.oilBurn,cycle:start.rotation.cycle,steps:start.rotation.rows.map((row,i)=>{
       const {skill,enabled,...options}=combo!.steps[i]
       return {...options,...row}
     })},

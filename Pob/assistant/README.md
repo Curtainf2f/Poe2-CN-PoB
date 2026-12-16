@@ -1,5 +1,9 @@
 # 在对话里查国服 PoB
 
+地炼试算看 `combo.oilBurn`。按完整循环时间折算，`sourceDps` 是油面存在期间生效的来源点燃，`bonusDps` 是油面自身附伤，`totalDps` 是两项合计，已包含在连招 DPS 中。各步骤 `sourceIgniteOnOil` 和 `oilDamage` 是对应累计伤害。主目标沿用单池最强点燃和原铺油时长。
+
+独立假设分支 `combo.oilBurn.connectedFirstIgnite` 估算未被直接击中、始终只踩最新一片油的旁怪。按主目标成功点燃的时间和概率接火，假定第一份火种锁定、此后每池均与前池接触、接火刷新持续时间、只传来源强度、每池只加本池附伤。未模拟独立引爆、地图地火或空间距离。返回抗性和承伤修正前的来源、附加、总秒伤 `sourceRawDps`、`bonusRawDps`、`totalRawDps` 和覆盖率 `uptime`。不计入主目标、装备评分或总伤。不能据此证明实用军械的游戏内结算顺序。
+
 装备条件与天赋条件共用战斗设置。`lowLife20s` 表示过去 20 秒达到过低血，需要有相应装备效果。`bleedEntered` 表示流血目标已进入在场范围。`fireInterval`、`coldInterval`、`lightningInterval` 和 `freezeInterval` 分别指定火焰、冰霜、闪电击中和冻结的发生间隔，单位为秒，0 表示不发生。
 
 单技能 `battle` 的 `phase.life` 和 `phase.mana` 列出消耗、击中回复和偷取，`phase.supplies` 给出药剂与咒符触发估算，`rotation.corruptedBlood` 单列腐化之血贡献。`omitted.gear` 列出尚未处理的装备行，成品面板已计算的局部词条与未激活的羁绊不在此列。
@@ -8,7 +12,7 @@
 
 可以直接让助手查资料、评估换装或筛选辅助。比如「按我已保存的方案，分别用普通怪和剧情亚曼拉试算浸血之刃，比较库存里的单手剑」。
 
-本地计算无需联网或登录。只有 `pob_trade` 的状态与实时查询会使用本机市集服务，只有 `pob_save_plan` 写入个人存档。规划整套 BD 时，使用以下三个工具读取同步配置、试算和追加方案。
+本地计算无需联网或登录。只有 `pob_trade` 的状态与实时查询会使用本机市集服务。写入个人存档的工具有 `pob_save_plan` 和 `pob_save_weights`。
 
 ## 搜索国服市集
 
@@ -73,6 +77,7 @@ node Pob/pob.mjs help swap
 | `trade` | 查询国服挂牌，按当前 BD 逐件试穿并筛选升级 |
 | `simulate` | 在内存中替换天赋和技能，比较两套 BD 并返回校验值 |
 | `save_plan` | 复核试算，追加命名方案 |
+| `save_weights` | 按磁盘版本修改指定个人存档的共享评分权重 |
 | `list` | 列出存档、方案、快照版本、目标、默认战斗条件和评分权重 |
 | `search` | 用 `category` 选常规词缀 `mod`、特殊词条 `special`、渎灵词缀 `desecrated`（按 `first` 装备部位和 `second` 来源名称筛选）、符文词条 `rune`、传奇装备 `unique`、基底 `base`、天赋 `passive`、主动 `skill`、辅助 `support`。关键词用空格分隔 |
 | `detail` | 传入搜索所得 `key`。常规词缀可传 `pool` 和 `itemLevel`，如「手套（力智）」和 5。主动宝石用 `level` 选等级，用 `related` 筛选兼容宝石 |
@@ -117,7 +122,8 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 ```
 
 - `mode` 默认取存档武器组，可传 1 或 2，同时切换主副手及分组天赋。`build` 和 `context` 的 `weaponSets` 列出两组主副手编号，`legacyShared` 表示仍沿用旧方案的同一对主副手。`gear` 列出当前组全部装备。`swap` 和 `upgrades` 试穿武器时只替换选中组，其他部位共用。
-- `context` 的 `route` 对应当前组，独立双树同时返回 `trees.route`、`trees.route2`。在 `simulate` 中用 `treeSet: 1` 或 `treeSet: 2` 配合完整 `route` 单独替换一组普通天赋，职业、升华和预算共用。独立树无需再传分组标记。对已有独立双树省略 `treeSet` 时修改当前组。
+- `context` 的 `route` 对应当前组，独立双树同时返回 `trees.route`、`trees.route2`。在 `simulate` 中只传 `route` 时用 `treeSet` 选组，默认当前组。同时替换时传 `route`（Ⅰ组）和 `route2`（Ⅱ组），省略 `treeSet`，各传完整 ids、choices、jewels，职业和升华须一致，预算只在顶层传 budget。结果 `treeBudgets` 按Ⅰ、Ⅱ排列。原样传 trial 与 validation 给 `save_plan` 可一次追加一个双树方案。
+- 仅在用户要求保存共享评分权重时，先调用 `context` 指定 file 获取 diskWeights 与 diskRevision，再调用 `save_weights` 传同一 file、diskRevision 和要改的 weights，例如 `{"area":60}`。词条权重按键合并。此操作只更新磁盘，打开的页面若有旧草稿需避免覆盖存档。版本变化后重新读取再比较。
 - `groups` 中各技能可带 `weaponSet: 1` 或 `weaponSet: 2`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在两组使用。
 - `combo` 的未限定技能步骤可指定 `mode`，省略则沿用当前组，传 followCurrent:false 回到起手组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
 - `swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩或地炼连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。

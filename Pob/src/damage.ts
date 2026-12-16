@@ -181,7 +181,7 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const set=mode==='ambush'&&g.id==='BladeOfNightPlayer'&&!selection||mode==='oilGround'&&g.id==='OilGrenadePlayer'?info.sets[1]:part.set
   const actor=minionAttack(g.id)
   const attack=!!part.attack||!!actor,kind=attack?'攻击':'法术'
-  const fail=(reason:string)=>({reason,level,attack} as const)
+  const fail=(reason:string,weaponBlocked=false)=>({reason,level,attack,weaponBlocked} as const)
   if(actor)return level<1||level>summons.base.length?fail('召唤生物有效等级超出 1–40 级数据范围。'):summonHit(g,p,level,actor)
   if(skill.types.includes('Warcry')&&p.skillStats.get('无法使用战吼'))return fail('装备限制，无法使用战吼。')
   if(attack&&(skill.types.includes('Projectile')||set.flags.includes('base_is_projectile'))&&p.skillStats.get('无法使用投射物攻击'))return fail('装备限制，无法使用投射物攻击。')
@@ -194,14 +194,14 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   if(attack){
     if(skill.weapon==='Armoured Shield')return fail('盾牌攻击需要盾牌专属伤害规则。')
     const pairIssue=daggerPairIssue(skill.weapon,p.hands)
-    if(pairIssue)return fail(pairIssue)
+    if(pairIssue)return fail(pairIssue,true)
     const allowed=skill.weapon.split(', ')
-    if(!main||!weaponTypes[main.category])return fail('需要先装备符合技能要求的主手武器。')
+    if(!main||!weaponTypes[main.category])return fail('需要先装备符合技能要求的主手武器。',true)
     if(skill.weapon&&weapons.some(w=>!allowed.includes(weaponTypes[w.category])&&!allowed.includes('Any Martial Weapon')&&
        !(dual&&allowed.includes('Dual Swords')&&w.category==='单手剑')&&
        !(dual&&allowed.includes('Dual Daggers')&&w.category==='匕首')&&
        !(allowed.includes('Dagger & Parrying Shield')&&w.category==='匕首'&&p.hands.main===w)))
-      return fail('当前武器类型不符合技能要求。')
+      return fail('当前武器类型不符合技能要求。',true)
     if(weapons.some(w=>w.unknownElements.length))return fail('武器有未能区分类型的元素伤害，请核对各元素面板。')
     if(weapons.some(w=>!Object.keys(w.damage).length||w.criticalChance==null||!w.attacksPerSecond))
       return fail('需要武器伤害、暴击率和每秒攻击次数。')
@@ -348,7 +348,9 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const average=attack?Math.round(hands.reduce((n,h)=>n+Math.round(h.average*100),0)/hands.length)/100:hands[0].average
   // Use panel precision for attacks. A conditional hit has no independent rate.
   const averageOnly=set.flags.includes('base_skill_show_average_damage_instead_of_dps')
-  const rate=time==null||averageOnly?null:panelRate
+  // Only the tooltip multiplies by displayed APS (64 ms → 15.63).
+  // Combat uses panelRate at full precision to keep reloads aligned.
+  const rate=time==null||averageOnly?null:shotMs?round(panelRate):panelRate
   const dps=rate==null?null:attack?round(average*rate*(withBoth?2:1)):average*rate
   const conversionText=elements.filter(e=>conversion[e]).map(e=>round(conversion[e]*100)+'% 物理转'+e)
   return {level,allowElectrocute,canElectrocute,electrocuteDuration,attack,hands,average,baseTime,addedTime,time,rate,dps,increased,multiplier,more,dualSpeed,dualDamage,withBoth,noShock,noFreeze,triggered:part.triggered,

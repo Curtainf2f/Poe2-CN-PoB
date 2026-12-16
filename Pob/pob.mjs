@@ -24,7 +24,8 @@ async function serve(){
   const {StdioServerTransport}=await import('@modelcontextprotocol/sdk/server/stdio.js')
   const server=new McpServer({name:'pob_cn',version:pkg.version})
   for(const [key,{description,inputSchema,run}] of entries){
-    const annotations={readOnlyHint:key!=='save_plan',destructiveHint:false,idempotentHint:key!=='save_plan',openWorldHint:key==='trade'}
+    const writes=key==='save_plan'||key==='save_weights'
+    const annotations={readOnlyHint:!writes,destructiveHint:key==='save_weights',idempotentHint:!writes,openWorldHint:key==='trade'}
     server.registerTool('pob_'+key,{description,inputSchema,annotations},async(args,extra)=>{
       const text=encode(await run(args,extra.signal))
       return {content:[{type:'text',text}],structuredContent:JSON.parse(text)}

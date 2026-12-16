@@ -3,7 +3,7 @@ import type {Conditions,Profile} from './battleRules.ts'
 import {character,round} from './character.ts'
 import {groupReservation,minionAttack} from './mechanics.ts'
 import {spiritBudget,skills,type Link} from './gems.ts'
-import {slots,weaponSlots,weaponLabel,type Item} from './equipment.ts'
+import {slots,weaponLabel,type Item} from './equipment.ts'
 import {elements,type Stat} from './affixes.ts'
 import type {Library} from './plans.ts'
 import {affectsDamage,bondedStat} from './totals.ts'
@@ -167,8 +167,8 @@ export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,cho
   const seen=new Set<number>()
   for(const base of mixed?[p,p.alternate()]:[equipped]){
     const excluded=new Map(base.excluded.map(e=>[e.stat,e.code]))
-    for(const slot of base===equipped?slots:weaponSlots){
-      const index=base.gear[slot],item=index==null?undefined:library.items[index]
+    for(const slot of slots){
+      const index=base.activeGear[slot],item=index==null?undefined:library.items[index]
       if(index==null||!item||item.flask||seen.has(index))continue
       seen.add(index)
       const hand=slot==='主手'||slot==='副手'

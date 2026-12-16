@@ -169,6 +169,10 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
       {!before.error&&<div className="comboFoot">
         {before.ignite>0&&<small>点燃秒伤 {display(before.ignite,usable?.ignite)}　覆盖 {display(before.igniteUptime*100,usable&&usable.igniteUptime*100,'%')}
           {before.oilDps>0&&<>　其中油面附加 {display(before.oilDps,usable?.oilDps)} 秒伤</>}</small>}
+        {before.oilBurn.connectedFirstIgnite.uptime>0&&<small>只踩相连油面（首火锁定假设，抗性前，不计入总伤）　
+          来源点燃 {display(before.oilBurn.connectedFirstIgnite.sourceRawDps,usable?.oilBurn.connectedFirstIgnite.sourceRawDps)}　
+          油面附伤 {display(before.oilBurn.connectedFirstIgnite.bonusRawDps,usable?.oilBurn.connectedFirstIgnite.bonusRawDps)}　
+          合计 {display(before.oilBurn.connectedFirstIgnite.totalRawDps,usable?.oilBurn.connectedFirstIgnite.totalRawDps)} 秒伤</small>}
         {before.cycle&&<>
           <small>每轮平均伤害 {display(before.cycle.averageDamage,usable?.cycle?.averageDamage)}　平均耗时 {display(before.cycle.averageSeconds,usable?.cycle?.averageSeconds,' 秒')}</small>
           <small>循环秒伤按总伤害 ÷ 总耗时计算。总耗时 {display(before.seconds,usable?.seconds,' 秒')}，包含冷却、回蓝等待和切换武器组。</small>

@@ -7,6 +7,7 @@ import {baseOf,limits} from './craft'
 import {removeItems,switchWeaponSet,type Library} from './plans'
 import {Inventory,color,confirmRemoval,type Selection} from './Inventory'
 import {Comparison} from './SwapPanel'
+import {character} from './character'
 import {Summary} from './Summary'
 import {bondedActive} from './passives'
 import {Catalog} from './Catalog'
@@ -65,6 +66,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   const plan=plans[active],mode=plan.skills?.mode??1
   const otherMode=mode===1?2:1
   const otherGear=gearFor(plan,otherMode)
+  const profile=useMemo(()=>character(state),[state])
   const gear=useMemo(()=>gearFor(plan),[plan])
   const {c,group,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
@@ -123,7 +125,8 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   }
 
   return <>
-    <Summary items={items} gear={gear} bonded={bondedActive(plan.route,mode)}/>
+    <Summary items={items} gear={profile.activeGear} bonded={bondedActive(profile.route,mode)}/>
+    {profile.failures.map(({message})=><small key={message}>未生效 · {message}</small>)}
     <div className="grid">
       <section><nav><h2>{importing?'粘贴装备':'装备库'}</h2><small>{needle&&matches.length+' / '}{list.length} 件</small>
       {importing?<button onClick={()=>input(null)}>取消</button>:!!items.length&&
@@ -167,7 +170,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
         const trial=removals?.value?.ratings.get(slot),score=trial?.rating.score
         return <button key={slot} className={color(it)} disabled={importing||!it} aria-pressed={n===id&&!importing}
           onMouseEnter={()=>!importing&&preview(n)} onMouseLeave={()=>preview(undefined)} onClick={()=>{search('');if(n!==undefined)select(n)}}>
-          <small>{slot}</small><Icon slot={slot}/><span>{it?'#'+(n!+1)+' '+(it.base||it.name):'空'}</span>
+          <small>{slot}{it&&profile.activeGear[slot]==null&&<b className="loss"> · 未生效</b>}</small><Icon slot={slot}/><span>{it?'#'+(n!+1)+' '+(it.base||it.name):'空'}</span>
           {trial&&<strong className={score==null||!round(score)?'':score>0?'gain':'loss'}>
             {score==null?'无法评分':delta(score)}{trial.issues.length?' ⚠':trial.rating.missing&&score!=null?' *':''}
           </strong>}</button>
@@ -184,6 +187,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       {visible ? <>{previewScore&&<div className="removalPreview">
         <strong>卸下{worn} · 综合评分 {delta(previewScore.rating.score)}</strong>
         <small>输出 {delta(previewScore.rating.output)}　生存 {delta(previewScore.rating.defence)}　跑图 {delta(previewScore.rating.travel)}</small>
+        {previewScore.weaponError&&<small className="loss">卸下后无法施放，输出按下降 100% 计算。{previewScore.weaponError}</small>}
         {previewScore.single&&<small>仅此评分按副手移至主手单持估算，实际卸下不会自动换手。</small>}
         {previewScore.rating.missing&&<small>部分指标无法计算，仅按可用权重评分。</small>}
         {!!previewScore.issues.length&&<small className="loss">{previewScore.issues.join('，')}</small>}

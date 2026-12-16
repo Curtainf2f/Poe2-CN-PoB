@@ -8,6 +8,8 @@ import {app} from '../server.mjs'
 import {baseline,currentRequirements} from '../src/assessment.ts'
 import {mitigatedPhysical} from '../src/battle.ts'
 import {defaults,ids} from '../src/battleRules.ts'
+import {makeStep} from '../src/comboSteps.ts'
+import {incendiary,oil} from '../src/crossbow.ts'
 import {emptyLoadout,skills,link} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
@@ -48,8 +50,38 @@ test('单件卸下评分独立试算，双持换手后分差跟随武器，保�
   }
   near(a.get('鞋子').rating.score,(100/120-1)*15)
   const solo=baseline(items,plan({主手:0},[group(ids.blood)]),defaults)
-  assert.equal(removalRatings(solo,ratingDefaults).get('主手').rating.missing,true)
-  assert.equal(removalRatings(solo,settings({defence:0,travel:0})).get('主手').rating.score,null)
+  const removed=removalRatings(solo,ratingDefaults).get('主手')
+  assert.match(removed.weaponError,/主手武器/)
+  assert.equal(removed.rating.missing,false)
+  assert.equal(removed.rating.output,-100)
+  assert.equal(removalRatings(solo,settings({defence:0,travel:0})).get('主手').rating.score,-100)
+})
+
+test('卸掉跨组连招必需的任一战弩，输出全损；不参与的武器组不影响输出',()=>{
+  const items=[item('战弩','物理伤害: 33-86','火焰伤害: 11-24','暴击率: 5%','每秒攻击次数: 1.65','装填时间: 0.70')]
+  const groups=[incendiary,oil].map((id,i)=>({...group(id),level:10,weaponSet:i+1}))
+  const build={...plan({主手:0},groups),weapon2:{主手:0}}
+  const combo={enabled:true,steps:[makeStep(groups,groups[1]),{...makeStep(groups,groups[0]),repeat:3}]}
+  const opts=settings({dps:45,defence:40,travel:15,area:100,affixWeights:{attack_fire_damage:130}})
+  for(const mode of [1,2]){
+    const start=baseline(items,build,defaults,groups[0],0,mode,combo,'cycles')
+    const {rating,weaponError}=removalRatings(start,opts).get('主手')
+    assert.match(weaponError,mode===1?/燃烧射击/:/黏油榴弹/)
+    assert.equal(rating.dps,-100)
+    assert.equal(rating.output,-100)
+    assert.equal(rating.score,-45)
+  }
+  const onlyShot=baseline(items,build,defaults,groups[0],0,2,{enabled:true,steps:combo.steps.slice(1)},'cycles')
+  const unused=removalRatings(onlyShot,ratingDefaults).get('主手')
+  assert.equal(unused.weaponError,undefined)
+  assert.equal(unused.rating.dps,0)
+})
+
+test('原武器缺少伤害数据时，卸下不推定损失全部输出',()=>{
+  const start=baseline([item('单手剑')],plan({主手:0},[group(ids.blood)]),defaults)
+  const removed=removalRatings(start,ratingDefaults).get('主手')
+  assert.equal(removed.weaponError,undefined)
+  assert.equal(removed.rating.output,null)
 })
 
 test('卸下仅提示新增或加重的缺口，按单件比较并保留原方案警告',()=>{
@@ -58,9 +90,9 @@ test('卸下仅提示新增或加重的缺口，按单件比较并保留原方�
   const start=baseline(items,build,defaults)
   const ratings=removalRatings(start,ratingDefaults)
   assert.deepEqual(ratings.get('左戒').issues,[])
-  assert.deepEqual(ratings.get('右戒').issues,['鞋子需要智慧 14，其他来源提供 7'])
-  assert.deepEqual(ratings.get('鞋子').issues,['手套需要智慧 13，其他来源提供 9'])
-  assert.deepEqual(currentRequirements(start).map(d=>d.message),['鞋子需要智慧 14，其他来源提供 9'])
+  assert.deepEqual(ratings.get('右戒').issues,['手套需要智慧 13，其他来源提供 7','鞋子需要智慧 14，其他来源提供 7'])
+  assert.deepEqual(ratings.get('鞋子').issues,[])
+  assert.deepEqual(currentRequirements(start).map(d=>d.message),['手套需要智慧 13，其他来源提供 9','鞋子需要智慧 14，其他来源提供 9'])
 })
 
 test('破碎移速与普通移速等效，分裂之物只标记状态',()=>{
@@ -93,7 +125,7 @@ test('破碎移速与普通移速等效，分裂之物只标记状态',()=>{
   assert.equal(boots.panel.状态,'分裂之物')
   assert.equal(boots.mods[0].type,'prefix')
   assert.equal(boots.mods[0].fractured,true)
-  const [trial]=swap([item('鞋子','移动速度提高 15%'),boots],plan({鞋子:0}))
+  const [trial]=swap([item('鞋子','移动速度提高 15%'),item('戒指','+20 敏捷','+20 智慧'),boots],plan({鞋子:0,左戒:1}))
   assert.equal(trial.after.travel.walk,115)
   assert.equal(trial.rating.travel,0)
   assert.equal(item('鞋子','{ 破碎的 后缀属性 }','+9 智慧').mods[0].type,'suffix')
@@ -331,4 +363,43 @@ test('成品网页实时评估仅预览，点击装备后入库并只更新当�
   assert.equal(saved().items.length,3)
   assert.deepEqual(saved().plans[0].gear,{主手:0,右戒:1,鞋子:2})
   assert.deepEqual(saved().plans[1].gear,{})
+})
+
+test('可以在Ⅱ穿上智慧鞋再切回Ⅰ，不能借用另一组的属性或相互满足初穿需求',()=>{
+  const weapon=n=>item('单手剑','物理伤害: 10-20','每秒攻击次数: 1.5','暴击率: 5%','--------','+'+n+' 智慧')
+  const items=[weapon(23),weapon(25),item('鞋子','需求: 智慧 32','--------','+9 智慧'),
+    item('手套','需求: 智慧 34','--------','攻击附加 6 - 12 基础火焰伤害'),weapon(24),weapon(15)]
+  const build={...plan({主手:0,鞋子:2,手套:3}),weapon2:{主手:1}}
+  const trial=()=>baseline(items,build,defaults).before
+  const first=trial()
+  assert.deepEqual(first.failures,[])
+  assert.equal(first.rows.find(r=>r.name==='智慧').value,39)
+  assert.equal(first.alternate().rows.find(r=>r.name==='智慧').value,41)
+  assert.equal(first.equipment.added.length,1)
+  build.weapon2={主手:4}
+  assert.deepEqual(trial().activeGear,{主手:0})
+  build.weapon2={主手:1}
+  build.gear.主手=5
+  assert.deepEqual(trial().activeGear,{主手:5})
+})
+
+test('切换武器组时重新判断穿戴，失效装备不贡献防御、属性或攻击点伤',()=>{
+  const items=[sword(),item('单手剑','物理伤害: 10-20','每秒攻击次数: 1.5','暴击率: 5%','--------','+25 智慧'),
+    item('鞋子','能量护盾: 36','需求: 智慧 32','--------','+9 智慧','+38 生命上限'),
+    item('手套','能量护盾: 64','需求: 智慧 34','--------','攻击附加 6 - 12 基础火焰伤害','闪电抗性 +15%')]
+  const gear=Object.freeze({主手:0,鞋子:2,手套:3})
+  const build={...plan(gear,[group(ids.blood)]),weapon2:{主手:1}}
+  const trial=(mode,worn)=>baseline(items,{...build,gear:worn},defaults,undefined,0,mode)
+  const first=trial(1,gear),second=trial(2,gear)
+  const bare={主手:0}
+  assert.deepEqual(first.before.activeGear,bare)
+  assert.deepEqual(first.before.rows,trial(1,bare).before.rows)
+  assert.ok(first.dps>0)
+  assert.equal(first.dps,trial(1,bare).dps)
+  assert.deepEqual(second.before.activeGear,{...gear,主手:1})
+  assert.equal(second.before.equipment.totals.energy_shield,100)
+  assert.ok(second.dps>trial(2,bare).dps)
+  assert.deepEqual(first.before.alternate().activeGear,second.before.activeGear)
+  assert.deepEqual(second.before.alternate().activeGear,bare)
+  assert.deepEqual(first.before.gear,gear)
 })

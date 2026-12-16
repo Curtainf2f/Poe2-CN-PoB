@@ -4,13 +4,12 @@ import {attributeColors,TreeMap} from './TreeMap'
 import {TreeRoutes} from './TreeRoutes'
 import {passiveLabels} from './passiveConditions'
 import {inRefundScope} from './treeRefund'
-import {active,allocate,attributes,bondedActive,bonuses,changeAsc,changeRole,chooseEffect,counts,kinds,
+import {active,allocate,attributes,bonuses,changeAsc,changeRole,chooseEffect,counts,kinds,
   node,nodeText,paths,profession,prune,readRoute,refund,resolve,roles,tree,treeVersion,
   type Mode,type Passive,type Route} from './passives'
 import type {Library,Plan} from './plans'
 import {weaponMastery,editTree,splitTrees,treeFor} from './weaponTrees'
-import {gearFor,weapons} from './equipment'
-import {summarize} from './totals'
+import {character} from './character'
 import './tree.css'
 
 const modes=['共享','武器组 Ⅰ','武器组 Ⅱ']
@@ -18,10 +17,10 @@ const filters=['全部','核心','基石','珠宝','已点亮']
 const normalize=(s:string)=>s.toLowerCase().replace(/\s+/g,'')
 
 function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Library,locate:(id:number)=>void}){
-  const worn=gearFor(library.plans[library.active],mode||undefined)
-  const {totals,extra,conditional,scaling}=bonuses(route,mode,weapons(library.items,worn))
+  const profile=character(library,library.active,mode||undefined)
+  const {totals,extra,conditional,scaling}=bonuses(route,mode,profile.hands)
   const {role}=profession(route)
-  const gear=summarize(library.items,worn,bondedActive(route,mode)).totals
+  const gear=profile.equipment.totals
   const {mods}=campaignBonus(library.plans[library.active].campaign)
   const stats=[gear.strength,gear.dexterity,gear.intelligence]
   return <div className="nodeSummary">

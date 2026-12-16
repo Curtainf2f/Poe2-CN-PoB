@@ -31,9 +31,54 @@ type Source={flammable:number,igniteSeconds:number,igniteNormal:number,igniteCri
   crit:number,critical:number,criticalMean:number,accuracy:number}
 type Burn={owner:number,damage:number,chance:number,until:number,groundUntil:number}
 
+// Separate counterfactual for a bystander. Assume the first successful ignition
+// locks the pool, and each subsequent pool touches the previous one. Branches
+// are mutually exclusive, including normal vs critical hits from one attack.
+function connectedOil(){
+  let dryAt=0,duration=0,bonus=0,free=0
+  let paths:{chance:number,damage:number,until:number}[]=[]
+  let source=0,extra=0,seconds=0
+  function catchFire(now:number,damage:number,chance:number){
+    if(now>=dryAt||free<=1e-12||!damage||!chance)return
+    paths.push({chance:free*chance,damage,until:now+duration})
+    free*=1-chance
+  }
+  function lay(now:number,length:number,added:number,burns:Burn[]){
+    duration=length
+    dryAt=now+length
+    bonus=added
+    // Transfer the original magnitude only. Never feed a pool's added fire
+    // back into the next. All carried branches now have the same expiry.
+    let weight=0,sum=0
+    for(const p of paths)if(p.until>now+1e-8){
+      weight+=p.chance
+      sum+=p.chance*p.damage
+    }
+    paths=weight?[{chance:weight,damage:sum/weight,until:dryAt}]:[]
+    free=clamp(1-weight)
+    // Without a connected flame, take the strongest live direct ignite.
+    // A failed catch on a still-present pool cannot roll the same hit again.
+    for(const b of burns)if(b.until>now&&b.groundUntil<=now)catchFire(now,b.damage,b.chance)
+  }
+  function tick(start:number,end:number){
+    for(const p of paths){
+      const dt=Math.max(0,Math.min(end,p.until)-start)*p.chance
+      seconds+=dt
+      source+=dt*p.damage
+      extra+=dt*bonus
+    }
+  }
+  return {lay,catchFire,tick,reset(){source=extra=seconds=0},
+    result(elapsed:number){
+      const rate=elapsed>0?1/elapsed:0
+      return {sourceRawDps:source*rate,bonusRawDps:extra*rate,totalRawDps:(source+extra)*rate,uptime:seconds*rate}
+    }}
+}
+
 // Keep unmitigated DPS. Resistance, exposure and damage taken can change
 // between ignition and expiration. A shot can be critical OR normal, never both.
 export function ignites(){
+  const relay=connectedOil()
   const stacks:{value:number,until:number}[]=[]
   const burns:Burn[]=[]
   let oilUntil=0,oilOwner=0,oilBonus=0
@@ -49,6 +94,7 @@ export function ignites(){
   }
   function oil(now:number,owner:number,seconds:number,bonus:number){
     expire(now)
+    relay.lay(now,seconds,bonus,burns)
     oilUntil=now+seconds
     oilOwner=owner
     oilBonus=bonus
@@ -66,6 +112,7 @@ export function ignites(){
     stacks.push({value:h.flammable*attempts*h.accuracy,until:now+combat.flammableSeconds})
     function apply(damage:number,probability:number){
       if(!damage||probability<=0||h.igniteSeconds<=0)return
+      relay.catchFire(now,damage,probability)
       let i=burns.length
       while(i&&burns[i-1].damage<damage)i--
       burns.splice(i,0,{owner,damage,chance:clamp(probability),until:now+h.igniteSeconds,groundUntil:oilUntil})
@@ -76,7 +123,8 @@ export function ignites(){
     if(high<1)apply(Math.min(h.igniteNormal,h.igniteCritical),(chance-high)/(1-high))
     return chance
   }
-  function tick(start:number,end:number,scale:number,credit:(owner:number,amount:number,ground:boolean)=>void){
+  function tick(start:number,end:number,scale:number,credit:(owner:number,amount:number,ground:boolean,onOil:boolean)=>void){
+    relay.tick(start,end)
     let covered=0
     while(start<end){
       expire(start)
@@ -86,17 +134,17 @@ export function ignites(){
       const dt=next-start
       let free=1
       for(const b of burns){
-        credit(b.owner,free*b.chance*b.damage*scale*dt,false)
+        credit(b.owner,free*b.chance*b.damage*scale*dt,false,oilUntil>start)
         free*=1-b.chance
         if(free<1e-10)break
       }
       covered+=(1-free)*dt
-      if(oilUntil>start&&oilBonus)credit(oilOwner,(1-free)*oilBonus*scale*dt,true)
+      if(oilUntil>start&&oilBonus)credit(oilOwner,(1-free)*oilBonus*scale*dt,true,true)
       start=next
     }
     return covered
   }
-  return {flammability,strike,tick,oil}
+  return {flammability,strike,tick,oil,relay}
 }
 
 export function ignitionWindow(source:Source&{shock:number,shockSeconds:number},times:number[],seconds:number){

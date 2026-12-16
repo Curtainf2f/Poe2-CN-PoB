@@ -3,7 +3,7 @@ import {comboHits} from './comboHits.ts'
 import {minionOutput} from './battle.ts'
 import {channel,cooldownTargets,dagger,resolveStep,usesShroud,utility,type Combo} from './comboSteps.ts'
 import {comboCooldowns} from './comboCooldowns.ts'
-import {clips,heatPool,oil} from './crossbow.ts'
+import {clips,heatPool,oil,rapid,incendiary} from './crossbow.ts'
 import {partsOf} from './mechanics.ts'
 import {daggerCombo} from './daggerCombo.ts'
 import {skills} from './gems.ts'
@@ -72,8 +72,10 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   const rows=steps.map(({name,group,step,base})=>({name,group:group?groups.indexOf(group)+1:null,
     mode:step.skill?base.loadout.mode:undefined,mixed:false,
     enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,elapsed:0,uptime:0,skipped:0,
-    reloads:0,reloadSeconds:0,heated:0,igniteDamage:0,oilDamage:0}))
+    reloads:0,reloadSeconds:0,heated:0,igniteDamage:0,oilDamage:0,sourceIgniteOnOil:0}))
   const notes=new Set<string>(),timeline:Event[]=[]
+  const uses=(id:string)=>steps.some(s=>s.step.enabled&&s.group?.id===id)
+  const oilIgnite=uses(oil)&&uses(incendiary)
   const automatic=usesShroud(combo.steps)
   const shadow=automatic||steps.some(s=>s.step.enabled&&s.group&&[dagger.assault,dagger.viper,dagger.knives].includes(s.group.id))
     ?daggerCombo(c,automatic,notes):undefined
@@ -103,12 +105,13 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   let swaps=0,swapTime=0
   let area=0,casts=0
   let shoutBase=p
-  let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error=''
+  let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error='',weaponBlocked=false
   const pending:Pending[]=[]
-  const hits=comboHits(p,c,(index,value,ignite,ground)=>{
+  const hits=comboHits(p,c,(index,value,ignite,ground,onOil)=>{
     rows[index].damage+=value
     if(ignite)rows[index].igniteDamage+=value
     if(ground)rows[index].oilDamage+=value
+    if(onOil&&!ground)rows[index].sourceIgniteOnOil+=value
   },value=>{mana=Math.min(current.manaMax,mana+value)})
   if([p,alternate].some(q=>q?.conditional.some(e=>e.stat.endsWith('伏击腐化之血'))))
     notes.add('伏击腐化之血仅由后续批次的生命损失消耗。目标有护盾时暂不折算。')
@@ -127,7 +130,8 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     if(secondary)secondary.elapsed=0
     priorShock=hits.electrocutedSeconds
     priorBurn=hits.igniteSeconds
-    for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.elapsed=r.skipped=r.reloads=r.reloadSeconds=r.heated=r.igniteDamage=r.oilDamage=0
+    hits.relay.reset()
+    for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.elapsed=r.skipped=r.reloads=r.reloadSeconds=r.heated=r.igniteDamage=r.oilDamage=r.sourceIgniteOnOil=0
     area=casts=actions=wait=swaps=swapTime=0
     timeline.length=0
   }
@@ -149,10 +153,12 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     const damage=rows.reduce((n,r)=>n+r.damage,minionDamage)
     const ignite=elapsed?rows.reduce((n,r)=>n+r.igniteDamage,0)/elapsed:0
     const oilDps=elapsed?rows.reduce((n,r)=>n+r.oilDamage,0)/elapsed:0
+    const sourceDps=elapsed?rows.reduce((n,r)=>n+r.sourceIgniteOnOil,0)/elapsed:0
+    const oilBurn={sourceDps,bonusDps:oilDps,totalDps:sourceDps+oilDps,connectedFirstIgnite:hits.relay.result(elapsed)}
     const igniteUptime=elapsed?(hits.igniteSeconds-priorBurn)/elapsed:0
     const cycle=cycles&&!reason?{warmup,rounds,averageDamage:damage/rounds,averageSeconds:elapsed/rounds}:undefined
-    const result={error:reason,notes:[...notes],rows,minions,minionDamage,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
-      ignite,oilDps,igniteUptime,dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
+    const result={error:reason,weaponBlocked,notes:[...notes],rows,minions,minionDamage,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
+      ignite,oilDps,oilBurn,igniteUptime,dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
     if(cadence)cadences.set(result,cadence)
     return result
   }
@@ -210,7 +216,9 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     const settings={...(phase?.settings??c),stance:ready?1:0,hold:step.hold,frenzy:step.frenzy}
     const action=skillRotation(g,profile,settings,phase?.spectral?1:0,true)
     if(!action||(!action.cry&&!action.hit.panelRate)){
-      error='武器组 '+weaponLabel(base.loadout.mode)+' · '+rows[index].name+' · '+(previewHit(g,profile)?.reason||'无法计算施放时间或伤害，请调整此步骤。')
+      const hit=previewHit(g,profile)
+      weaponBlocked=!!(hit?.reason&&hit.weaponBlocked)
+      error='武器组 '+weaponLabel(base.loadout.mode)+' · '+rows[index].name+' · '+(hit?.reason||'无法计算施放时间或伤害，请调整此步骤。')
       return
     }
     const ignored=action.hit.ignored.filter(name=>!(
@@ -219,12 +227,16 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
       g.id===dagger.knives&&/^(撤退 |从容不迫)/.test(name)))
     if(ignored.length)notes.add(rows[index].name+' · 辅助未完整计入 '+ignored.join('、'))
     const ammo=action.hit.ammo
+    if(oilIgnite&&(g.id===rapid||g.id===oil)&&action.hit.canIgnite)
+      notes.add('地炼抢火风险：'+rows[index].name+'未禁止点燃，可能先于燃烧射击点火。用元素集中禁止点燃，快速射击仍可蓄热。')
+    if(oilIgnite&&g.id===incendiary&&!action.hit.canIgnite)
+      notes.add('地炼点火失败：燃烧射击已禁止点燃，请检查辅助与天赋。')
     if(ammo){
       const pellets=action.streams[0]?.pellets
       notes.add(rows[index].name+' · 每匣 '+ammo.capacity+' 发，装填 '+Number(ammo.reload.toFixed(3))+' 秒'+
         (ammo.estimated?'（缺少装填面板和基底，按基础 0.8 秒估算）':'')+(pellets?'，主目标融合 '+pellets+' 枚碎片':'')+'。')
     }
-    if(g.id===oil)notes.add('黏油榴弹按击中时铺油、目标留在油面估算。引燃后只结算最强点燃与一份油面附加伤害，未模拟跨油池传火和拾取废料。')
+    if(g.id===oil)notes.add('主目标按单池最强点燃加一次黏油附伤，按铺油时长估算。另列只踩油假设值，按首火锁定、接火刷新、后续油面相连、榴弹伤害仅影响自身附伤估算，未计减抗等承伤修正，不加入总秒伤。')
     if(step.frenzy)notes.add('假设每次勾选消耗狂怒球的动作均有球可用。')
     const result={profile,action,phase}
     cache.set(key,result)

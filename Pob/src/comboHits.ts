@@ -12,12 +12,12 @@ const epsilon=1e-8
 
 // Effects live on the shared target, including between uses of different skills.
 // A batch is simultaneous. Its own procs can affect the next batch only.
-export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:number,ignite?:boolean,ground?:boolean)=>void,recoverMana?:(value:number)=>void){
+export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:number,ignite?:boolean,ground?:boolean,onOil?:boolean)=>void,recoverMana?:(value:number)=>void){
   const target=enemy(p,c)
   const fire=ignites()
   let igniteSeconds=0
-  function creditBurn(owner:number,damage:number,ground:boolean){
-    credit(owner,damage,true,ground)
+  function creditBurn(owner:number,damage:number,ground:boolean,onOil:boolean){
+    credit(owner,damage,true,ground,onOil)
     spendBlood(damage)
   }
   const impales:{owner:number,count:number,stored:number,spectral:boolean}[]=[]
@@ -199,6 +199,6 @@ export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:num
     credit(owner,damage)
     return {hits,connected:1-miss,extracted,deposited}
   }
-  return {advance,apply,strike,has,strongest,get electrocutedSeconds(){return activeSeconds},get igniteSeconds(){return igniteSeconds},
+  return {advance,apply,strike,has,strongest,relay:fire.relay,get electrocutedSeconds(){return activeSeconds},get igniteSeconds(){return igniteSeconds},
     get manaUntil(){return active.get('魔力偷取')?.[0]?.until??now}}
 }

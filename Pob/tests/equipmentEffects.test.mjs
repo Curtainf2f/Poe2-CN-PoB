@@ -31,6 +31,22 @@ function setup(items,id=ids.sand,nodes=[]){
     combo:(c={})=>simulateCombo(p,{...settings,rounds:5,...c},{enabled:true,steps:[makeStep(groups,g)]},'cycles')}
 }
 
+test('白弩地炼快速射击按面板攻速算秒伤，弹药仍按 64 毫秒发射',()=>{
+  const bow=item('战弩','物理伤害: 33-86','火焰伤害: 11-24','暴击率: 5%','每秒攻击次数: 1.65')
+  const {g,p}=setup({主手:bow},'RapidShotAmmoPlayer')
+  g.level=9
+  g.supports=['SupportRapidAttacksPlayer','SupportElementalFocusPlayer','SupportStreamlinedRoundsPlayer']
+  p.skillStats.set('攻击伤害%',143).set('火焰伤害%',44)
+  p.skillStats.set('攻击附加火焰下限',22).set('攻击附加火焰上限',42)
+  const h=previewHit(g,p)
+  assert.deepEqual(h.hands[0].ranges.map(r=>[r.element,r.min,r.max]),[['物理',8,20],['火焰',46,103]])
+  assert.equal(h.average,92.93)
+  assert.equal(h.time,0.064)
+  assert.equal(h.panelRate,1/h.time)
+  assert.equal(h.rate,15.63)
+  assert.equal(h.dps,1452.5)
+})
+
 test('60 精魂地炼，燃烧射击逐元素取整，榴弹修正只作用于榴弹',()=>{
   const bow=item('战弩','物理伤害: 33-86','火焰伤害: 11-24','暴击率: 5%','每秒攻击次数: 1.65')
   const {lib,plan,g}=setup({主手:bow},'IncendiaryShotAmmoPlayer',[52274,23373,17303,58714,60191,39884])
@@ -129,7 +145,8 @@ test('复合属性、抗性上限、装备限制和成品穿戴需求进入实�
   assert.deepEqual(chest.requirements,{力量:20,敏捷:20})
   const {p,lib,plan}=setup({胸甲:chest,项链:amulet('+20 力量和智慧','+120% 火焰与冰霜抗性','+4% 火焰抗性上限',
     '你没有闪电抗性','无法拥有能量护盾','无法格挡','无法闪避敌人攻击'),头盔:item('头盔','能量护盾: 50','不能使用胸甲')})
-  assert.equal(row(p,'护甲'),167)
+  assert.equal(row(p,'护甲'),0)
+  assert.ok(p.failures.some(f=>f.slot==='胸甲'&&f.attribute==='敏捷'))
   assert.equal(row(p,'能量护盾上限'),0)
   assert.equal(row(p,'闪电抗性'),0)
   assert.equal(p.equipment.totals.intelligence,20)

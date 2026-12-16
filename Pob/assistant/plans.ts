@@ -1,7 +1,7 @@
 import {z} from 'zod'
 import {closeSync,mkdirSync,openSync,readFileSync,unlinkSync} from 'node:fs'
 import {basename,resolve} from 'node:path'
-import {decode,encode,type Plan} from '../src/plans.ts'
+import {decode,encode,readWeights,type Plan} from '../src/plans.ts'
 import {defaults,withPassives} from '../src/battleRules.ts'
 import {passiveLabels,passiveValue} from '../src/passiveConditions.ts'
 import {bossSettings,monsterDefaults,resolveMonster} from '../src/monster.ts'
@@ -10,7 +10,7 @@ import {captureFocus,restoreFocus} from '../src/encounter.ts'
 import {readCombo,utility} from '../src/comboSteps.ts'
 import {character,round} from '../src/character.ts'
 import {emptyLoadout,isMulti,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
-import {editTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
+import {checkTrees,editTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
 import {readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
 import {measures,movementSkills,percent,preferences,rate} from '../src/rating.ts'
@@ -30,13 +30,15 @@ const group=z.strictObject({
   weaponSet:z.union([z.literal(1),z.literal(2)]).optional().describe('限定技能使用的武器组，施放时自动切换。省略则两组均可'),
   supports:z.array(name).max(5).optional(),override:integer.optional().describe('手动精魂保留')
 })
+const routeInput=z.strictObject({ids:z.array(integer),choices:z.record(z.string(),integer).optional(),
+  weapons:z.record(z.string(),z.union([z.literal(1),z.literal(2)])).optional(),
+  jewels:z.record(z.string(),z.string()).optional(),asc:z.string().optional(),role:name.optional()})
 const simulation={...input,target:rotationScenario.target,conditions:rotationScenario.conditions,weights:weightInput,
   before:attack.optional().describe('原方案输出选择，省略沿用同步设置'),after:attack.optional().describe('新方案输出选择，重排或换主技能时指定'),
   treeSet:z.union([z.literal(1),z.literal(2)]).optional().describe('单独替换一棵普通天赋树，另一组保留。职业、升华和预算共享'),
-  route:z.strictObject({ids:z.array(integer),choices:z.record(z.string(),integer).optional(),
-    weapons:z.record(z.string(),z.union([z.literal(1),z.literal(2)])).optional(),
-    jewels:z.record(z.string(),z.string()).optional(),asc:z.string().optional(),role:name.optional()}).optional()
+  route:routeInput.optional()
     .describe('完整替换路线。属性节点 choices 为 0 力量、1 敏捷、2 智慧，其他选项用效果 ID'),
+  route2:routeInput.optional().describe('同时替换双树时，route 为Ⅰ组、route2 为Ⅱ组，勿传 treeSet。两树共用职业、升华、预算'),
   budget:z.int().min(1).max(999).optional(),level:z.int().min(1).max(100).optional(),spirit:integer.max(99999).optional(),
   groups:z.array(group).max(100).optional().describe('完整替换技能组，含精魂。省略等级取最低阶，省略辅助视为空'),
   links:z.record(z.string(),z.array(name).max(5)).optional().describe('按从 1 开始的组号替换辅助，可与 groups 合用'),
@@ -83,10 +85,18 @@ function candidate(opened:Opened,args:Args){
   delete plan.wegame
   delete plan.previousFor
   const mode=args.treeSet??plan.skills?.mode??1
+  if(args.route2&&(!args.route||args.treeSet))throw Error('同时替换双树需提供 route 和 route2，不能指定 treeSet')
   if(args.treeSet&&!args.route)throw Error('单独替换武器组天赋时请提供 route')
   if(args.treeSet)Object.assign(plan,splitTrees(plan))
   const r=treeFor(plan,mode)
-  if(args.route||args.budget){
+  if(args.route2&&args.route){
+    const base=splitTrees(plan)
+    const read=(original:typeof r,route:NonNullable<Args['route']>)=>readRoute({
+      ...original,choices:{},weapons:{},jewels:{},...route,budget:args.budget??original.budget})
+    plan.route=read(base.route,args.route)
+    plan.route2=read(base.route2,args.route2)
+    checkTrees(plan.route,plan.route2)
+  }else if(args.route||args.budget){
     const next=readRoute({...r,...(args.route?{choices:{},weapons:{},jewels:{},...args.route}:{}),budget:args.budget??r.budget})
     Object.assign(plan,editTree(plan,mode,next))
   }
@@ -139,7 +149,16 @@ function simulate(args:Args,root:string,path:string){
   const mode=args.treeSet??next.plan.skills?.mode??1
   const budget=treeBudget(treeFor(next.plan,mode),0,false)
   const other=next.plan.route2&&treeBudget(treeFor(next.plan,mode===1?2:1),0,false)
-  if(budget.over||other?.over||budget.used.asc>8)issues.push('天赋点数超出预算')
+  if(budget.over||other?.over||budget.used.asc>8||(other&&other.used.asc>8))issues.push('天赋点数超出预算')
+  const treeBudgets=other?(mode===1?[budget,other]:[other,budget]):undefined
+  if(args.route2&&next.plan.skills){
+    const library={...next.library,plans:[...next.library.plans]}
+    library.plans[library.active]={...next.plan}
+    for(const set of [1,2] as const){
+      const check=describeBuild(selectPlan({plan:next.source.plan,mode:set},library,next.source,next.revision))
+      for(const problem of check.gearIssues)if(!issues.includes(problem))issues.push('武器组 '+set+' · '+problem)
+    }
+  }
   const groups=next.plan.skills?.groups??[],all=groups.flatMap(socketed)
   const {sockets=5,maxTier=Infinity,tier2=Infinity}=args.limits??{}
   if(groups.some(g=>g.supports.length>sockets))issues.push('辅助插槽不足')
@@ -153,7 +172,7 @@ function simulate(args:Args,root:string,path:string){
     inventory(disk)!==inventory(next)?'草稿装备库与磁盘不一致':issues.join('；')
   const validation=blocked?null:hash(JSON.stringify([file,original,opened.revision,opened.source.plan,next.plan,
     info.conditions,info.weights,info.focus,info.combo,args.before,args.after,args.limits,from,to,rating]))
-  const result={...info,before:a.summary,after:b.summary,budget,rating,validation,blocked:blocked||undefined}
+  const result={...info,before:a.summary,after:b.summary,budget,treeBudgets,rating,validation,blocked:blocked||undefined}
   return {result,disk,plan:next.plan}
 }
 
@@ -165,11 +184,11 @@ export function planTools(root=projectRoot,path=snapshotPath){
   const current=tool('读取最近同步的角色、方案、天赋、技能、权重、战斗条件和连招。指定 file 从磁盘读取。',input,args=>{
     const {opened,info}=load(args,root,path)
     const p=withPassives(character(opened.library),info.conditions)
-    return {...info,...describeBuild(opened,true),...stats(p),lifeRegen:round(p.regen),route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined,loadout:p.loadout,campaign:opened.plan.campaign,
+    return {...info,...(args.file?{diskRevision:opened.revision,diskWeights:readWeights(opened.library.weights)}:{}),...describeBuild(opened,true),...stats(p),lifeRegen:round(p.regen),route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined,loadout:p.loadout,campaign:opened.plan.campaign,
       passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,info.conditions)})),
       target:resolveMonster(p.loadout.level,info.conditions)}
   })
-  const trial=tool('只读试算整套 BD，与原方案独立计算并按权重评分。保存需保留参数和 validation。',simulation,
+  const trial=tool('只读试算整套 BD，支持 route 和 route2 同时替换两组天赋。保存需保留参数和 validation。',simulation,
     args=>simulate(args,root,path).result)
   const save=tool('重新验证并追加到现有个人存档，保留原方案和选中项。trial 原样传入试算参数。',{
     trial:z.strictObject(simulation),validation:name,name,destination:name.describe('试算返回的 boundFile')
@@ -192,7 +211,31 @@ export function planTools(root=projectRoot,path=snapshotPath){
     }
     data.version=Math.max(version,data.version)
     data.plans.push(added)
+    writeChecked(file,JSON.stringify(data),disk.revision)
+    return {file:args.destination,plan:library.plans.length+1,name:args.name,active:library.active+1}
+  })
+  const saveWeights=tool('修改指定个人存档的共享评分权重。先用 context 指定 file 读取 diskRevision。仅写入指定字段，不同步网页草稿。',{
+    file:name,diskRevision:z.string().regex(/^[a-f0-9]{64}$/),
+    weights:weightInput.unwrap().omit({attackSkill:true})
+  },args=>{
+    if(args.file.startsWith('Pob/'))throw Error('仅能修改个人存档')
+    const disk=openSave({file:args.file},root)
+    if(args.diskRevision!==disk.revision)throw Error('存档已变化，请重新读取')
+    const file=resolve(root,disk.source.file)
+    const raw=readFileSync(file,'utf8')
+    if(hash(raw)!==disk.revision)throw Error('存档已变化，请重新读取')
+    const data=JSON.parse(raw.replace(/^\uFEFF/,''))
+    const patch=args.weights
+    if(!Object.keys(patch).length)throw Error('请指定要修改的权重')
+    data.weights={...data.weights,...patch}
+    if(patch.affixWeights)data.weights.affixWeights={...disk.library.weights?.affixWeights,...patch.affixWeights}
+    const w=readWeights(data.weights)
+    if(!(w.dps+w.travel+w.defence)||w.travel&&!(w.walk+w.dash+w.blink))throw Error('评分权重合计不能为零')
     const text=JSON.stringify(data)
+    writeChecked(file,text,disk.revision)
+    return {file:args.file,diskRevision:hash(text),diskWeights:w}
+  })
+  function writeChecked(file:string,text:string,revision:string){
     if(Buffer.byteLength(text)>maxBytes)throw Error('存档超过 32 MiB')
     decode(text)
     const directory=resolve(root,'.tmp','pob-plans')
@@ -201,10 +244,9 @@ export function planTools(root=projectRoot,path=snapshotPath){
     const fd=openSync(lock,'wx')
     try{
       replaceFile(file,text,()=>{
-        if(hash(readFileSync(file,'utf8'))!==disk.revision)throw Error('存档已变化，请重新试算')
+        if(hash(readFileSync(file,'utf8'))!==revision)throw Error('存档已变化，请重新试算')
       },directory)
     }finally{closeSync(fd);unlinkSync(lock)}
-    return {file:args.destination,plan:library.plans.length+1,name:args.name,active:library.active+1}
-  })
-  return {context:current,simulate:trial,save_plan:save}
+  }
+  return {context:current,simulate:trial,save_plan:save,save_weights:saveWeights}
 }

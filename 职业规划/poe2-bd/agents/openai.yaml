@@ -1,0 +1,4 @@
+interface:
+  display_name: "国服 PoE2 BD 规划"
+  short_description: "按流派查阅国服配装、双武器组天赋、技能联动与实战验证记录"
+  default_prompt: "请用 $poe2-bd 按当前存档规划全程固定辅助的双武器组 BD。"

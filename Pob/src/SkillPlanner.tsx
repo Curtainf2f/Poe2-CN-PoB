@@ -176,14 +176,15 @@ function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null
     <div className="setDamage" aria-label="武器组秒伤对比">
       {([1,2] as const).map(n=>{
         const selected=profile.loadout.mode===n
-        const profileGear=selected?profile.gear:alternate.gear
+        const currentProfile=selected?profile:alternate
+        const profileGear=currentProfile.gear
         const value=selected?current:second
         return <div key={n} data-current={selected}>
           <strong>武器组 {weaponLabel(n)}{selected?' · 当前':''}</strong>
           <b>{value.dps!=null?value.dps.toFixed(2)+' 秒伤':'无法计算'}</b>
           <small>{weaponSlots.map(s=>{
             const id=profileGear[s],item=items[id!]
-            return s+' '+(item?'#'+(id!+1)+' '+(item.name||item.base):'空')
+            return s+' '+(item?'#'+(id!+1)+' '+(item.name||item.base)+(currentProfile.activeGear[s]==null?'（未生效）':''):'空')
           }).join('　')}</small>
           {value.active?.g.weaponSet&&<small>{value.active.sim.mode===n?'本组施放':'自动切换至武器组 '+weaponLabel(value.active.sim.mode)+' 施放 · '+value.active.sim.swapTime+' 秒'}</small>}
           {!selected&&value.notice&&<small>{value.notice}</small>}
@@ -224,6 +225,7 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
         <option value={-1}>选择对比方案</option>
         {library.plans.map((p,i)=>i!==library.active&&<option key={i} value={i}>{p.name}</option>)}
       </select></nav>
+    {profile.failures.map(({message})=><small key={message}>未生效 · {message}</small>)}
     {!!profile.conditional.length&&<small>属性和技能页的单次击中均按「战斗设置 → 天赋条件」计算。</small>}
     <div className="statScroll"><table className="characterStats"><thead>
       <tr><th>属性</th><th>基础</th><th>装备</th><th>天赋</th><th>剧情奖励</th><th>主线惩罚</th><th>总提高</th><th>当前</th>

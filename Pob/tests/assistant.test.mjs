@@ -167,8 +167,9 @@ test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin
   try{
     await client.connect(new StdioClientTransport({command:process.execPath,args:[script,'--mcp']}))
     const {tools}=await client.listTools()
-    assert.equal(tools.length,16)
-    assert.deepEqual(tools.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name),['pob_save_plan'])
+    assert.equal(tools.length,17)
+    assert.deepEqual(tools.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name),['pob_save_plan','pob_save_weights'])
+    assert.ok(tools.find(t=>t.name==='pob_simulate').inputSchema.properties.route2)
     assert.deepEqual(tools.filter(t=>t.annotations.openWorldHint).map(t=>t.name),['pob_trade'])
     const call=(name,args)=>client.callTool({name:'pob_'+name,arguments:args})
     const trade=await call('trade',{file,action:'preview',slot:'主手',scope:'quick',price:3,goal:'dps',floors:{pdps:18}})

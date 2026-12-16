@@ -168,6 +168,45 @@ test('同步、试算和另存支持分开编辑第二棵树和限定技能，�
   assert.deepEqual(run(context).trees.route2.ids,[])
 })
 
+test('一次试算并保存两棵独立树，校验覆盖第二棵树且不改变起手组',t=>{
+  const {file,context,simulate,save_plan,disk,raw}=fixture(t,14)
+  const original=run(context,{file}).route
+  const route2={ids:original.ids,choices:original.choices}
+  const trial={file,mode:1,route:{ids:[]},route2,groups:[{skill:'浸血之刃'}],after:{skill:1},level:50,budget:60}
+  const result=run(simulate,trial)
+  assert.ok(result.validation,result.blocked)
+  assert.equal(result.treeBudgets[0].used.total,0)
+  assert.ok(result.treeBudgets[1].used.total>1)
+  assert.equal(run(simulate,{...trial,budget:1}).validation,null)
+  assert.throws(()=>run(simulate,{...trial,treeSet:1}),/treeSet/)
+  assert.throws(()=>run(simulate,{file,route2}),/route/)
+  const args={trial,name:'双树同时替换',destination:file,validation:result.validation}
+  assert.throws(()=>run(save_plan,{...args,trial:{...trial,route2:{ids:[]}}}),/重新试算/)
+  assert.equal(readFileSync(disk,'utf8'),raw)
+  const {plan}=run(save_plan,args)
+  const c=run(context,{file,plan})
+  assert.equal(c.loadout.mode,1)
+  assert.deepEqual(c.trees.route.ids,[])
+  assert.deepEqual(c.trees.route2.ids,original.ids)
+})
+
+test('只改磁盘评分权重，保留其他字段并拒绝过期版本、空权重和越界路径',t=>{
+  const {file,context,save_weights,disk,raw}=fixture(t)
+  const {diskRevision}=run(context,{file})
+  const args={file,diskRevision,weights:{area:61,affixWeights:{maximum_life:155}}}
+  assert.throws(()=>run(save_weights,{...args,file:'../test.json'}))
+  assert.throws(()=>run(save_weights,{...args,file:'Pob/examples/test.json'}))
+  assert.throws(()=>run(save_weights,{...args,weights:{area:101}}))
+  assert.throws(()=>run(save_weights,{...args,weights:{dps:0,travel:0,defence:0}}))
+  assert.equal(readFileSync(disk,'utf8'),raw)
+  const saved=run(save_weights,args)
+  assert.throws(()=>run(save_weights,args),/存档已变化/)
+  run(save_weights,{file,diskRevision:saved.diskRevision,weights:{area:60}})
+  const data=JSON.parse(readFileSync(disk,'utf8')),before=JSON.parse(raw)
+  assert.deepEqual(data,{...before,weights:{...before.weights,...args.weights,area:60}})
+  assert.equal(run(context,{file}).diskWeights.area,60)
+})
+
 test('整套替换、保存验证与保留旧方案，拒绝过期、超限和错误路径',t=>{
   // Empty passive tree leaves 7 intelligence. Level 4 Arctic Armour needs 21.
   const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t,14)

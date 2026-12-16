@@ -129,15 +129,15 @@ export function travel(p:Profile,attackSkill=''){
   const blinkRate=teleport?(cooldown&&distance?distance/cooldown:null):blink
   return {walk,weapon,dash,chosen,blink,distance,cooldown,blinkRate,teleport}
 }
-export function measures(profile:Profile,gear:Gear,items:Item[],level:number,o:Preferences){
-  return {survival:survival(profile,items[gear.副手!],level,o),travel:travel(profile,o.attackSkill)}
+export function measures(profile:Profile,_gear:Gear,items:Item[],level:number,o:Preferences){
+  return {survival:survival(profile,items[profile.activeGear.副手!],level,o),travel:travel(profile,o.attackSkill)}
 }
 type Measures=ReturnType<typeof measures>
 export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,current=currentRequirements(start)){
   const existing=new Map(current.map(d=>[d.key,d.amount]))
   const {items,before:{gear},target}=start
   const before=measures(start.before,gear,items,target.level,o)
-  const ratings=new Map<Slot,{rating:ReturnType<typeof rate>,issues:string[],single:boolean}>()
+  const ratings=new Map<Slot,{rating:ReturnType<typeof rate>,issues:string[],single:boolean,weaponError?:string}>()
   for(const slot of slots){
     if(gear[slot]==null)continue
     const {next}=tryEquip(gear,items,slot)
@@ -149,13 +149,22 @@ export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,c
     }
     const result=assessSwap(start,next)
     const after=measures(result.after,next,items,target.level,o)
-    const rating=rateSwap(start,next,before,after,result,o)
+    let weaponError:string|undefined
+    if((slot==='主手'||slot==='副手')&&result.damage?.to===null&&result.damage.from>0){
+      if(result.rotation?.weaponBlocked)weaponError=result.rotation.error
+      else if(start.active){
+        const hit=previewHit(start.active.g,result.after,start.active.selected)
+        if(hit?.reason&&hit.weaponBlocked)weaponError=hit.reason
+      }
+    }
+    // Losing the required weapon removes the entire rotation, regardless of affix weights.
+    const rating=weaponError?rate(before,after,{issues:result.issues,weaponBlocked:true},o):rateSwap(start,next,before,after,result,o)
     const issues=result.deficits.filter(d=>d.amount>(existing.get(d.key)??0)).map(d=>d.message)
-    ratings.set(slot,{rating,issues,single})
+    ratings.set(slot,{rating,issues,single,weaponError})
   }
   return ratings
 }
-type RatingInput={issues:Assessment['issues'],damage?:Pick<NonNullable<Assessment['damage']>,'to'|'percent'|'area'>}
+type RatingInput={issues:Assessment['issues'],weaponBlocked?:boolean,damage?:Pick<NonNullable<Assessment['damage']>,'to'|'percent'|'area'>}
 // Only a gear change can change an affix. Keep the actual combat simulation,
 // including passive speed, for the displayed DPS and all eligibility checks.
 export function rateSwap(start:ReturnType<typeof baseline>,next:Gear,before:Measures,after:Measures,r:RatingInput,o:Preferences){
@@ -202,9 +211,9 @@ export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences,
   const comparable=left.chosen||(left.weapon==null)===(right.weapon==null)
   const dash=comparable&&left.dash!=null&&right.dash!=null?percent(left.dash,right.dash):null
   const travel=weighted([[walk,o.walk],[dash,o.dash],[blink,o.blink]])
-  const dps=r.damage?.percent??null
+  const dps=r.weaponBlocked?-100:r.damage?.percent??null
   const area=r.damage?.area.percent??null
-  const output=outputGain(dps,area,o.area)
+  const output=r.weaponBlocked?-100:outputGain(dps,area,o.area)
   const standard=weighted([[output,o.dps],[defence,o.defence],[travel,o.travel]])
   const {score,speedAdjustment}=standard!=null&&adjust?adjust(standard):{score:standard,speedAdjustment:0}
   const affixAdjustment=standard!=null&&score!=null?score-standard:0

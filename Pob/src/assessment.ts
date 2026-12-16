@@ -45,7 +45,6 @@ export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=
   return {items,plan,before,...damagePreview(before,c,group,choice,combo,timing)}
 }
 type Baseline=ReturnType<typeof baseline>
-const attributes={力量:'strength',敏捷:'dexterity',智慧:'intelligence'} as const
 const spiritFromGear=(p:Profile)=>p.equipment.bonuses.get('精魂')??0
 
 type Deficit={key:string,amount:number,message:string}
@@ -64,28 +63,17 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile,deficits?:Defi
   if(gear.头盔!=null&&gear.胸甲!=null&&p.skillStats.has('不能使用胸甲'))report('头盔限制，不能使用胸甲')
   if(gear.左戒!=null&&gear.右戒!=null&&p.skillStats.has('不能使用其他戒指'))report('戒指限制，不能使用其他戒指')
   if(!plan.skills)notes.push('角色等级未设置，穿戴需求需核对。')
-  if(items[gear.副手!]?.category==='箭袋'&&gear.主手==null)report('箭袋需要弓作为主手')
   for(const slot of slots){
     const item=items[gear[slot]!]
     if(!item)continue
     if(item.simulation?.review||item.simulation?.status==='pending'||item.unknownElements.length||item.unmatched.length)
       notes.push(slot+'有待核对的装备数据')
-    if(!plan.skills)continue
-    if(item.requiredLevel!=null&&item.requiredLevel>p.loadout.level)
-      report(slot+'需要等级 '+item.requiredLevel+'，当前 '+p.loadout.level)
-    for(const [key,id] of Object.entries(attributes)){
-      const needed=item.requirements[key]
-      if(!needed)continue
-      const stat=p.rows.find(r=>r.name===key)!
-      // The item being checked cannot supply its own required attributes.
-      const own=p.equipment.sources.reduce((n,s)=>n+(s.slot===slot&&s.key===id?s.value:0),0)
-      const ownInc=p.equipment.attributeIncreases.get(slot)?.get(key+'%')??0
-      const available=Math.floor((stat.base+stat.gear-own+stat.flat+stat.story)*(100+stat.inc-ownInc+stat.storyInc)/100)
-      if(available<needed){
-        gaps[key]=Math.max(gaps[key],needed-available)
-        report(slot+'需要'+key+' '+needed+'，其他来源提供 '+available,'item:'+gear[slot]+':'+key,needed-available)
-      }
-    }
+  }
+  for(const {slot,message,attribute,gap} of p.failures){
+    if(attribute&&gap){
+      gaps[attribute]=Math.max(gaps[attribute],gap)
+      report(message,'item:'+gear[slot]+':'+attribute,gap)
+    }else report(message)
   }
   return {issues,notes,gaps}
 }

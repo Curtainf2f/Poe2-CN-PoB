@@ -1,6 +1,6 @@
 import {campaignBonus,elementalResists} from './campaign.ts'
 import type {Library} from './plans.ts'
-import {gearFor,weapons,type Item} from './equipment.ts'
+import {gearFor,slots,weapons,type Gear,type Slot,type Item} from './equipment.ts'
 import {combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
 import {treeFor} from './weaponTrees.ts'
@@ -69,10 +69,63 @@ export function character(library:Library,index=library.active,mode=library.plan
   let other:Character|undefined
   return {...base,alternate:()=>other??=character(library,index,mode===1?2:1)}
 }
-function computeCharacter(library:Library,index:number,mode:1|2){
+function computeCharacter(library:Library,index:number,mode:1|2,allowSwap=true){
+  const plan=library.plans[index],gear=gearFor(plan,mode)
+  const activeGear={...gear}
+  // Shared gear can be equipped in the other set first. Verify that set
+  // independently so two sets cannot bootstrap each other.
+  let other:Gear|undefined
+  const canKeep=(slot:Slot)=>{
+    if(!allowSwap||slot==='主手'||slot==='副手'||activeGear[slot]==null)return false
+    other??=computeCharacter(library,index,mode===1?2:1,false).activeGear
+    return other[slot]===activeGear[slot]
+  }
+  // Removing an attribute source may disable another item. Restart from the
+  // saved slots on every weapon change, never modifying either saved set.
+  for(;;){
+    const profile=calculate(library,index,mode,activeGear)
+    const failures=wearFailures(library.items,gear,profile,!!plan.skills,canKeep)
+    let changed=false
+    for(const {slot} of failures)if(activeGear[slot]!=null){
+      delete activeGear[slot]
+      changed=true
+    }
+    if(!changed)return {...profile,gear,activeGear,failures}
+  }
+}
+
+type WearFailure={slot:Slot,message:string,attribute?:string,gap?:number}
+const attributeIds=Object.entries({力量:'strength',敏捷:'dexterity',智慧:'intelligence'} as const)
+function wearFailures(items:Item[],gear:Gear,p:ReturnType<typeof calculate>,knownLevel:boolean,canKeep:(slot:Slot)=>boolean){
+  const failures:WearFailure[]=[]
+  for(const slot of slots){
+    const item=items[gear[slot]!]
+    if(!item)continue
+    if(item.category==='箭袋'&&!p.hands.main)failures.push({slot,message:'箭袋需要弓作为主手'})
+    if(!knownLevel)continue
+    if(item.requiredLevel!=null&&item.requiredLevel>p.loadout.level)
+      failures.push({slot,message:slot+'需要等级 '+item.requiredLevel+'，当前 '+p.loadout.level})
+    for(const [key,id] of attributeIds){
+      const needed=item.requirements[key]
+      if(!needed)continue
+      const stat=p.rows.find(r=>r.name===key)!
+      // Initial equip excludes the item's own stats. After switching, the
+      // current set must still meet the requirement with the item active.
+      const own=p.equipment.sources.reduce((n,s)=>n+(s.slot===slot&&s.key===id?s.value:0),0)
+      const ownInc=p.equipment.attributeIncreases.get(slot)?.get(key+'%')??0
+      const available=rowValue({...stat,gear:stat.gear-own,inc:stat.inc-ownInc},p.skillStats)
+      if(available<needed){
+        if(stat.value>=needed&&canKeep(slot))continue
+        failures.push({slot,attribute:key,gap:needed-available,message:slot+'需要'+key+' '+needed+'，其他来源提供 '+available})
+      }
+    }
+  }
+  return failures
+}
+
+function calculate(library:Library,index:number,mode:1|2,worn:Gear){
   const plan=library.plans[index],skills=plan.skills??emptyLoadout(),route=treeFor(plan,mode)
   const loadout=skills.mode===mode?skills:{...skills,mode}
-  const worn=gearFor(plan,mode)
   const {role,asc}=profession(route)
   const hands=weapons(library.items,worn)
   const {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands)
@@ -145,7 +198,7 @@ function computeCharacter(library:Library,index:number,mode:1|2){
   const weapon=hands.main
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
   const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats))
-  return {role,asc,rows,hands,gear:worn,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
+  return {role,asc,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

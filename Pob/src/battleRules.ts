@@ -62,7 +62,7 @@ export const mod=(p:Profile,key:string)=>p.skillStats.get(key)??0
 export const equipped=(p:Profile,id:string)=>p.loadout.groups.find(g=>enabledIn(g,p.loadout.mode)&&g.id===id&&
   !(mod(p,'无法使用战吼')&&skills.get(id)?.types.includes('Warcry')))
 export function skillProfile(g:Link,p:Profile,c=p.passiveState?.c){
-  const base=g.weaponSet&&g.weaponSet!==p.loadout.mode?p.alternate():p
+  const base=g.weaponSet&&g.weaponSet!==p.loadout.mode?p.alternate(g.weaponSet):p
   return c?withPassives(base,c):base
 }
 // Combat, travel and survival must use the same conditional values. The original

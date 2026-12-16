@@ -7,18 +7,19 @@ import {inRefundScope} from './treeRefund'
 import {active,allocate,attributes,bonuses,changeAsc,changeRole,chooseEffect,counts,kinds,
   node,nodeText,paths,profession,prune,readRoute,refund,resolve,roles,tree,treeVersion,
   type Mode,type Passive,type Route} from './passives'
-import type {Library,Plan} from './plans'
-import {weaponMastery,editTree,splitTrees,treeFor} from './weaponTrees'
+import type {Library} from './plans'
+import {weaponSets,type WeaponSet} from './equipment'
+import {weaponMastery,editTree,splitTrees,treeFor,type Trees} from './weaponTrees'
 import {character} from './character'
 import './tree.css'
 
-const modes=['共享','武器组 Ⅰ','武器组 Ⅱ']
+const modes=['共享','武器组 Ⅰ','武器组 Ⅱ','武器组 Ⅲ']
 const filters=['全部','核心','基石','珠宝','已点亮']
 const normalize=(s:string)=>s.toLowerCase().replace(/\s+/g,'')
 
 function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Library,locate:(id:number)=>void}){
   const profile=character(library,library.active,mode||undefined)
-  const {totals,extra,conditional,scaling}=bonuses(route,mode,profile.hands)
+  const {totals,extra,conditional,scaling}=bonuses(route,mode,profile.hands,profile.colors)
   const {role}=profession(route)
   const gear=profile.equipment.totals
   const {mods}=campaignBonus(library.plans[library.active].campaign)
@@ -52,15 +53,14 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
   </div>
 }
 
-type Trees=Pick<Plan,'route'|'route2'>
 export function TreePlanner({library:original,update,initialNode,saveCopy,switchSet}:{
-  library:Library,update:(trees:Trees)=>void,initialNode?:number,saveCopy:(next:Library)=>void,switchSet:(mode:1|2)=>void
+  library:Library,update:(trees:Trees)=>void,initialNode?:number,saveCopy:(next:Library)=>void,switchSet:(mode:WeaponSet)=>void
 }){
   const source=original.plans[original.active],selectedSet=source.skills?.mode??1
-  const otherSet=selectedSet===1?2:1
+  const sets=weaponSets(source)
   const trees=useMemo(()=>splitTrees(source),[source])
   const library=useMemo(()=>({...original,plans:original.plans.map((p,i)=>i===original.active?{...p,...trees}:p)}),[original,trees])
-  const r=treeFor(trees,selectedSet),other=treeFor(trees,otherSet)
+  const r=treeFor(trees,selectedSet)
   const {role,asc}=profession(r)
   const [branch,setBranch]=useState(!!(initialNode&&node(initialNode).branch===asc?.branch&&asc))
   const ascView=branch&&!!asc
@@ -133,7 +133,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     update(next);resetUI(ascView&&!!next.route?.asc)
   }
   function changeClass(value:string){
-    if((r.ids.length||other.ids.length)&&!window.confirm('切换职业会清空两棵天赋树，保留装备。可撤销。'))return
+    if(sets.some(n=>treeFor(trees,n).ids.length)&&!window.confirm('切换职业会清空各组天赋树，保留装备。可撤销。'))return
     commit(changeRole(r,value));resetUI()
   }
   function ascend(value:string){
@@ -153,7 +153,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   }
   function clear(){
     const kept=prune({...r,ids:r.ids.filter(k=>!!node(k).branch!==ascView)})
-    if(window.confirm('清空'+(ascView?'两组共用的升华':modes[selectedSet]+' 的普通天赋')+'路线？将移除 '+(r.ids.length-kept.ids.length)+' 个节点，可撤销。')){
+    if(window.confirm('清空'+(ascView?'各组共用的升华':modes[selectedSet]+' 的普通天赋')+'路线？将移除 '+(r.ids.length-kept.ids.length)+' 个节点，可撤销。')){
       commit(kept);resetUI(ascView)
     }
   }
@@ -237,15 +237,16 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         focus={focus} distance={map.distance} trailAttribute={attr} select={i=>select(i)}/>
       <section className="inspector">
         <div className="allocation">
-          <div className="segments" aria-label="切换天赋树">{([1,2] as const).map(i=><button key={i}
+          <div className="segments" aria-label="切换天赋树">{sets.map(i=><button key={i}
             aria-label={modes[i]+' 天赋树'} aria-pressed={i===selectedSet} onClick={()=>switchSet(i)}>
-            {modes[i]} <span>{counts(treeFor(trees,i)).total} 点</span></button>)}</div>
-          <small>{ascView&&asc.id==='Duelist1'?'升华共用，武器专精按组选择':ascView?'两组共用升华':'正在编辑'+modes[selectedSet]+'，两棵普通天赋树随方案分别保存。'}</small>
-          {!ascView&&<button onClick={()=>{
+            {modes[i]}{sets.length===3?<br/>:' '}<span>{counts(treeFor(trees,i)).total} 点</span></button>)}</div>
+          <small>{ascView&&asc.id==='Duelist1'?'升华共用，武器专精按组选择':ascView?'各组共用升华':'正在编辑'+modes[selectedSet]+'，各组普通天赋树随方案分别保存。'}</small>
+          {!ascView&&sets.filter(n=>n!==selectedSet).map(otherSet=><button key={otherSet} onClick={()=>{
+            const other=treeFor(trees,otherSet)
             if(amount.total&&!window.confirm('用'+modes[otherSet]+' 的普通天赋覆盖'+modes[selectedSet]+'？可撤销。'))return
             const ids=[...other.ids.filter(k=>!weaponMastery(k)),...r.ids.filter(weaponMastery)]
             commit(readRoute({...other,ids}));resetUI()
-          }}>从{modes[otherSet]}复制天赋</button>}
+          }}>从{modes[otherSet]}复制天赋</button>)}
           {(over||amount.asc>8)&&<em>已超出规划预算</em>}
         </div>
         <div className="inspectorTabs">

@@ -12,7 +12,7 @@ import './treeRoutes.css'
 
 const goals={...treeGoals,manual:'指定节点'}
 const routeLimit=20
-const groups=['共享','武器组 Ⅰ','武器组 Ⅱ']
+const groups=['共享','武器组 Ⅰ','武器组 Ⅱ','武器组 Ⅲ']
 const signed=(n:number)=> (n>0?'+':'')+round(n)
 const pct=(n?:number|null)=>n==null?'—':signed(n)+'%'
 const tone=(n?:number|null)=>!n?'':n>0?'gain':'loss'

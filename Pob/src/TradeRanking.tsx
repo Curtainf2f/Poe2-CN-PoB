@@ -2,7 +2,7 @@ import {useContext,useMemo,useState} from 'react'
 import {baseline} from './assessment'
 import {Scenario} from './BattlePanel'
 import {round} from './character'
-import type {Item} from './equipment'
+import {weaponLabel,type Item} from './equipment'
 import {skills} from './gems'
 import {RatingSummary,useRating} from './GlobalRating'
 import {partsOf} from './mechanics'
@@ -105,7 +105,7 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
       <div><strong>{skill}</strong><span>当前秒伤 {number(start.dps)}</span></div>
       {adjusted&&<small className="guideNote">自定义排名 · 对比基准秒伤 {number(reference.dps)}。{rules.fixedRate?'当前和候选武器统一按每秒 '+rules.fixedRate+' 次攻击。':
         weapon&&rules.effects.has(speedId)?'忽略已识别的攻速词缀，保留基底攻速。':''}当前装备与候选同时忽略归零属性，目标提升下限按自定义评分判断。穿戴要求、各项不降、抗性下限和一击风险均按原属性检查。面板反推有取整误差。</small>}
-      <small>{plan.name} · 武器组 {start.before.loadout.mode===1?'Ⅰ':'Ⅱ'} · {slot} {worn?titleOf(worn):'空位'} · {target.name} Lv.{target.level} · {rotation?'完整循环':c.seconds+' 秒'} · {c.flasks?'用药':'不用药'}</small>
+      <small>{plan.name} · 武器组 {weaponLabel(start.before.loadout.mode)} · {slot} {worn?titleOf(worn):'空位'} · {target.name} Lv.{target.level} · {rotation?'完整循环':c.seconds+' 秒'} · {c.flasks?'用药':'不用药'}</small>
       {rotation?.cycle&&<small>预热 {rotation.cycle.warmup} 轮，按接下来 {rotation.cycle.rounds} 轮总伤害 ÷ 总耗时计算。当前平均每轮 {number(rotation.cycle.averageDamage)} 伤害，耗时 {number(rotation.cycle.averageSeconds)} 秒。</small>}
       {(notice||start.notice)&&<em>{notice||start.notice}</em>}
       {start.dps==null&&<em>当前技能或连招无法计算秒伤，请检查战斗设置和武器要求。</em>}

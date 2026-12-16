@@ -7,7 +7,7 @@ import {round} from './character'
 import {areaText,outputGain} from './output'
 import {useRating} from './GlobalRating'
 import {display,labels} from './totals'
-import type {Item,Gear} from './equipment'
+import {weaponLabel,type Item,type Gear} from './equipment'
 
 function describe(items:Item[],id?:number){
   if(id===undefined) return '空'
@@ -22,7 +22,7 @@ function CharacterChanges({result:r}:{result:Assessment}){
   const {opts}=useRating()
   const output=d?outputGain(d.percent,d.area.percent,opts.area):null
   return <div className="swapResult">
-    <div className="swapTitle">角色试穿 <small>武器组 {r.mode===1?'Ⅰ':'Ⅱ'} · 主副手仅改本组</small></div>
+    <div className="swapTitle">角色试穿 <small>武器组 {weaponLabel(r.mode)} · 主副手仅改本组</small></div>
     {r.issues.length>0&&<div className="swapWarning"><strong>当前条件未满足 · 仅供规划</strong>
       {r.issues.map((s,i)=><small key={i}>{s}</small>)}</div>}
     {d?<><small>{d.name}{d.index>=0&&' · 第 '+(d.index+1)+' 组'}{d.part&&' · '+d.part} · {r.target.name} Lv.{r.target.level} · {r.rotation?'完整循环均值':r.seconds+' 秒'}</small>

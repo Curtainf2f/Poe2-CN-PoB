@@ -1,0 +1,693 @@
+{
+  "sources": {
+    "other": {
+      "url": "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills/other.lua",
+      "sha256": "23587296bb468db76548b9a4a2e4cc309b846445b5ab888ef02d8a18889306c0"
+    },
+    "act_int": {
+      "url": "https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills/act_int.lua",
+      "sha256": "11559e2f881df1944d1c2770898ebe4227f60381734b4838e9820ae3c7c8624e"
+    }
+  },
+  "skills": {
+    "MeleeBow": {
+      "name": "弓射击",
+      "types": [
+        "Attack",
+        "Hit",
+        "RangedAttack",
+        "MirageArcherCanUse",
+        "Projectile",
+        "ProjectilesFromUser",
+        "Barrageable",
+        "UsableWhileMoving",
+        "Bow"
+      ],
+      "minions": []
+    },
+    "MeleeCrossbow": {
+      "name": "战弩射击",
+      "types": [
+        "Attack",
+        "Hit",
+        "RangedAttack",
+        "Projectile",
+        "ProjectilesFromUser",
+        "CrossbowSkill",
+        "Totemable",
+        "UsableWhileMoving"
+      ],
+      "minions": []
+    },
+    "Melee1HMace": {
+      "name": "锤打击",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "MeleeMaceMace": {
+      "name": "锤打击",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "DualWieldOnly",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "Parry": {
+      "name": "招架",
+      "types": [
+        "UsableWhileMoving",
+        "Attack",
+        "Hit",
+        "Melee",
+        "Physical",
+        "Channel",
+        "Duration",
+        "ActiveBlock",
+        "CanCancelActions",
+        "AppliesParried",
+        "Area",
+        "ShieldSkill",
+        "ChannelSkillCanRequeue",
+        "NotUsedByDuplicants",
+        "DoesNotBreakStealth",
+        "ReadiedSkill"
+      ],
+      "minions": []
+    },
+    "MeleeUnarmed": {
+      "name": "拳击",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "MeleeQuarterstaff": {
+      "name": "节杖打击",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "ShieldBlock": {
+      "name": "架盾",
+      "types": [
+        "Channel",
+        "ShieldSkill",
+        "UsableWhileMoving",
+        "Attack",
+        "Hit",
+        "Area",
+        "Physical",
+        "Melee",
+        "ActiveBlock",
+        "CanCancelActions",
+        "NotUsedByDuplicants",
+        "DoesNotBreakStealth"
+      ],
+      "minions": []
+    },
+    "IceFragments": {
+      "name": "冰霜碎片",
+      "types": [
+        "InbuiltTrigger",
+        "Triggered",
+        "Triggerable",
+        "Hit",
+        "Projectile",
+        "ProjectileNoCollision",
+        "DetonatesAfterTime",
+        "Area",
+        "Cold",
+        "AttackInPlace",
+        "Fragment",
+        "IceFragment",
+        "Attack",
+        "RangedAttack"
+      ],
+      "minions": []
+    },
+    "MeleeSpear": {
+      "name": "战矛突刺",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "Spear",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "SpearThrow": {
+      "name": "战矛飞掷",
+      "types": [
+        "Attack",
+        "Hit",
+        "Projectile",
+        "ProjectilesFromUser",
+        "ProjectileSpeed",
+        "RangedAttack",
+        "UsableWhileMoving",
+        "Barrageable",
+        "Spear",
+        "UsableWhileMounted",
+        "ConsumesCharges",
+        "SkillConsumesFrenzyChargesOnUse",
+        "Area"
+      ],
+      "minions": []
+    },
+    "MeleeDaggerDagger": {
+      "name": "匕首突刺",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "DualWieldOnly",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "MeleeDagger": {
+      "name": "匕首突刺",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "ParrySword": {
+      "name": "招架",
+      "types": [
+        "UsableWhileMoving",
+        "Attack",
+        "Hit",
+        "Melee",
+        "Physical",
+        "Channel",
+        "Duration",
+        "DualWieldOnly",
+        "ActiveBlock",
+        "CanCancelActions",
+        "OnlyGrantedFromOffhand",
+        "AppliesParried",
+        "Area",
+        "ChannelSkillCanRequeue",
+        "NotUsedByDuplicants",
+        "DoesNotBreakStealth"
+      ],
+      "minions": []
+    },
+    "Melee1HSword": {
+      "name": "剑挥砍",
+      "types": [
+        "Attack",
+        "Hit",
+        "Strike",
+        "Melee",
+        "Area",
+        "AttackInPlace",
+        "ConsumesCoating",
+        "ReadiedSkill",
+        "Sustained",
+        "SpecialAncestralBoost",
+        "CreatesSandDisk",
+        "Duration"
+      ],
+      "minions": []
+    },
+    "BoneBlast": {
+      "name": "针刺爆发",
+      "types": [
+        "Spell",
+        "Duration",
+        "Area",
+        "Physical",
+        "Unleashable",
+        "UsableWhileMoving",
+        "Hit",
+        "Cascadable",
+        "CreatesGroundRune",
+        "Necrotic",
+        "Bone"
+      ],
+      "minions": []
+    },
+    "WeaponGrantedChaosbolt": {
+      "name": "混沌箭",
+      "types": [
+        "Projectile",
+        "ProjectilesFromUser",
+        "Spell",
+        "Hit",
+        "Totemable",
+        "Multicastable",
+        "Triggerable",
+        "Chaos",
+        "Unleashable",
+        "Invokable",
+        "UsableWhileMoving"
+      ],
+      "minions": []
+    },
+    "CorpseCloud": {
+      "name": "降解",
+      "types": [
+        "Spell",
+        "Hit",
+        "Area",
+        "Totemable",
+        "AreaSpell",
+        "Chaos",
+        "UsableWhileMoving",
+        "Duration",
+        "CreatesGroundEffect",
+        "Limit",
+        "TargetsDestructibleCorpses",
+        "Fire",
+        "Triggerable",
+        "CreatesGasCloud"
+      ],
+      "minions": []
+    },
+    "Discipline": {
+      "name": "纪律",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "AffectsPresence",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "FeastOfFlesh": {
+      "name": "血肉盛宴",
+      "types": [
+        "Spell",
+        "Area",
+        "Triggerable",
+        "AreaSpell",
+        "Nova",
+        "Unleashable",
+        "Buff",
+        "TargetsDestructibleCorpses"
+      ],
+      "minions": []
+    },
+    "Firebolt": {
+      "name": "火焰弹",
+      "types": [
+        "Projectile",
+        "ProjectilesFromUser",
+        "Spell",
+        "Hit",
+        "Area",
+        "Totemable",
+        "Multicastable",
+        "Triggerable",
+        "Fire",
+        "Unleashable",
+        "AreaSpell",
+        "Invokable",
+        "UsableWhileMoving"
+      ],
+      "minions": []
+    },
+    "FreezingShards": {
+      "name": "急冻碎片",
+      "types": [
+        "Projectile",
+        "ProjectilesFromUser",
+        "Spell",
+        "Hit",
+        "Totemable",
+        "Multicastable",
+        "Triggerable",
+        "AreaSpell",
+        "Invokable",
+        "Cold",
+        "Unleashable",
+        "UsableWhileMoving"
+      ],
+      "minions": []
+    },
+    "Fulmination": {
+      "name": "轰鸣烈焰",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "AffectsPresence",
+        "Hit",
+        "NoAttackOrCastTime",
+        "Lightning"
+      ],
+      "minions": []
+    },
+    "GalvanicFieldBuff": {
+      "name": "电流场",
+      "types": [
+        "Spell",
+        "Hit",
+        "Area",
+        "Buff",
+        "Duration",
+        "Lightning",
+        "Chains",
+        "Orb",
+        "Triggerable",
+        "UsableWhileMoving",
+        "Limit",
+        "Sustained",
+        "DoesNotBreakStealth"
+      ],
+      "minions": []
+    },
+    "HeartOfIce": {
+      "name": "冰雪之心",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "AffectsPresence",
+        "Cold",
+        "Spell",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "Icestorm": {
+      "name": "冰风暴",
+      "types": [
+        "Spell",
+        "Hit",
+        "Area",
+        "Duration",
+        "Totemable",
+        "Multicastable",
+        "Triggerable",
+        "Cold",
+        "Cascadable",
+        "Unleashable",
+        "AreaSpell",
+        "UsableWhileMoving",
+        "Limit",
+        "Sustained",
+        "SkillConsumesFreeze",
+        "Storm"
+      ],
+      "minions": []
+    },
+    "Impurity": {
+      "name": "不净",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "Chaos",
+        "AffectsPresence",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "LightningBolt": {
+      "name": "闪电",
+      "types": [
+        "Spell",
+        "Hit",
+        "Totemable",
+        "Multicastable",
+        "Triggerable",
+        "Lightning",
+        "Unleashable",
+        "Area",
+        "AreaSpell",
+        "Cascadable",
+        "UsableWhileMoving"
+      ],
+      "minions": []
+    },
+    "Malice": {
+      "name": "怨毒",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "Duration",
+        "AffectsPresence",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "ManaDrain": {
+      "name": "魔力吸取",
+      "types": [
+        "Spell",
+        "Totemable",
+        "UsableWhileMoving"
+      ],
+      "minions": []
+    },
+    "PowerSiphon": {
+      "name": "力量抽取",
+      "types": [
+        "Spell",
+        "Totemable",
+        "UsableWhileMoving",
+        "Hit",
+        "GeneratesCharges",
+        "Physical"
+      ],
+      "minions": []
+    },
+    "PurityOfFire": {
+      "name": "火焰净化",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "Fire",
+        "AffectsPresence",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "PurityOfIce": {
+      "name": "冰霜净化",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "Cold",
+        "AffectsPresence",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "PurityOfLightning": {
+      "name": "闪电净化",
+      "types": [
+        "Buff",
+        "HasReservation",
+        "Aura",
+        "OngoingSkill",
+        "Persistent",
+        "Lightning",
+        "AffectsPresence",
+        "AttackInPlace"
+      ],
+      "minions": []
+    },
+    "SigilOfPower": {
+      "name": "威能法印",
+      "types": [
+        "Spell",
+        "Area",
+        "Duration",
+        "Triggerable",
+        "AreaSpell",
+        "Cooldown",
+        "Totemable",
+        "UsableWhileMoving",
+        "Limit",
+        "GainsStages"
+      ],
+      "minions": []
+    },
+    "SummonSkeletalWarriors": {
+      "name": "魔侍武士",
+      "types": [
+        "Minion",
+        "MinionsCanExplode",
+        "CreatesMinion",
+        "CreatesUndeadMinion",
+        "CreatesSkeletonMinion",
+        "HasReservation",
+        "Persistent",
+        "MultipleReservation",
+        "Physical"
+      ],
+      "minions": [
+        "Attack",
+        "Hit",
+        "Melee",
+        "Strike",
+        "Area"
+      ]
+    },
+    "SolarOrb": {
+      "name": "日曜球",
+      "types": [
+        "Spell",
+        "Hit",
+        "Fire",
+        "Area",
+        "Triggerable",
+        "Totemable",
+        "AreaSpell",
+        "Orb",
+        "Duration",
+        "UsableWhileMoving",
+        "Limit",
+        "Sustained",
+        "Unleashable"
+      ],
+      "minions": []
+    },
+    "MetaSpellslinger": {
+      "name": "法术节魔",
+      "types": [
+        "HasReservation",
+        "OngoingSkill",
+        "Meta",
+        "Persistent",
+        "Buff",
+        "Invocation",
+        "GeneratesEnergy",
+        "TriggersOtherSkill",
+        "AttackInPlace",
+        "Cooldown"
+      ],
+      "minions": []
+    },
+    "SummonSpiralingConspiracy": {
+      "name": "鸦群密谋",
+      "types": [
+        "Minion",
+        "CreatesMinion",
+        "HasReservation",
+        "Persistent",
+        "CommandableMinion",
+        "MinionsAreUndamagable",
+        "Physical",
+        "Chaos",
+        "Duration",
+        "Area"
+      ],
+      "minions": [
+        "Attack",
+        "Hit",
+        "RangedAttack",
+        "Rain",
+        "Area",
+        "Projectile",
+        "ProjectilesNumberModifiersNotApplied",
+        "Cooldown",
+        "CannotChain",
+        "GroundTargetedProjectile",
+        "ProjectileNoCollision",
+        "Physical",
+        "Chaos"
+      ]
+    },
+    "Unleash": {
+      "name": "释出",
+      "types": [
+        "Spell",
+        "Cooldown",
+        "Buff",
+        "EmpowersOtherSkill",
+        "UsableWhileMoving",
+        "DynamicCooldown",
+        "DoesNotBreakStealth"
+      ],
+      "minions": []
+    },
+    "VolatileDead": {
+      "name": "灵体火球",
+      "types": [
+        "Spell",
+        "Hit",
+        "Area",
+        "Totemable",
+        "Multicastable",
+        "Triggerable",
+        "Fire",
+        "Cascadable",
+        "Unleashable",
+        "AreaSpell",
+        "UsableWhileMoving",
+        "TargetsDestructibleCorpses",
+        "Duration"
+      ],
+      "minions": []
+    },
+    "Wither": {
+      "name": "死亡凋零",
+      "types": [
+        "Spell",
+        "Area",
+        "Duration",
+        "Totemable",
+        "Chaos",
+        "Channel",
+        "AreaSpell"
+      ],
+      "minions": []
+    }
+  }
+}

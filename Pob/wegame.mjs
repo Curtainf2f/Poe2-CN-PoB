@@ -2,11 +2,80 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {parseItems,parseItem} from './src/parser.ts'
 import {decode,encode} from './src/plans.ts'
-import {targets} from './src/equipment.ts'
-import {emptyRoute,roles,node,prune,readRoute} from './src/passives.ts'
+import {targets,weaponSets,weaponPair,gearFor} from './src/equipment.ts'
+import {weaponSkills} from './src/weaponSkills.ts'
+import {checkTrees} from './src/weaponTrees.ts'
+import {emptyRoute,roles,node,prune,readRoute,resolve as resolvePassive} from './src/passives.ts'
 import {emptyLoadout,skills,supports,link as makeLink,conflict} from './src/gems.ts'
 import {fileURLToPath} from 'node:url'
 import {resolve} from 'node:path'
+
+// The live API lists shared hashes separately from each set's specialisations.
+// Combine before checking connectivity. A free mastery belongs to its set.
+function readTrees(role,tree,warnings,read){
+  const prof=roles.find(r=>r.id===role.class_name||r.name===role.class_name||r.asc.some(a=>a.en===role.class_name||a.id===role.class_name))
+  read.route=false
+  if(!tree)warnings.push('未读取天赋')
+  if(!prof){warnings.push('职业未匹配 '+role.class_name);return {}}
+  const shared=Array.isArray(tree?.hashes)?tree.hashes:[]
+  const spec=tree?.specialisations??{}
+  // Without a third allocation, leave route3 absent so updates cannot replace a local tree.
+  const sets=[1,2,3].filter(mode=>Array.isArray(spec['set'+mode])&&(mode!==3||spec.set3.length>0))
+  const missing=new Set()
+  const base=emptyRoute(prof.id)
+  base.asc=prof.asc.find(a=>a.en===role.class_name||a.id===role.class_name)?.id??''
+  function build(mode){
+    const ids=new Set([...shared,...(sets.includes(mode)?spec['set'+mode]:[])])
+    const r={...base,ids:[],choices:{},weapons:{}}
+    for(const id of ids){
+      if(!node(id)||node(id).kind==='start')continue
+      const n=resolvePassive(r,id)
+      if(n.branch&&!r.asc)r.asc=prof.asc.find(a=>a.branch===n.branch)?.id??''
+      const override=tree.skill_overrides?.[id]
+      if(n.kind==='attribute'){
+        const key=['grantedStrength','grantedDexterity','grantedIntelligence'].findIndex(k=>override?.[k]>0)
+        if(key<0)continue
+        r.choices[id]=key
+      }else if(n.options){
+        // The same grant can have different Chinese names in the two catalogues.
+        const skill=override?.grantedSkill?.split('/').pop()?.replace(/^SkillGemAscendancy/,'').toLowerCase()
+        const choice=n.options.find(o=>o.englishStats.some(s=>
+          s.startsWith('Grants Skill: ')&&s.replace('Grants Skill: ','').replaceAll(' ','').toLowerCase()===skill))
+        if(!choice)continue
+        r.choices[id]=choice.id
+      }
+      // Older responses used a per-node map on a single route.
+      if(!sets.length&&spec[id]){
+        if(![1,2].includes(spec[id]))continue
+        r.weapons[id]=spec[id]
+      }
+      r.ids.push(id)
+    }
+    const route=readRoute(prune(r))
+    for(const id of ids)if(node(id)?.kind!=='start'&&!route.ids.includes(id))missing.add(id)
+    return route
+  }
+  try{
+    const route=build(1),trees={route}
+    if(sets.length){
+      read.treeSets=sets
+      for(const mode of weaponSets(trees).slice(1)){
+        if(mode===3&&!sets.includes(3))continue
+        const other=build(mode)
+        checkTrees(route,other)
+        trees['route'+mode]=other
+      }
+      if(sets.includes(3)&&!trees.route3)warnings.push('未解锁武器组 Ⅲ，未采用该组天赋')
+    }
+    if(missing.size)warnings.push('未计入天赋编号 '+[...missing].join('、'))
+    read.route=Array.isArray(tree?.hashes)&&!missing.size
+    if(missing.size&&Array.isArray(tree?.hashes)&&[...missing].every(id=>!node(id)))read.unknownNodes=true
+    return trees
+  }catch{
+    warnings.push('路线校验未通过，仅保留职业')
+    return {route:emptyRoute(prof.id)}
+  }
+}
 
 export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}){
   const slots={Weapon:'主手',Offhand:'副手',Helm:'头盔',BodyArmour:'胸甲',Gloves:'手套',
@@ -15,13 +84,14 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   const samples=['batch','gloves'].flatMap(file=>parseItems(readFileSync(new URL('./src/'+file+'.txt',import.meta.url),'utf8')))
   const normalize=s=>s.replace(/\([\d.]+-[\d.]+\)/g,'').replace(/\s/g,'')
   const signature=lines=>JSON.stringify(lines.map(normalize).sort())
-  const gear={},weapon2={},items=[]
+  const gear={},weapon2={},weapon3={},items=[]
   for(const e of equipments){
     const props=e.properties??[]
     const category=e.inventoryId==='Flask'&&e.baseType.endsWith('咒符')?'咒符':e.inventoryId==='Flask'?e.baseType.match(/(生命|魔力)药剂$/)?.[0]:clean(props.find(p=>p.type===109)?.name??'').replace(/^艾兹麦\s+单手剑$/,'单手剑')
     const second={Weapon2:'主手',Offhand2:'副手'}[e.inventoryId]
-    const target=second?weapon2:gear
-    const slot=second??(category==='咒符'?['咒符一','咒符二','咒符三'][e.x-2]:e.inventoryId==='Flask'?category:slots[e.inventoryId])
+    const third={Weapon3:'主手',Offhand3:'副手'}[e.inventoryId]
+    const target=third?weapon3:second?weapon2:gear
+    const slot=third??second??(category==='咒符'?['咒符一','咒符二','咒符三'][e.x-2]:e.inventoryId==='Flask'?category:slots[e.inventoryId])
     const rarity=['普通','魔法','稀有','传奇'][e.frameType]
     if(!category||!rarity) throw Error('未知类别或稀有度 '+e.typeLine)
     const lines=['物品类别: '+category,'稀有度: '+rarity,e.name,e.typeLine,'--------']
@@ -55,17 +125,56 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   if(!id) warnings.push('缺少角色 ID，本次仅追加独立方案')
   read.gear=!warnings.some(w=>w.startsWith('仅入库'))
   read.weapon2=Object.keys(weapon2).length>0
+  if(Object.keys(weapon3).length)read.weapon3=true
   read.spirit=spirit!=null&&spirit!==''
   const sheet={...emptyLoadout(),level:Number(role.level),spirit:Number(spirit??0)}
   if(!read.spirit) warnings.push('精魂总量待填写')
   if(!groups) warnings.push('未读取技能组')
-  const beforeSkills=warnings.length
   const value=(gem,key)=>parseInt(gem.properties?.find(p=>p.name===key)?.values?.[0]?.[0],10)
   function match(map,gem){
     const matches=[...map.values()].filter(s=>s.name===clean(gem.baseType||gem.typeLine)||s.en===gem.baseType)
     return matches.length===1?matches[0]:null
   }
-  for(const gem of groups??[]){
+  const trees=readTrees(role,tree,warnings,read)
+  if(!read.weapon2)Object.assign(weapon2,weaponPair(gear))
+  const third=weaponSets(trees).includes(3)
+  if(third&&!read.weapon3)Object.assign(weapon3,weaponPair(gear))
+  const plan={name,gear,weapon2,...(third||read.weapon3?{weapon3}:{}),...trees,skills:sheet,wegame}
+  const rows=weaponSkills(plan,items,n=>gearFor(plan,n))
+  const ordinary=[],readLinks=[]
+  function connect(gem,group,skill,limit){
+    const before=warnings.length
+    for(const socket of gem.socketedItems??[]){
+      const support=match(supports,socket)
+      if(support&&!conflict(group,support,skill,limit))group.supports.push(support.id)
+      else warnings.push(skill.name+' 未连接 '+(socket.typeLine||socket.baseType))
+    }
+    return before===warnings.length
+  }
+  for(const gem of [...groups??[]].sort((a,b)=>(a.x??0)-(b.x??0))){
+    const name=clean(gem.baseType||gem.typeLine||'')
+    if(gem.inventoryId==='DefaultAttackSkills'){
+      const matches=rows.filter(row=>row.mode===gem.x+1&&row.skill.name===name)
+      const row=matches[0]
+      if(matches.length!==1||readLinks.includes(row.key)){
+        warnings.push('未匹配武器技能 '+name+'（位置 '+gem.x+'）')
+        continue
+      }
+      const {mode,slot,id,skill,limit}=row
+      const group={mode,slot,id,supports:[]}
+      if(connect(gem,group,skill,limit)){
+        // An explicitly empty row clears only this set's sockets on refresh.
+        readLinks.push(row.key)
+        if(group.supports.length)(sheet.weaponLinks??=[]).push(group)
+      }
+    }else if(gem.inventoryId==='AscendancySkills'){
+      const granted=trees.route?.ids.some(id=>tree?.skill_overrides?.[id]?.stats?.some(s=>s.includes('{'+name+'}')))
+      if(!granted||gem.socketedItems?.length)warnings.push('未导入升华技能或辅助 '+name)
+    }else ordinary.push(gem)
+  }
+  if(readLinks.length)read.weaponLinks=readLinks
+  const beforeSkills=warnings.length
+  for(const gem of ordinary){
     const skill=match(skills,gem)
     if(!skill){warnings.push('未匹配技能 '+gem.typeLine);continue}
     const g=makeLink(skill)
@@ -74,43 +183,11 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
     else warnings.push(skill.name+' 等级待核对，暂用 '+skill.tier)
     if(quality>=0&&quality<=20) g.quality=quality
     else warnings.push(skill.name+' 品质待核对')
-    for(const socket of gem.socketedItems??[]){
-      const support=match(supports,socket)
-      if(support&&!conflict(g,support)) g.supports.push(support.id)
-      else warnings.push(skill.name+' 未连接 '+socket.typeLine)
-    }
+    connect(gem,g,skill)
     sheet.groups.push(g)
   }
   read.groups=Array.isArray(groups)&&warnings.length===beforeSkills
-  const prof=roles.find(r=>r.id===role.class_name||r.name===role.class_name||r.asc.some(a=>a.en===role.class_name||a.id===role.class_name))
-  let route
-  if(prof){
-    const r=emptyRoute(prof.id)
-    r.asc=prof.asc.find(a=>a.en===role.class_name||a.id===role.class_name)?.id??''
-    for(const id of new Set(tree?.hashes??[])){
-      const n=node(id)
-      if(!n||n.kind==='start') continue
-      if(n.branch&&!r.asc) r.asc=prof.asc.find(a=>a.branch===n.branch)?.id??''
-      if(n.kind==='attribute'){
-        const key=['grantedStrength','grantedDexterity','grantedIntelligence'].findIndex(k=>tree.skill_overrides?.[id]?.[k]>0)
-        if(key<0)continue
-        r.choices[id]=key
-      }
-      if(n.options)continue
-      const mode=tree.specialisations?.[id]
-      if(mode!=null&&mode!==0){
-        if(![1,2].includes(mode))continue
-        r.weapons[id]=mode
-      }
-      r.ids.push(id)
-    }
-    try{route=readRoute(prune(r))}catch{warnings.push('路线校验未通过，仅保留职业');route=emptyRoute(prof.id)}
-  }else warnings.push('职业未匹配 '+role.class_name)
-  if(!tree) warnings.push('未读取天赋')
-  const missing=tree?.hashes?.filter(id=>!route?.ids.includes(id))??[]
-  if(missing.length)warnings.push('未计入天赋编号 '+missing.join('、'))
-  read.route=!!route&&Array.isArray(tree?.hashes)&&!missing.some(id=>node(id)?.kind!=='start')
-  return decode(encode({items,plans:[{name,gear,weapon2,route,skills:sheet,wegame}],active:0}))
+  return decode(encode({items,plans:[plan],active:0}))
 }
 
 const sections={GetRoleInfo:'角色信息',GetEquipments:'装备',GetTalentTree:'天赋',GetSkills:'技能',GetPanelAttr:'角色面板'}

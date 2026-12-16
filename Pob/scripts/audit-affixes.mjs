@@ -3,7 +3,7 @@ import {existsSync,readFileSync,readdirSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {decode} from '../src/plans.ts'
 import {character} from '../src/character.ts'
-import {targets} from '../src/equipment.ts'
+import {targets,weaponSets} from '../src/equipment.ts'
 import {summarize,unmodelled} from '../src/totals.ts'
 import {parseStat,special} from '../src/affixes.ts'
 import regular from '../data/references.json' with {type:'json'}
@@ -35,7 +35,7 @@ function check(result,pending){
 }
 for(const file of files){
   const lib=decode(readFileSync(file,'utf8')),used=new Set()
-  for(const index of lib.plans.keys())for(const mode of [1,2]){
+  for(const index of lib.plans.keys())for(const mode of weaponSets(lib.plans[index])){
     const profile=character(lib,index,mode)
     profiles++
     for(const id of Object.values(profile.gear))used.add(id)

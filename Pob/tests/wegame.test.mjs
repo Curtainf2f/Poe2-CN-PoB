@@ -155,6 +155,148 @@ test('旧方案显式关联，接口缺失保留原值，同角色合并不重�
   assert.equal(syncRole(legacy,source,read).library.plans.length,2)
 })
 
+import {allocate,emptyRoute} from '../src/passives.ts'
+import {character} from '../src/character.ts'
+import {skills,socketed} from '../src/gems.ts'
+import {gearFor} from '../src/equipment.ts'
+
+function weaponMaster(){
+  const branch=allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),30726,0,0,49529)
+  const route=allocate(branch,32976)
+  const skill_overrides=Object.fromEntries(Object.keys(route.choices).map(id=>[id,{grantedStrength:5}]))
+  skill_overrides[30726]={grantedSkill:'Metadata/Items/Gems/SkillGemAscendancyBloodOfTheArena',stats:['获得技能：<underline>{斗场之血}']}
+  const gem=(inventoryId,x,baseType,...names)=>({inventoryId,x,baseType,
+    properties:[{name:'等级',values:[['12']]}],socketedItems:names.map(baseType=>({baseType}))})
+  return {role:{name:'测例',role_id:'abc',level:51,class_name:'Master at Arms'},spirit:60,
+    equipments:[{inventoryId:'Weapon',typeLine:'测试弩',baseType:'测试弩',ilvl:45,frameType:0,properties:[{type:109,name:'战弩'}]}],
+    tree:{hashes:route.ids,skill_overrides,specialisations:{set1:[49122],set2:[32805]}},
+    groups:[
+      gem('DefaultAttackSkills',2,'战弩射击','快速攻击 I','闪电协调','远射 I'),
+      gem('DefaultAttackSkills',0,'战弩射击','快速攻击 II'),
+      gem('DefaultAttackSkills',1,'战弩射击','快速攻击 I'),
+      gem('AscendancySkills',0,'斗场之血'),
+      gem('SkillSlots',5,'永冻弩箭','范围扩大 II','快速攻击 I'),
+      gem('SkillSlots',0,'燃烧射击','野火','点燃 II','焚躯烈焰 II'),
+      gem('SkillSlots',2,'快速射击','快速攻击 I','流线弹药','元素集中'),
+      gem('SkillSlots',1,'黏油榴弹','短暂引信 I','侵蚀地面','新星投射物'),
+      gem('SkillSlots',6,'电能弹药','闪电曝露','点燃 I'),
+      gem('SkillSlots',3,'废料回收'),gem('SkillSlots',4,'凋零姿态','持续时间延长 I')
+    ]}
+}
+
+test('WeGame 按组拼接专属天赋，缺装备沿用第一组，基础攻击 1+1+3 与普通技能合计十绿',()=>{
+  const input=weaponMaster(),read={},warnings=[]
+  const lib=convert(input,warnings,read),p=lib.plans[0]
+  assert.deepEqual(warnings,[])
+  assert.ok(read.route&&read.groups&&!read.weapon2&&!read.weapon3)
+  assert.deepEqual(p.route.ids,[...input.tree.hashes,49122])
+  assert.deepEqual(p.route2.ids,[...input.tree.hashes,32805])
+  assert.equal(p.route3,undefined)
+  assert.equal(p.route2.choices[30726],49529)
+  assert.equal(lib.items.length,1)
+  for(const mode of [1,2,3]){
+    assert.deepEqual(gearFor(p,mode),{主手:0})
+    assert.deepEqual(character(lib,0,mode).colors,{red:5,green:10,blue:4})
+  }
+  assert.deepEqual(p.skills.groups.map(g=>skills.get(g.id).name),['燃烧射击','黏油榴弹','快速射击','废料回收','凋零姿态','永冻弩箭','电能弹药'])
+  assert.deepEqual(socketed(p.skills.groups[5]).map(s=>s.name),['范围扩大 II','快速攻击 I'])
+  const links=p.skills.weaponLinks
+  assert.deepEqual(links.map(w=>socketed(w).map(s=>s.name)),[['快速攻击 II'],['快速攻击 I'],['快速攻击 I','闪电协调','远射 I']])
+})
+
+test('WeGame 首次关联单树方案，更新三组武器和专精，部分返回不清掉手动配置和未读取的辅助',()=>{
+  const input=weaponMaster(),read={}
+  input.tree.specialisations.set3=[8478]
+  input.equipments.push({...input.equipments[0],inventoryId:'Weapon3',typeLine:'另一把弩'})
+  const fresh=convert(input,[],read)
+  const old=structuredClone(fresh),p=old.plans[0]
+  delete p.wegame
+  delete p.route2
+  delete p.route3
+  delete p.weapon3
+  delete p.skills.weaponLinks
+  p.weapon2={}
+  p.route.budget=64
+  p.skills.mode=2
+  p.skills.groups[0].weaponSet=1
+  p.skills.groups[1].weaponSet=2
+  const linked=decode(encode(syncRole(old,fresh,read,true).library)),q=linked.plans[0]
+  assert.equal(linked.plans.length,2)
+  assert.equal(q.route3.budget,64)
+  assert.deepEqual(q.route3.ids,[...input.tree.hashes,8478])
+  assert.deepEqual(q.weapon2,{主手:0})
+  assert.deepEqual(q.weapon3,{主手:1})
+  assert.deepEqual(q.skills.weaponLinks,fresh.plans[0].skills.weaponLinks)
+  assert.deepEqual(q.skills.groups.slice(0,2).map(g=>g.weaponSet),[1,2])
+  assert.equal(encode(syncRole(linked,fresh,read).library),encode(linked))
+  const partial=weaponMaster(),status={},warnings=[]
+  partial.groups.shift()
+  partial.groups[0].socketedItems=[]
+  partial.groups[1].socketedItems=[{baseType:'未知辅助'}]
+  partial.equipments[0].typeLine='新弩'
+  partial.tree.hashes.push(99999999)
+  const update=convert(partial,warnings,status)
+  assert.ok(status.groups&&!status.route)
+  assert.match(warnings.join(),/99999999/)
+  const result=decode(encode(syncRole(linked,update,status).library)),r=result.plans[0]
+  assert.deepEqual(r.route3,q.route3)
+  assert.deepEqual(r.weapon2,{主手:2})
+  assert.deepEqual(r.weapon3,{主手:1})
+  assert.deepEqual(r.skills.weaponLinks,q.skills.weaponLinks.filter(w=>w.mode!==1))
+  assert.equal(encode(syncRole(result,update,status).library),encode(result))
+})
+
+test('WeGame 威吓的两颗辅助可完整导入、更新旧方案并保存重读',()=>{
+  const input=weaponMaster(),previous=convert(input)
+  input.groups.unshift({inventoryId:'SkillSlots',x:7,baseType:'威吓',
+    properties:[{name:'等级',values:[['9',0]]}],socketedItems:[{baseType:'野性残暴 I'},{baseType:'狂怒 I'}]})
+  const warnings=[],read={},fresh=convert(input,warnings,read)
+  assert.deepEqual(warnings,[])
+  assert.equal(read.groups,true)
+  const updated=decode(encode(syncRole(previous,fresh,read).library))
+  const sheet=updated.plans[updated.active].skills
+  assert.equal(sheet.groups.length,8)
+  assert.equal(sheet.groups[7].id,'IntimidatePlayer')
+  assert.equal(sheet.groups[7].level,9)
+  assert.deepEqual(socketed(sheet.groups[7]).map(s=>s.name),['野性残暴 I','狂怒 I'])
+  assert.deepEqual(character(updated).colors,{red:7,green:10,blue:4})
+  assert.equal(encode(syncRole(updated,fresh,read).library),encode(updated))
+})
+
+test('WeGame 未知天赋不覆盖已知加点，缺少第三组时不创建独立树，第一组显式清空可更新',()=>{
+  const input=weaponMaster(),old=convert(input),p=old.plans[0]
+  assert.equal(p.route3,undefined)
+  input.tree.hashes.push(99999999)
+  const read={},fresh=convert(input,[],read)
+  const synced=syncRole(old,fresh,read).library
+  assert.equal(synced.plans[0].route3,undefined)
+  input.tree.specialisations.set1=[]
+  const next={},partial=convert(input,[],next)
+  assert.ok(syncRole(synced,partial,next).library.plans[0].route.ids.includes(49122))
+  input.tree.hashes.pop()
+  const complete={},updated=convert(input,[],complete)
+  assert.ok(!syncRole(synced,updated,complete).library.plans[0].route.ids.includes(49122))
+})
+
+test('WeGame 缺失或空的第三组不覆盖已有第三棵树，即使原来只点了共享点',()=>{
+  const input=weaponMaster(),added=input.tree.hashes.pop()
+  const previous=convert(input),p=previous.plans[0]
+  p.route3={...structuredClone(p.route),ids:[...input.tree.hashes]}
+  input.tree.hashes.push(added)
+  for(const third of [undefined,[]]){
+    input.tree.specialisations.set3=third
+    const read={},fresh=convert(input,[],read)
+    assert.equal(fresh.plans[0].route3,undefined)
+    const {library,notes}=syncRole(previous,fresh,read)
+    const q=decode(encode(library)).plans[0]
+    assert.deepEqual(q.route3,p.route3)
+    assert.ok(q.route.ids.includes(added)&&q.route2.ids.includes(added))
+    assert.deepEqual(q.skills.weaponLinks,p.skills.weaponLinks)
+    assert.match(notes.join(),/Ⅲ 专属天赋，保留原配置/)
+    assert.equal(encode(syncRole(library,fresh,read).library),encode(library))
+  }
+})
+
 test('同名角色分别轮换上一版，合并副本和同名手动方案保持独立',()=>{
   let lib=fixture('a',14).source
   const manual={name:lib.plans[0].name+' · 上一版',gear:{}}

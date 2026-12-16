@@ -58,6 +58,21 @@ test('辅助按逆波兰表达式、技能类型、召唤物、已连接和同�
   assert.equal(detach(group,fast.id).supports.length,0)
   assert.equal(conflict(base('SummonSkeletalSnipersPlayer'),supports.get('SupportRapidAttacksPlayer')),'')
 })
+test('威吓可同时辅助战吼和震波，分别检查类型、触发限制和同族冲突',()=>{
+  const brutality=supports.get('SupportBrutalityPlayer'),rage=supports.get('SupportRagePlayer')
+  const cry=base('IntimidatePlayer')
+  for(const support of [brutality,rage,supports.get('SupportEnragedWarcryPlayer')]){
+    assert.equal(conflict(cry,support),'')
+    cry.supports.push(support.id)
+  }
+  assert.deepEqual(readLoadout({...emptyLoadout(),groups:[cry]}).groups[0],cry)
+  assert.deepEqual(detach(cry,brutality.id).supports,cry.supports.slice(1))
+  assert.match(conflict(cry,supports.get('SupportRagePlayerTwo')),/同组/)
+  assert.ok(conflict(cry,supports.get('SupportCadencePlayer')))
+  assert.ok(conflict(cry,{...fast,need:['Melee','Warcry','AND'],ban:[]}))
+  assert.ok(conflict(base('AncestralCryPlayer'),rage))
+  assert.ok(!skills.get(cry.id).types.includes('Melee'))
+})
 test('逐级精魂，数量，辅助额外保留和倍率，品质效率，未知保留与手动覆盖',()=>{
   const sniper={...base('SummonSkeletalSnipersPlayer'),count:3}
   assert.equal(reservation(sniper).total,270)

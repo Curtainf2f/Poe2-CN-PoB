@@ -7,13 +7,13 @@ import {clips,heatPool,oil,rapid,incendiary} from './crossbow.ts'
 import {partsOf} from './mechanics.ts'
 import {daggerCombo} from './daggerCombo.ts'
 import {skills} from './gems.ts'
-import {weaponLabel} from './equipment.ts'
+import {weaponLabel,type WeaponSet} from './equipment.ts'
 import {previewHit} from './damage.ts'
 import {skillRotation,type Stream} from './skillRotation.ts'
 
 type Prepared=NonNullable<ReturnType<typeof skillRotation>>
 type DaggerPhase=ReturnType<ReturnType<typeof daggerCombo>['phase']>
-type Event={start:number,end:number,round:number,index:number,label:string,mode:1|2,mana:number,glory:number}
+type Event={start:number,end:number,round:number,index:number,label:string,mode:WeaponSet,mana:number,glory:number}
 type Pending={time:number,index:number,streams:Stream[],profile:Profile}
 const epsilon=1e-8
 export type ComboTiming='window'|'rounds'|'cycles'
@@ -61,12 +61,14 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   const seconds=cycles?Infinity:c.seconds,groups=p.loadout.groups
   // Preserve the saved sequence and its indices, including stale utility
   // references. Fixed effects never consume an action, mana or ready stance.
-  let alternate:Profile|undefined
+  const profiles=new Map<WeaponSet,Profile>([[p.loadout.mode,p]])
   const steps=combo.steps.map(step=>{
     if(fixed&&utility(step.skill?.id))step={...step,enabled:false}
     const resolved=resolveStep(groups,step)
-    const change=step.enabled&&step.skill&&resolved.mode&&resolved.mode!==p.loadout.mode
-    const base=change?(alternate??=withPassives(p.alternate(),conditions)):p
+    const mode=step.enabled&&step.skill&&resolved.mode||p.loadout.mode
+    if(!p.sets.includes(mode))resolved.error='武器组 Ⅲ 需要点出多面大师'
+    else if(!profiles.has(mode))profiles.set(mode,withPassives(p.alternate(mode),conditions))
+    const base=profiles.get(mode)??p
     return {...resolved,step,base}
   })
   const rows=steps.map(({name,group,step,base})=>({name,group:group?groups.indexOf(group)+1:null,
@@ -80,7 +82,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   const shadow=automatic||steps.some(s=>s.step.enabled&&s.group&&[dagger.assault,dagger.viper,dagger.knives].includes(s.group.id))
     ?daggerCombo(c,automatic,notes):undefined
   const cooldown=comboCooldowns()
-  const magazines=clips(),heat=[heatPool(),heatPool()]
+  const magazines=clips(),heat=p.sets.map(()=>heatPool())
   // Buffs, resource recovery and damage use wall time. Only cooldown pools
   // freeze while the automatic Shroud sequence keeps the character in stealth.
   let cooldownTime=0
@@ -98,9 +100,9 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     return {profile,minions,elapsed:0,manaMax:row(profile,'魔力上限'),regen:supply.regen+supply.mana,
       flag:banner?flagStats(banner,profile,c,1):undefined}
   }
-  const primary=resources(p),secondary=alternate&&resources(alternate)
-  const using=(base:Profile)=>base===p?primary:secondary!
-  let current=primary,flag=primary.flag
+  const sets=[...profiles.values()].map(resources)
+  const using=(base:Profile)=>sets.find(set=>set.profile===base)!
+  let current=using(p),flag=current.flag
   let mana=current.manaMax,glory=!fixed&&flag?clamp(c.glory,0,flag.cost):0,now=0,wait=0,round=0,actions=0,unfinished=''
   let swaps=0,swapTime=0
   let area=0,casts=0
@@ -113,7 +115,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     if(ground)rows[index].oilDamage+=value
     if(onOil&&!ground)rows[index].sourceIgniteOnOil+=value
   },value=>{mana=Math.min(current.manaMax,mana+value)})
-  if([p,alternate].some(q=>q?.conditional.some(e=>e.stat.endsWith('伏击腐化之血'))))
+  if(sets.some(({profile:q})=>q.conditional.some(e=>e.stat.endsWith('伏击腐化之血'))))
     notes.add('伏击腐化之血仅由后续批次的生命损失消耗。目标有护盾时暂不折算。')
   const cache=new Map<string,{profile:Profile,action:Prepared,phase?:DaggerPhase}>()
   let measuredFrom=0,priorShock=0,priorBurn=0
@@ -126,8 +128,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     // Keep the simulation clock, pending hits, resources, cooldowns and buffs
     // alive. Reset just the counters credited to the measured rounds.
     measuredFrom=now
-    primary.elapsed=0
-    if(secondary)secondary.elapsed=0
+    for(const set of sets)set.elapsed=0
     priorShock=hits.electrocutedSeconds
     priorBurn=hits.igniteSeconds
     hits.relay.reset()
@@ -144,9 +145,9 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     }
     if(swaps)notes.add('切换武器组 '+swaps+' 次，'+(swapTime?'耗时 '+Number(swapTime.toFixed(2))+' 秒。':'未计切换耗时。'))
     const shock=hits.electrocutedSeconds-priorShock
-    if(!reason&&(shock||[p,alternate].some(q=>q&&(mod(q,'对触电敌人物理额外闪电%')||mod(q,'触电承伤%')))))
+    if(!reason&&(shock||sets.some(({profile:q})=>(mod(q,'对触电敌人物理额外闪电%')||mod(q,'触电承伤%')))))
       notes.add('触电覆盖率'+(c.electrocuted?'（手动）':' ')+(100*shock/elapsed).toFixed(1)+'%')
-    const minions=[primary,secondary].flatMap(set=>!set?.elapsed?[]:set.minions.map(s=>({
+    const minions=sets.flatMap(set=>!set.elapsed?[]:set.minions.map(s=>({
       ...s,mode:set.profile.loadout.mode,damage:s.dps*set.elapsed,dps:elapsed?s.dps*set.elapsed/elapsed:0
     })))
     const minionDamage=minions.reduce((n,s)=>n+s.damage,0)

@@ -2,7 +2,7 @@ import snapshot from '../data/passives.json' with {type:'json'}
 import {passiveEffect,type PassiveEffect} from './passiveConditions.ts'
 
 export const kinds={start:'起点',small:'小型',notable:'核心',key:'基石',attribute:'属性',socket:'珠宝'}
-export type Mode=0|1|2
+export type Mode=0|1|2|3
 export type Effect={id:number,stats:string[],englishStats:string[]}
 type Description={name:string,en:string,stats:string[],englishStats?:string[],cn?:boolean,fallback?:boolean,options?:Effect[]}
 export type Passive=Description & {
@@ -328,7 +328,8 @@ const fixedPassives:Record<string,string>={
   'Cannot use Charms':'无法使用咒符','Chaos Resistance is doubled':'混沌抗性翻倍',
   'Chance to Evade is Unlucky':'闪避不幸','Chance to Deflect is Lucky':'偏转幸运%','Cannot Recover Life other than from Leech':'仅生命偷取',
 }
-export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
+export type SupportCounts={red:number,green:number,blue:number}
+export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:SupportCounts){
   const totals=new Map<string,number>()
   const conditional:PassiveEffect[]=[]
   const scaling:{stat:string,source:string,step:number,value:number,cap?:number}[]=[]
@@ -340,10 +341,33 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
     if(!active(r,id,mode)) continue
     const n=resolve(r,id)
     if(n.kind==='attribute'){add(attributes[r.choices[id]],5);continue}
+    if(colors&&id===32976){
+      if(colors.red>=10)add('生命上限%',5)
+      if(colors.green>=10)add('移动速度%',5)
+      if(colors.blue>=10)add('魔力上限%',5)
+      continue
+    }
+    if(colors&&id===36728){
+      add('火焰抗性上限%',Math.floor(colors.red/3))
+      add('冰霜抗性上限%',Math.floor(colors.blue/3))
+      add('闪电抗性上限%',Math.floor(colors.green/3))
+      continue
+    }
+    if(colors&&id===32151){
+      if(Math.min(colors.red,colors.green,colors.blue)>=5)add('元素抗性上限%',1)
+      continue
+    }
     const omitted:string[]=[]
     const cn=nodeText(n,r.choices[id])
     for(const [idx,original] of nodeText(n,r.choices[id],true).entries()){
       const line=applicable(original,context)
+      if(colors&&line.endsWith('Support Gems Socketed')&&(id===4547||id===52257||id===4579)){
+        if(id===4547&&colors.red>=5)add('火焰抗性上限%',2)
+        if(id===4579&&colors.blue>=5)add('冰霜抗性上限%',2)
+        if(id===52257&&colors.green>=5)add('闪电抗性上限%',2)
+        continue
+      }
+      if(id===50042&&(line==='Gain an additional Weapon Set'||line==='Select 1 free Weapon Mastery for each Weapon Set'))continue
       if(line==='Deflect all Hits while in Stealth'||line==="Deflect Hits you take if you haven't Deflected Recently"){
         conditional.push({id,name:n.name,key:line.endsWith('Stealth')?'stealth':'notDeflected',stat:'必定偏转',value:100})
         continue

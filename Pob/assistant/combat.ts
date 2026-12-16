@@ -51,7 +51,7 @@ const comboStep=z.union([numberOrName,
     seconds:z.number().min(0.1).max(300),cast:z.number().min(0).max(10).optional(),every})])
 export const rotationScenario={...scenario,
   combo:z.union([z.literal(true),z.array(comboStep).min(1).max(maxSteps)]).optional()
-    .describe('true 使用默认连招，也可传有序技能组或步骤。技能限定组优先，其余步骤 mode 可固定武器组 1/2，否则沿用当前组，followCurrent=false 回到起手组。conditions.swapSeconds 为每次换组耗时，默认 0。repeat 指定固定次数，untilReady 指定前面已使用的冷却技能组编号或名称，重复当前动作直到它可用。与 skill、part 互斥。')}
+    .describe('true 使用默认连招，也可传有序技能组或步骤。技能限定组优先，其余步骤 mode 可固定武器组 1/2/3，否则沿用当前组，followCurrent=false 回到起手组。conditions.swapSeconds 为每次换组耗时，默认 0。repeat 指定固定次数，untilReady 指定前面已使用的冷却技能组编号或名称，重复当前动作直到它可用。与 skill、part 互斥。')}
 type RotationOptions=z.infer<z.ZodObject<typeof rotationScenario>>
 export function conditions(args:Options,base:Conditions=defaults):Conditions{
   const changes=args.conditions??{}

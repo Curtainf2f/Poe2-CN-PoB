@@ -1,7 +1,7 @@
 import {z} from 'zod'
 import {closeSync,mkdirSync,openSync,readFileSync,unlinkSync} from 'node:fs'
 import {basename,resolve} from 'node:path'
-import {decode,encode,readWeights,type Plan} from '../src/plans.ts'
+import {decode,encode,normalizeSets,readWeights,type Plan} from '../src/plans.ts'
 import {defaults,withPassives} from '../src/battleRules.ts'
 import {passiveLabels,passiveValue} from '../src/passiveConditions.ts'
 import {bossSettings,monsterDefaults,resolveMonster} from '../src/monster.ts'
@@ -10,12 +10,14 @@ import {captureFocus,restoreFocus} from '../src/encounter.ts'
 import {readCombo,utility} from '../src/comboSteps.ts'
 import {character,round} from '../src/character.ts'
 import {emptyLoadout,isMulti,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
+import {restore,weaponSets,type WeaponPair} from '../src/equipment.ts'
+import {setWeaponLinks,weaponSkills} from '../src/weaponSkills.ts'
 import {checkTrees,editTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
 import {readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
 import {measures,movementSkills,percent,preferences,rate} from '../src/rating.ts'
 import {name,numberOrName,select,tool} from './common.ts'
-import {buildInput,describeBuild,openSave,projectRoot,saveFiles,selectPlan,stats} from './saves.ts'
+import {buildInput,setNumber,describeBuild,openSave,projectRoot,saveFiles,selectPlan,stats} from './saves.ts'
 import {conditions,context,rotationScenario} from './combat.ts'
 import {weightInput} from './weights.ts'
 import {hash,latest,maxBytes,replaceFile,snapshotPath} from './snapshot.ts'
@@ -27,7 +29,7 @@ const group=z.strictObject({
   skill:name.describe('主动或精魂技能名称、英文名或 ID'),level:z.int().min(1).max(20).optional(),
   quality:integer.max(20).optional(),count:z.int().positive().optional(),enabled:z.boolean().optional(),
   autoCount:z.boolean().optional().describe('多重保留召唤物按剩余精魂计算，指定 count 时默认手动'),
-  weaponSet:z.union([z.literal(1),z.literal(2)]).optional().describe('限定技能使用的武器组，施放时自动切换。省略则两组均可'),
+  weaponSet:setNumber.optional().describe('限定技能使用的武器组，施放时自动切换。省略则各组均可'),
   supports:z.array(name).max(5).optional(),override:integer.optional().describe('手动精魂保留')
 })
 const routeInput=z.strictObject({ids:z.array(integer),choices:z.record(z.string(),integer).optional(),
@@ -35,10 +37,14 @@ const routeInput=z.strictObject({ids:z.array(integer),choices:z.record(z.string(
   jewels:z.record(z.string(),z.string()).optional(),asc:z.string().optional(),role:name.optional()})
 const simulation={...input,target:rotationScenario.target,conditions:rotationScenario.conditions,weights:weightInput,
   before:attack.optional().describe('原方案输出选择，省略沿用同步设置'),after:attack.optional().describe('新方案输出选择，重排或换主技能时指定'),
-  treeSet:z.union([z.literal(1),z.literal(2)]).optional().describe('单独替换一棵普通天赋树，另一组保留。职业、升华和预算共享'),
+  treeSet:setNumber.optional().describe('单独替换一棵普通天赋树，其余组保留。职业、升华和预算共享'),
   route:routeInput.optional()
     .describe('完整替换路线。属性节点 choices 为 0 力量、1 敏捷、2 智慧，其他选项用效果 ID'),
   route2:routeInput.optional().describe('同时替换双树时，route 为Ⅰ组、route2 为Ⅱ组，勿传 treeSet。两树共用职业、升华、预算'),
+  route3:routeInput.optional().describe('与 route、route2 一同替换武器组 Ⅲ 天赋，须已点多面大师'),
+  weapon3:z.strictObject({主手:z.int().positive().optional(),副手:z.int().positive().optional()}).optional()
+    .describe('完整替换第 Ⅲ 组主副手，传入装备库编号（从 1 开始），空对象表示卸空'),
+  weaponLinks:z.record(z.string(),z.array(name).max(5)).optional().describe('按 context 或 build 返回的 weaponSkills.key 替换武器自带技能的辅助，空数组移除'),
   budget:z.int().min(1).max(999).optional(),level:z.int().min(1).max(100).optional(),spirit:integer.max(99999).optional(),
   groups:z.array(group).max(100).optional().describe('完整替换技能组，含精魂。省略等级取最低阶，省略辅助视为空'),
   links:z.record(z.string(),z.array(name).max(5)).optional().describe('按从 1 开始的组号替换辅助，可与 groups 合用'),
@@ -86,6 +92,8 @@ function candidate(opened:Opened,args:Args){
   delete plan.previousFor
   const mode=args.treeSet??plan.skills?.mode??1
   if(args.route2&&(!args.route||args.treeSet))throw Error('同时替换双树需提供 route 和 route2，不能指定 treeSet')
+  if(args.route3&&!args.route2)throw Error('同时替换三组需提供 route、route2 和 route3')
+  if(args.treeSet===3&&!weaponSets(plan).includes(3))throw Error('武器组 Ⅲ 需要多面大师')
   if(args.treeSet&&!args.route)throw Error('单独替换武器组天赋时请提供 route')
   if(args.treeSet)Object.assign(plan,splitTrees(plan))
   const r=treeFor(plan,mode)
@@ -96,11 +104,18 @@ function candidate(opened:Opened,args:Args){
     plan.route=read(base.route,args.route)
     plan.route2=read(base.route2,args.route2)
     checkTrees(plan.route,plan.route2)
+    if(args.route3){
+      if(!weaponSets(plan).includes(3))throw Error('武器组 Ⅲ 需要多面大师')
+      plan.route3=read(base.route3??plan.route,args.route3)
+      checkTrees(plan.route,plan.route3)
+    }else if(base.route3){
+      plan.route3=editTree(base,1,plan.route).route3
+    }
   }else if(args.route||args.budget){
     const next=readRoute({...r,...(args.route?{choices:{},weapons:{},jewels:{},...args.route}:{}),budget:args.budget??r.budget})
     Object.assign(plan,editTree(plan,mode,next))
   }
-  const s=plan.skills??emptyLoadout()
+  const s=normalizeSets(plan).skills??emptyLoadout()
   const groups=args.groups?.map(({skill,supports:ids,...values})=>{
     const main=gem(skills,skill)
     return {...link(main),...values,...(isMulti(main)&&values.count!==undefined&&values.autoCount===undefined?{autoCount:false}:{}),
@@ -110,11 +125,31 @@ function candidate(opened:Opened,args:Args){
     if(!/^[1-9]\d*$/.test(key)||!groups[+key-1])throw Error('无效技能组 '+key)
     groups[+key-1].supports=values.map(v=>gem(supports,v).id)
   }
-  if(plan.skills||args.groups||args.level||args.spirit!=null)
-    plan.skills=readLoadout({...s,level:args.level??s.level,spirit:args.spirit??s.spirit,groups})
+  const third=weaponSets(plan).includes(3)
+  if(args.weapon3){
+    if(!third)throw Error('武器组 Ⅲ 需要多面大师')
+    const pair:WeaponPair={}
+    for(const slot of ['主手','副手'] as const)if(args.weapon3[slot])pair[slot]=args.weapon3[slot]-1
+    const valid=restore(opened.library.items,pair)
+    if(valid.主手!==pair.主手||valid.副手!==pair.副手)throw Error('武器组 Ⅲ 装备编号或搭配无效')
+    plan.weapon3=valid
+  }
+  if(plan.skills||args.groups||args.level||args.spirit!=null||args.weaponLinks)
+    plan.skills=readLoadout({...s,level:args.level??s.level,spirit:args.spirit??s.spirit,groups},third)
   const library={...opened.library,plans:[...opened.library.plans]}
   library.plans[library.active]=plan
-  return {...opened,plan,library,source:{...opened.source,level:plan.skills?.level??null}}
+  if(args.weaponLinks&&plan.skills){
+    const p=character(library)
+    const rows=weaponSkills(plan,library.items,n=>p.alternate(n).activeGear)
+    for(const [key,names] of Object.entries(args.weaponLinks)){
+      const row=rows.find(w=>w.key===key)
+      if(!row)throw Error('找不到武器自带技能 '+key)
+      if(names.length>row.limit)throw Error(row.skill.name+' 辅助插槽不足')
+      plan.skills=setWeaponLinks(plan.skills,row,names.map(v=>gem(supports,v).id))
+    }
+    plan.skills=readLoadout(plan.skills,third)
+  }
+  return {...opened,plan,library,source:{...opened.source,level:plan.skills?.level??null,mode:plan.skills?.mode??1}}
 }
 
 function planEncounter(current:Opened,which:Args['before'],info:ReturnType<typeof load>['info'],trade=false){
@@ -148,20 +183,23 @@ function simulate(args:Args,root:string,path:string){
   const issues=b.summary.issues
   const mode=args.treeSet??next.plan.skills?.mode??1
   const budget=treeBudget(treeFor(next.plan,mode),0,false)
-  const other=next.plan.route2&&treeBudget(treeFor(next.plan,mode===1?2:1),0,false)
-  if(budget.over||other?.over||budget.used.asc>8||(other&&other.used.asc>8))issues.push('天赋点数超出预算')
-  const treeBudgets=other?(mode===1?[budget,other]:[other,budget]):undefined
-  if(args.route2&&next.plan.skills){
+  const sets=weaponSets(next.plan)
+  const treeBudgets=next.plan.route2?sets.map(n=>treeBudget(treeFor(next.plan,n),0,false)):undefined
+  if((treeBudgets??[budget]).some(b=>b.over||b.used.asc>8))issues.push('天赋点数超出预算')
+  if((args.route2||args.weapon3||args.weaponLinks||args.treeSet===3)&&next.plan.skills){
     const library={...next.library,plans:[...next.library.plans]}
     library.plans[library.active]={...next.plan}
-    for(const set of [1,2] as const){
+    for(const set of sets){
       const check=describeBuild(selectPlan({plan:next.source.plan,mode:set},library,next.source,next.revision))
       for(const problem of check.gearIssues)if(!issues.includes(problem))issues.push('武器组 '+set+' · '+problem)
     }
   }
-  const groups=next.plan.skills?.groups??[],all=groups.flatMap(socketed)
+  const groups=next.plan.skills?.groups??[]
+  const profile=character(next.library)
+  const native=weaponSkills(next.plan,next.library.items,n=>profile.alternate(n).activeGear)
+  const all=[...groups.flatMap(socketed),...native.filter(w=>w.enabled).flatMap(w=>socketed(w).slice(0,w.limit))]
   const {sockets=5,maxTier=Infinity,tier2=Infinity}=args.limits??{}
-  if(groups.some(g=>g.supports.length>sockets))issues.push('辅助插槽不足')
+  if(groups.some(g=>g.supports.length>sockets)||native.some(w=>w.enabled&&w.supports.length>Math.min(w.limit,sockets)))issues.push('辅助插槽不足')
   if(all.some(g=>g.tier>maxTier)||all.filter(g=>g.tier===2).length>tier2)issues.push('辅助宝石阶级或数量超限')
   const from=a.summary.dps,to=b.summary.dps
   const rating=rate(a.metrics,b.metrics,{issues,damage:{to,area:areaChange(a.summary.area,b.summary.area),
@@ -188,7 +226,7 @@ export function planTools(root=projectRoot,path=snapshotPath){
       passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,info.conditions)})),
       target:resolveMonster(p.loadout.level,info.conditions)}
   })
-  const trial=tool('只读试算整套 BD，支持 route 和 route2 同时替换两组天赋。保存需保留参数和 validation。',simulation,
+  const trial=tool('只读试算整套 BD，支持三组天赋和武器自带技能的辅助。保存需保留参数和 validation。',simulation,
     args=>simulate(args,root,path).result)
   const save=tool('重新验证并追加到现有个人存档，保留原方案和选中项。trial 原样传入试算参数。',{
     trial:z.strictObject(simulation),validation:name,name,destination:name.describe('试算返回的 boundFile')

@@ -15,7 +15,7 @@ import {panelDps} from './tradeWeapons'
 import {speedId,trialItem} from './tradeScoring'
 import {TradeRanking,type InspectTrade} from './TradeRanking'
 import {TradeWeights,tradeWeights,useTradeSettings} from './TradeWeights'
-import {weaponTypes} from './equipment'
+import {weaponTypes,weaponLabel} from './equipment'
 import type {Search} from './tradeRounds'
 import './trade.css'
 
@@ -201,7 +201,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
         <small>{manual?'已手动追加此基底。':'已试算 '+choices.length+' 种白装。'}{field&&search?.mixed?'传统搜索综合轮带入'+panelFields[field]+' ≥ '+search.threshold+'。':!field?'没有独立面板可筛，按固有属性和词缀搜索。':''}{discovery?'自适应搜索按实物反馈选取下一轮条件。':'补搜基底由前几轮的换装收益决定。'}</small>
       </section>}
       {start&&(!weapon||!!rows.length)&&<section><details className="guideHelp"><summary>查看词缀试算基准</summary>
-        <nav><h2>词缀试算基准</h2><small>武器组 {start.mode===1?'Ⅰ':'Ⅱ'} · {start.rotation?'完整循环均值':c.seconds+' 秒'}</small></nav>
+        <nav><h2>词缀试算基准</h2><small>武器组 {weaponLabel(start.mode)} · {start.rotation?'完整循环均值':c.seconds+' 秒'}</small></nav>
         <div className="tradeHelp">
           <strong>{slot} · {hand&&part!==current?handLabel(part)||'空位':worn?.base||worn?.name||part||'空位'}</strong>
           {base&&!blocked&&<small>按 {base.level} 级「{base.name}」的无词缀面板估算，仅作参考。</small>}

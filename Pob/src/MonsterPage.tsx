@@ -216,9 +216,9 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         {!!(c.extraPhysical||c.lessDamage)&&<small>额外物理减免 {c.extraPhysical}% · 承伤总降 {c.lessDamage}%</small>}
       </div>
       {rotation?<div className="monsterCombo">
-        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.mixed?r.name+' Ⅰ / Ⅱ':r.mode?r.name+' '+weaponLabel(r.mode):r.name).join(' → ')}</h4><small>{c.rounds} 轮{!rotation.error&&' · '+fmt(rotation.seconds)+' 秒'}</small></div>
+        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.mixed?r.name+' 多组':r.mode?r.name+' '+weaponLabel(r.mode):r.name).join(' → ')}</h4><small>{c.rounds} 轮{!rotation.error&&' · '+fmt(rotation.seconds)+' 秒'}</small></div>
         {rotation.error&&<footer role="alert">{rotation.error}</footer>}
-        <div className="comboPanel" role="group" aria-label="技能连招设置"><ComboEditor groups={p.loadout.groups}/></div>
+        <div className="comboPanel" role="group" aria-label="技能连招设置"><ComboEditor groups={p.loadout.groups} sets={p.sets}/></div>
         {!rotation.error&&<ComboPanel before={rotation} compact/>}
       </div>:results.length?<>{(notice||report.notice)&&<footer role="status">{notice||report.notice}</footer>}
         <div className="monsterSub"><h4>选择输出技能</h4><small>{c.seconds} 秒 · 首领秒伤</small></div>

@@ -26,6 +26,24 @@
 .gemIcon.hollow{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);height:16px;display:flex;align-items:center;justify-content:center}
 .hollow:after{content:"";background:#18222e;width:6px;height:6px;transform:rotate(45deg)}
 .gemIcon.c1{color:#ee7562}.gemIcon.c2{color:#60d8a8}.gemIcon.c3{color:#619eea}
+.supportMeter{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:12px 24px;align-items:center;padding:14px 18px;margin-bottom:14px}
+.supportMeter small{display:block;margin-top:4px}
+.supportMeter b{font-size:15px;font-weight:600;color:inherit;background:none;padding:0}
+.supportMeter .line{justify-content:space-between;gap:0 8px}
+.supportMeter .line small{margin:0;font-size:12px;color:#9cabb9}
+.supportMeter .c1{color:#f19684}.supportMeter .c2{color:#6addae}.supportMeter .c3{color:#87bafb}
+.meterColor>span{display:block;background:#111820;border-radius:3px;height:4px;margin-top:7px;overflow:hidden}
+.meterColor i{display:block;background:currentColor;height:100%}
+.skillPage .weaponSkillRow{display:flex;gap:12px;align-items:center;padding:10px 16px;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid #303b46;background:#192029}
+.weaponSkillRow>b{min-width:26px;text-align:center;color:#e5c17f;background:#382f20;border:1px solid #705f42;padding:2px 5px}
+.skillPage .weaponSkillRow:hover{background:#29313b}
+.weaponSkillRow small{font-size:12px;margin-left:4px}
+.weaponSkillRow[aria-pressed=true]{box-shadow:inset 3px 0 #e7c07a}
+.nativeSockets{display:flex;gap:6px;margin-top:7px}
+.nativeSockets i{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;border:1px solid #8b764e;background:#0c1015}
+.nativeSockets .gemIcon{width:15px}
+@media(max-width:1060px){.supportMeter{grid-template-columns:1fr 1fr;gap:12px}.skillPage .weaponSkillRow{display:inline-flex;width:50%}}
+@media(max-width:740px){.skillPage .weaponSkillRow{width:100%}}
 .skillPage .pending{color:#edc47d}
 .skillPage .groupList .skillSummary{color:#acbfff;font-variant-numeric:tabular-nums}
 .hitCard details.pending{padding:5px 8px;background:#dec28d0b;border-left:2px solid #806745}
@@ -57,7 +75,8 @@ main.treePage .plans select{width:min(400px,32vw);min-width:0}
 .skillPage .dbLink{display:inline-block;font-size:13px;background:none;border:0;padding:0;color:#a5c8e4}
 .filterBox{padding:12px 16px;background:#10171e;border-bottom:1px solid #303c49}
 .filterBox input[type=search]{width:100%;outline-color:#a78456}
-.filterBox label{display:block;margin-top:8px;font-size:13px}
+.filterBox select{margin:8px 10px 0 0;font-size:13px}
+.filterBox label{display:inline-block;margin-top:8px;font-size:13px}
 .gemScroll,.groupList{overflow-y:auto;max-height:clamp(320px,100vh - 410px,780px);scrollbar-color:#4f6375 #171e26;scrollbar-width:thin}
 .groupList{max-height:clamp(370px,100vh - 280px,910px)}
 .groupList nav{background:#191f26;position:sticky;top:0;z-index:1}
@@ -72,7 +91,7 @@ main.treePage .plans select{width:min(400px,32vw);min-width:0}
 .damageNumbers strong{font:600 22px/1.4 Consolas,monospace}
 .damageNumbers>div:first-child strong{color:#efcd94}
 .damageNumbers>div:nth-child(3) strong{font-size:17px}
-.setDamage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 18px 14px}
+.setDamage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:8px;padding:0 18px 14px}
 .setDamage>div{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:9px 12px;background:#141c25;border:1px solid #35404c;border-radius:6px;font-size:14px}
 .setDamage>div[data-current=true]{border-color:#927544;background:#312b23}
 .setDamage b{margin-left:auto;font-variant-numeric:tabular-nums;color:#efcd94}

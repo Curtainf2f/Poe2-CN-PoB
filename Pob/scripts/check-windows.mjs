@@ -42,6 +42,20 @@ try{
     body:JSON.stringify(snapshot)})
   assert.equal(result.status,200)
   assert.equal(latest().library,library)
+  const {allocate,emptyRoute}=await load('src/passives.ts')
+  const {parseItem}=await load('src/parser.ts')
+  const {encode,decode}=await load('src/plans.ts')
+  const {character}=await load('src/character.ts')
+  role.items.push(parseItem('物品类别: 战弩\n稀有度: 普通\n测试战弩'))
+  const plan=role.plans[0]
+  plan.route=allocate({...emptyRoute(),asc:'Duelist1'},50042)
+  plan.weapon3={主手:0}
+  plan.skills.mode=3
+  plan.skills.weaponLinks=[{mode:3,slot:'主手',id:'MeleeCrossbow',supports:['SupportRapidAttacksPlayer']}]
+  const updated=await fetch(origin+'/api/context',{method:'POST',headers:{origin,'Content-Type':'application/json'},
+    body:JSON.stringify({...snapshot,library:encode(role)})})
+  assert.equal(updated.status,200)
+  assert.equal(character(decode(latest().library)).colors.green,1)
 }finally{
   launcher.stdin.end()
   const [code]=await exit

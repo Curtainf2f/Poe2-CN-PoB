@@ -1,10 +1,11 @@
 import {campaignBonus,elementalResists} from './campaign.ts'
 import type {Library} from './plans.ts'
-import {gearFor,slots,weapons,type Gear,type Slot,type Item} from './equipment.ts'
+import {gearFor,slots,weapons,weaponSets,type WeaponSet,type Gear,type Slot,type Item} from './equipment.ts'
 import {combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
 import {treeFor} from './weaponTrees.ts'
 import {attributes,bondedActive,bonuses,profession} from './passives.ts'
+import {weaponSkills,supportCounts} from './weaponSkills.ts'
 import {emptyLoadout,spiritBudget} from './gems.ts'
 
 export const round=(v:number)=>Math.round(v*100)/100
@@ -60,25 +61,45 @@ export function lifeRecovery(gear:ReturnType<typeof summarize>,stats:Map<string,
   const pulseLife=!blocked&&pulse?Math.floor(raw/pulse.step+1e-9)*pulse.amount:0
   return {regen,pulseLife}
 }
-type Character=ReturnType<typeof computeCharacter>&{alternate:()=>Character}
+type Character=ReturnType<typeof computeCharacter>&{sets:readonly WeaponSet[],alternate:(mode?:WeaponSet)=>Character}
 
-// Build the second profile lazily. Most trials only use one set. The two
-// profiles share skill identities so a saved step always resolves the same gem.
+// Resolve wear before counting native sockets. None of the colour bonuses
+// grant attributes, so they cannot enable the weapons that supply them.
 export function character(library:Library,index=library.active,mode=library.plans[index].skills?.mode??1):Character{
-  const base=computeCharacter(library,index,mode)
-  let other:Character|undefined
-  return {...base,alternate:()=>other??=character(library,index,mode===1?2:1)}
+  const plan=library.plans[index],sets=weaponSets(plan)
+  const profiles=new Map<WeaponSet,Character>()
+  const raw=new Map<WeaponSet,ReturnType<typeof computeCharacter>>()
+  function worn(n:WeaponSet){
+    if(!raw.has(n))raw.set(n,computeCharacter(library,index,n))
+    return raw.get(n)!
+  }
+  const linked=plan.skills?.weaponLinks
+  const rows=linked?.length?weaponSkills(plan,library.items,n=>linked.some(w=>w.mode===n)?worn(n).activeGear:{}):[]
+  const colors=rows.some(w=>w.enabled&&w.supports.length)?supportCounts(plan.skills!,rows):undefined
+  function profile(n:WeaponSet):Character{
+    if(!sets.includes(n))throw Error('武器组 Ⅲ 需要武器大师点出多面大师')
+    if(!profiles.has(n)){
+      const base=worn(n)
+      const values=colors?calculate(library,index,n,base.activeGear,colors):base
+      profiles.set(n,{...base,...values,sets,alternate:(target=n===1?2:1)=>profile(target)})
+    }
+    return profiles.get(n)!
+  }
+  return profile(mode)
 }
-function computeCharacter(library:Library,index:number,mode:1|2,allowSwap=true){
+function computeCharacter(library:Library,index:number,mode:WeaponSet,allowSwap=true){
   const plan=library.plans[index],gear=gearFor(plan,mode)
   const activeGear={...gear}
   // Shared gear can be equipped in the other set first. Verify that set
   // independently so two sets cannot bootstrap each other.
-  let other:Gear|undefined
+  const others=new Map<WeaponSet,Gear>()
   const canKeep=(slot:Slot)=>{
     if(!allowSwap||slot==='主手'||slot==='副手'||activeGear[slot]==null)return false
-    other??=computeCharacter(library,index,mode===1?2:1,false).activeGear
-    return other[slot]===activeGear[slot]
+    return weaponSets(plan).some(n=>{
+      if(n===mode)return false
+      if(!others.has(n))others.set(n,computeCharacter(library,index,n,false).activeGear)
+      return others.get(n)![slot]===activeGear[slot]
+    })
   }
   // Removing an attribute source may disable another item. Restart from the
   // saved slots on every weapon change, never modifying either saved set.
@@ -129,12 +150,12 @@ export function deflectionBase(rows:Row[],stats:Map<string,number>){
   return (from('闪避值','闪避获得偏转%')+from('护甲','护甲获得偏转%'))/100
 }
 
-function calculate(library:Library,index:number,mode:1|2,worn:Gear){
+function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors=supportCounts(library.plans[index].skills??emptyLoadout(),[])){
   const plan=library.plans[index],skills=plan.skills??emptyLoadout(),route=treeFor(plan,mode)
   const loadout=skills.mode===mode?skills:{...skills,mode}
   const {role,asc}=profession(route)
   const hands=weapons(library.items,worn)
-  const {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands)
+  const {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors)
   const get=(key:string)=>totals.get(key)??0
   const equipment=summarize(library.items,worn,bondedActive(route,mode))
   conditional.push(...equipment.conditional)
@@ -208,7 +229,7 @@ function calculate(library:Library,index:number,mode:1|2,worn:Gear){
   const weapon=hands.main
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
   const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats))
-  return {role,asc,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
+  return {role,asc,colors,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

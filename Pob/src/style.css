@@ -68,7 +68,7 @@ label.row[data-locked=false]:hover{filter:brightness(1.18)}
 .itemBadges .wornBadge{background:#173e38;color:#92efcf;border:1px solid #397566}
 .blue{color:#abbcff}.gold{color:#ecc889}.white{color:#dedfe4}.empty{color:#546372}
 .row svg,.slots svg{color:inherit;flex-shrink:0}
-.weaponSets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 14px 8px}
+.weaponSets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:8px;padding:12px 14px 8px}
 .weaponSets button{min-width:0;text-align:left;display:grid;gap:4px;padding:8px 10px}
 .weaponSets button[aria-pressed=true]{color:#ffd99b;border-color:#ba995f;background:#362e23}
 .weaponSets small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -1,3 +1,5 @@
+import weaponData from '../data/weaponSkills.json' with {type:'json'}
+import type {WeaponSet} from './equipment.ts'
 import snapshot from '../data/gems.json' with {type:'json'}
 import summons from '../data/minions.json' with {type:'json'}
 
@@ -16,16 +18,20 @@ export function skillRequirements(s:Skill,level:number){
 }
 export type Support=Gem&{support:true,need:string[],ban:string[],add:string[],ignore:boolean,family:string[],
   reserve:number,extra:number,cost:number,spell?:{speed:number,speedMore:number,damageMore:number,noCrit:boolean}}
-export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,autoCount?:boolean,supports:string[],override?:number,weaponSet?:1|2}
-export type Loadout={version:string,spirit:number,level:number,mode:1|2,groups:Link[]}
+export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,autoCount?:boolean,supports:string[],override?:number,weaponSet?:WeaponSet}
+export const nativeSkills=weaponData.skills
+export type NativeId=keyof typeof nativeSkills
+export type WeaponLink={mode:WeaponSet,slot:'主手'|'副手',id:NativeId,supports:string[]}
+export const weaponKey=(w:Omit<WeaponLink,'supports'>)=>[w.mode,w.slot,w.id].join('/')
+export type Loadout={version:string,spirit:number,level:number,mode:WeaponSet,groups:Link[],weaponLinks?:WeaponLink[]}
 const gems=snapshot.gems as unknown as (Skill|Support)[]
 export const skills=new Map(gems.filter((g):g is Skill=>!g.support).map(g=>[g.id,g]))
 export const supports=new Map(gems.filter((g):g is Support=>!!g.support).map(g=>[g.id,g]))
-export const emptyLoadout=():Loadout=>({version:snapshot.version,spirit:0,level:1,mode:1,groups:[]})
-export const link=(skill:Skill):Link=>({id:skill.id,level:skill.tier,quality:0,enabled:true,count:1,supports:[]})
+export const emptyLoadout=():Loadout=>({version:snapshot.version,mode:1,level:1,spirit:0,groups:[]})
+export const link=(skill:Skill):Link=>({id:skill.id,level:skill.tier,quality:0,count:1,enabled:true,supports:[]})
 export const isMulti=(skill:Skill)=>skill.types.includes('MultipleReservation')
 export const countLimit=(skill:Skill)=>skill.id==='RaiseZombiePlayer'?10:isMulti(skill)?99:1
-export const socketed=(group:Link)=>group.supports.map(id=>supports.get(id)!)
+export const socketed=(group:Pick<Link,'supports'>)=>group.supports.map(id=>supports.get(id)!)
 export const canReserve=(g:Link)=>!!skills.get(g.id)?.types.includes('HasReservation')||socketed(g).some(s=>s.extra>0)
 export function matches(tokens:string[],types:Set<string>){
   // The upstream expressions are postfix. Independent results form an implicit OR.
@@ -39,25 +45,39 @@ export function matches(tokens:string[],types:Set<string>){
   }
   return stack.some(Boolean)
 }
-export function conflict(g:Link,candidate:Support){
-  const main=skills.get(g.id)!, existing=socketed(g)
+export type SupportTarget=Pick<Skill,'types'|'minions'>
+// act_str.lua lists TriggeredIntimidateShockwavePlayer separately. Test each
+// effect on its own so the warcry never gains the shockwave's attack types.
+const intimidateShockwave:SupportTarget={
+  types:['Attack','Hit','Area','Triggerable','Triggered','InbuiltTrigger','AttackInPlace','Melee'],minions:[]
+}
+function supportConflict(target:SupportTarget,support:Support,added:string[]){
+  const types=new Set([...target.types,...added])
+  if(matches(support.ban,types))return '命中排除条件'
+  if(!support.ignore)for(const type of target.minions)types.add(type)
+  return support.need.length&&!matches(support.need,types)?'技能类型不符':''
+}
+export function conflict(g:Pick<Link,'id'|'supports'>,candidate:Support,main:SupportTarget=skills.get(g.id)!,limit=5){
+  const existing=socketed(g)
   if(g.supports.includes(candidate.id)) return '已连接'
   const same=existing.find(s=>s.family.some(f=>candidate.family.includes(f)))
   if(same) return '和「'+same.name+'」同组'
   const all=[...existing,candidate]
   // Never use a support's own added types to satisfy its requirements.
   for(const support of all){
-    const types=new Set([...main.types,...all.filter(s=>s!==support).flatMap(s=>s.add)])
-    const who=support===candidate?'':'会令「'+support.name+'」失效 · '
-    if(matches(support.ban,types)) return who+'命中排除条件'
-    if(!support.ignore) for(const type of main.minions) types.add(type)
-    if(support.need.length&&!matches(support.need,types)) return who+'技能类型不符'
+    const added=all.filter(s=>s!==support).flatMap(s=>s.add)
+    // Ammo skills describe the reload. The fired bolt also supplies the gem's area tag.
+    if(main.types.includes('CrossbowAmmoSkill')&&skills.get(g.id)?.tags.includes('效果区域'))added.push('Area')
+    const reason=supportConflict(main,support,added)
+    if(!reason)continue
+    if(g.id==='IntimidatePlayer'&&!supportConflict(intimidateShockwave,support,added))continue
+    return (support===candidate?'':'会令「'+support.name+'」失效 · ')+reason
   }
-  return g.supports.length>=5?'已有 5 个辅助':''
+  return g.supports.length>=limit?'已有 '+limit+' 个辅助':''
 }
-export function detach(g:Link,id:string){
+export function detach(g:Link,id:string,main?:SupportTarget){
   const next:Link={...g,supports:[]}
-  for(const s of socketed(g)) if(s.id!==id&&!conflict(next,s)) next.supports.push(s.id)
+  for(const s of socketed(g)) if(s.id!==id&&!conflict(next,s,main)) next.supports.push(s.id)
   if(!canReserve(next)) delete next.override
   return next
 }
@@ -73,7 +93,7 @@ export function reservation(g:Link,level=g.level,bonusEfficiency=0){
   const estimate=each===null?null:each*(isMulti(skill)?g.count:1)
   return {base,extra,multiplier,efficiency,each,estimate,total:g.override??estimate}
 }
-export const enabledIn=(g:Link,mode:1|2)=>g.enabled&&(!g.weaponSet||g.weaponSet===mode)
+export const enabledIn=(g:Link,mode:WeaponSet)=>g.enabled&&(!g.weaponSet||g.weaponSet===mode)
 
 // Keep the saved count as the manual setting. Only this weapon set's
 // effective reservations participate, and no allocation mutates the loadout.
@@ -106,9 +126,9 @@ export function spiritBudget(plan:Loadout,reserve:(group:Link)=>ReturnType<typeo
 export const ledger=(plan:Loadout)=>spiritBudget(plan).spirit
 function invalid():never{throw new Error('技能组合或数据版本不兼容')}
 const int=(n:number,lo:number,hi:number)=>Number.isInteger(n)&&n>=lo&&n<=hi
-export function readLoadout(data:Loadout):Loadout{
+export function readLoadout(data:Loadout,third=false):Loadout{
   if(data?.version!==snapshot.version||!int(data.level,1,100)||!int(data.spirit,0,99999)||
-     ![1,2].includes(data.mode)||!Array.isArray(data.groups)) invalid()
+     ![1,2].includes(data.mode)&&!(third&&data.mode===3)||!Array.isArray(data.groups)) invalid()
   const groups=data.groups.map(g=>{
     const skill=skills.get(g?.id)
     if(!skill||!int(g.level,skill.tier,20)||!int(g.quality,0,20)||!int(g.count,1,countLimit(skill))||
@@ -119,7 +139,7 @@ export function readLoadout(data:Loadout):Loadout{
       next.autoCount=g.autoCount
     }
     if(g.weaponSet!==undefined){
-      if(g.weaponSet!==1&&g.weaponSet!==2)invalid()
+      if(g.weaponSet!==1&&g.weaponSet!==2&&!(third&&g.weaponSet===3))invalid()
       next.weaponSet=g.weaponSet
     }
     for(const id of g.supports){
@@ -133,6 +153,23 @@ export function readLoadout(data:Loadout):Loadout{
     }
     return next
   })
-  return {version:snapshot.version,mode:data.mode,level:data.level,spirit:data.spirit,groups}
+  const result:Loadout={version:snapshot.version,mode:data.mode,level:data.level,spirit:data.spirit,groups}
+  if(data.weaponLinks!==undefined){
+    if(!Array.isArray(data.weaponLinks))invalid()
+    const seen=new Set<string>()
+    result.weaponLinks=data.weaponLinks.map(w=>{
+      if(!w||![1,2,3].includes(w.mode)||!['主手','副手'].includes(w.slot)||typeof w.id!=='string'||
+        !Object.hasOwn(nativeSkills,w.id)||!Array.isArray(w.supports)||seen.has(weaponKey(w)))invalid()
+      seen.add(weaponKey(w))
+      const next:WeaponLink={mode:w.mode,slot:w.slot,id:w.id,supports:[]}
+      for(const id of w.supports){
+        const s=supports.get(id)
+        if(!s||conflict(next,s,nativeSkills[w.id]))invalid()
+        next.supports.push(id)
+      }
+      return next
+    })
+  }
+  return result
 }
 

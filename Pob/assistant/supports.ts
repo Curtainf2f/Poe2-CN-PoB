@@ -33,7 +33,7 @@ export const links=tool('基于实际技能组试加或替换一个辅助，按�
     const plan={...start.plan,skills:{...start.before.loadout,groups}}
     const p=character({items:library.items,plans:[plan],active:0})
     const result=battle(next,p,start.c,selected)
-    const {spirit}=result.mode===p.loadout.mode?p:p.alternate()
+    const {spirit}=result.mode===p.loadout.mode?p:p.alternate(result.mode)
     const phase=result.active===1&&result.boosted?result.boosted:result.base
     const incomplete=phase?.hit.ignored.some(v=>v===s.name||v===s.name+'（部分）')
     const skip=!phase?'无法计算循环':incomplete?'该辅助效果未完整计入':

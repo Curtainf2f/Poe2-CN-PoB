@@ -8,7 +8,8 @@ import {isMulti,skills,socketed,type Link} from '../src/gems.ts'
 import {effectiveLevel,partsOf} from '../src/mechanics.ts'
 import {movementSkills} from '../src/rating.ts'
 import {active,counts,nodeText,resolve as passive} from '../src/passives.ts'
-import {gearFor,slots,targets,weaponSlots,type Item} from '../src/equipment.ts'
+import {weaponSkills} from '../src/weaponSkills.ts'
+import {gearFor,slots,targets,weaponSlots,weaponSets,type Item,type WeaponSet} from '../src/equipment.ts'
 import {skillProfile} from '../src/battleRules.ts'
 import {unmodelled} from '../src/totals.ts'
 import {character,round} from '../src/character.ts'
@@ -54,8 +55,9 @@ export const save={
   file:name.optional().describe('pob_list 返回的文件名。根目录有唯一存档时可省略，根目录无存档时使用 saves/ 中的唯一存档'),
   plan:numberOrName.optional().describe('方案编号从 1 开始，或完整名称。省略取存档选中方案')
 }
-export const buildInput={...save,mode:z.union([z.literal(1),z.literal(2)]).optional().describe('临时指定武器组')}
-type Selection={file?:string,plan?:number|string,mode?:1|2}
+export const setNumber=z.union([z.literal(1),z.literal(2),z.literal(3)])
+export const buildInput={...save,mode:setNumber.optional().describe('临时指定武器组')}
+type Selection={file?:string,plan?:number|string,mode?:WeaponSet}
 export function openSave(args:Selection,root=projectRoot){
   const {all,primary}=saveFiles(root)
   const file=args.file??primary
@@ -68,6 +70,7 @@ export function selectPlan(args:Selection,library:Library,source:{file:string,mo
   const plan=library.plans[index]
   if(args.mode){
     if(!plan.skills)throw Error('方案未设置角色和武器组')
+    if(!weaponSets(plan).includes(args.mode))throw Error('武器组 Ⅲ 需要武器大师点出多面大师')
     plan.skills={...plan.skills,mode:args.mode}
   }
   library.active=index
@@ -85,7 +88,7 @@ export function groupInfo(g:Link,index:number,p:ReturnType<typeof character>){
     supports:socketed(g).map(s=>s.name),parts:partsOf(g.id).map(p=>p.name)}
 }
 export function stats(p:ReturnType<typeof character>){
-  return {stats:Object.fromEntries(p.rows.map(r=>[r.name,r.value])),spirit:{total:p.spiritTotal,...p.spirit,fixed:!!p.loadout.spirit},
+  return {supportCounts:p.colors,stats:Object.fromEntries(p.rows.map(r=>[r.name,r.value])),spirit:{total:p.spiritTotal,...p.spirit,fixed:!!p.loadout.spirit},
     stage:p.campaign.stage,elementalPenalty:p.campaign.penalty}
 }
 export function omissions(p:ReturnType<typeof character>){
@@ -103,9 +106,12 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
   const requirements=gearRequirements(library.items,plan,p)
   return {source,role:p.role.name,ascendancy:p.asc?.name,...stats(p),lifeRegen:round(p.regen),
     independentTrees:!!plan.route2,
-    weaponSets:([1,2] as const).map(mode=>{
+    weaponSkills:weaponSkills(plan,library.items,n=>p.alternate(n).activeGear).map(w=>({
+      key:w.key,mode:w.mode,slot:w.slot,name:w.skill.name,level:w.level,sockets:w.limit,enabled:w.enabled,
+      supports:socketed(w).map(s=>s.name),counted:w.enabled?Math.min(w.limit,w.supports.length):0})),
+    weaponSets:p.sets.map(mode=>{
       const gear=gearFor(plan,mode)
-      return {mode,legacyShared:!plan.weapon2,...Object.fromEntries(weaponSlots.map(slot=>[slot,gear[slot]==null?null:gear[slot]+1]))}
+      return {mode,legacyShared:mode!==3&&!plan.weapon2,...Object.fromEntries(weaponSlots.map(slot=>[slot,gear[slot]==null?null:gear[slot]+1]))}
     }),
     gear:slots.flatMap(slot=>{
       const i=p.gear[slot]

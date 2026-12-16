@@ -7,7 +7,8 @@ import {planTools} from '../assistant/plans.ts'
 import {hash,syncSnapshot} from '../assistant/snapshot.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
 import {JSDOM} from 'jsdom'
-import {emptyRoute} from '../src/passives.ts'
+import {allocate,emptyRoute} from '../src/passives.ts'
+import {emptyLoadout,link,skills} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
 import {defaults} from '../src/battleRules.ts'
 import {defaultCombo} from '../src/comboSteps.ts'
@@ -188,6 +189,38 @@ test('一次试算并保存两棵独立树，校验覆盖第二棵树且不改�
   assert.equal(c.loadout.mode,1)
   assert.deepEqual(c.trees.route.ids,[])
   assert.deepEqual(c.trees.route2.ids,original.ids)
+})
+
+test('助手可为旧存档试装 Ⅲ 组、独立选专精、补齐十绿并保存为新方案',t=>{
+  const {file,context,simulate,save_plan,disk}=fixture(t)
+  const route=allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),32976)
+  const bow=parseItem('物品类别: 战弩\n稀有度: 普通\n测试战弩\n--------\n物理伤害: 20-30\n每秒攻击次数: 1.5\n暴击率: 5%')
+  const base={name:'原方案',gear:{主手:0},weapon2:{主手:0},route,skills:{...emptyLoadout(),level:47,
+    groups:[{...link(skills.get('ExplosiveGrenadePlayer')),supports:['SupportRapidAttacksPlayer']}]}}
+  const raw=encode({items:[bow],plans:[base],active:0})
+  writeFileSync(disk,raw)
+  const original=run(context,{file})
+  assert.equal(original.weaponSets.length,3)
+  assert.equal(original.weaponSkills.length,3)
+  assert.equal(original.weaponSets[2].主手,original.weaponSets[0].主手)
+  const green=['快速攻击 I','多重射击 I','新星投射物']
+  const third=allocate(route,49122)
+  const trial={file,weapon3:{主手:1},treeSet:3,route:{ids:third.ids,choices:third.choices},
+    weaponLinks:Object.fromEntries([1,2,3].map(i=>[i+'/主手/MeleeCrossbow',green]))}
+  const s=run(simulate,trial)
+  assert.ok(s.validation,s.blocked)
+  assert.equal(s.after.supportCounts.green,10)
+  assert.equal(s.after.stats.移动速度修正,s.before.stats.移动速度修正+5)
+  assert.equal(s.treeBudgets.length,3)
+  assert.equal(s.treeBudgets[2].used.asc,2)
+  assert.throws(()=>run(simulate,{...trial,weapon3:{主手:2}}),/编号/)
+  assert.throws(()=>run(simulate,{...trial,weaponLinks:{'3/主手/MeleeCrossbow':[...green,'穿透 I']}}),/插槽/)
+  assert.equal(readFileSync(disk,'utf8'),raw)
+  const {plan}=run(save_plan,{trial,name:'三把弩',destination:file,validation:s.validation})
+  const restored=run(context,{file,plan,mode:3})
+  assert.deepEqual(restored.weaponSkills.map(w=>w.counted),[3,3,3])
+  assert.ok(restored.trees.route3.ids.includes(49122))
+  assert.equal(run(context,{file}).supportCounts.green,1)
 })
 
 test('只改磁盘评分权重，保留其他字段并拒绝过期版本、空权重和越界路径',t=>{

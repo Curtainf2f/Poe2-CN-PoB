@@ -51,14 +51,14 @@ try {
     Copy-Item -LiteralPath "$pob\assistant\snapshot.ts" -Destination "$runtime\assistant"
     $modules = @(
         'affixes','affixWeights','assessment','battle','battleRules','campaign','character','combo','comboHits','comboSteps',
-        'comboCooldowns','daggerCombo','weaponTrees','craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passiveConditions','passives',
+        'comboCooldowns','crossbow','ignite','daggerCombo','weaponTrees','weaponSkills','craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passiveConditions','passives',
         'equipmentEffects','plans','rating','shades','skillRotation','totals','tradeScoring'
     )
     foreach ($file in $modules) {
         Copy-Item -LiteralPath "$pob\src\$file.ts" -Destination "$runtime\src"
     }
     Copy-Item -LiteralPath "$pob\src\batch.txt","$pob\src\gloves.txt" -Destination "$runtime\src"
-    foreach ($file in 'gems','mechanics','minions','monsters','passives','references','special','trade','workbench') {
+    foreach ($file in 'gems','weaponSkills','filterBases','mechanics','minions','monsters','passives','references','special','trade','workbench') {
         Copy-Item -LiteralPath "$pob\data\$file.json" -Destination "$runtime\data"
     }
     '{"type":"module"}' | Set-Content -LiteralPath "$runtime\package.json" -Encoding Ascii

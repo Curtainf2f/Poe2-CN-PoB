@@ -1,0 +1,70 @@
+import {gearFor,weaponSets,weaponSlots,type Item,type Gear,type WeaponSet} from './equipment.ts'
+import {nativeSkills,socketed,weaponKey,type Loadout,type NativeId} from './gems.ts'
+import type {Plan} from './plans.ts'
+import type {SupportCounts} from './passives.ts'
+
+const levels=[1,3,6,10,14,18,22,26,31,36,41,46,52,58,64,66,72,78,84,90]
+const skillLevel=(level:number)=>levels.filter(n=>n<=level).length
+const sockets=(level:number)=>level>=20?5:level>=15?4:level>=10?3:2
+const defaults:Record<string,NativeId>={
+  '战弩':'MeleeCrossbow','弓':'MeleeBow','弓类':'MeleeBow','单手剑':'Melee1HSword','双手剑':'Melee1HSword',
+  '单手锤':'Melee1HMace','双手锤':'Melee1HMace','节杖':'MeleeQuarterstaff','战矛':'MeleeSpear',
+  '匕首':'MeleeDagger','魔符':'MeleeUnarmed'
+}
+const granted=new Map((Object.keys(nativeSkills) as NativeId[]).map(id=>[nativeSkills[id].name,id]))
+
+// Attach sockets to the set and skill, not the inventory index. A trial weapon
+// must not delete links, nor inherit supports from a different kind of attack.
+export function weaponSkills(plan:Plan,items:Item[],active:(mode:WeaponSet)=>Gear){
+  const links=plan.skills?.weaponLinks??[]
+  const baseLevel=skillLevel(plan.skills?.level??1)
+  return weaponSets(plan).flatMap(mode=>{
+    const gear=gearFor(plan,mode),worn=active(mode)
+    const main=items[worn.主手!],off=items[worn.副手!]
+    return weaponSlots.flatMap(slot=>{
+      const item=items[gear[slot]!]
+      if(!item)return []
+      const entries=new Map<NativeId,number>()
+      if(slot==='主手'){
+        const same=main&&off&&main.category===off.category
+        const id=same&&main.category==='匕首'?'MeleeDaggerDagger':
+          same&&main.category==='单手锤'?'MeleeMaceMace':defaults[item.category]
+        if(id)entries.set(id,baseLevel)
+        if(item.category==='战矛')entries.set('SpearThrow',baseLevel)
+      }else if(item.category==='单手剑'&&main?.category==='单手剑')entries.set('ParrySword',baseLevel)
+      else if(['圆盾','轻盾'].includes(item.category))entries.set('Parry',baseLevel)
+      else if(['盾牌','塔盾','纹章盾'].includes(item.category))entries.set('ShieldBlock',baseLevel)
+      for(const text of item.skills){
+        const match=text.trim().match(/^(?:等级\s*(\d+)\s*)?(.+?)(?:\s*\(固有\))?$/)
+        const id=match&&granted.get(match[2])
+        if(!id||entries.has(id))continue
+        entries.set(id,Number(match[1])||skillLevel(item.itemLevel??1))
+      }
+      return [...entries].map(([id,level])=>{
+        const key=weaponKey({mode,slot,id}),limit=sockets(level)
+        const supports=links.find(w=>weaponKey(w)===key)?.supports??[]
+        const enabled=worn[slot]===gear[slot]
+        return {key,id,slot,mode,level,limit,enabled,supports,skill:nativeSkills[id],item}
+      })
+    })
+  })
+}
+export type WeaponSkill=ReturnType<typeof weaponSkills>[number]
+
+export function setWeaponLinks(loadout:Loadout,row:WeaponSkill,supports:string[]){
+  const weaponLinks=(loadout.weaponLinks??[]).filter(w=>weaponKey(w)!==row.key)
+  const {mode,slot,id}=row
+  if(supports.length)weaponLinks.push({mode,slot,id,supports})
+  const next:Loadout={...loadout,weaponLinks}
+  if(!weaponLinks.length)delete next.weaponLinks
+  return next
+}
+
+export function supportCounts(loadout:Loadout,rows:WeaponSkill[]):SupportCounts{
+  const counts=[0,0,0,0]
+  // The passive checks sockets, not casts. Count each group once even if
+  // usable in several sets, and each copy of a support separately.
+  for(const group of loadout.groups)for(const s of socketed(group))counts[s.color]++
+  for(const row of rows)if(row.enabled)for(const s of socketed(row).slice(0,row.limit))counts[s.color]++
+  return {red:counts[1],green:counts[2],blue:counts[3]}
+}

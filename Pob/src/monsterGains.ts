@@ -28,10 +28,9 @@ const byOutput=(a:Gain,b:Gain)=>a.output===b.output?0:(b.output??-Infinity)-(a.o
 // still replays the whole combo with the same base profile and conditions.
 export function gainSource(report:ReturnType<typeof encounter>,rotation?:ReturnType<typeof simulateCombo>,p?:Profile,c?:Conditions){
   if(!rotation)return report.active
-  let other:typeof report|undefined
   for(const row of rotation.rows){
     if(!row.enabled||!row.group)continue
-    const sourceReport=p&&c&&row.mode&&row.mode!==p.loadout.mode?(other??=encounter(p.alternate(),c)):report
+    const sourceReport=p&&c&&row.mode&&row.mode!==p.loadout.mode?encounter(p.alternate(row.mode),c):report
     const source=sourceReport.results.find(r=>r.index+1===row.group&&!utility(r.g.id))
     if(source)return source
   }
@@ -58,7 +57,7 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
   function test(label:string,apply:(base:Profile)=>Profile){
     // Generic affix trials affect both sets, unlike a local weapon affix.
     const profile=apply(p)
-    profile.alternate=()=>apply(p.alternate())
+    profile.alternate=mode=>apply(p.alternate(mode))
     const next=measure(g,profile,c,choice,combo)
     if(next)result.push(gain(label,current!,next,areaWeight))
   }
@@ -162,10 +161,13 @@ export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,cho
   const rows:Gain[]=[],skipped:string[]=[]
   const current=measure(g,p,c,choice,combo,sim)
   if(!current)return {rows,skipped}
-  const mixed=combo?.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)
-  const equipped=!combo?.enabled&&g.weaponSet&&g.weaponSet!==p.loadout.mode?p.alternate():p
+  const modes=new Set(combo?.enabled?[p.loadout.mode,...combo.steps.filter(s=>s.enabled)
+    .map(s=>resolveStep(p.loadout.groups,s).mode??p.loadout.mode)]:[g.weaponSet??p.loadout.mode])
+  const mixed=modes.size>1
   const seen=new Set<number>()
-  for(const base of mixed?[p,p.alternate()]:[equipped]){
+  for(const mode of modes){
+    if(!p.sets.includes(mode))continue
+    const base=mode===p.loadout.mode?p:p.alternate(mode)
     const excluded=new Map(base.excluded.map(e=>[e.stat,e.code]))
     for(const slot of slots){
       const index=base.activeGear[slot],item=index==null?undefined:library.items[index]

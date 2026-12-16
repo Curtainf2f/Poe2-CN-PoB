@@ -1,4 +1,4 @@
-import {assessPlan,baseline,gearRequirements} from './assessment.ts'
+import {assessPlan,baseline,gearRequirements,otherModes} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import {passiveLabels,passiveValue} from './passiveConditions.ts'
 import {round} from './character.ts'
@@ -7,8 +7,8 @@ import {readLoadout,skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
 import {appendPath,attributes,bonuses,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,
   resolve,tree,type Mode,type Route} from './passives.ts'
-import {editTree,treeFor} from './weaponTrees.ts'
-import {unique,type Library,type Plan} from './plans.ts'
+import {editTree,splitTrees,treeFor} from './weaponTrees.ts'
+import {normalizeSets,unique,type Library,type Plan} from './plans.ts'
 import {measures,preferences,rate,type Preferences} from './rating.ts'
 import {clusterDefaults,searchClusters,type Cluster,type ClusterSort} from './treeClusters.ts'
 import {searchRefunds} from './treeRefund.ts'
@@ -41,14 +41,14 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
       dps:start.rotation.dps,area:start.area}:null
   const effective=before.loadout.mode
   const gaps=gearRequirements(items,plan,before).gaps
-  if(start.active&&start.active.sim.mode!==effective||start.rotation?.rows.some(s=>s.enabled&&(s.mixed||s.mode&&s.mode!==effective))){
-    const other=gearRequirements(items,plan,before.alternate()).gaps
+  for(const set of otherModes(start)){
+    const other=gearRequirements(items,plan,before.alternate(set)).gaps
     for(const key of attributes)gaps[key]=Math.max(gaps[key],other[key])
   }
   const base=measures(before,before.gear,items,target.level,weights)
   const originalCounts=counts(before.route)
   function evaluate(route:Route,cost:number){
-    const result=assessPlan(start,{...plan,...editTree(plan,effective,route)})
+    const result=assessPlan(start,normalizeSets({...plan,...editTree(plan,effective,route)}))
     const {after,damage,issues,rows,notes}=result
     const next=measures(after,after.gear,items,target.level,weights)
     const rating=rate(base,next,result,weights)
@@ -116,9 +116,13 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     if(!Number.isInteger(horizon)||horizon<1||horizon>999)throw Error('远期上限应为 1 到 999 的整数')
     if(!Number.isInteger(spacing)||spacing<1||spacing>10)throw Error('大点间距应为 1 到 10 的整数')
   }
-  const source=library.plans[library.active]
+  let source=library.plans[library.active]
+  if((requested||source.skills?.mode)===3&&!source.route2){
+    source={...source,...splitTrees(source)}
+    library={...library,plans:library.plans.map((p,i)=>i===library.active?source:p)}
+  }
   const mode=source.route2?0:requested
-  if(![0,1,2].includes(requested)||ascendancy&&requested)throw Error('升华天赋只能共享，普通天赋请选择共享或武器组')
+  if(![0,1,2,3].includes(requested)||ascendancy&&requested)throw Error('升华天赋只能共享，普通天赋请选择共享或武器组')
   if(attr!=null&&![0,1,2].includes(attr))throw Error('属性选项无效')
   const r=treeFor(source,requested||source.skills?.mode||1)
   if(ascendancy&&!profession(r).asc)throw Error('请先选择升华')
@@ -310,9 +314,11 @@ export function copyTreePlan(library:Library,route:Route,mode:Mode,label:string)
   if(copy.route2){
     copy.route=readRoute(copy.route!)
     copy.route2=readRoute(copy.route2)
+    if(copy.route3)copy.route3=readRoute(copy.route3)
   }
   if(source.weapon2)copy.weapon2={...source.weapon2}
-  if(source.skills)copy.skills=readLoadout({...source.skills,mode:mode||source.skills.mode})
+  if(source.weapon3)copy.weapon3={...source.weapon3}
+  if(source.skills)copy.skills=readLoadout({...source.skills,mode:mode||source.skills.mode},true)
   if(source.campaign)copy.campaign={...source.campaign}
-  return {...library,active:library.plans.length,plans:[...library.plans,copy]}
+  return {...library,active:library.plans.length,plans:[...library.plans,normalizeSets(copy)]}
 }

@@ -1,6 +1,6 @@
 import {useContext,useMemo,useState} from 'react'
 import type {Library} from './plans'
-import {targets,type Gear,type Item,type Slot} from './equipment'
+import {targets,weaponLabel,type Gear,type Item,type Slot} from './equipment'
 import {Scenario} from './BattlePanel'
 import {ComboPanel} from './ComboPanel'
 import {baseline,type Assessment} from './assessment'
@@ -200,7 +200,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
               {!!skill?.sim.minions.length&&<small>其中召唤物秒伤 <Pair a={skill.sim.minionDps} b={result?.damage?.minions?.to}/></small>}
               <small>技能范围 {areaText(start.area)}{result?.damage&&<> → {areaText(result.damage.area.to)}　<Delta value={rating?.area}/></>}</small>
               <small>{start.area==null?o.area===100?'无范围数据，输出不计分':'无范围数据，仅按首领秒伤计分':
-                '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {p.loadout.mode===1?'Ⅰ':'Ⅱ'} · {target.name} Lv.{target.level} · {rotation?'完整循环均值':c.seconds+' 秒'}</small></div>
+                '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {weaponLabel(p.loadout.mode)} · {target.name} Lv.{target.level} · {rotation?'完整循环均值':c.seconds+' 秒'}</small></div>
             <button onClick={scenario.open}>战斗设置 →</button>
           </div>
         </div>

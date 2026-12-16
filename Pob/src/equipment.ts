@@ -7,30 +7,39 @@ export type Slot = typeof slots[number]
 export type Gear = Partial<Record<Slot,number>>
 export type WeaponPair = Pick<Gear,'主手'|'副手'>
 export const weaponSlots=['主手','副手'] as const
-export const weaponLabel=(mode:1|2)=>mode===1?'Ⅰ':'Ⅱ'
+export type WeaponSet=1|2|3
+export const weaponLabel=(mode:WeaponSet)=>['Ⅰ','Ⅱ','Ⅲ'][mode-1]
+export function weaponSets(plan:Pick<Plan,'route'>):readonly WeaponSet[]{
+  return plan.route?.asc==='Duelist1'&&plan.route.ids.includes(50042)?[1,2,3]:[1,2]
+}
 
-function pair(gear:Gear):WeaponPair{
+export function weaponPair(gear:Gear):WeaponPair{
   const result:WeaponPair={}
   for(const slot of weaponSlots)if(gear[slot]!=null)result[slot]=gear[slot]
   return result
 }
 
-// gear holds shared slots and set I. Only older plans lack weapon2. An explicit
-// empty pair is unequipped, including after the last item is deleted.
+// Unconfigured sets inherit I. An explicit empty pair is unequipped,
+// including after the last item is deleted.
 export function gearFor(plan:Plan,mode=plan.skills?.mode??1):Gear{
-  if(mode===1||!plan.weapon2)return plan.gear
+  const pair=mode===3?plan.weapon3:mode===2?plan.weapon2:undefined
+  if(!pair)return plan.gear
   const {主手,副手,...shared}=plan.gear
-  return {...shared,...plan.weapon2}
+  return {...shared,...pair}
 }
 export function withGear(plan:Plan,gear:Gear,mode=plan.skills?.mode??1):Plan{
   // Freeze the old pair on the first weapon change in either set.
+  if(mode===3){
+    const {主手,副手,...shared}=gear
+    return {...plan,gear:{...shared,...weaponPair(plan.gear)},weapon3:weaponPair(gear)}
+  }
   if(!plan.weapon2&&weaponSlots.every(s=>gear[s]===plan.gear[s]))return {...plan,gear}
-  if(mode===1)return {...plan,gear,weapon2:plan.weapon2??pair(plan.gear)}
+  if(mode===1)return {...plan,gear,weapon2:plan.weapon2??weaponPair(plan.gear)}
   const {主手,副手,...shared}=gear
-  return {...plan,gear:{...shared,...pair(plan.gear)},weapon2:pair(gear)}
+  return {...plan,gear:{...shared,...weaponPair(plan.gear)},weapon2:weaponPair(gear)}
 }
 export function equippedIds(plan:Plan){
-  return new Set([...Object.values(plan.gear),...Object.values(plan.weapon2??{})])
+  return new Set([...Object.values(plan.gear),...Object.values(plan.weapon2??{}),...Object.values(plan.weapon3??{})])
 }
 
 const byCategory = new Map<string, Slot[]>([

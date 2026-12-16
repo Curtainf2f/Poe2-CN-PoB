@@ -5,13 +5,13 @@ import {simulateCombo,tryCadence,type ComboTiming} from './combo.ts'
 import type {Combo} from './comboSteps.ts'
 import {daggerPairIssue,previewHit} from './damage.ts'
 import {encounter} from './encounter.ts'
-import {slots,weaponLabel,withGear,type Gear,type Item} from './equipment.ts'
+import {slots,weaponSets,weaponLabel,withGear,type WeaponSet,type Gear,type Item} from './equipment.ts'
 import {enabledIn,skillRequirements,skills,type Link} from './gems.ts'
 import {minionAttack,partsOf} from './mechanics.ts'
 import {areaChange} from './output.ts'
 import type {Plan} from './plans.ts'
 
-function profile(items:Item[],plan:Plan,mode?:1|2){
+function profile(items:Item[],plan:Plan,mode?:WeaponSet){
   return character({items,plans:[plan],active:0},0,mode)
 }
 
@@ -40,7 +40,7 @@ export function compareDamage(current:ReturnType<typeof damagePreview>,other:Pro
 }
 
 // Reuse the same target, rotation and baseline across all legal destinations.
-export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:1|2,combo?:Combo,timing:ComboTiming='rounds'){
+export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:WeaponSet,combo?:Combo,timing:ComboTiming='rounds'){
   const before=withPassives(profile(items,plan,mode),c)
   return {items,plan,before,...damagePreview(before,c,group,choice,combo,timing)}
 }
@@ -117,15 +117,22 @@ export function assessSwap(start:Baseline,next:Gear){
   return assessPlan(start,withGear(start.plan,next,start.before.loadout.mode))
 }
 
+export function otherModes({before,active,rotation}:Baseline){
+  return before.sets.filter(mode=>mode!==before.loadout.mode&&(active?.sim.mode===mode||
+    rotation?.rows.some(s=>s.enabled&&s.mode===mode)||rotation?.timeline.some(s=>s.mode===mode)))
+}
+
 function requirements(start:Baseline,candidate:Plan,after:Profile,deficits:Deficit[]){
-  const {items,c,before,active}=start
+  const {items,c,before}=start
   const steps=start.rotation?.rows
-  const mixed=active&&active.sim.mode!==before.loadout.mode||steps?.some(s=>s.enabled&&(s.mixed||s.mode&&s.mode!==before.loadout.mode))
+  const others=otherModes(start)
+  const mixed=others.length>0
   const {issues,notes,gaps}=checkRequirements(items,candidate,after,before,mixed?steps:undefined,deficits)
-  if(mixed){
-    const other=withPassives(after.alternate(),c)
+  for(const mode of others){
+    if(!after.sets.includes(mode))continue
+    const other=withPassives(after.alternate(mode),c)
     const alternate:Deficit[]=[]
-    const extra=checkRequirements(items,candidate,other,withPassives(before.alternate(),c),steps,alternate)
+    const extra=checkRequirements(items,candidate,other,withPassives(before.alternate(mode),c),steps,alternate)
     const prefix='武器组 '+weaponLabel(other.loadout.mode)+' · '
     for(const d of alternate)deficits.push({...d,key:prefix+d.key,message:prefix+d.message})
     issues.push(...extra.issues.map(s=>prefix+s))
@@ -143,7 +150,8 @@ export function currentRequirements(start:Baseline){
 
 export function assessPlan(start:Baseline,candidate:Plan){
   const {items,c,before,active,target,notice}=start
-  const after=withPassives(profile(items,candidate,before.loadout.mode),c)
+  const mode=weaponSets(candidate).includes(before.loadout.mode)?before.loadout.mode:1
+  const after=withPassives(profile(items,candidate,mode),c)
   const deficits:Deficit[]=[]
   const {issues,notes,gaps}=requirements(start,candidate,after,deficits)
   if(notice)notes.push(notice)
@@ -173,7 +181,7 @@ export function assessPlan(start:Baseline,candidate:Plan){
       percent:to!==null&&from>0?(to-from)*100/from:null}
   }else if(active){
     const {g,sim,selected}=active
-    const result=battle(g,after,c,selected,start.timing==='cycles')
+    const result=battle(after.loadout.groups[active.index]??g,after,c,selected,start.timing==='cycles')
     const to=result.base?result.total:null
     const name=skills.get(g.id)!.name
     const part=partsOf(g.id)[selected]?.name

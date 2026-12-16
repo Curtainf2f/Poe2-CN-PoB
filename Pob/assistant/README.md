@@ -121,10 +121,11 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","points":2,"goal
 node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund","points":2,"skill":"浸血之刃","keep":[28370]}'
 ```
 
-- `mode` 默认取存档武器组，可传 1 或 2，同时切换主副手及分组天赋。`build` 和 `context` 的 `weaponSets` 列出两组主副手编号，`legacyShared` 表示仍沿用旧方案的同一对主副手。`gear` 列出当前组全部装备。`swap` 和 `upgrades` 试穿武器时只替换选中组，其他部位共用。
-- `context` 的 `route` 对应当前组，独立双树同时返回 `trees.route`、`trees.route2`。在 `simulate` 中只传 `route` 时用 `treeSet` 选组，默认当前组。同时替换时传 `route`（Ⅰ组）和 `route2`（Ⅱ组），省略 `treeSet`，各传完整 ids、choices、jewels，职业和升华须一致，预算只在顶层传 budget。结果 `treeBudgets` 按Ⅰ、Ⅱ排列。原样传 trial 与 validation 给 `save_plan` 可一次追加一个双树方案。
+- `mode` 默认取存档武器组，可传 1、2，点出多面大师后可传 3，同时切换主副手及分组天赋。`build` 和 `context` 的 `weaponSets` 列出已解锁各组的主副手编号，`legacyShared` 表示仍沿用旧方案的同一对主副手。`gear` 列出当前组全部装备。`swap` 和 `upgrades` 试穿武器时只替换选中组，其他部位共用。
+- `build` 和 `context` 返回 `weaponSkills`（武器自带技能、独立孔数、辅助、实际计数）及 `supportCounts`（red、green、blue）。在 `simulate` 中按 `key` 指定连接，例如 `"weaponLinks":{"3/主手/MeleeCrossbow":["快速攻击 I","多重射击 I"]}`，空数组清空该技能。第三组可用 `"weapon3":{"主手":7}` 试装库内 7 号武器，省略的副手留空。普通技能组的 `links` 编号不变。
+- `context` 的 `route` 对应当前组，`trees` 返回分开的普通天赋树。在 `simulate` 中只传 `route` 时用 `treeSet` 选组，默认当前组。同时替换时传 `route`（Ⅰ组）和 `route2`（Ⅱ组），省略 `treeSet`，各传完整 ids、choices、jewels，职业和升华须一致，预算只在顶层传 budget。有第三组时可同时传 `route3`，或用 `treeSet:3` 单独修改。结果 `treeBudgets` 按武器组顺序排列。原样传 trial 与 validation 给 `save_plan` 可追加一个独立方案。
 - 仅在用户要求保存共享评分权重时，先调用 `context` 指定 file 获取 diskWeights 与 diskRevision，再调用 `save_weights` 传同一 file、diskRevision 和要改的 weights，例如 `{"area":60}`。词条权重按键合并。此操作只更新磁盘，打开的页面若有旧草稿需避免覆盖存档。版本变化后重新读取再比较。
-- `groups` 中各技能可带 `weaponSet: 1` 或 `weaponSet: 2`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在两组使用。
+- `groups` 中各技能可带 `weaponSet: 1`、`weaponSet: 2` 或已解锁的 `weaponSet: 3`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在任意组使用。
 - `combo` 的未限定技能步骤可指定 `mode`，省略则沿用当前组，传 followCurrent:false 回到起手组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
 - `swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩或地炼连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。
 - 地炼可传 `"combo":["黏油榴弹","燃烧射击"]`，或在燃烧射击前加入 `{"skill":"快速射击","repeat":5}` 攒热。用 `conditions` 下的 `hits:IncendiaryShotAmmoPlayer` 指定主目标每发融合碎片数，默认全中。单技能 `rotation.ammo` 给出装填、持续射速和观察期内的实际发数。连招的 `rotation.ignite` 已包含 `oilDps`，每步 `damage` 已含本步点燃贡献。
@@ -165,5 +166,5 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"cluste
 - 省略 `nodes` 按 `goal` 推荐。默认 `weighted` 综合考虑输出、生存和跑图。通过 `weights` 设置 `dps`、`defence`、`travel`，默认 50、35、15。各项为 0 到 100 的整数，按有效权重归一。承伤条件和跑图方式与 `swap` 共用参数，跑图默认按步行，可指定 `walk`、`dash`、`blink` 的配比。助手不读取浏览器设置。
 - 单项目标可选 `damage` 综合输出（`weights.area:0` 只看秒伤）、`defence` 生存、`travel` 跑图，或用 `requirements` 补齐已穿装备的三维缺口 `attributeGaps`。自动推荐只比较附近有限数量的可达节点，跳过经过基石或特殊费用的路线。可以手动指定更远的目标。
 - `sort` 可选 `perPoint` 每点收益优先或 `total` 总收益优先，默认每点收益优先，装备补缺默认总收益优先。指定目标按输入顺序返回。路线的 `cost` 为全程新增点数，包含过路点。`stage` 和 `full` 各自列出投入 `cost`、总收益 `score` 和每点收益 `perPoint`。收益用百分比表示，装备补缺用属性点表示。投入为零或无法评分时，每点收益为空。
-- `allocation` 可选 `shared`、`weapon1`、`weapon2`、`ascendancy`。专用点按对应武器组比较。升华需要已有升华职业。沿途属性可用 `attribute` 指定力量、敏捷或智慧。单个节点用 `choices` 传节点 ID 到选项 ID 的映射。属性选项 0、1、2 分别对应力量、敏捷、智慧。
+- `allocation` 可选 `shared`、`weapon1`、`weapon2`、`weapon3`、`ascendancy`。专用点按对应武器组比较。升华需要已有升华职业。沿途属性可用 `attribute` 指定力量、敏捷或智慧。单个节点用 `choices` 传节点 ID 到选项 ID 的映射。属性选项 0、1、2 分别对应力量、敏捷、智慧。
 - 普通天赋的 `available` 等于本阶段填写的 `points`，升华另受剩余点数限制。`steps` 列出完整顺序，前 `availableSteps` 步是本阶段路线，收益见 `stage`。点数不足时还会返回缺少的点数 `shortfall` 和完整路线收益 `full`。两者均相对原方案计算。

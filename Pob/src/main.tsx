@@ -24,7 +24,7 @@ import sample from './gloves.txt?raw'
 import {parseItems} from './parser'
 import {withGear,type Item} from './equipment'
 import {Icon} from './Icon'
-import {switchWeaponSet} from './plans'
+import {normalizeSets,switchWeaponSet} from './plans'
 import {TreePlanner} from './TreePlanner'
 import {ReferencePage} from './ReferencePage'
 import {fresh} from './reference'
@@ -73,7 +73,7 @@ function App(){
   const scenario=useBattleState(()=>navigate('monster'),plan,files.target?.token??'local',!files.target,
     state.conditions!,conditions=>set(s=>({...s,conditions})))
   function update(change:Partial<Plan>){
-    set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,...change}:p)}))
+    set(s=>({...s,plans:s.plans.map((p,i)=>i===active?normalizeSets({...p,...change}):p)}))
   }
   function open(original?:Item){
     start({draft:original?copyDraft(original,initial().items):blank(),original})
@@ -112,6 +112,7 @@ function App(){
       case 'panel':
       case 'skills':return <SkillPlanner key={key+page} library={state} panel={page==='panel'}
         initialGroup={destination.group??plan.skills?.groups.findIndex(g=>g===scenario.group)}
+        equip={n=>{set(s=>switchWeaponSet(s,n));navigate('equipment')}}
         update={skills=>update({skills})}/>
       case 'tree':return <TreePlanner key={key+'-'+(plan.skills?.mode??1)} initialNode={destination.node} library={state} update={update}
         switchSet={mode=>set(s=>switchWeaponSet(s,mode))}

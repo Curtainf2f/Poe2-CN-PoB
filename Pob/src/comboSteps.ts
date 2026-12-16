@@ -1,3 +1,4 @@
+import type {WeaponSet} from './equipment.ts'
 import {clamp,ids,viperStrike} from './battleRules.ts'
 import {captureFocus,restoreFocus,type Focus} from './encounter.ts'
 import {skills,type Link} from './gems.ts'
@@ -7,7 +8,7 @@ import {incendiary,oil} from './crossbow.ts'
 export const effects=['伤害总增','攻击速度提高','敌人承伤提高','护甲完全粉碎'] as const
 export type Effect=typeof effects[number]
 export type ComboStep={
-  skill?:Focus,mode?:1|2,followCurrent?:boolean,effect?:Effect,enabled:boolean,repeat:number,every:number,hold:boolean,frenzy:boolean,
+  skill?:Focus,mode?:WeaponSet,followCurrent?:boolean,effect?:Effect,enabled:boolean,repeat:number,every:number,hold:boolean,frenzy:boolean,
   untilReady?:string,resetOnKill?:boolean,shadeHits?:number,
   amount:number,seconds:number,cast:number
 }
@@ -80,7 +81,7 @@ export function readCombo(input:unknown,groups:Link[]):Combo{
     return {skill,effect,enabled:s?.enabled!==false,hold:s?.hold===true,frenzy:s?.frenzy===true,
       // Older saved steps implicitly returned to the starting set.
       ...(skill&&s.followCurrent===true?{followCurrent:true}:{}),
-      ...(skill&&(s.mode===1||s.mode===2)?{mode:s.mode}:{}),
+      ...(skill&&(s.mode===1||s.mode===2||s.mode===3)?{mode:s.mode}:{}),
       ...(skill&&untilReady?{untilReady}:{}),
       ...(skill?.id===dagger.shroud&&s?.resetOnKill===true?{resetOnKill:true}:{}),
       ...(skill?.id===dagger.assault&&s.shadeHits?{shadeHits:Math.round(limit(s.shadeHits,0,20,0))}:{}),

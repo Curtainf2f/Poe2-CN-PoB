@@ -17,7 +17,7 @@ const treeInput={
   goal:z.enum(['weighted','damage','defence','travel','requirements']).optional().describe('默认按输出、生存、跑图综合评分，也可选单项或穿戴需求'),
   weights:weightInput,
   sort:z.enum(['perPoint','total','notables']).optional().describe('自动推荐按每点收益或总收益排序。默认每点收益，穿戴需求默认总收益。cluster 默认 notables 按大点贡献除以完整点数排序'),
-  allocation:z.enum(['shared','weapon1','weapon2','ascendancy']).optional().describe('加点或退点范围，默认共享。武器组专用点按该组试算'),
+  allocation:z.enum(['shared','weapon1','weapon2','weapon3','ascendancy']).optional().describe('加点或退点范围，默认共享。武器组专用点按该组试算'),
   attribute:z.enum(['力量','敏捷','智慧']).optional().describe('沿途新增属性节点的选择'),
   choices:z.record(z.string().regex(/^[1-9]\d*$/),z.int().nonnegative()).optional().describe('节点 ID 对应的选项 ID'),
   limit:z.int().min(1).max(10).optional().describe('自动推荐条数，默认 5')
@@ -45,7 +45,7 @@ function nodeId(route:Route,value:number|string){
 
 function treeOptions(route:Route,args:z.infer<z.ZodObject<typeof treeInput>>){
   const {points,allocation,nodes,attribute,choices,goal,limit}=args
-  const mode=allocation==='weapon1'?1:allocation==='weapon2'?2:0
+  const mode=allocation==='weapon1'?1:allocation==='weapon2'?2:allocation==='weapon3'?3:0
   const ascendancy=allocation==='ascendancy'
   if(mode&&args.mode&&mode!==args.mode)throw Error('武器组专用点需在相同武器组下试算')
   if(ascendancy&&!route.asc)throw Error('尚未选择升华')
@@ -67,7 +67,7 @@ function treeOptions(route:Route,args:z.infer<z.ZodObject<typeof treeInput>>){
 
 export const planning=tool('比较天赋路线、推荐近期加点，用 cluster 规划长期大点组合，或寻找损失最少的退点组合。返回输出、生存、跑图、点数和未计入效果。',treeInput,args=>{
   const {library,plan,source,g,choice,c,settings}=selection(args)
-  const selected=args.allocation==='weapon2'?2:args.allocation==='weapon1'?1:plan.skills?.mode??1
+  const selected=args.allocation==='weapon3'?3:args.allocation==='weapon2'?2:args.allocation==='weapon1'?1:plan.skills?.mode??1
   const options=treeOptions(treeFor(plan,selected),args)
   const weights=checkedWeights(args.weights,plan.skills)
   const combo=args.combo?context({...args,mode:options.mode||args.mode}).start.combo:undefined

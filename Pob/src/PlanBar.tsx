@@ -36,8 +36,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       const incoming=decode(result.json)
       const {library,updated,notes}=syncRole(latest.current,incoming,result.read,bind)
       const p=library.plans[library.active]
-      const report=[(updated?'已更新 ':'已追加 ')+p.name,equippedIds(p).size+' 件已穿戴',(p.route?.ids.length??0)+(p.route2?' / '+p.route2.ids.length:'')+' 个天赋',
-        (p.skills?.groups.length??0)+' 组技能',...notes,...result.warnings].join(' · ')
+      const report=[(updated?'已更新 ':'已追加 ')+p.name,equippedIds(p).size+' 件已穿戴',(p.route?.ids.length??0)+(p.route2?' / '+p.route2.ids.length:'')+(p.route3?' / '+p.route3.ids.length:'')+' 个天赋',
+        (p.skills?.groups.length??0)+' 组技能',...(p.skills?.weaponLinks?.length?[p.skills.weaponLinks.length+' 组武器技能已连接辅助']:[]),...notes,...result.warnings].join(' · ')
       set(library)
       bindCurrent(false)
       notify(report)
@@ -63,8 +63,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     }else{
       const gear=mode==='复制'?{...current.gear}:{}
       const secondary=mode==='新建'?{weapon2:{}}:current.weapon2?{weapon2:{...current.weapon2}}:{}
-      const copy=mode==='复制'&&current.route?{route:readRoute(current.route),...(current.route2?{route2:readRoute(current.route2)}:{})}:{}
-      set({...state,plans:[...plans,{name:title,gear,...secondary,...copy,...(mode==='复制'&&current.campaign?{campaign:{...current.campaign}}:{}),...(mode==='复制'&&current.skills?{skills:readLoadout(current.skills)}:{})}],active:plans.length})
+      const copy=mode==='复制'&&current.route?{route:readRoute(current.route),...(current.route2?{route2:readRoute(current.route2)}:{}),...(current.route3?{route3:readRoute(current.route3)}:{})}:{}
+      set({...state,plans:[...plans,{name:title,gear,...secondary,...copy,...(mode==='复制'&&current.weapon3?{weapon3:{...current.weapon3}}:{}),...(mode==='复制'&&current.campaign?{campaign:{...current.campaign}}:{}),...(mode==='复制'&&current.skills?{skills:readLoadout(current.skills,true)}:{})}],active:plans.length})
     }
     edit(null)
   }
@@ -102,7 +102,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     {!mode ? <div className="line">
       <label htmlFor="plan">配装方案</label>
       <select disabled={loading} id="plan" value={active} onChange={e=>{bindCurrent(false);notify('');set({...state,active:Number(e.target.value)})}}>
-        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {equippedIds(p).size} 件{p.route?' · 天赋 '+p.route.ids.length+(p.route2?' / '+p.route2.ids.length:'')+' 项':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>)}
+        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {equippedIds(p).size} 件{p.route?' · 天赋 '+p.route.ids.length+(p.route2?' / '+p.route2.ids.length:'')+(p.route3?' / '+p.route3.ids.length:'')+' 项':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>)}
       </select>
       <NumberBox key={active} label="角色等级" min={1} max={100} value={current.skills?.level}
         change={level=>set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,skills:{...(p.skills??emptyLoadout()),level}}:p)}))}/>

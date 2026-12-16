@@ -1,6 +1,6 @@
 import {memo,useMemo} from 'react'
 import {Icon} from './Icon'
-import {equippedIds,gearFor,slots,targets,weaponLabel,weaponSlots,type Item} from './equipment'
+import {equippedIds,gearFor,slots,targets,weaponLabel,weaponSlots,weaponSets,type Item} from './equipment'
 import type {Library} from './plans'
 
 export function color(item?:Item){
@@ -31,17 +31,20 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
   const {plans,active}=state
   const plan=plans[active]
   const worn=useMemo(()=>{
-    const gear=gearFor(plan),other=plan.skills?.mode===2?1:2
+    const gear=gearFor(plan)
     const result=new Map<number,{label:string,alternate?:string}>()
     for(const slot of slots){
       const id=gear[slot]
       if(id!=null)result.set(id,{label:slot})
     }
-    const pair=gearFor(plan,other)
-    for(const slot of weaponSlots){
-      const id=pair[slot]
-      const alternate='武器组 '+weaponLabel(other)
-      if(id!=null&&!result.has(id))result.set(id,{label:alternate+' · '+slot,alternate})
+    for(const other of weaponSets(plan)){
+      if(other===(plan.skills?.mode??1))continue
+      const pair=gearFor(plan,other)
+      for(const slot of weaponSlots){
+        const id=pair[slot]
+        const alternate='武器组 '+weaponLabel(other)
+        if(id!=null&&!result.has(id))result.set(id,{label:alternate+' · '+slot,alternate})
+      }
     }
     return result
   },[plan])

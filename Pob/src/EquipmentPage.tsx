@@ -17,7 +17,7 @@ import {categoryName,runeCategories,uniques} from './equipmentLibrary'
 import {fresh,keyOf,type Filter} from './reference'
 import {Icon} from './Icon'
 import {parseItems} from './parser'
-import {gearFor,slots,weaponLabel,weaponSlots,withGear,type Item} from './equipment'
+import {gearFor,slots,weaponLabel,weaponSlots,weaponSets,withGear,type Item,type WeaponSet} from './equipment'
 import batch from './batch.txt?raw'
 import sample from './gloves.txt?raw'
 
@@ -64,8 +64,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
 }){
   const {items,plans,active}=state
   const plan=plans[active],mode=plan.skills?.mode??1
-  const otherMode=mode===1?2:1
-  const otherGear=gearFor(plan,otherMode)
+  const sets=weaponSets(plan)
   const profile=useMemo(()=>character(state),[state])
   const gear=useMemo(()=>gearFor(plan),[plan])
   const {c,group,choice,combo}=useContext(Scenario)
@@ -106,7 +105,8 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
     set(next)
     select(Math.max(0,Math.min(pos,next.items.length-1)))
   },[state,id,set,select])
-  function copyWeapons(){
+  function copyWeapons(otherMode:WeaponSet){
+    const otherGear=gearFor(plan,otherMode)
     if(weaponSlots.some(slot=>gear[slot]!=null)&&
       !window.confirm('用武器组 '+weaponLabel(otherMode)+' 的主副手覆盖武器组 '+weaponLabel(mode)+'？原装备仍保留在装备库。'))return
     const next=withGear(plan,otherGear,mode)
@@ -149,7 +149,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       </section>
       <section><nav><h2>角色装备</h2><small>{removals?.error??(removals?'卸下后综合评分变化':'正在试算卸下评分…')}</small><small>{Object.keys(gear).length} / {slots.length}</small></nav>
       <div className="weaponSets" aria-label="切换武器组">
-        {([1,2] as const).map(n=>{
+        {sets.map(n=>{
           const pair=gearFor(plan,n)
           return <button key={n} aria-pressed={mode===n} disabled={importing}
             onClick={()=>{preview(undefined);set(switchWeaponSet(state,n))}}>
@@ -162,9 +162,12 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
           </button>
         })}
       </div>
-      <button className="weaponHint" disabled={importing||!weaponSlots.some(s=>otherGear[s]!=null)||weaponSlots.every(s=>gear[s]===otherGear[s])}
-        onClick={copyWeapons}>从武器组 {weaponLabel(otherMode)} 复制主副手</button>
-      <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案沿用同一对主副手，首次换武器后分开保存。':'复制沿用装备库编号，之后可独立换装。两组共用其他部位。'}</small>
+      {sets.filter(n=>n!==mode).map(n=>{
+        const other=gearFor(plan,n)
+        return <button key={n} className="weaponHint" disabled={importing||!weaponSlots.some(s=>other[s]!=null)||weaponSlots.every(s=>gear[s]===other[s])}
+          onClick={()=>copyWeapons(n)}>从武器组 {weaponLabel(n)} 复制主副手</button>
+      })}
+      <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案的 Ⅰ、Ⅱ 组沿用同一对主副手，首次换武器后分开保存。':'复制沿用装备库编号，之后可独立换装。各组共用其他部位。'}</small>
       <div className="slots">{slots.map(slot=>{
         const n=gear[slot], it=n===undefined?undefined:items[n]
         const trial=removals?.value?.ratings.get(slot),score=trial?.rating.score

@@ -1,7 +1,7 @@
 import {useContext,useState} from 'react'
 import {NumberField,Scenario} from './BattlePanel'
 import {ids} from './battleRules'
-import {weaponLabel} from './equipment'
+import {weaponLabel,type WeaponSet} from './equipment'
 import {round} from './character'
 import {skills,type Link} from './gems'
 import {channel,cooldownTargets,dagger,defaultCombo,effects,makeStep,maxSteps,resolveStep,selectable,utility,type ComboStep} from './comboSteps'
@@ -30,7 +30,7 @@ export function OutputModes(){
   </div>
 }
 
-export function ComboEditor({groups}:{groups:Link[]}){
+export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet[]}){
   const {combo,setCombo,c,change,comboSaved}=useContext(Scenario)
   const {steps}=combo
   const write=(steps:ComboStep[])=>setCombo({enabled:true,steps})
@@ -83,8 +83,9 @@ export function ComboEditor({groups}:{groups:Link[]}){
         </div>
         <div className="comboOptions">
           {id&&<label>{group?.weaponSet?'技能限定':'武器组'}<select aria-label={'第 '+position+' 步武器组'} disabled={!!group?.weaponSet} value={group?.weaponSet??s.mode??(s.followCurrent?'current':'')}
-            onChange={e=>patch({followCurrent:e.target.value==='current',mode:e.target.value==='1'||e.target.value==='2'?Number(e.target.value) as 1|2:undefined})}>
-            <option value="current">沿用当前组</option><option value="">回到起手组</option><option value={1}>固定 Ⅰ</option><option value={2}>固定 Ⅱ</option>
+            onChange={e=>patch({followCurrent:e.target.value==='current',mode:Number(e.target.value) as WeaponSet||undefined})}>
+            <option value="current">沿用当前组</option><option value="">回到起手组</option>{sets.map(n=><option key={n} value={n}>固定 {weaponLabel(n)}</option>)}
+            {s.mode===3&&!sets.includes(3)&&<option value={3} disabled>Ⅲ 未解锁</option>}
           </select></label>}
           {(targets.size>0||s.untilReady)&&<label>重复方式
             <select aria-label={'第 '+position+' 步重复方式'} value={s.untilReady??''}
@@ -156,7 +157,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
           const next=usable?.rows[i],s=combo.steps[i]
           const support=!!s.effect||utility(s.skill?.id)
           return <div key={i} className={support?'comboSupport':''}>
-            <b>{r.mixed?'Ⅰ / Ⅱ · ':r.mode&&weaponLabel(r.mode)+' · '}{r.name}{channel(s.skill?.id)&&s.hold?' · 长按':''}</b>
+            <b>{r.mixed?'多组 · ':r.mode&&weaponLabel(r.mode)+' · '}{r.name}{channel(s.skill?.id)&&s.hold?' · 长按':''}</b>
             <div>{display(r.casts,next?.casts,' 次')}</div>
             <small>{support?'覆盖 '+display(percent(before,i),usable&&percent(usable,i),'%'):
               s.skill?.id===ids.charged?'回旋 '+display(r.spins,next?.spins,' 次'):
@@ -191,7 +192,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
             <span>{display(before.minionDamage,usable?.minionDamage)}</span>
             <span>{display(100*before.minionDamage/(before.damage||1),usable&&100*usable.minionDamage/(usable.damage||1),'%')}</span></div>}
         {before.rows.map((r,i)=>r.enabled&&(r.damage>0||!!usable?.rows[i].damage)&&
-          <div key={i} className="comboShare"><span>{r.mixed?'Ⅰ / Ⅱ · ':r.mode&&weaponLabel(r.mode)+' · '}{r.name}{combo.steps[i].skill?.id===ids.cry?'震波':''}{compact?' ×'+r.casts:''}</span>
+          <div key={i} className="comboShare"><span>{r.mixed?'多组 · ':r.mode&&weaponLabel(r.mode)+' · '}{r.name}{combo.steps[i].skill?.id===ids.cry?'震波':''}{compact?' ×'+r.casts:''}</span>
           <span>{display(r.damage,usable?.rows[i].damage)}</span>
           <span>{display(100*r.damage/(before.damage||1),usable&&100*usable.rows[i].damage/(usable.damage||1),'%')}</span></div>)}
         {usable&&<div className="ratingModes"><button aria-pressed={!trial} onClick={()=>showTrial(false)}>当前顺序</button>

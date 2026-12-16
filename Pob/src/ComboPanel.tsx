@@ -161,10 +161,14 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
             <small>{support?'覆盖 '+display(percent(before,i),usable&&percent(usable,i),'%'):
               s.skill?.id===ids.charged?'回旋 '+display(r.spins,next?.spins,' 次'):
               '用时 '+display(r.elapsed,next?.elapsed,' 秒')}</small>
+            {r.reloadSeconds>0&&<small>含装填 {display(r.reloads,next?.reloads,' 次')} · {display(r.reloadSeconds,next?.reloadSeconds,' 秒')}</small>}
+            {r.heated>0&&<small>消耗热度 {display(r.heated,next?.heated,' 次')}</small>}
           </div>
         })}
       </div>}
       {!before.error&&<div className="comboFoot">
+        {before.ignite>0&&<small>点燃秒伤 {display(before.ignite,usable?.ignite)}　覆盖 {display(before.igniteUptime*100,usable&&usable.igniteUptime*100,'%')}
+          {before.oilDps>0&&<>　其中油面附加 {display(before.oilDps,usable?.oilDps)} 秒伤</>}</small>}
         {before.cycle&&<>
           <small>每轮平均伤害 {display(before.cycle.averageDamage,usable?.cycle?.averageDamage)}　平均耗时 {display(before.cycle.averageSeconds,usable?.cycle?.averageSeconds,' 秒')}</small>
           <small>循环秒伤按总伤害 ÷ 总耗时计算。总耗时 {display(before.seconds,usable?.seconds,' 秒')}，包含冷却、回蓝等待和切换武器组。</small>

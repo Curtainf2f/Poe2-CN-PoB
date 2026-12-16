@@ -29,13 +29,13 @@ export function restoreFocus(groups:Link[],focus?:Focus){
   return {group,choice,notice:''}
 }
 
-export function encounter(p:Profile,c:Conditions,group?:Link,choice=0){
+export function encounter(p:Profile,c:Conditions,group?:Link,choice=0,continuous=false){
   const results=p.loadout.groups.flatMap((g,index)=>{
     if(!g.enabled||c.simple&&g.id===ids.cry)return []
     const selected=g===group?choice:0
-    const sim=battle(g,p,c,selected)
+    const sim=battle(g,p,c,selected,continuous)
     if(sim.base)return [{g,index,sim,selected}]
-    const fallback=selected?battle(g,p,c):null
+    const fallback=selected?battle(g,p,c,0,continuous):null
     return fallback?.base?[{g,index,sim:fallback,selected:0}]:[]
   })
   const match=results.find(r=>r.g===group)

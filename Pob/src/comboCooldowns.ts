@@ -1,4 +1,4 @@
-import {socketed,type Link} from './gems.ts'
+import {skills,socketed,type Link} from './gems.ts'
 import {at,mechanics} from './mechanics.ts'
 
 // Each skill shares a cooldown across its steps. Stored uses recover one at
@@ -12,12 +12,13 @@ export function comboCooldowns(){
     while(timers.length&&timers[0]<=now+1e-8)timers.shift()
     return timers.length>=limit?timers[0]:now
   }
-  function spend(g:Link,level:number,start:number,cooldown:number){
+  function spend(g:Link,level:number,start:number,cooldown:number,stats?:Map<string,number>){
     if(!cooldown)return
     let pool=pools.get(g.id)
     if(!pool){
       const double=socketed(g).some(s=>mechanics[s.id].sets[0].flags.includes('support_double_number_of_cooldown_uses'))
-      const limit=(at(mechanics[g.id].storedUses,level)||1)*(double?2:1)
+      const extra=skills.get(g.id)?.types.includes('Grenade')?stats?.get('榴弹冷却使用次数')??0:0
+      const limit=((at(mechanics[g.id].storedUses,level)||1)+extra)*(double?2:1)
       pool={limit,timers:[]}
       pools.set(g.id,pool)
     }

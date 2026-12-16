@@ -28,6 +28,25 @@ function disk(name='测试.json',value=sample){
   }
 }
 
+test('技能后添加第二棵天赋树，保存后当前版本与重新打开的版本一致',async()=>{
+  const lib=withSettings(decode(sample))
+  const plan=lib.plans[0]
+  plan.route=decode(other).plans[0].route
+  plan.route2=structuredClone(plan.route)
+  plan.weapon2={}
+  const text=encode(lib)
+  assert.ok(plan.route2&&plan.skills)
+  assert.equal(encode(decode(text)),text)
+  const handle=disk()
+  const previous={kind:'file',name:handle.name,token:'fixture',original:sample,canonical:encode(decode(sample)),handle}
+  const saving=saveDisk(text,'unused',previous)
+  plan.name+=' · 继续修改'
+  const next=await saving
+  assert.equal(next.canonical,text)
+  assert.equal(handle.value,text)
+  assert.notEqual(encode(lib),next.canonical)
+})
+
 test('同名文件写回前检查权限、最新内容，取消和写入中断不宣称已保存',async()=>{
   const handle=disk()
   const doc={kind:'file',name:handle.name,token:'fixture',original:sample,canonical:encode(decode(sample)),handle}

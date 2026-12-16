@@ -243,6 +243,9 @@ const increases:Record<string,string>={
   'maximum Energy Shield':'能量护盾上限','Evasion Rating':'闪避值','Armour':'护甲',
   'Attack Speed':'攻击速度','Cast Speed':'施法速度','Movement Speed':'移动速度',
   'Attack Damage':'攻击伤害','Projectile Damage':'投射物伤害','Melee Damage':'近战伤害',
+  'Grenade Damage':'榴弹伤害','Bolt Speed':'弩箭速度','Grenade Area of Effect':'榴弹范围效果',
+  'Crossbow Reload speed':'战弩装填速度',
+  'Cooldown Recovery Rate for Grenade Skills':'榴弹冷却回复速度',
   'Physical Damage':'物理伤害','Lightning Damage':'闪电伤害','Cold Damage':'冰霜伤害',
   'Fire Damage':'火焰伤害','Elemental Damage':'元素伤害','Spell Damage':'法术伤害',
   'Chaos Damage':'混沌伤害','Damage':'伤害','Critical Hit Chance':'暴击率',
@@ -419,7 +422,13 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
       const regen=line.match(/^Regenerate ([\d.]+)% of maximum Life per second$/)
       const fixed=line.match(/^([+-]\d+)(%?) to (.+)$/)
       const inc=line.match(/^(\d+)% (increased|reduced) (.+)$/)
-      if(regen)add('每秒再生生命上限%',+regen[1])
+      const burn=line.match(/^Ignites you inflict deal Damage (\d+)% faster$/)
+      const igniteDuration=line.match(/^(\d+)% more Ignite duration$/i)
+      if(burn)add('点燃加速%',+burn[1])
+      else if(igniteDuration)add('点燃持续时间总增%',+igniteDuration[1])
+      else if(line==='30% chance when you Reload a Crossbow to be immediate')add('立即装填几率%',30)
+      else if(line==='Grenade Skills have +1 Cooldown Use')add('榴弹冷却使用次数',1)
+      else if(regen)add('每秒再生生命上限%',+regen[1])
       else if(fixed && Object.hasOwn(flat,fixed[3])) add(flat[fixed[3]]+fixed[2],+fixed[1])
       else if(fixed && fixed[3]==='all Attributes') for(const key of attributes) add(key,+fixed[1])
       else if(fixed && !fixed[2] && /^(Strength|Dexterity) and (Dexterity|Intelligence)$/.test(fixed[3]))

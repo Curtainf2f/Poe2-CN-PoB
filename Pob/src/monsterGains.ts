@@ -89,6 +89,13 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
     addLevel(tag)
   }
   inc(kind+'速度')
+  if(sim.base.hit.ammo)inc('战弩装填速度')
+  if(sim.base.hit.canIgnite&&sim.base.hit.hands.some(h=>h.ignite)){
+    inc('点燃强度')
+    inc('易燃强度')
+    inc('点燃加速')
+    inc('点燃持续时间')
+  }
   inc('暴击率')
   inc('暴击伤害加成')
   if(attack){
@@ -137,7 +144,11 @@ function undoLocal(item:Item,s:Stat){
   const others=same.reduce((sum,a)=>sum+(a===s?0:a.value??0),0)
   const mult=(100+others+s.value)/(100+others)
   if(mult<=0)return false
-  if(id==='attack_speed_increased'&&item.attacksPerSecond)item.attacksPerSecond=round(item.attacksPerSecond/mult)
+  if(id==='attack_speed_increased'&&item.attacksPerSecond){
+    item.attacksPerSecond=round(item.attacksPerSecond/mult)
+    const reload=parseFloat(item.panel.装填时间)
+    if(reload>0)item.panel={...item.panel,装填时间:String(reload*mult)}
+  }
   else if(id==='critical_chance_increased'&&item.criticalChance)item.criticalChance=round(item.criticalChance/mult)
   else if(id==='mod:物理伤害提高#%'&&item.damage.物理&&!item.quality){
     const d=item.damage.物理

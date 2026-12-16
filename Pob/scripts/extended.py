@@ -189,6 +189,15 @@ def combat_data():
                 ignitePercentPerMinute=constant('IgniteHitDamagePercentPerMinute'))
 
 
+def shot_fields(info, sub):
+    # Ammunition switches the clip. Cost and normal projectile quality live
+    # on the granted attack, not on the instant ammunition selector.
+    info.update(fields(levels(sub), ['Mana', 'ManaPerMinute', 'Life']))
+    if 'qualityStats = {' in sub:
+        quality = sub.split('qualityStats = {', 1)[1].split('\n\t},', 1)[0]
+        info['quality'].update({k:float(n) for k,n in re.findall(r'\{ "([^"]+)", ([-.\d]+),', quality)})
+
+
 def detail():
     cards = {}
     for key in CARDS:
@@ -228,6 +237,8 @@ def detail():
             if extra not in effects:
                 continue
             sub = effects[extra]
+            if 'CrossbowAmmoSkill' in gem.get('types', []):
+                shot_fields(info, sub)
             info['extra'].append(dict(id=extra, sets=stat_sets(sub),
                 **fields(levels(sub), ['baseMultiplier', 'attackSpeedMultiplier', 'critChance', 'cooldown'])))
         if gem['path'] in cards:

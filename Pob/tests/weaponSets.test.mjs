@@ -5,7 +5,7 @@ import {JSDOM} from 'jsdom'
 import {character} from '../src/character.ts'
 import {battle} from '../src/battle.ts'
 import {previewHit} from '../src/damage.ts'
-import {splitTrees,editTree} from '../src/weaponTrees.ts'
+import {splitTrees,editTree,checkTrees} from '../src/weaponTrees.ts'
 import {assessSwap,baseline,damagePreview} from '../src/assessment.ts'
 import {defaults,ids,row} from '../src/battleRules.ts'
 import {simulateCombo} from '../src/combo.ts'
@@ -13,7 +13,7 @@ import {makeStep,readCombo} from '../src/comboSteps.ts'
 import {equip,gearFor,withGear} from '../src/equipment.ts'
 import {emptyLoadout,link,skills} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
-import {emptyRoute,allocate,readRoute} from '../src/passives.ts'
+import {emptyRoute,allocate,readRoute,counts,paths,refund,node} from '../src/passives.ts'
 import {decode,encode,merge,removeItems,storageKey,syncRole} from '../src/plans.ts'
 import {trials,removalRatings,ratingDefaults} from '../src/rating.ts'
 import {copyTreePlan,planTree} from '../src/treePlanning.ts'
@@ -362,4 +362,25 @@ test('校验技能属性使用实际施放组，另一组的属性不能补足�
   assert.deepEqual(check().issues,['武器组 Ⅱ · 浸血之刃需要敏捷 13，当前 11'])
   plan.weapon2.主手=items.push(parseItem(items[1].raw+'\n+2 敏捷'))-1
   assert.deepEqual(check().issues,[])
+})
+
+test('多面大师为每组提供一个免费专精，退回时同步移除',()=>{
+  const start={...emptyRoute(),asc:'Duelist1'}
+  const base=allocate(start,50042)
+  assert.equal(counts(base).asc,2)
+  const options=node(50042).links.filter(id=>node(id).parent===50042)
+  assert.equal(options.length,7)
+  for(const id of options)assert.equal(paths(base,0,true).distance.get(id),0)
+  const first=allocate(start,49122)
+  assert.equal(counts(first).asc,2)
+  assert.throws(()=>allocate(first,32805))
+  let pair=editTree(splitTrees({route:start}),1,first)
+  assert.deepEqual(pair.route2.ids,base.ids)
+  pair=editTree(pair,2,allocate(pair.route2,32805))
+  checkTrees(readRoute(pair.route),readRoute(pair.route2))
+  assert.ok(pair.route.ids.includes(49122))
+  assert.ok(pair.route2.ids.includes(32805))
+  pair=editTree(pair,1,refund(first,50042))
+  assert.deepEqual(pair.route2.ids,[34463])
+  assert.equal(counts(pair.route).asc,1)
 })

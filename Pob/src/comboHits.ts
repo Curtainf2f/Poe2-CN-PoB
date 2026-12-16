@@ -1,18 +1,25 @@
 import {armourAndAilments,brokenArmourBonus,exposureStats,hitRecovery,mitigatedPhysical} from './battle.ts'
 import {clamp,enemy,equipped,factor,ids,mod,type Conditions,type Profile} from './battleRules.ts'
-import {combat,partsOf,skillValue} from './mechanics.ts'
+import {partsOf,skillValue} from './mechanics.ts'
+import {ignites} from './ignite.ts'
 import {hitResistance} from './monster.ts'
 import type {Stream} from './skillRotation.ts'
 import {dagger,type Effect} from './comboSteps.ts'
 
-type Status=Effect|'触电'|'战旗'|'威吓'|'致盲'|'感电'|'流血'|'易燃'|'点燃'|'火焰'|'冰霜'|'闪电'|'中毒'|'魔力偷取'
+type Status=Effect|'触电'|'战旗'|'威吓'|'致盲'|'感电'|'流血'|'火焰'|'冰霜'|'闪电'|'中毒'|'魔力偷取'
 type Application={owner:number,value:number,until:number,chance:number,dualViper?:boolean}
 const epsilon=1e-8
 
 // Effects live on the shared target, including between uses of different skills.
 // A batch is simultaneous. Its own procs can affect the next batch only.
-export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:number)=>void,recoverMana?:(value:number)=>void){
+export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:number,ignite?:boolean,ground?:boolean)=>void,recoverMana?:(value:number)=>void){
   const target=enemy(p,c)
+  const fire=ignites()
+  let igniteSeconds=0
+  function creditBurn(owner:number,damage:number,ground:boolean){
+    credit(owner,damage,true,ground)
+    spendBlood(damage)
+  }
   const impales:{owner:number,count:number,stored:number,spectral:boolean}[]=[]
   // Maintain the same stable order as a descending sort, once on insertion
   // instead of filtering and sorting every status on every hit and DoT tick.
@@ -37,7 +44,7 @@ export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:num
     const list=active.get(kind)??[]
     if(!list.length)active.set(kind,list)
     let i=list.length
-    if(kind!=='易燃')while(i&&list[i-1].value<value)i--
+    while(i&&list[i-1].value<value)i--
     list.splice(i,0,{owner,value,until:now+seconds,chance,dualViper})
     expires=Math.min(expires,now+seconds)
   }
@@ -66,9 +73,10 @@ export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:num
     while(now<end){
       const next=Math.min(end,expires)
       if(electrocuted())activeSeconds+=next-now
-      const tick=(next-now)*amp(profile)*factor(-c.lessDamage)
+      const scale=amp(profile)*factor(-c.lessDamage)
+      const tick=(next-now)*scale
       if(has('魔力偷取')&&!mod(profile,'仅魔力再生'))recoverMana?.(strongest('魔力偷取')*(next-now))
-      strongest('点燃',tick)
+      igniteSeconds+=fire.tick(now,next,scale*factor(strongest('火焰')-target.resist.火焰),creditBurn)
       strongest('流血',tick*factor(-c.extraPhysical))
       const poisons=active.get('中毒')
       if(poisons)strongest('中毒',tick*factor(-target.resist.混沌),poisons.some(e=>e.dualViper))
@@ -100,7 +108,7 @@ export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:num
     const charged=electrocuted()
     let hits=0,damage=0,miss=1,duration=0
     let deposited=0,extracted=0,inflicted=0,eligible=0
-    const previous=active.get('易燃')?.reduce((n,s)=>n+s.value,0)??0
+    const previous=fire.flammability(now)
     for(const stream of streams){
       const h=armourAndAilments(stream,profile,c,foe,blind,exposures,Number(charged))
       const {g,hit,hand,index}=stream
@@ -151,12 +159,18 @@ export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:num
         if(recovery.manaRate)apply(owner,'魔力偷取',recovery.manaRate,1,proc(1))
       }
       if(stream.hit.melee&&stream.hit.attack)miss*=1-proc(1)
-      const ignite=h.flammable?proc(previous+h.flammable):0
+      const ignite=fire.strike(now,owner,h,h.attempts,previous)
       const shock=proc(h.shock)
       apply(owner,'致盲',1,4,proc(h.blind))
       apply(owner,'感电',h.shockEffect,h.shockSeconds,shock)
-      if(h.flammable)apply(owner,'易燃',h.flammable*h.landed,combat.flammableSeconds)
-      if(h.ignite)apply(owner,'点燃',h.ignite,h.igniteSeconds,ignite)
+      if(stream.oil){
+        const {seconds,bonus,exposure}=stream.oil
+        fire.oil(now,owner,seconds,mod(profile,'无持续伤害')?0:bonus)
+        if(!c.disableAutoExposure)for(const [element,resist] of [['火焰',target.fire],['冰霜',target.cold],['闪电',target.lightning]] as const){
+          const amount=target.resist[element]-(resist-exposure)
+          if(amount>0)apply(owner,element,amount,seconds)
+        }
+      }
       if(h.bleed)apply(owner,'流血',h.bleed,h.bleedSeconds,proc(h.bleedChance))
       if(h.poison)apply(owner,'中毒',h.poison,h.poisonSeconds,proc(h.poisonChance),g.id===dagger.viper&&profile.hands.dual)
       if(!c.disableAutoExposure&&stream.g.supports.length){
@@ -185,6 +199,6 @@ export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:num
     credit(owner,damage)
     return {hits,connected:1-miss,extracted,deposited}
   }
-  return {advance,apply,strike,has,strongest,get electrocutedSeconds(){return activeSeconds},
+  return {advance,apply,strike,has,strongest,get electrocutedSeconds(){return activeSeconds},get igniteSeconds(){return igniteSeconds},
     get manaUntil(){return active.get('魔力偷取')?.[0]?.until??now}}
 }

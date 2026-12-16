@@ -120,7 +120,8 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - `context` 的 `route` 对应当前组，独立双树同时返回 `trees.route`、`trees.route2`。在 `simulate` 中用 `treeSet: 1` 或 `treeSet: 2` 配合完整 `route` 单独替换一组普通天赋，职业、升华和预算共用。独立树无需再传分组标记。对已有独立双树省略 `treeSet` 时修改当前组。
 - `groups` 中各技能可带 `weaponSet: 1` 或 `weaponSet: 2`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在两组使用。
 - `combo` 的未限定技能步骤可指定 `mode`，省略则沿用当前组，传 followCurrent:false 回到起手组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
-- `swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。
+- `swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩或地炼连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。
+- 地炼可传 `"combo":["黏油榴弹","燃烧射击"]`，或在燃烧射击前加入 `{"skill":"快速射击","repeat":5}` 攒热。用 `conditions` 下的 `hits:IncendiaryShotAmmoPlayer` 指定主目标每发融合碎片数，默认全中。单技能 `rotation.ammo` 给出装填、持续射速和观察期内的实际发数。连招的 `rotation.ignite` 已包含 `oilDps`，每步 `damage` 已含本步点燃贡献。
 - 输出步骤可用 `untilReady` 代替 `repeat`，值为前面同轮启用的冷却技能组编号、名称或 ID。例如 `"combo":[1,{"skill":2,"untilReady":1}]` 表示第 1 组施放后反复使用第 2 组，直到第 1 组恢复可用。第 2 组至少施放一次。多次使用的技能按剩余次数判断。技能专属条件见[计算说明](../data/README.md#匕首技能联动)。
 - `battle`、`gains`、`swap`、`upgrades`、`tree` 支持 `combo:true` 使用[预设连招](../README.md#编辑技能连招)，也可传最多 16 个有序步骤。与顶层 `skill`、`part` 互斥。技能用组编号、名称或对象，`repeat` 是连续次数，`every` 是间隔轮数，`hold` 指长按，`frenzy` 假定每次有狂怒球。自定义效果支持伤害总增、攻击速度提高、敌人承伤提高、护甲完全粉碎。`amount` 为百分数，`seconds` 和 `cast` 为持续及施放秒数。简化模式会跳过战旗和威吓步骤，详细模式按步骤施放。网页本机保存的编排不会写进存档，查询自定义连招时要提供步骤。
 - 默认按同级首领、0 米、10 秒和简化模式计算。用 `conditions` 覆盖条件。`banner:2` 开启全程战旗，`banner:0` 关闭。`intimidate:true` 让威吓全程生效，`empowered` 指定震波强化占比（0–100，默认 0）。战旗和威吓需要对应技能已启用。`simple:false` 恢复详细模式。单技能指定 `banner:1` 自动转为详细模式并按满荣耀放置。

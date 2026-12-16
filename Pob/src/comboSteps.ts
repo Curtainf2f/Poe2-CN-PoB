@@ -2,6 +2,7 @@ import {clamp,ids,viperStrike} from './battleRules.ts'
 import {captureFocus,restoreFocus,type Focus} from './encounter.ts'
 import {skills,type Link} from './gems.ts'
 import {mechanics,minionAttack,partsOf} from './mechanics.ts'
+import {incendiary,oil} from './crossbow.ts'
 
 export const effects=['伤害总增','攻击速度提高','敌人承伤提高','护甲完全粉碎'] as const
 export type Effect=typeof effects[number]
@@ -50,6 +51,8 @@ export function defaultCombo(groups:Link[]):Combo{
     const steps=[sand,unique(ids.cry),charged,unique(ids.banner)].flatMap(g=>g?[makeStep(groups,g)]:[])
     return {enabled:true,steps}
   }
+  const grenade=unique(oil),shot=unique(incendiary)
+  if(grenade&&shot)return {enabled:true,steps:[makeStep(groups,grenade),makeStep(groups,shot)]}
   const attack=groups.find(g=>selectable(g)&&!utility(g.id))
   return {enabled:false,steps:attack?[makeStep(groups,attack)]:[]}
 }

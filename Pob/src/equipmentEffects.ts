@@ -3,6 +3,8 @@ import type {PassiveKey} from './passiveConditions.ts'
 // Exact normalized IDs only. An unrecognised condition must never become a
 // permanent effect just because it contains a known stat name.
 export const fixedEffects:Record<string,string>={
+  额外装填一支弩箭:'额外装填弩箭',
+  无法装填或发射弹药:'无法使用弹药',
   你没有暴击伤害加成:'无暴击伤害加成',无法暴击:'无法暴击',无法造成暴击:'无法暴击',
   暴击时使敌人中毒:'暴击中毒',攻击击中时使目标中毒:'攻击中毒',物理法术击中施加流血:'物理法术流血',
   击中造成的所有伤害作用于中毒强度:'全伤中毒',冰霜伤害也作用于流血强度:'冰霜流血',火焰伤害也作用于流血强度:'火焰流血',
@@ -37,6 +39,8 @@ export const handEffects:Record<string,string>={
   '物理伤害的#%转化为生命偷取':'物理生命偷取%', '物理伤害的#%转化为魔力偷取':'物理魔力偷取%',
 }
 export const effects:Record<string,string>={
+  '装填速度提高#%':'战弩装填速度%','战弩装填速度提高#%':'战弩装填速度%',
+  '额外装填#支弩箭':'额外装填弩箭',
   '护甲完全破损效果提高#%':'护甲完全破损效果%', '生命每秒再生#%':'每秒再生生命上限%',
   '#怒火上限':'怒火上限','致盲效果提高#%':'致盲效果%','诅咒的效果范围提高#%':'诅咒范围效果%',
   '碎片技能的伤害提高#%':'碎片技能伤害%','图腾伤害提高#%':'图腾伤害%','危害伤害提高#%':'危害伤害%',

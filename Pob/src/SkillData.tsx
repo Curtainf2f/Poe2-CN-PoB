@@ -1,7 +1,7 @@
 import {Fragment,useContext,type ReactNode} from 'react'
 import {reservation,skills,socketed,type Link} from './gems'
 import {type character,round} from './character'
-import {at,combat,mechanics,minionAttack,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
+import {at,mechanics,minionAttack,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
 import {previewHit} from './damage'
 import {unmodelled} from './totals'
 import {skillProfile} from './battleRules'
@@ -43,7 +43,7 @@ function Usage({g,level,children}:{g:Link,level:number,children?:ReactNode}){
     {perSecond>0&&<Row label="基础每秒魔力消耗">{round(perSecond)}</Row>}
     {(cost>0||perSecond>0)&&multiplier!==1&&<Row label="辅助消耗倍率">×{round(multiplier)}</Row>}
     {cooldown>0&&<Row label="基础冷却时间">{cooldown} 秒</Row>}
-    {uses>1&&<Row label="储存使用次数">{uses}</Row>}
+    {uses>1&&<Row label="基础储存使用次数">{uses}</Row>}
     {s.types.includes('Warcry')&&<Row label="基础战吼时间">{s.time} 秒</Row>}
     {g.id==='IntimidatePlayer'&&<>
       <Row label="战吼范围">{at(info.sets[0].stats.active_skill_base_area_of_effect_radius,level)/10} 米</Row>
@@ -90,6 +90,7 @@ function Parameters({g,index,level}:{g:Link,index:number,level:number}){
 }
 
 const handledQuality=new Set(['active_skill_bleeding_effect_+%_final','active_skill_hit_damage_stun_multiplier_+%_final',
+  'ignite_duration_+%_per_shotgun_pellet_hit','maximum_number_of_crossbow_heat_stacks','base_number_of_crossbow_bolts',
   'active_skill_base_all_damage_%_to_gain_as_chaos','active_skill_base_physical_damage_%_to_gain_as_cold',
   'shock_effect_+%','number_of_chains','base_reservation_efficiency_+%','base_skill_area_of_effect_+%',
   'base_cooldown_speed_+%','attack_speed_+%','active_skill_cast_speed_+%_final','dummy_stat_display_nothing'])
@@ -162,11 +163,23 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
         </Fragment>)}
       </div>
       <Usage g={g} level={level}>
-        {hit.time!=null&&<Row label={hit.attack?'攻击时间':'施法时间'}>{decimal(hit.time)} 秒</Row>}
+        {hit.time!=null&&<Row label={hit.attack?'攻击时间':'施法时间'}>{s.types.includes('CrossbowAmmoSkill')?Math.floor(Math.round(hit.time*1000)/10)/100:decimal(hit.time)} 秒</Row>}
+        {hit.ammo&&<>
+          <Row label="每匣弩箭">{hit.ammo.capacity} 发</Row>
+          <Row label="装填时间">{decimal(hit.ammo.reload)} 秒{hit.ammo.estimated?'（估计）':''}</Row>
+          <Row label="含装填的持续射速">{decimal(hit.ammo.rate)} 发/秒</Row>
+        </>}
+        {s.types.includes('Grenade')&&profile.skillStats.has('榴弹冷却使用次数')&&
+          <Row label="天赋额外储存使用次数">+{profile.skillStats.get('榴弹冷却使用次数')}</Row>}
         {hit.rate!=null&&<Row label={hit.attack?'每秒攻击次数':'每秒施放'}>{decimal(hit.rate)}</Row>}
         {!part.triggered&&part.set.flags.includes('display_statset_hide_usage_stats')&&<Row label="附加伤害">仅计算单次击中</Row>}
         {part.triggered&&<Row label="触发伤害">仅计算单次击中</Row>}
       </Usage>
+      {s.types.includes('CrossbowAmmoSkill')&&part.set.stats.base_number_of_projectiles!=null&&<div className="breakdown">
+        <h4>投射物</h4>
+        <Row label="基础投射物数量">{skillValue(g,part.set,level,'base_number_of_projectiles')}</Row>
+        <Row label="弩箭速度提高">{profile.skillStats.get('弩箭速度%')??0}%</Row>
+      </div>}
       <div className="breakdown critical">
         <h4>暴击</h4>
         {hit.hands.map(h=><Row key={h.name} label={h.name+'暴击几率'}>{decimal(h.crit)}%</Row>)}
@@ -186,8 +199,8 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
           <Row label={'预期'+h.name+'易燃强度'}>{h.ignite.low}% – {h.ignite.high}%</Row>
           <Row label={h.name+'预期每秒点燃伤害'}>{h.ignite.min} – {h.ignite.max}</Row>
         </Fragment>)}
-        <Row label="点燃持续时间">{combat.igniteSeconds} 秒</Row>
-        <small>按同级普通怪物和单次非暴击火焰伤害估算基础值，点燃单列。</small>
+        <Row label="点燃持续时间">{round(hit.igniteSeconds)} 秒</Row>
+        <small>按同级普通怪物和单次非暴击火焰伤害估算。{s.tags.includes('融合')?'面板为单碎片，实战按设置的碎片数融合。':''}</small>
       </div>}
       <div className="breakdown">
         <h4>击中效果</h4>
@@ -209,7 +222,7 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
         {hit.attack&&<small>各类伤害上下限分别取整，合计后按各手暴击率计算期望。{hit.hands.map(h=>h.name+' '+decimal(h.average)).join('，')}。</small>}
         {hit.hands.length>1&&<small>双持攻速修正 {hit.dualSpeed}%，伤害修正 {hit.dualDamage}%，均已计入。{hit.withBoth?'两手各击中一次，合计为双手平均值 × 2。':'每次击中取双手平均。'}</small>}
         {hit.time!=null&&<small>{hit.hands.length>1?'双持平均攻击间隔':'基础动作时间'} {hit.baseTime.toFixed(4)} 秒{hit.addedTime>0&&'，加上额外攻击时间 '+decimal(hit.addedTime)+' 秒'}。速度提高 {round(hit.speed)}%，再乘 {round(hit.speedMore)}。</small>}
-        {hit.attack&&hit.time!=null&&<small>每秒攻击次数先保留两位小数，再取倒数计算攻击时间。</small>}
+        {hit.attack&&hit.time!=null&&<small>{s.types.includes('CrossbowAmmoSkill')?`射击间隔按 ${Math.round(hit.time*1000)} 毫秒估算，不含装填时间。面板秒数截取到百分位。`:'每秒攻击次数先保留两位小数，再取倒数计算攻击时间。'}</small>}
         {hit.attack&&hit.dps!=null&&<small>每秒伤害 = {decimal(hit.average)} × {decimal(hit.rate!)}{hit.withBoth&&' × 2'} = {decimal(hit.dps)}</small>}
         {!summon&&profile.equipment.added.filter(a=>a.scope===(hit.attack?'attack':'spell')).map((a,i)=><small key={i}>{a.raw}</small>)}
         {socketed(g).map(s=><small key={s.id}>{s.name}　{supportValues[s.id]?.join(' · ')??effects[s.id]}</small>)}

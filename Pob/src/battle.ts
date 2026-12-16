@@ -1,6 +1,7 @@
 import {at,combat,effectiveLevel,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import {skillRotation,type Stream} from './skillRotation.ts'
 import {hitChance,previewHit,rollMean} from './damage.ts'
+import {igniteStats,ignitionWindow} from './ignite.ts'
 import {elements,type Element} from './affixes.ts'
 import {hitResistance,timeToKill} from './monster.ts'
 import {canReserve,enabledIn,skills,type Link} from './gems.ts'
@@ -104,7 +105,8 @@ export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Ta
   let stun=0,physicalStun=0,freeze=0,fire=0,physical=0,lightning=0
   const byType=new Map<Element,{raw:number,dealt:number,pen:number}>()
   for(const [i,r] of hand.ranges.entries()){
-    const base=rollMean(r,r.element==='物理'?hand.physicalLucky:hand.lucky)
+    // All fragments hitting the same target combine before armour and ailments.
+    const base=rollMean(r,r.element==='物理'?hand.physicalLucky:hand.lucky)*(stream.pellets??1)
     const raw=base*criticalMean
     const pen=hand.penetration[r.element]
     const dealt=(r.element==='物理'?
@@ -146,10 +148,11 @@ export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Ta
   const dot=mod(p,'无持续伤害')?0:faster
   const damageDuration=mod(p,'异常状态持续时间%')+mod(p,'伤害型异常持续时间%')
   const shockEffect=combat.shockEffect*factor(val('shock_effect_+%')+mod(p,'感电强度%')+magnitude+mod(p,'非伤害型异常强度%'))
-  const flammable=fire/target.threshold*combat.igniteChance/100*factor(val('active_skill_ignite_chance_+%_final'))*
-    factor(mod(p,'异常几率%'))*factor(mod(p,'易燃强度%'))
-  const ignite=fire*combat.ignitePercentPerMinute/6000*factor(-effectiveResist(target,'火焰',0,exposures))*
-    factor(val('active_skill_ignite_effect_+%_final'))*factor(mod(p,'点燃强度%')+damageMagnitude)*dot
+  const burn=igniteStats(g,p,set,hit.level,hit.igniteMods,stream.pellets,stream.heated)
+  const flammable=fire/target.threshold*burn.flammability/100
+  const fireBase=criticalMean?fire/criticalMean:0
+  const igniteNormal=fireBase*burn.normal,igniteCritical=fireBase*critical*burn.critical
+  const ignite=(igniteNormal*(1-crit)+igniteCritical*crit)*factor(-effectiveResist(target,'火焰',0,exposures))
   const alwaysBleed=set.flags.includes('attacks_inflict_bleeding_on_hit')||local?.has('必定流血')||
     (hand.name?mod(p,hand.name+'伏击流血%'):mod(p,'物理法术流血')&&physical)
   const bleedChance=mod(p,'无法流血')?0:alwaysBleed?1:clamp((mod(p,'流血几率%')+(local?.get('流血几率%')??0)+
@@ -171,7 +174,7 @@ export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Ta
     stun:stun*parryBonus,physicalStun:physicalStun*parryBonus,freeze,shock,shockEffect,flammable,ignite,bleed,bleedChance,poisonChance,blind:val('global_chance_to_blind_on_hit_%')/100,
     bleedSeconds:combat.bleedSeconds*factor(damageDuration+mod(p,'流血持续时间%'))/faster,
     shockSeconds:combat.shockSeconds*factor(mod(p,'异常状态持续时间%')+elementalDuration+mod(p,'感电持续时间%')),
-    igniteSeconds:combat.igniteSeconds*factor(val('active_skill_ignite_duration_+%_final'))*factor(damageDuration+elementalDuration+mod(p,'点燃持续时间%'))*factor(mod(p,'点燃持续时间总增%'))/faster}
+    igniteSeconds:burn.seconds,igniteNormal,igniteCritical,crit,critical,criticalMean}
 }
 
 // Recovery is based on dealt hits, never DoT. The snapshot stores monster
@@ -204,22 +207,22 @@ export function exposureStats(g:Link,p:Profile,target:Target){
 }
 
 // Resolve a prepared rotation against the target, including ailments and sustain.
-function rotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMana=0,iteration=0):ReturnType<typeof evaluateRotation>{
-  const result=evaluateRotation(g,p,c,selection,bonusMana)
+function rotation(g:Link,p:Profile,c:Conditions,selection:number,continuous:boolean,bonusMana=0,iteration=0):ReturnType<typeof evaluateRotation>{
+  const result=evaluateRotation(g,p,c,selection,bonusMana,continuous)
   if(!result)return
   const gained=result.manaLeech+result.manaOnHit
-  if(c.manaLimited&&result.use.rate<result.use.requested&&iteration<8&&Math.abs(gained-bonusMana)>0.001)
-    return rotation(g,p,c,selection,gained,iteration+1)
+  if(c.manaLimited&&(result.hit.ammo||result.use.rate<result.use.requested)&&iteration<8&&Math.abs(gained-bonusMana)>0.001)
+    return rotation(g,p,c,selection,continuous,gained,iteration+1)
   const {use}=result
   use.regen+=gained-bonusMana
   use.depletion=use.demand>use.regen?row(p,'魔力上限')/(use.demand-use.regen):null
-  use.manaLeft=clamp(row(p,'魔力上限')+(use.regen-use.demand)*c.seconds,0,row(p,'魔力上限'))
+  if(!result.ammo)use.manaLeft=clamp(row(p,'魔力上限')+(use.regen-use.demand)*c.seconds,0,row(p,'魔力上限'))
   use.sustained=use.demand?use.requested*clamp(use.regen/use.demand):use.requested
   return result
 }
-function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMana:number){
+function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMana:number,continuous:boolean){
   if(bonusMana)c={...c,extraMana:c.extraMana+bonusMana}
-  const prepared=skillRotation(g,p,c,selection)
+  const prepared=skillRotation(g,p,c,selection,false,continuous)
   if(!prepared)return
   const {hit,target,use,rate,streams,details,detail,intimidation,sand,cry}=prepared
   // A target can have several concurrent applications, but only the strongest
@@ -237,8 +240,14 @@ function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMa
   let lines=blind?streams.map(s=>armourAndAilments(s,p,c,target,blind)):initial
   const sum=(f:(s:typeof lines[number])=>number)=>lines.reduce((n,s)=>n+f(s),0)
   const applications=sum(s=>s.flammable>0?s.landed:0)
-  const flammable=sum(s=>s.flammable*s.landed)/Math.max(1e-9,applications)*Math.max(1,applications*combat.flammableSeconds)
-  const igniteChance=clamp(flammable)
+  const window=prepared.shots&&lines.length===1?ignitionWindow(lines[0],prepared.shots.times,c.seconds):undefined
+  const flammable=window?.peak??sum(s=>s.flammable*s.landed)/Math.max(1e-9,applications)*Math.max(1,applications*combat.flammableSeconds)
+  const igniteChance=window?.probability??clamp(flammable)
+  if(window&&lines[0].flammable){
+    detail('首发易燃强度',lines[0].flammable*100,'%')
+    detail('单次点燃持续时间',lines[0].igniteSeconds,' 秒')
+    detail('观察期点燃覆盖率',window.uptime*100,'%')
+  }
   // Estimate application from the supported skill's own hits before exposure.
   // Weight the exposed and unexposed portions *after* caps and penetration.
   const exposures:Exposure[]=[]
@@ -267,11 +276,12 @@ function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMa
   }
   if(electrocuted&&mod(p,'对触电敌人物理额外闪电%'))
     lines=streams.map(s=>armourAndAilments(s,p,c,target,blind,exposures,electrocuted))
-  const shock=1-lines.reduce((n,s)=>n*(1-coverage(s.shock,s.landed*s.shockSeconds)),1)
+  const shock=window?.shock??1-lines.reduce((n,s)=>n*(1-coverage(s.shock,s.landed*s.shockSeconds)),1)
   const shockEffect=Math.max(0,...lines.filter(s=>s.shock&&s.landed).map(s=>s.shockEffect))
   const amp=factor(shock*shockEffect+intimidation*10+electrocuted*mod(p,'触电承伤%'))
   const attempts=sum(s=>s.attempts),landed=sum(s=>s.landed),packHits=sum(s=>s.packHits)
-  const ignite=strongest(lines.map(s=>({damage:s.ignite,uptime:coverage(igniteChance,s.landed*s.igniteSeconds)})))*amp*factor(-c.lessDamage)
+  const ignite=(window?(window.dps*amp+(window.shockedBurn-window.dps*shock)*shockEffect/100)*factor(-effectiveResist(target,'火焰',0,exposures)):
+    strongest(lines.map(s=>({damage:s.ignite,uptime:coverage(igniteChance,s.landed*s.igniteSeconds)})))*amp)*factor(-c.lessDamage)
   const bleedUptime=(s:typeof lines[number])=>s.bleedChance===1?clamp(s.landed*s.bleedSeconds):coverage(s.bleedChance,s.landed*s.bleedSeconds)
   const bleed=strongest(lines.map(s=>({damage:s.bleed,uptime:bleedUptime(s)})))*amp*factor(-c.lessDamage)*factor(-c.extraPhysical)
   if(mod(p,'击退流血敌人几率%')){
@@ -352,13 +362,15 @@ function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMa
   }
   for(const s of minions)breakdown.set('第 '+s.group+' 组 · '+s.name+' ×'+s.count,{hits:s.hits,damage:s.dps,pack:s.dps})
   return {hit,target,use,details,range:prepared.range,breakdown,byType,minions,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
+    ammo:prepared.shots&&{...hit.ammo,shots:prepared.shots.times.length,reloads:prepared.shots.reloads,pellets:streams[0]?.pellets,
+      igniteSeconds:lines[0]?.igniteSeconds,igniteUptime:window?.uptime},
     shockSeconds:lines[0]?.shockSeconds??combat.shockSeconds,bleedSeconds:lines[0]?.bleedSeconds??combat.bleedSeconds,
     electrocuted,buildup,shock,shockEffect,shockChance:landed?sum(s=>s.landed*s.shock)/landed:0,flammable,igniteChance,ignite,bleed,poison,
     stun,freeze,primed,blind,life,lifeOnHit,lifeOnKill,lifePulse,lifeLeech,manaLeech,manaOnHit,corrupted,packDirect,direct,total,
     firstStun:primed?1/landed:stun?1/stun:null}
 }
 
-export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
+export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0,continuous=false){
   if(!Number.isFinite(c.seconds)||c.seconds<=0)throw Error('战斗时长必须大于 0 秒。')
   const start=p.loadout.mode
   p=skillProfile(g,p,c)
@@ -367,12 +379,12 @@ export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
   const uptime=1-swapTime/c.seconds
   if(swapTime&&uptime>0)c={...c,seconds:c.seconds-swapTime}
   const banner=g.id===ids.banner?g:equipped(p,ids.banner)
-  const base=rotation(g,buffed(p,c),c,selection)
+  const base=rotation(g,buffed(p,c),c,selection,continuous)
   const landed=base?.hit.attack?base.packHits:g.id===ids.banner?c.driver:0
   const flag=banner?flagStats(banner,p,c,landed):undefined
   const available=!!banner&&banner.enabled&&p.spirit.left>=0
   const active=available&&flag?(c.banner===2?1:c.banner===1?flag.coverage:0):0
-  const boosted=base&&flag&&available&&base.hit.attack&&!minionAttack(g.id)?rotation(g,buffed(p,c,flag),c,selection):undefined
+  const boosted=base&&flag&&available&&base.hit.attack&&!minionAttack(g.id)?rotation(g,buffed(p,c,flag),c,selection,continuous):undefined
   const phase=boosted??base
   const weighted=(read:(r:NonNullable<typeof base>)=>number)=>base&&phase?(read(base)*(1-active)+read(phase)*active)*uptime:0
   const total=weighted(r=>r.total)

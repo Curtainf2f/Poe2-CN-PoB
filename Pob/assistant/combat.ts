@@ -99,7 +99,7 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
     if(g||args.part!=null)throw Error('combo 与 skill、part 不能同时指定')
     if(args.combo===true){
       combo=defaultCombo(groups)
-      if(!combo.enabled)throw Error('预设需要唯一启用的沙暴斩和充能挥砍，请指定连招步骤')
+      if(!combo.enabled)throw Error('预设需要唯一启用的沙暴斩和充能挥砍，或黏油榴弹和燃烧射击，请指定连招步骤')
     }else{
       const findGroup=(key:number|string)=>groups[select(groups,key,'连招技能组',s=>[skills.get(s.id)!.name,skills.get(s.id)!.en,s.id])]
       combo={enabled:true,steps:args.combo.map(value=>{
@@ -118,7 +118,7 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
   const {issues,notes,gaps}=assessSwap(start,before.gear)
   if(!g&&!combo)notes.push(active?'未指定 skill，优先采用第一个可计算的角色技能组。':'无可计算输出，仅比较角色属性。')
   if((start.rotation?.minions??active?.sim.minions)?.length)notes.push('总秒伤已含在场召唤物直击，按自动或手填数量持续攻击估算。未计补召、强化魔卫、指令引爆和召唤物异常伤害。')
-  if(combo&&!args.combo&&!savedCombo)notes.push('未指定 skill 或 combo，按装备评估页的沙暴斩连招预设计算。')
+  if(combo&&!args.combo&&!savedCombo)notes.push('未指定 skill 或 combo，按装备评估页的默认连招计算。')
   const automatic=combo?.enabled&&usesShroud(combo.steps)
   const cast=active?skillProfile(active.g,before,c):before
   const summary={source,...stats(cast),area:start.area,rageMore:rageBonus(cast,c),
@@ -154,7 +154,7 @@ export const battle=tool('估算单个技能或 combo 连招的主目标秒伤�
   const phase=sim.active===1&&sim.boosted?sim.boosted:sim.base!
   const {use}=phase
   return {...summary,panel:hit?.reason===null?{averageHit:hit.average,panelDps:hit.dps,rate:hit.rate,hands:hit.hands}:null,
-    rotation:{dps:sim.total,hitChancePercent:sim.accuracy*100,bleed:sim.bleed,ignite:sim.ignite,poison:sim.poison,
+    rotation:{dps:sim.total,ammo:phase.ammo,hitChancePercent:sim.accuracy*100,bleed:sim.bleed,ignite:sim.ignite,poison:sim.poison,
       byType:sim.byType,exposures:sim.exposures,timeToKill:sim.ttk,bannerPercent:sim.active*100,corruptedBlood:sim.corrupted},
     phase:{inAura:phase===sim.boosted,breakdown:Object.fromEntries(phase.breakdown),details:phase.details,supplies:use.supply.rows,
       life:{cost:use.lifeCost,recovery:phase.life,onHit:phase.lifeOnHit,onKill:phase.lifeOnKill,leech:phase.lifeLeech,periodic:phase.lifePulse},

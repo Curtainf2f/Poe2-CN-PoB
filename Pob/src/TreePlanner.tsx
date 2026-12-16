@@ -8,7 +8,7 @@ import {active,allocate,attributes,bondedActive,bonuses,changeAsc,changeRole,cho
   node,nodeText,paths,profession,prune,readRoute,refund,resolve,roles,tree,treeVersion,
   type Mode,type Passive,type Route} from './passives'
 import type {Library,Plan} from './plans'
-import {editTree,splitTrees,treeFor} from './weaponTrees'
+import {weaponMastery,editTree,splitTrees,treeFor} from './weaponTrees'
 import {gearFor,weapons} from './equipment'
 import {summarize} from './totals'
 import './tree.css'
@@ -241,10 +241,11 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
           <div className="segments" aria-label="切换天赋树">{([1,2] as const).map(i=><button key={i}
             aria-label={modes[i]+' 天赋树'} aria-pressed={i===selectedSet} onClick={()=>switchSet(i)}>
             {modes[i]} <span>{counts(treeFor(trees,i)).total} 点</span></button>)}</div>
-          <small>{ascView?'两组共用升华':'正在编辑'+modes[selectedSet]+'，两棵普通天赋树随方案分别保存。'}</small>
+          <small>{ascView&&asc.id==='Duelist1'?'升华共用，武器专精按组选择':ascView?'两组共用升华':'正在编辑'+modes[selectedSet]+'，两棵普通天赋树随方案分别保存。'}</small>
           {!ascView&&<button onClick={()=>{
             if(amount.total&&!window.confirm('用'+modes[otherSet]+' 的普通天赋覆盖'+modes[selectedSet]+'？可撤销。'))return
-            commit(readRoute(other));resetUI()
+            const ids=[...other.ids.filter(k=>!weaponMastery(k)),...r.ids.filter(weaponMastery)]
+            commit(readRoute({...other,ids}));resetUI()
           }}>从{modes[otherSet]}复制天赋</button>}
           {(over||amount.asc>8)&&<em>已超出规划预算</em>}
         </div>
@@ -279,6 +280,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
                 <div className="segments">{attributes.map((key,i)=><button key={key} aria-pressed={(lit?r.choices[id]:attr)===i}
                   onClick={()=>lit?choose(i):attribute(i)}><i className="attrDot" style={{background:attributeColors[i]}}/>{key}</button>)}</div>
               </>}
+              {weaponMastery(id)&&<em>多面大师让每个武器组免费选择一项武器专精，不消耗升华点。</em>}
               {current.specialCost&&<em>此节点的特殊点数规则待核对，暂按 1 点计。</em>}
               {!!intermediate.length&&<small>沿途的多选节点默认采用第一项，点亮后可逐个调整。</small>}
               {!lit&&cost===undefined?<em>{locked}</em>:<>

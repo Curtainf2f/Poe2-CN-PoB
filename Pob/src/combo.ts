@@ -3,6 +3,8 @@ import {comboHits} from './comboHits.ts'
 import {minionOutput} from './battle.ts'
 import {channel,cooldownTargets,dagger,resolveStep,usesShroud,utility,type Combo} from './comboSteps.ts'
 import {comboCooldowns} from './comboCooldowns.ts'
+import {clips,heatPool,oil} from './crossbow.ts'
+import {partsOf} from './mechanics.ts'
 import {daggerCombo} from './daggerCombo.ts'
 import {skills} from './gems.ts'
 import {weaponLabel} from './equipment.ts'
@@ -69,12 +71,14 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   })
   const rows=steps.map(({name,group,step,base})=>({name,group:group?groups.indexOf(group)+1:null,
     mode:step.skill?base.loadout.mode:undefined,mixed:false,
-    enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,elapsed:0,uptime:0,skipped:0}))
+    enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,elapsed:0,uptime:0,skipped:0,
+    reloads:0,reloadSeconds:0,heated:0,igniteDamage:0,oilDamage:0}))
   const notes=new Set<string>(),timeline:Event[]=[]
   const automatic=usesShroud(combo.steps)
   const shadow=automatic||steps.some(s=>s.step.enabled&&s.group&&[dagger.assault,dagger.viper,dagger.knives].includes(s.group.id))
     ?daggerCombo(c,automatic,notes):undefined
   const cooldown=comboCooldowns()
+  const magazines=clips(),heat=[heatPool(),heatPool()]
   // Buffs, resource recovery and damage use wall time. Only cooldown pools
   // freeze while the automatic Shroud sequence keeps the character in stealth.
   let cooldownTime=0
@@ -101,11 +105,15 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   let shoutBase=p
   let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error=''
   const pending:Pending[]=[]
-  const hits=comboHits(p,c,(index,value)=>{rows[index].damage+=value},value=>{mana=Math.min(current.manaMax,mana+value)})
+  const hits=comboHits(p,c,(index,value,ignite,ground)=>{
+    rows[index].damage+=value
+    if(ignite)rows[index].igniteDamage+=value
+    if(ground)rows[index].oilDamage+=value
+  },value=>{mana=Math.min(current.manaMax,mana+value)})
   if([p,alternate].some(q=>q?.conditional.some(e=>e.stat.endsWith('伏击腐化之血'))))
     notes.add('伏击腐化之血仅由后续批次的生命损失消耗。目标有护盾时暂不折算。')
   const cache=new Map<string,{profile:Profile,action:Prepared,phase?:DaggerPhase}>()
-  let measuredFrom=0,priorShock=0
+  let measuredFrom=0,priorShock=0,priorBurn=0
   const coverage:{index:number,from:number,to:number}[]=[]
   function cover(index:number,from:number,to:number){
     if(cycles)coverage.push({index,from,to})
@@ -118,7 +126,8 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     primary.elapsed=0
     if(secondary)secondary.elapsed=0
     priorShock=hits.electrocutedSeconds
-    for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.elapsed=r.skipped=0
+    priorBurn=hits.igniteSeconds
+    for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.elapsed=r.skipped=r.reloads=r.reloadSeconds=r.heated=r.igniteDamage=r.oilDamage=0
     area=casts=actions=wait=swaps=swapTime=0
     timeline.length=0
   }
@@ -138,9 +147,12 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     })))
     const minionDamage=minions.reduce((n,s)=>n+s.damage,0)
     const damage=rows.reduce((n,r)=>n+r.damage,minionDamage)
+    const ignite=elapsed?rows.reduce((n,r)=>n+r.igniteDamage,0)/elapsed:0
+    const oilDps=elapsed?rows.reduce((n,r)=>n+r.oilDamage,0)/elapsed:0
+    const igniteUptime=elapsed?(hits.igniteSeconds-priorBurn)/elapsed:0
     const cycle=cycles&&!reason?{warmup,rounds,averageDamage:damage/rounds,averageSeconds:elapsed/rounds}:undefined
     const result={error:reason,notes:[...notes],rows,minions,minionDamage,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
-      dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
+      ignite,oilDps,igniteUptime,dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
     if(cadence)cadences.set(result,cadence)
     return result
   }
@@ -206,6 +218,13 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
       g.id===dagger.assault&&name.startsWith('渐入佳境 ')||
       g.id===dagger.knives&&/^(撤退 |从容不迫)/.test(name)))
     if(ignored.length)notes.add(rows[index].name+' · 辅助未完整计入 '+ignored.join('、'))
+    const ammo=action.hit.ammo
+    if(ammo){
+      const pellets=action.streams[0]?.pellets
+      notes.add(rows[index].name+' · 每匣 '+ammo.capacity+' 发，装填 '+Number(ammo.reload.toFixed(3))+' 秒'+
+        (ammo.estimated?'（缺少装填面板和基底，按基础 0.8 秒估算）':'')+(pellets?'，主目标融合 '+pellets+' 枚碎片':'')+'。')
+    }
+    if(g.id===oil)notes.add('黏油榴弹按击中时铺油、目标留在油面估算。引燃后只结算最强点燃与一份油面附加伤害，未模拟跨油池传火和拾取废料。')
     if(step.frenzy)notes.add('假设每次勾选消耗狂怒球的动作均有球可用。')
     const result={profile,action,phase}
     cache.set(key,result)
@@ -260,6 +279,22 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
         const {manaMax,regen}=current
         let move=g&&!plant?prepare(i,base):undefined
         if(error)return finish(error)
+        const ammo=move?.action.hit.ammo
+        const clip=ammo?magazines.select(base.loadout.mode+'/'+id,ammo,now):undefined
+        if(clip&&ammo&&!clip.left){
+          const start=now,end=start+ammo.reload
+          advance(Math.min(end,seconds))
+          r.elapsed+=now-start
+          r.reloadSeconds+=now-start
+          if(end>seconds+epsilon){unfinished=name+' · 装填';break loop}
+          clip.left=ammo.capacity
+          r.reloads++
+          if(timeline.length<100)timeline.push({start:start-measuredFrom,end:now-measuredFrom,index:i,label:name+' · 装填',mode:base.loadout.mode,round,mana,glory})
+          if(now>=stop-epsilon)break
+          // A temporary attack speed buff can expire during reload.
+          move=prepare(i,base)
+          if(error)return finish(error)
+        }
         const war=cry&&g?warcry(g,base,c):undefined
         // WarBannerPlayer uses the placed skill's 0.5s cast, not its reservation.
         const cast=()=>plant?0.5/Math.max(0.01,factor(mod(base,'技能速度%')+mod(base,'施法速度%'))):
@@ -283,7 +318,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
         const start=now,end=start+cast()
         if(!Number.isFinite(end))return finish(name+' 无法计算动作时间。')
         mana=Math.max(0,mana-expense())
-        if(g&&move)cooldown.spend(g,move.action.hit.level,cooldownTime,move.action.use.cooldown)
+        if(g&&move)cooldown.spend(g,move.action.hit.level,cooldownTime,move.action.use.cooldown,move.profile.skillStats)
         if(id===dagger.shroud)resetOnKill=!!step.resetOnKill
         advance(Math.min(end,seconds))
         if(end>seconds+epsilon){unfinished=name;break loop}
@@ -317,13 +352,17 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
           cryUntil=Math.max(until,cryUntil)
         }else if(move){
           const {action,profile}=move
+          if(clip)clip.left--
           if(action.range){area+=action.range.scale;casts++}
           if(id===ids.charged){
             if(ready)r.spins++
             label+=ready?' · 就绪回旋':' · 基本'
           }
           const disks=action.streams.filter(s=>action.sand&&s.index===1)
-          const streams=action.streams.filter(s=>!disks.includes(s))
+          const heated=!!(ammo&&g&&heat[base.loadout.mode-1](g,partsOf(g.id)[0].set,action.hit.level,start))
+          if(heated){r.heated++;label+=' · 消耗热度'}
+          const direct=action.streams.filter(s=>!disks.includes(s))
+          const streams=heated?direct.map(s=>({...s,heated:true})):direct
           const attack=(batch:Stream[])=>strike(i,batch,profile)
           let connected:number
           if(shadow&&move.phase&&g){

@@ -4,7 +4,8 @@ import {flagStats,ids,rageBonus,rageCap,skillProfile,type Conditions,type Profil
 import {canReserve,skills,type Link} from './gems'
 import {round} from './character'
 import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
-import {at,mechanics,minionAttack,partsOf} from './mechanics'
+import {at,effectiveLevel,mechanics,minionAttack,partsOf} from './mechanics'
+import {fragments,rapid} from './crossbow'
 import {passiveAdjustment,resolve} from './passives'
 import {automaticKey,blindImmune,normalizePassiveOptions,passiveLabels,passiveValue,type PassiveEffect,type PassiveKey} from './passiveConditions'
 import './conditions.css'
@@ -42,6 +43,8 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
   </div>
   const flag=id===ids.banner?flagStats(g,p,c,0):null
   const attack=partsOf(id).some(part=>part.attack)
+  const first=partsOf(id)[0]
+  const pellets=first&&fragments(g,first.set,effectiveLevel(g,p.skillStats))
   const outside=combo.enabled&&!steps.length&&!utility(id)
   const field=(k:keyof Conditions,label:string,min:number,max:number,step=1)=>
     <NumberField k={k} title={label} min={min} max={max} step={step}/>
@@ -100,7 +103,11 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
       {!combo.enabled&&id===dagger.assault&&<small>从零幽影开始，按完整攻击循环折算，末击触发所有存活幽影冲刺。双持时每次冲刺两手各击中一次。{c.ambush&&'当前每次都按伏击末击计算，交替潜行请用连招。'}</small>}
       {!combo.enabled&&id===dagger.blade&&<small>{c.ambush?'伏击时两手各击中一次，双持伤害总降 35%。':'普通打击双持时攻击速度总增 30%。'}</small>}
       {custom&&<>
-        {id===dagger.knives&&steps.length?<small>在连招编辑区设置每次命中主目标的匕首数。</small>:partsOf(id).length>0&&<>{field(`hits:${id}`,attack?'攻击命中段数倍率':'施法命中段数倍率',0.1,100,0.1)}
+        {id===rapid&&<small>连招中每发积攒 1 层热度，燃烧射击每次可消耗 5 层。</small>}
+        {pellets?<>
+          <NumberField k={`hits:${id}`} title="每发命中主目标的碎片数" min={1} max={pellets} initial={pellets} step={0.1}/>
+          <small>默认按近身 {pellets} 枚全中。碎片融合为一次击中，散射落空时请调低。距离只影响命中率。</small>
+        </>:id===dagger.knives&&steps.length?<small>在连招编辑区设置每次命中主目标的匕首数。</small>:partsOf(id).length>0&&<>{field(`hits:${id}`,attack?'攻击命中段数倍率':'施法命中段数倍率',0.1,100,0.1)}
           <small>填 1 保留原有段数，填 2 按两倍段数估算。仅作用于可计算的技能形态。</small></>}
         <small>其他增益可按实测手填，默认 0。应用于所有输出技能，同名技能只计一次。</small>
         {field(`more:${id}`,'额外伤害总增 %',-99,500)}

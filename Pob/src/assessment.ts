@@ -18,7 +18,7 @@ function profile(items:Item[],plan:Plan,mode?:1|2){
 // The character panel and equipment trials use the same main-target rotation.
 export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?:Combo,timing:ComboTiming='rounds'){
   const rotation=combo?.enabled?simulateCombo(p,c,combo,timing):undefined
-  const {active,notice,results}=rotation?{active:undefined,notice:rotation.error,results:[]}:encounter(p,c,group,choice)
+  const {active,notice,results}=rotation?{active:undefined,notice:rotation.error,results:[]}:encounter(p,c,group,choice,timing==='cycles')
   const dps=rotation?rotation.dps:active?.sim.total??null
   const area=rotation?.area??active?.sim.area??null
   return {c,active,target:enemy(p,c),notice,combo,timing,rotation,dps,area,available:results.map(r=>r.index)}
@@ -35,7 +35,7 @@ export function compareDamage(current:ReturnType<typeof damagePreview>,other:Pro
   }
   const peers=other.loadout.groups.filter(g=>g.enabled&&g.id===active?.g.id)
   if(!active||peers.length!==1)return {dps:null,area:null,error:peers.length?'同名技能组不唯一。':'未启用相同的输出技能。'}
-  const sim=battle(peers[0],other,c,active.selected)
+  const sim=battle(peers[0],other,c,active.selected,current.timing==='cycles')
   return sim.base?{dps:sim.total,area:sim.area,error:''}:{dps:null,area:null,error:'所选技能形态无法计算。'}
 }
 
@@ -185,7 +185,7 @@ export function assessPlan(start:Baseline,candidate:Plan){
       percent:to!==null&&from>0?(to-from)*100/from:null}
   }else if(active){
     const {g,sim,selected}=active
-    const result=battle(g,after,c,selected)
+    const result=battle(g,after,c,selected,start.timing==='cycles')
     const to=result.base?result.total:null
     const name=skills.get(g.id)!.name
     const part=partsOf(g.id)[selected]?.name

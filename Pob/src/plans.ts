@@ -63,8 +63,10 @@ export function unique(plans:Plan[],base:string){
 }
 
 export function encode({items,plans,active,weights,conditions}:Library){
-  // Keep the serialized order stable when the selection was added after skills.
-  plans=plans.map(({attackSkill,...plan})=>({...plan,attackSkill}))
+  // A second tree or weapon set can be added after skills. Match the field
+  // order produced on reload regardless of the order in which they were edited.
+  plans=plans.map(({name,gear,weapon2,previousFor,wegame,campaign,route,route2,skills,attackSkill})=>
+    ({name,gear,weapon2,previousFor,wegame,campaign,route,route2,skills,attackSkill}))
   const routes=plans.some(p=>p.route)
   const skills=plans.some(p=>p.skills)
   const linked=plans.some(p=>p.wegame)

@@ -199,7 +199,7 @@ export function saveSlot(name:string,text:string,previous?:Target){
     throw new SaveIssue(previous?conflictText:'浏览器里已有同名存档，请换一个名字。')
   const session=fromText(name,text)
   localStorage.setItem(slotPrefix+name,text)
-  return session.target!
+  return {...session.target!,canonical:text}
 }
 
 export function suggestedName(name:string){
@@ -228,5 +228,7 @@ export async function saveDisk(text:string,suggestion:string,previous?:Target,as
     throw error
   }
   rememberIdentity({token,handle})
-  return next
+  // Compare against the exact revision passed to the writer. Re-decoding it
+  // may reorder nested properties. Edits made during the write must stay dirty.
+  return {...next,canonical:text}
 }

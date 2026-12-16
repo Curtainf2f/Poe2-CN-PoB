@@ -13,6 +13,7 @@ import {equipmentGains} from '../src/monsterGains.ts'
 import {makeStep,dagger} from '../src/comboSteps.ts'
 import {simulateCombo} from '../src/combo.ts'
 import {combat} from '../src/mechanics.ts'
+import {cooldownRecovery} from '../src/battleRules.ts'
 
 const near=(v,n)=>assert.ok(Math.abs(v-n)<1e-6,v+' ≠ '+n)
 const item=(category,...lines)=>parseItem(['物品类别: '+category,'稀有度: 传奇','样本','基底','--------',...lines].join('\n'))
@@ -29,6 +30,37 @@ function setup(items,id=ids.sand,nodes=[]){
   return {p,g,lib,plan,panel:previewHit(g,p),settings,run:(c={})=>battle(g,p,{...settings,...c}),
     combo:(c={})=>simulateCombo(p,{...settings,rounds:5,...c},{enabled:true,steps:[makeStep(groups,g)]},'cycles')}
 }
+
+test('60 精魂地炼，燃烧射击逐元素取整，榴弹修正只作用于榴弹',()=>{
+  const bow=item('战弩','物理伤害: 33-86','火焰伤害: 11-24','暴击率: 5%','每秒攻击次数: 1.65')
+  const {lib,plan,g}=setup({主手:bow},'IncendiaryShotAmmoPlayer',[52274,23373,17303,58714,60191,39884])
+  g.level=10
+  g.supports=['SupportElementalArmamentPlayerTwo','SupportIgnitePlayer','SupportDeadlyIgnitesPlayerTwo']
+  plan.skills.spirit=60
+  for(const id of ['WitheringPresencePlayer','ScrapCollectorPlayer'])
+    plan.skills.groups.push({...link(skills.get(id)),level:4})
+  const p=character(lib)
+  assert.equal(p.spirit.used,60)
+  assert.equal(p.spirit.left,0)
+  assert.equal(p.skillStats.get('弩箭速度%'),8)
+  assert.equal(p.skillStats.get('点燃加速%'),10)
+  assert.equal(p.skillStats.get('榴弹冷却使用次数'),1)
+  p.skillStats.set('攻击伤害%',103).set('火焰伤害%',44)
+  for(const [el,min,max] of [['物理',2,5],['火焰',21,39],['闪电',1,20]])
+    p.skillStats.set('攻击附加'+el+'下限',min).set('攻击附加'+el+'上限',max)
+  const hit=previewHit(g,p)
+  assert.deepEqual(hit.hands[0].ranges.map(r=>[r.element,r.min,r.max]),[['物理',3,7],['火焰',33,74],['闪电',0,9]])
+  assert.equal(hit.average,66.15)
+  assert.equal(hit.time,0.606)
+  const rapid=previewHit({...link(skills.get('RapidShotAmmoPlayer')),level:9,supports:['SupportRapidAttacksPlayer']},p)
+  assert.equal(rapid.time,0.096)
+  assert.equal(Math.round(rapid.dps),1515)
+  assert.deepEqual(hit.igniteMods,{more:1.75,chance:1.3,faster:20})
+  const grenade={...link(skills.get('OilGrenadePlayer')),level:10}
+  assert.equal(previewHit(grenade,p).average,427.35)
+  assert.equal(cooldownRecovery(grenade,p),1.4)
+  assert.equal(cooldownRecovery(g,p),1)
+})
 
 test('固定暴伤、无暴伤、无法暴击彼此独立，局部限制只影响对应手，换组不残留',()=>{
   const {p,g,plan,lib,panel}=setup({主手:sword('使用该武器击中没有暴击伤害加成 — 数值不可调整'),

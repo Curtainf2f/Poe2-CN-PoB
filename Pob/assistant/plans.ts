@@ -57,7 +57,7 @@ function load(args:Args,root:string,path:string){
   const current=synced&&decode(synced.library)
   const active=current?.plans[current.active]
   const same=active&&(active.wegame?active.wegame.id===plan.wegame?.id:active.name===plan.name)
-  const weights=preferences(synced?.weights??library.weights)
+  const weights=preferences(synced?{affixWeights:current?.weights?.affixWeights,...synced.weights}:library.weights)
   if(!same)weights.attackSkill=plan.attackSkill??''
   const c=synced?.conditions??library.conditions??{}
   const extra=Object.fromEntries(Object.entries(c).filter(([key])=>!Object.hasOwn(monsterDefaults,key)))

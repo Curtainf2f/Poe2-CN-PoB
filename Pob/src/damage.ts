@@ -5,6 +5,8 @@ import {round} from './character.ts'
 import {skillProfile,type Profile} from './battleRules.ts'
 import {at,combat,effectiveLevel,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import summons from '../data/minions.json' with {type:'json'}
+import {magazine} from './crossbow.ts'
+import {igniteStats} from './ignite.ts'
 
 type Range={min:number,max:number}
 const sum=(ranges:Range[])=>ranges.reduce((n,r)=>({min:n.min+r.min,max:n.max+r.max}),{min:0,max:0})
@@ -61,14 +63,15 @@ export function rollMean(r:Range,lucky=false){
   return (r.min+r.max)/2+(lucky?(n-1/n)/6:0)
 }
 
-function baseIgnite(fire:Range,level:number){
+function baseIgnite(fire:Range,level:number,burn:ReturnType<typeof igniteStats>){
   const threshold=combat.threshold[level-1]
-  const magnitude=(n:number)=>Math.round(n*combat.igniteChance/threshold)
-  const perSecond=(n:number)=>round(n*combat.ignitePercentPerMinute/6000)
+  const magnitude=(n:number)=>Math.round(n*burn.flammability/threshold)
+  const perSecond=(n:number)=>round(n*burn.normal)
   return {low:magnitude(fire.min),high:magnitude(fire.max),min:perSecond(fire.min),max:perSecond(fire.max)}
 }
 
 function linkEffects(g:Link,attack:boolean,areaHit:boolean){
+  const igniteMods={more:1,chance:1,faster:0}
   let penetration=0
   let more=1,speed=0,speedMore=1,critMore=1,bonus=0,noCrit=false,stunMore=1
   const gain=types(()=>0),damage=types(()=>1),ignored:string[]=[]
@@ -102,11 +105,21 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
         'active_skill_electrocute_duration_+%_final','exposure_effect_+%'].includes(key))used=true // Applied by the encounter, never to the panel.
       else if(key==='base_critical_strike_multiplier_+')bonus+=v
       else if(key==='support_critical_damage_critical_strike_chance_+%_final')critMore*=factor(v)
+      else if(key==='support_stronger_ignites_hit_damage_+%_final')more*=factor(v)
+      else if(key==='support_stronger_ignites_ignite_effect_+%_final')igniteMods.more*=factor(v)
+      else if(key==='support_ignition_chance_to_ignite_+%_final')igniteMods.chance*=factor(v)
+      else if(key==='faster_burn_%')igniteMods.faster+=v
+      else if(['ignite_duration_+%','reload_speed_+%','support_double_barrel_number_of_crossbow_bolts_+',
+        'support_double_barrel_crossbow_reload_speed_-%_final','support_ammo_conservation_crossbow_reload_speed_+%_final',
+        'support_auto_shotgun_reload_speed_+%_final'].includes(key))used=true
       else if(key==='support_multiple_damage_+%_final')more*=factor(v)
       else if(key==='support_overpower_damage_+%_final')more*=factor(v)
       else if(key==='support_deliberation_damage_+%_final')more*=factor(v)
       else if(/^support_(overpower|brink|fury)_hit_damage_stun_multiplier_\+%_final$/.test(key))stunMore*=factor(v)
       else if(key==='support_scattershot_skill_speed_+%_final')speedMore*=factor(v)
+      else if(key==='support_auto_shotgun_attack_speed_+%_final')speedMore*=factor(v)
+      else if(key==='support_auto_shotgun_damage_+%_final')more*=factor(v)
+      else if(key==='support_auto_shotgun_projectile_count_+%_final'&&v===0)used=true
       else if(!/^supported_\w+_skill_gem_level_\+$/.test(key)){
         partial=true
         continue
@@ -115,7 +128,7 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
     }
     if(!used||partial)ignored.push(s.name+(used?'（部分）':''))
   }
-  return {more,speed,speedMore,critMore,bonus,noCrit,damage,gain,ignored,stunMore,penetration}
+  return {more,speed,speedMore,critMore,bonus,noCrit,damage,gain,ignored,stunMore,penetration,igniteMods}
 }
 
 export function daggerPairIssue(weapon:string,hands:Profile['hands']){
@@ -152,12 +165,12 @@ function summonHit(g:Link,p:Profile,level:number,actor:NonNullable<ReturnType<ty
     stun,localStun:0,penetration,lucky:false,physicalLucky:false}
   return {level,attack:true,hands:[hand],average,baseTime:actor.time,addedTime:0,time:rate?round(1/rate):null,
     rate,dps:round(average*rate),increased,multiplier:1,more,dualSpeed:0,dualDamage:0,withBoth:false,triggered:false,
-    conversionText:actor.fire?[actor.fire+'% 物理转火焰']:[],ignored:links.ignored,speed,speedMore,melee,panelRate:rate,
+    conversionText:actor.fire?[actor.fire+'% 物理转火焰']:[],igniteMods:links.igniteMods,ignored:links.ignored,speed,speedMore,melee,panelRate:rate,
     stunInc:0,stunMore:links.stunMore,rarity:0,allowElectrocute:false,canElectrocute:false,electrocuteDuration:1,
-    noShock:true,noFreeze:true,canIgnite:false,noAilments:true,reason:null}
+    noShock:true,noFreeze:true,canIgnite:false,noAilments:true,ammo:undefined,igniteSeconds:0,reason:null}
 }
 
-export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal'|'ambush'|'impale'='normal'){
+export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal'|'ambush'|'impale'|'oilGround'='normal'){
   if(g.weaponSet&&g.weaponSet!==p.loadout.mode)p=skillProfile(g,p)
   const skill=skills.get(g.id)!,info=mechanics[g.id],level=effectiveLevel(g,p.skillStats)
   const part=partsOf(g.id)[selection]
@@ -165,13 +178,14 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   // Ambushing shares the primary multiplier. Keep the saved secondary part
   // index for Grasp of Darkness, which only explodes under separate conditions.
   const effect=part.effect
-  const set=mode==='ambush'&&g.id==='BladeOfNightPlayer'&&!selection?info.sets[1]:part.set
+  const set=mode==='ambush'&&g.id==='BladeOfNightPlayer'&&!selection||mode==='oilGround'&&g.id==='OilGrenadePlayer'?info.sets[1]:part.set
   const actor=minionAttack(g.id)
   const attack=!!part.attack||!!actor,kind=attack?'攻击':'法术'
   const fail=(reason:string)=>({reason,level,attack} as const)
   if(actor)return level<1||level>summons.base.length?fail('召唤生物有效等级超出 1–40 级数据范围。'):summonHit(g,p,level,actor)
   if(skill.types.includes('Warcry')&&p.skillStats.get('无法使用战吼'))return fail('装备限制，无法使用战吼。')
-  if(attack&&skill.types.includes('Projectile')&&p.skillStats.get('无法使用投射物攻击'))return fail('装备限制，无法使用投射物攻击。')
+  if(attack&&(skill.types.includes('Projectile')||set.flags.includes('base_is_projectile'))&&p.skillStats.get('无法使用投射物攻击'))return fail('装备限制，无法使用投射物攻击。')
+  if(skill.types.includes('CrossbowAmmoSkill')&&(p.hands.main?.base==='特拉珊火炮'||p.skillStats.get('无法使用弹药')))return fail('战弩无法装填或发射弹药。')
   if(set.flags.includes('impales_are_spectral')&&mode!=='impale')
     return fail('潜行匕首不直接击中。在「战斗设置 → 技能连招」用后续攻击拔除灵体穿刺。')
   if(level<1||level>40)return fail('有效等级超出 1–40 级数据范围。')
@@ -219,9 +233,12 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const speedFactor=factor(speed)*speedMore
   const hasUsage=!part.triggered&&!set.flags.includes('display_statset_hide_usage_stats')
   const rawRate=hasUsage&&baseTime>0&&speedFactor>0?speedFactor/(baseTime+addedTime):0
-  // The CN panel uses a two-decimal attack rate for both time and DPS.
-  const panelRate=attack?round(rawRate):rawRate
-  const time=panelRate>0?(attack?round(1/panelRate):1/panelRate):null
+  // CN ammunition sample: Rapid Shot at 96 ms matches the displayed DPS.
+  // Keep the millisecond interval for simulation, separate from the time label.
+  const shotMs=attack&&hasType('CrossbowAmmoSkill')&&rawRate>0?Math.max(1,Math.round(1000/rawRate)):0
+  const panelRate=shotMs?1000/shotMs:attack?round(rawRate):rawRate
+  const ammo=shotMs?magazine(g,p,level,shotMs/1000,speed,links.speedMore):undefined
+  const time=shotMs?shotMs/1000:panelRate>0?(attack?round(1/panelRate):1/panelRate):null
   const projectile=set.flags.includes('base_is_projectile')||(!melee&&skill.types.includes('Projectile')&&selection===0)
   const increased=stat('伤害')+stat('击中伤害')+stat(kind+'伤害')+(melee?stat('近战伤害'):0)+(projectile?stat('投射物伤害'):0)+
     (attack&&p.skillStats.get('法术伤害作用于攻击')?stat('法术伤害'):0)+
@@ -246,6 +263,7 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const canElectrocute=allowElectrocute&&(flags.has('base_lightning_damage_can_electrocute')||stat('闪电可触电')>0)
   const electrocuteDuration=socketed(g).reduce((n,s)=>n*factor(at(mechanics[s.id].sets[0].stats['active_skill_electrocute_duration_+%_final'],1)),1)
   const canIgnite=!noAilments&&!flags.has('never_ignite')&&!p.skillStats.get('无法点燃')
+  const burn=igniteStats(g,p,set,level,links.igniteMods)
   const noShock=noAilments||flags.has('never_shock')||!!p.skillStats.get('无法感电')
   const noFreeze=noAilments||flags.has('never_freeze')||!!p.skillStats.get('无法冻结')
   const rarity=stat('物品稀有度')
@@ -317,7 +335,7 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
     const average=attack?round(expected):expected
     const accuracy=name?accuracyAt(p,name,melee,category==='弓类',flags.has('global_always_hit')):null
     const fire=ranges.find(r=>r.element==='火焰')
-    const ignite=canIgnite&&fire?baseIgnite(fire,p.loadout.level):null
+    const ignite=canIgnite&&fire?baseIgnite(fire,p.loadout.level,burn):null
     // The weapon suffix is local. Apply physical and melee bonuses independently.
     const localStun=name?p.equipment.weaponStun[name]+(category==='锤类'?stat('锤类眩晕积累'):0):0
     const stun=ranges.map(({element})=>{
@@ -334,5 +352,5 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const dps=rate==null?null:attack?round(average*rate*(withBoth?2:1)):average*rate
   const conversionText=elements.filter(e=>conversion[e]).map(e=>round(conversion[e]*100)+'% 物理转'+e)
   return {level,allowElectrocute,canElectrocute,electrocuteDuration,attack,hands,average,baseTime,addedTime,time,rate,dps,increased,multiplier,more,dualSpeed,dualDamage,withBoth,noShock,noFreeze,triggered:part.triggered,
-    conversionText,ignored:links.ignored,speed,speedMore,melee,panelRate,stunInc,stunMore,rarity,canIgnite,noAilments,reason:null}
+    conversionText,igniteMods:links.igniteMods,igniteSeconds:burn.seconds,ammo,ignored:links.ignored,speed,speedMore,melee,panelRate,stunInc,stunMore,rarity,canIgnite,noAilments,reason:null}
 }

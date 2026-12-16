@@ -192,6 +192,7 @@ export function supplies(p:Profile,c:Conditions){
 export function cooldownRecovery(g:Link,p:Profile){
   let speed=mod(p,'冷却回复速度%')+qualityStat(g,'base_cooldown_speed_+%'),more=1
   if(skills.get(g.id)?.types.includes('Warcry'))speed+=mod(p,'战吼冷却回复速度%')
+  if(skills.get(g.id)?.types.includes('Grenade'))speed+=mod(p,'榴弹冷却回复速度%')
   if(skills.get(g.id)?.types.includes('Spell'))speed+=mod(p,'法术冷却回复速度%')
   if(skills.get(g.id)?.tags.includes('陷阱'))speed+=mod(p,'陷阱冷却回复速度%')
   for(const s of socketed(g)){

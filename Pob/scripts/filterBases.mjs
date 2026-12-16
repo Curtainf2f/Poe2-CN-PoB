@@ -42,7 +42,7 @@ function weaponPanel(block){
   }
   const {CritChanceBase:criticalChance,AttackRateBase:attacksPerSecond}=values
   assert(Object.keys(damage).length&&criticalChance>=0&&attacksPerSecond>0,line)
-  return {damage,criticalChance,attacksPerSecond}
+  return {damage,criticalChance,attacksPerSecond,reload:values.ReloadTimeBase}
 }
 function equipmentPanel(block){
   const armour=block.match(/\barmour = \{([^}]+)\}/)?.[1]??''

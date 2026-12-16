@@ -202,7 +202,9 @@ def build():
             item["parent"] = n["multipleChoiceParent"]
         if n.get("grantedPassivePoints"):
             item["grants"] = n["grantedPassivePoints"]
-        if n.get("isFree"):
+        if item["en"].startswith("Weapon Mastery: ") and item.get("branch") == "Duelist1":
+            item["parent"] = 50042
+        elif n.get("isFree"):
             item["specialCost"] = True
         output[k] = item
     for k, item in output.items():

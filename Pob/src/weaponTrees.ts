@@ -19,8 +19,10 @@ export function splitTrees(plan:Trees){
   return {route:project(1),route2:project(2)}
 }
 
+export function weaponMastery(id:number){return node(id).parent===50042}
+function sharedAsc(id:number){return node(id).branch&&!weaponMastery(id)}
 function ascendancy(r:Route){
-  return r.ids.filter(id=>node(id).branch).sort((a,b)=>a-b).map(id=>[id,r.choices[id],r.jewels[id]])
+  return r.ids.filter(sharedAsc).sort((a,b)=>a-b).map(id=>[id,r.choices[id],r.jewels[id]])
 }
 export function checkTrees(first:Route,second:Route){
   if(first.role!==second.role||first.asc!==second.asc||first.budget!==second.budget||
@@ -35,14 +37,15 @@ export function editTree(plan:Trees,mode:1|2,next:Route){
   if(!plan.route2)return {route:next}
   if(Object.keys(next.weapons).length)throw Error('独立天赋树不需要额外的分组标记')
   const other=treeFor(plan,mode===1?2:1)
-  const ordinary=other.role===next.role?other.ids.filter(id=>!node(id).branch):[]
-  const branch=next.ids.filter(id=>node(id).branch)
+  const local=other.role===next.role?other.ids.filter(id=>!node(id).branch||
+    (weaponMastery(id)&&next.ids.includes(50042))):[]
+  const branch=next.ids.filter(sharedAsc)
   function merge<T>(a:Record<number,T>,b:Record<number,T>){
-    return Object.fromEntries([...ordinary.filter(id=>id in a).map(id=>[id,a[id]]),
+    return Object.fromEntries([...local.filter(id=>id in a).map(id=>[id,a[id]]),
       ...branch.filter(id=>id in b).map(id=>[id,b[id]])])
   }
   const synced=other.role===next.role&&other.asc===next.asc&&other.budget===next.budget&&
     JSON.stringify(ascendancy(other))===JSON.stringify(ascendancy(next))?other:
-    readRoute({...next,ids:[...ordinary,...branch],choices:merge(other.choices,next.choices),jewels:merge(other.jewels,next.jewels)})
+    readRoute({...next,ids:[...local,...branch],choices:merge(other.choices,next.choices),jewels:merge(other.jewels,next.jewels)})
   return mode===1?{route:next,route2:synced}:{route:synced,route2:next}
 }

@@ -91,7 +91,10 @@ export function addRoll(base:Item,text:string,amount=1){
     item.damage={...base.damage,物理:item.physicalDamage}
   }else if(weapon&&id==='attack_speed_increased'&&base.attacksPerSecond){
     const existing=base.mods.flatMap(m=>m.stats).reduce((n,s)=>n+(s.statId===speedId?s.value??0:0),0)
-    item.attacksPerSecond=base.attacksPerSecond*(1+amount/(100+existing))
+    const speed=1+amount/(100+existing)
+    item.attacksPerSecond=base.attacksPerSecond*speed
+    const reload=parseFloat(base.panel.装填时间)
+    if(reload>0)item.panel={...base.panel,装填时间:String(reload/speed)}
     item.mods=[...base.mods,{type:'explicit',header:'',name:null,tier:null,tags:[],stats}]
   }else if(weapon&&id==='critical_chance_increased'&&base.criticalChance){
     item.criticalChance=base.criticalChance*(1+amount/100)

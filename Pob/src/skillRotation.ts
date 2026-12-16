@@ -1,23 +1,25 @@
-import {combat,effectiveLevel,minionAttack,partsOf,skillValue} from './mechanics.ts'
+import {combat,effectiveLevel,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import {areaRadius,skillArea} from './output.ts'
-import {hitChance,previewHit} from './damage.ts'
+import {hitChance,previewHit,rollMean} from './damage.ts'
 import {createShades,repeatFinal,nonFinalSpeed} from './shades.ts'
 import {round} from './character.ts'
 import type {Link} from './gems.ts'
-import {clamp,duration,enemy,equipped,factor,ids,mod,usage,warcry,type Conditions,type Profile} from './battleRules.ts'
+import {clamp,duration,enemy,equipped,factor,ids,mod,row,usage,warcry,type Conditions,type Profile} from './battleRules.ts'
+import {fragments,oil,shotWindow} from './crossbow.ts'
 
 type Hit=Extract<ReturnType<typeof previewHit>,{reason:null}>
 type Hand=Hit['hands'][number]
 export type Stream={
   g:Link,index:number,name:string,hit:Hit,hand:Hand,
   // Direct attempts per second against the focus target and the whole pack.
-  attempts:number,pack:number,parried:boolean
+  attempts:number,pack:number,parried:boolean,pellets?:number,heated?:boolean
+  oil?:{seconds:number,bonus:number,exposure:number}
 }
 const valid=(hit:ReturnType<typeof previewHit>):hit is Hit=>hit?.reason===null
 
 // Model one continuous skill rotation. The original panel remains a single-hit
 // reference. Only effects that actually connect are passed to the encounter.
-export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,perAction=false){
+export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,perAction=false,continuous=false){
   const blood=g.id===ids.blood,sand=g.id===ids.sand,charged=g.id===ids.charged,earth=g.id===ids.earth
   const cry=g.id===ids.cry,ready=c.stance!==0||(charged&&selection>0)
   const bespoke=blood||sand||charged||earth||cry
@@ -38,14 +40,21 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   const cycle=normals+finals
   const frequency=normals?cycle/(normals/normalRate+finals/hit.panelRate):hit.panelRate
   const summon=minionAttack(g.id)
-  const use=cry?warcry(g,p,c).use:usage(g,p,c,summon?0:frequency)
+  const use=cry?warcry(g,p,c).use:usage(g,p,c,summon?0:hit.ammo?.rate??frequency)
+  // Keep equipment comparisons continuous so one extra shot at a window
+  // boundary cannot dominate a small change in attack or reload speed.
+  const shots=hit.ammo&&!perAction&&!continuous?shotWindow(hit.ammo,c.seconds,row(p,'魔力上限'),use.cost,use.regen,c.manaLimited):undefined
+  if(shots){
+    use.rate=shots.times.length/c.seconds
+    use.manaLeft=shots.mana
+  }
   // A combo pays the cost and advances its own clock once per action.
   const rate=perAction?1:use.rate
   let diskTicks=0,diskGap=0
   const streams:Stream[]=[]
   const details:{label:string,value:string}[]=[]
   const detail=(label:string,v:number|string,unit='')=>details.push({label,value:(typeof v==='number'?round(v):v)+unit})
-  function emit(skill:Link,i:number,perSecond:number,all:number,parried=false,side?:number){
+  function emit(skill:Link,i:number,perSecond:number,all:number,parried=false,side?:number,pellets?:number){
     if(all<=0)return
     const h=skill===g&&i===index?hit:previewHit(skill,p,i,ready&&skill===g)
     if(!valid(h))return
@@ -54,9 +63,15 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
     // With no secondary targets, excess eruptions cannot hit anything.
     const pack=c.targets===1?perSecond:Math.max(perSecond,all)
     for(const hand of hands)streams.push({g:skill,index:i,name,hit:h,hand,attempts:perSecond/hands.length,
-      pack:pack/hands.length,parried})
+      pack:pack/hands.length,parried,pellets})
   }
   const parried=c.parry&&hit.attack&&!cry
+  if(hit.ammo){
+    detail('箭匣容量 / 装填时间',hit.ammo.capacity+' 发 / '+round(hit.ammo.reload)+' 秒')
+    detail('含装填的持续射速',hit.ammo.rate,' 发/秒')
+    if(hit.ammo.estimated)detail('缺少装填面板和基底','暂按基础 0.8 秒')
+    if(shots)detail('观察期射击 / 装填',shots.times.length+' 发 / '+shots.reloads+' 次')
+  }
   const initialHitChance=hit.hands.reduce((s,h)=>s+(h.accuracy?hitChance(h.accuracy.rating,c.distance,target.evasion,h.accuracy)/100:1),0)/hit.hands.length
   const range=skillArea(g,p,index,hit.level,ready)
   // Summon attacks run in parallel with player actions, including when
@@ -97,7 +112,10 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
     detail('每次额外连锁尝试',bounces)
   }else if(!cry){
     const extra=dual?val(index,'display_hits_X_additional_times_while_dual_wielding'):0
-    let hits=c[`hits:${g.id}`]??1
+    const count=fragments(g,partsOf(g.id)[index].set,hit.level)
+    const pellets=count?clamp(c[`hits:${g.id}`]??count,1,count):undefined
+    let hits=pellets?1:c[`hits:${g.id}`]??1
+    if(pellets)detail('主目标融合碎片 / 每发碎片',pellets+' / '+count)
     if(g.id==='EtherealKnivesPlayer'){
       const count=Math.floor(val(index,'base_number_of_projectiles')*
         (dual?factor(val(index,'active_skill_projectile_count_+%_final_while_dual_wielding')):1))
@@ -105,7 +123,21 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
       detail('投射物数量 / 主目标覆盖',count+' / '+hits)
     }
     const strikes=((hit.withBoth?2:1)+extra)*hits
-    emit(g,index,rate*strikes,rate*strikes*c.targets,parried)
+    emit(g,index,rate*strikes,rate*strikes*c.targets,parried,undefined,pellets)
+    if(g.id===oil&&streams.length){
+      const ground=previewHit(g,p,0,false,'oilGround')
+      const set=mechanics[g.id].sets[1]
+      const get=(key:string)=>skillValue(g,set,hit.level,key)
+      const fire=valid(ground)&&ground.hands[0].ranges.find(r=>r.element==='火焰')
+      const bonus=fire?rollMean(fire)*get('skill_main_hand_total_attack_fire_damage_permyriad_to_add_as_unscalable_damage_to_oil_ground_ignite')/10000:0
+      const seconds=get('base_secondary_skill_effect_duration')/1000*duration(p)
+      const exposure=(get('skill_base_oil_exposure_-_to_total_elemental_resistance')+mod(p,'额外曝露%'))*
+        factor(mod(p,'曝露效果%'))*factor(target.exposureMore)
+      streams[0].oil={seconds,bonus,exposure}
+      detail('黏油持续时间',seconds,' 秒')
+      detail('油面引燃后附加基础秒伤',bonus)
+      if(!perAction)detail('外部点火','单技能不假定其他技能已点燃目标')
+    }
     if(dual)detail('每次动作打击段数',strikes)
     if(assault&&rate>0){
       // Weight the last cycle like continuous primary DPS to avoid speed breakpoints.
@@ -206,5 +238,5 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   if(p.recentKillDamage)detail('近期击杀伤害提高',c.recent?p.recentKillDamage:0,'%')
   if(area!==1)detail('效果范围提高',(area-1)*100,'%')
 
-  return {hit,target,use,rate,streams,details,detail,intimidation,sand,cry,diskTicks,diskGap,range}
+  return {hit,target,use,rate,streams,details,detail,intimidation,sand,cry,diskTicks,diskGap,range,shots}
 }

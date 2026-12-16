@@ -73,14 +73,14 @@ function Value({label,v,unit=''}:{label:string,v:number|string,unit?:string}){
   return <div className="breakdownRow"><span>{label}</span><strong>{typeof v==='string'?v:
     Number.isFinite(v)?round(v)+unit:'—'}</strong></div>
 }
-export function NumberField({k,title,min,max,step=1}:{k:keyof Conditions,title:string,min:number,max:number,step?:number}){
+export function NumberField({k,title,min,max,step=1,initial}:{k:keyof Conditions,title:string,min:number,max:number,step?:number,initial?:number}){
   const {c,change}=useContext(Scenario)
   const [draft,edit]=useState<string>()
   const range=conditionRanges[k]
   if(range)[min,max]=range
   const normalize=(v:number)=>range?normalizeNumber(k,v):clamp(step===1?Math.round(v):v,min,max)
-  const fallback=defaults[k]??(k.startsWith('hits:')?1:0)
-  return <label>{title}<input aria-label={title} type="number" step={step} min={min} max={max} value={draft??Number(c[k]??fallback)}
+  const fallback=initial??defaults[k]??(k.startsWith('hits:')?1:0)
+  return <label>{title}<input aria-label={title} type="number" step={step} min={min} max={max} value={draft??clamp(Number(c[k]??fallback),min,max)}
     onChange={e=>{
       edit(e.target.value)
       const v=e.target.valueAsNumber
@@ -216,8 +216,8 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <Value label="单次命中平均感电几率" v={pct(selected.shockChance)}/>
         <Value label="感电强度 / 持续时间" v={selected.shockEffect?round(selected.shockEffect)+'% / '+round(selected.shockSeconds)+' 秒':'—'}/>
         <Value label="感电覆盖率" v={pct(selected.shock)}/>
-        <Value label="累计易燃强度" v={pct(selected.flammable)}/>
-        <Value label="可点燃击中的点燃几率" v={pct(selected.igniteChance)}/>
+        <Value label={selected.ammo?'观察期最高累计易燃强度':'累计易燃强度'} v={pct(selected.flammable)}/>
+        <Value label={selected.ammo?'期间平均点燃几率':'可点燃击中的点燃几率'} v={pct(selected.igniteChance)}/>
         {selected.bleed>0&&<Value label="流血持续时间" v={selected.bleedSeconds} unit=" 秒"/>}
         <small>按平均击中和连续输出时的覆盖率近似。易燃可叠加，点燃和流血分别按生效的最强一层估算。首次晕眩忽略积蓄衰减。</small>
       </details>

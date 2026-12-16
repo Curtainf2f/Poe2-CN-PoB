@@ -60,6 +60,32 @@ test('构建后的本机页面自动同步浏览器中的权重、战斗条件�
   assert.equal(c.source.name,'双持连招测试')
 })
 
+test('旧托盘只接受标量权重时从同一草稿恢复词缀权重',async t=>{
+  const {context,raw,path}=fixture(t)
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{
+    url:'http://127.0.0.1:18742/',runScripts:'outside-only',pretendToBeVisual:true})
+  t.after(()=>w.close())
+  w.localStorage.setItem(storageKey,raw)
+  w.localStorage.setItem('pob.cn.rating.2',JSON.stringify({dps:81,affixWeights:{maximum_life:175}}))
+  const posts=[]
+  w.fetch=async(url,options)=>{
+    const data=JSON.parse(options.body)
+    posts.push(data)
+    if(data.weights.affixWeights)return {ok:false,status:400}
+    syncSnapshot(data,path)
+    return {ok:true,status:200}
+  }
+  w.eval(w.document.querySelector('script').textContent)
+  for(let i=0;i<100&&posts.length<2;i++)await new Promise(resolve=>setTimeout(resolve,50))
+  assert.equal(posts.length,2)
+  assert.equal(posts[1].library,posts[0].library)
+  assert.equal(posts[1].weights.affixWeights,undefined)
+  const c=run(context)
+  assert.equal(c.origin,'snapshot')
+  assert.equal(c.weights.affixWeights.maximum_life,175)
+  assert.equal(c.weights.dps,81)
+})
+
 test('同源同步当前草稿、评分、目标与连招，试算不写盘',async t=>{
   const {path,context,simulate,snapshot,disk,raw,file}=fixture(t)
   assert.equal(run(context).origin,'disk')

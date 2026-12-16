@@ -1,0 +1,139 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {parseItem} from '../src/parser.ts'
+import {character} from '../src/character.ts'
+import {link,skills,emptyLoadout} from '../src/gems.ts'
+import {emptyRoute} from '../src/passives.ts'
+import {battle,armourAndAilments,mitigatedPhysical} from '../src/battle.ts'
+import {defaults} from '../src/battleRules.ts'
+import {skillRotation} from '../src/skillRotation.ts'
+import {defaultCombo,makeStep} from '../src/comboSteps.ts'
+import {simulateCombo} from '../src/combo.ts'
+import {ignites} from '../src/ignite.ts'
+import {incendiary,rapid,oil} from '../src/crossbow.ts'
+
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' ≠ '+b)
+const settings={...defaults,distance:2,seconds:15,rounds:12,evasion:0,armour:500,threshold:1000}
+function setup({mods=[],nodes=[],reload=true,crit=0,lightning=false}={}){
+  const main=parseItem(['物品类别: 战弩','稀有度: 稀有','样本','合金战弩','--------','物理伤害: 33-86',
+    '火焰伤害: 11-24',...lightning?['闪电伤害: 1-9']:[],'暴击率: '+crit+'%','每秒攻击次数: 1.65',
+    ...reload?['装填时间: 0.70']:[],'--------','{ 传奇属性 }',...mods].join('\n'))
+  const groups=[incendiary,oil,rapid].map(id=>({...link(skills.get(id)),level:10}))
+  const [shot,grenade,fast]=groups
+  const plan={name:'地炼',gear:{主手:0},route:{...emptyRoute(),ids:nodes},skills:{...emptyLoadout(),level:43,groups}}
+  const p=character({active:0,items:[main],plans:[plan]})
+  const fire=(c={},g=shot)=>battle(g,p,{...settings,...c})
+  const combo=(steps,c={},timing='rounds')=>simulateCombo(p,{...settings,...c},
+    {enabled:true,steps:steps.map(([g,repeat=1])=>({...makeStep(groups,g),repeat}))},timing)
+  return {p,shot,grenade,fast,fire,combo,groups}
+}
+
+test('燃烧射击按融合后的一次击中计算护甲、易燃、点燃强度和时长，保留单碎片面板',()=>{
+  const {p,shot,fire}=setup()
+  shot.supports=['SupportElementalArmamentPlayerTwo','SupportIgnitePlayer','SupportDeadlyIgnitesPlayerTwo']
+  p.skillStats.set('点燃加速%',32).set('伤害型异常持续时间%',15).set('点燃强度%',24).set('易燃强度%',165)
+  const r=skillRotation(shot,p,settings,0,true)
+  assert.equal(r.streams.length,1)
+  const s=r.streams[0]
+  assert.equal(s.attempts,1)
+  assert.equal(s.pellets,10)
+  const mean=el=>{const v=s.hand.ranges.find(r=>r.element===el);return (v.min+v.max)/2}
+  const h=armourAndAilments(s,p,settings,r.target,0)
+  near(h.byType.get('物理').dealt,mitigatedPhysical(mean('物理')*10,500))
+  near(h.flammable,mean('火焰')*10/1000*0.2*4*1.3*2.65)
+  near(h.ignite,mean('火焰')*10*0.2*1.24*1.75*3*1.52)
+  near(h.igniteSeconds,5*1.15*4/(3*1.52))
+  const half=fire({['hits:'+shot.id]:5}).base
+  assert.equal(half.hit.average,r.hit.average)
+  near(half.ammo.igniteSeconds,5*1.15*2.5/(3*1.52))
+  assert.equal(fire({['hits:'+shot.id]:42}).base.ammo.pellets,10)
+  shot.quality=20
+  near(fire().base.ammo.igniteSeconds,5*(1.15+1.5)*4/(3*1.52))
+  shot.supports=['SupportElementalFocusPlayer']
+  assert.equal(fire().ignite,0)
+})
+
+test('满匣起手，射击与装填分开计时、消耗射击魔力，空匣后再装填',()=>{
+  const {p,shot,fire,combo}=setup({lightning:true,crit:5})
+  const r=fire()
+  near(r.base.hit.time,0.606)
+  near(r.base.use.requested,1/1.306)
+  assert.equal(r.base.use.cost,16)
+  assert.equal(r.base.ammo.shots,12)
+  assert.equal(r.base.ammo.reloads,11)
+  near(r.base.attempts,12/15)
+  const replay=combo([[shot]],{},'window')
+  near(replay.dps,r.total)
+  near(replay.ignite,r.ignite)
+  near(replay.igniteUptime,r.base.ammo.igniteUptime)
+  assert.equal(replay.rows[0].reloads,11)
+  // The window ends 28 ms into the next reload. It costs time but grants no bolt.
+  near(replay.rows[0].reloadSeconds,11*0.7+0.028)
+  assert.match(replay.unfinished,/装填/)
+  assert.equal(fire({seconds:0.5}).total,0)
+  assert.equal(fire({seconds:1.91}).base.ammo.shots,1)
+  assert.equal(fire({seconds:1.912}).base.ammo.shots,2)
+  near(combo([[shot]],{},'cycles').seconds,12*1.306)
+  near(battle(shot,p,settings,0,true).base.use.rate,1/1.306)
+})
+
+test('装填速度叠加攻速，双管、额外弩箭、战弩基底与专精各自生效',()=>{
+  const {shot,p,fire}=setup({mods:['装填速度提高 40%','额外装填一支弩箭'],nodes:[64119,49122]})
+  p.skillStats.set('攻击速度%',20)
+  near(fire().base.ammo.reload,0.7/2)
+  near(fire().base.ammo.igniteSeconds,5*4/3*1.2)
+  shot.supports=['SupportDoubleBarrelPlayerTwo']
+  assert.equal(fire().base.ammo.capacity,3)
+  near(fire().base.ammo.reload,0.7/2/0.8)
+  const b=setup({reload:false})
+  b.shot.supports=['SupportNimbleReloadPlayer']
+  near(b.fire().base.ammo.reload,0.7/1.6)
+  assert.equal(b.fire().base.ammo.estimated,false)
+})
+
+test('切换弹药后才会被动装填，快速射击的射速倍率不影响装填，每 5 发强化一次点燃',()=>{
+  const {shot,fast,fire,combo}=setup()
+  const rapidFire=fire({},fast)
+  assert.equal(rapidFire.base.ammo.capacity,100)
+  assert.equal(rapidFire.base.use.cost,4)
+  near(rapidFire.base.ammo.reload,0.7)
+  assert.ok(fire({seconds:60,manaLimited:true},fast).base.ammo.shots<fire({seconds:60},fast).base.ammo.shots)
+  const short=combo([[shot],[fast,5],[shot,2]],{rounds:1})
+  assert.equal(short.rows[2].heated,1)
+  assert.equal(short.rows[2].reloads,2)
+  const long=combo([[shot],[fast,8],[shot]],{rounds:1})
+  assert.equal(long.rows[2].reloads,0)
+  assert.equal(long.rows[2].heated,1)
+})
+
+test('易燃独立到期，包含本次击中，弱点燃只在强点燃结束后生效',()=>{
+  const f=ignites()
+  const h={flammable:0.5,igniteSeconds:3,igniteNormal:100,igniteCritical:200,crit:0,critical:2,criticalMean:1,accuracy:1}
+  near(f.strike(0,0,h),0.5)
+  near(f.strike(1,1,{...h,igniteNormal:40}),1)
+  const totals=[0,0]
+  near(f.tick(1,5,1,(i,d)=>{totals[i]+=d}),3)
+  near(totals[0],100)
+  near(totals[1],80)
+  near(f.flammability(8),0.5)
+  near(f.flammability(9),0)
+})
+
+test('地炼连招只计一次油面附加，曝露不与常驻来源叠加，禁止点燃时不凭空起火',()=>{
+  const {p,groups,grenade,shot,combo}=setup()
+  const preset=defaultCombo(groups)
+  assert.deepEqual(preset.steps.map(s=>s.skill.id),[oil,incendiary])
+  const play=c=>combo([[grenade],[shot]],c)
+  const base=play({})
+  assert.equal(base.rows[0].reloads,0)
+  assert.equal(base.rows[1].reloads,11)
+  assert.ok(base.ignite>base.oilDps&&base.oilDps>0)
+  near(base.ignite*base.seconds,base.rows.reduce((n,r)=>n+r.igniteDamage,0))
+  near(base.damage,base.rows.reduce((n,r)=>n+r.damage,0))
+  assert.ok(play({disableAutoExposure:true}).ignite<base.ignite)
+  near(play({exposeFire:true}).ignite,base.ignite)
+  assert.ok(play({['hits:'+shot.id]:3}).dps<base.dps)
+  p.skillStats.set('无法点燃',1)
+  assert.equal(play({}).ignite,0)
+  assert.equal(play({}).oilDps,0)
+})

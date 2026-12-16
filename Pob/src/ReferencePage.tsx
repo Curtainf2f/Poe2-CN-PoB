@@ -7,7 +7,7 @@ import {bases,blank,mods,pool,tierOf,type Base,type Draft} from './craft'
 import {describe} from './catalogRules'
 import {treeFor} from './weaponTrees'
 import {inBranch,kinds,node,profession,resolve,type Passive} from './passives'
-import {conflict,emptyLoadout,link,skills,supports,type Loadout,type Skill,type Support} from './gems'
+import {conflict,emptyLoadout,link,skillRequirements,skills,supports,type Loadout,type Skill,type Support} from './gems'
 import type {Plan} from './plans'
 import {GemIcon,Source,note,weapon} from './SkillPlanner'
 import {allowedTables,branches,catalogue,categories,colors,compatible,craftTier,effects,fresh,keyOf,names,
@@ -223,7 +223,7 @@ function ActiveDetails({s,actions,control}:{s:Skill,actions:Actions,control:Leve
         {Array.from({length:21-s.tier},(_,i)=><option key={i}>{s.tier+i}</option>)}</select></label>
       <button className="primary" onClick={()=>actions.equipGem({...loadout,groups:[...loadout.groups,{...link(s),level}]},loadout.groups.length)}>添加到当前方案</button>
     </div>
-    <Fact name="使用需求">角色等级 {s.req[at]||1}{hit?' · 智慧 '+hit[2]:''}{s.weapon?' · '+weapon(s):''}</Fact>
+    <Fact name="使用需求">角色等级 {s.req[at]||1}{skillRequirements(s,level).map(r=>' · '+r.name+' '+r.value)}{s.weapon?' · '+weapon(s):''}</Fact>
     {s.mana&&<Fact name="基础消耗">{s.mana[at]} 魔力</Fact>}
     {s.types.includes('HasReservation')&&<Fact name="精魂保留">{s.spirit?.[at]??'取决于嵌入的技能'}{s.types.includes('MultipleReservation')?' / 个':''}</Fact>}
     {s.efficiency>0&&<Fact name="品质效果">每 1% 品质提高 {s.efficiency}% 保留效率</Fact>}

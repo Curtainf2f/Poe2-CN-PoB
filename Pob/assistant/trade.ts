@@ -132,7 +132,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     if(n===0)effects.add(effect)
     else if(n!==1)multipliers[effect]=n
   }
-  const {rules,skipSpeed,skip}=tradePolicy(part,goal,opts,{effects,excluded:excludedEffects,multipliers})
+  const {rules,skipSpeed,skip,ignoredEffects}=tradePolicy(part,goal,opts,{effects,excluded:excludedEffects,multipliers})
   const exclude=excludedStats(part,rules)
   const filters:Filters={category,status:args.status??'securable',currency:unit.id,level,
     price:args.price===undefined?1:args.price??undefined,base:args.base,floors:args.floors,...exclude.length&&{exclude}}
@@ -150,7 +150,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
   if(legacy?.blocked)throw Error(legacy.blocked)
   const selected=ranked(legacy?.rows??[],goal,new Set([...skip,...exclude]),multipliers)
   const field=legacy&&suggestPanel(part,base,original,{start,slot,opts})
-  const search=legacy&&makeSearch({filters,rows:selected,field,base,worn:original,attack,ignoreSpeed:attack&&skipSpeed,
+  const search=legacy&&makeSearch({filters,ignoredEffects,rows:selected,field,base,worn:original,attack,ignoreSpeed:attack&&skipSpeed,
     reference:field&&!base?.panel[field]?choices.find(b=>b.panel[field]):base})
   if(search)search.alternatives=fields
   const {source,skill:active,combo:rotation,conditions,target,issues,notes}=summary
@@ -203,7 +203,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
       ...itemInfo(l.item),price:l.price,source:l.source,gain,dps,cycle,preference,panel:itemPanel(l.item),marketDps:l.marketDps,
       ...rules.effects.size>0&&{actualDps,actualGain:actualRating?.[goal]},
       mods:args.raw?undefined:l.item.mods.flatMap(m=>m.stats.map(s=>s.raw)),
-      rating:r&&{score:r.score,speedAdjustment:r.speedAdjustment,dps:r.dps,output:r.output,defence:r.defence,travel:r.travel,verdict:r.verdict,missing:r.missing,lethal:r.lethal.map(x=>x.type)},
+      rating:r&&{score:r.score,speedAdjustment:r.speedAdjustment,affixAdjustment:r.affixAdjustment,dps:r.dps,output:r.output,defence:r.defence,travel:r.travel,verdict:r.verdict,missing:r.missing,lethal:r.lethal.map(x=>x.type)},
       gaps,resists,notes,unmatched:l.item.unmatched,raw:args.raw?l.item.raw:undefined
     })),note:'仅比较已读取的非传奇挂牌。按当前品质逐件独立试穿，数值为模型估算。请核对未计入效果、挂牌与库存。'}
 })

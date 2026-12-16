@@ -43,7 +43,7 @@ try {
             [IO.Compression.ZipFileExtensions]::ExtractToFile($dist.GetEntry("$nodeDist/$file"), "$runtime\$file")
         }
     } finally { $dist.Dispose() }
-    Copy-Item -LiteralPath "$pob\server.mjs","$pob\wegame.mjs","$pob\market.mjs" -Destination $runtime
+    Copy-Item -LiteralPath "$pob\server.mjs","$pob\wegame.mjs","$pob\market.mjs","$pob\marketSession.mjs" -Destination $runtime
     Copy-Item -LiteralPath "$pob\assistant\snapshot.ts" -Destination "$runtime\assistant"
     $modules = @(
         'affixes','assessment','battle','battleRules','campaign','character','combo','comboHits','comboSteps',

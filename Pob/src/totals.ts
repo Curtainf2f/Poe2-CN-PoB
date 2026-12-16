@@ -23,7 +23,7 @@ export function display(key:Key,value:number){
   return (value>0?'+':'') + Number(value.toFixed(6)) + (percent?'%':'')
 }
 
-const modifiers:Record<string,string>={
+export const modifiers:Record<string,string>={
   'mod:攻击技能的效果区域提高#%':'攻击范围效果%','mod:法术技能的效果区域提高#%':'法术范围效果%',
   'mod:蓄势状态下使用的技能效果区域提高#%':'就绪范围效果%',
   parry_duration:'被招架减益额外持续（秒）',critical_chance_increased:'暴击率%',critical_chance_flat:'基础暴击率%',critical_bonus:'额外暴击伤害加成%',

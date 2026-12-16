@@ -87,6 +87,12 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
   return {more,speed,speedMore,critMore,bonus,noCrit,damage,gain,ignored,stunMore,penetration}
 }
 
+export function daggerPairIssue(weapon:string,hands:Profile['hands']){
+  if(!weapon.includes('Dagger & Parrying Shield'))return
+  if(hands.main?.category!=='匕首'||!(hands.parryingShield||hands.off?.category==='匕首'))
+    return '需要匕首和招架盾（轻盾）或双持匕首。'
+}
+
 export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal'|'ambush'|'impale'='normal'){
   if(g.weaponSet&&g.weaponSet!==p.loadout.mode)p=skillProfile(g,p)
   const skill=skills.get(g.id)!,info=mechanics[g.id],level=effectiveLevel(g,p.skillStats)
@@ -105,6 +111,8 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const weapons=attack?[main,...off?[off]:[]]:[]
   if(attack){
     if(skill.weapon==='Armoured Shield')return fail('盾牌攻击需要盾牌专属伤害规则。')
+    const pairIssue=daggerPairIssue(skill.weapon,p.hands)
+    if(pairIssue)return fail(pairIssue)
     const allowed=skill.weapon.split(', ')
     if(!main||!weaponTypes[main.category])return fail('需要先装备符合技能要求的主手武器。')
     if(skill.weapon&&weapons.some(w=>!allowed.includes(weaponTypes[w.category])&&!allowed.includes('Any Martial Weapon')&&
@@ -192,9 +200,11 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
       const scale=multiplier*factor(inc)*more*links.damage[element]*factor(value('active_skill_'+damageIds[element]+'_damage_+%_final'))
       // Convert physical damage once. "Gain as extra" uses the same unmodified pool
       // for each element so the result is independent of support order.
-      const gainAll=links.gain[element]+value('non_skill_base_all_damage_%_to_gain_as_'+damageIds[element])+stat('全部额外'+element)+
+      const gainAll=links.gain[element]+value('non_skill_base_all_damage_%_to_gain_as_'+damageIds[element])+
+        value('active_skill_base_all_damage_%_to_gain_as_'+damageIds[element])+stat('全部额外'+element)+
         (readied&&element==='物理'?stat('就绪额外物理'):0)
-      const gainPhys=stat('物理额外'+element),gainCold=stat('冰霜额外'+element)
+      const gainPhys=stat('物理额外'+element)+value('active_skill_base_physical_damage_%_to_gain_as_'+damageIds[element])
+      const gainCold=stat('冰霜额外'+element)
       const endpoint=(k:'min'|'max')=>(basis[i][k]+basis[0][k]*(element==='物理'?-converted:conversion[element])+
         (all[k]*gainAll+basis[0][k]*gainPhys+basis[elements.indexOf('冰霜')][k]*gainCold)/100)*scale
       const display=(n:number)=>attack?Math.round(n):n
@@ -230,6 +240,6 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const rate=time==null||averageOnly?null:panelRate
   const dps=rate==null?null:attack?round(average*rate*(withBoth?2:1)):average*rate
   const conversionText=elements.filter(e=>conversion[e]).map(e=>round(conversion[e]*100)+'% 物理转'+e)
-  return {level,canElectrocute,electrocuteDuration,attack,hands,average,baseTime,addedTime,time,rate,dps,increased,multiplier,more,dualDamage,withBoth,noShock,triggered:part.triggered,
+  return {level,canElectrocute,electrocuteDuration,attack,hands,average,baseTime,addedTime,time,rate,dps,increased,multiplier,more,dualSpeed,dualDamage,withBoth,noShock,triggered:part.triggered,
     conversionText,ignored:links.ignored,speed,speedMore,melee,panelRate,stunInc,stunMore,rarity,canIgnite,noAilments,reason:null}
 }

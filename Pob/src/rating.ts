@@ -8,11 +8,12 @@ import {slots,targets,tryEquip,type Gear,type Item,type Slot} from './equipment.
 import {at,combat,effectiveLevel,mechanics} from './mechanics.ts'
 import {parseItem} from './parser.ts'
 import {outputGain,percent,weighted} from './output.ts'
+import {corrections,readAffixWeights} from './affixWeights.ts'
 import {hasEffect,speedId,trialItem} from './tradeScoring.ts'
 export {percent,weighted}
 
 export const ratingDefaults={
-  dps:50,area:50,defence:35,travel:15,oneShot:40,walk:100,dash:0,blink:0,attackSpeedAffix:100,
+  dps:50,area:50,defence:35,travel:15,oneShot:40,walk:100,dash:0,blink:0,attackSpeedAffix:100,affixWeights:{} as Record<string,number>,
   hit:0,element:'全部' as Element|'全部',avoid:true,attackSkill:''
 }
 export type Preferences=typeof ratingDefaults
@@ -20,6 +21,7 @@ export function preferences(source:unknown){
   const opts={...ratingDefaults}
   if(!source||typeof source!=='object')return opts
   const raw=source as Record<string,unknown>
+  opts.affixWeights=readAffixWeights(raw.affixWeights)
   const speed=raw.attackSpeedAffix
   if(typeof speed==='number'&&Number.isInteger(speed)&&speed>=0&&speed<=200)opts.attackSpeedAffix=speed
   for(const k of ['dps','area','defence','travel','oneShot','walk','dash','blink','hit'] as const){
@@ -144,22 +146,40 @@ type RatingInput={issues:Assessment['issues'],damage?:Pick<NonNullable<Assessmen
 // Only a gear change can change an affix. Keep the actual combat simulation,
 // including passive speed, for the displayed DPS and all eligibility checks.
 export function rateSwap(start:ReturnType<typeof baseline>,next:Gear,before:Measures,after:Measures,r:RatingInput,o:Preferences){
-  const weight=o.attackSpeedAffix??100
-  if(weight===100)return rate(before,after,r,o)
+  const weights=corrections(o)
+  if(!weights.length)return rate(before,after,r,o)
   const gear=start.before.gear
   const changed=new Set(slots.filter(s=>gear[s]!==next[s]).flatMap(s=>[gear[s],next[s]]))
-  const ids=[...changed].filter((id):id is number=>id!=null&&hasEffect(start.items[id],speedId))
-  if(!ids.length)return rate(before,after,r,o)
-  const items=start.items.slice()
-  const rules={effects:new Set([speedId])}
-  for(const id of ids)items[id]=trialItem(items[id],rules)
-  const base=baseline(items,start.plan,start.c,start.active?.g,start.active?.selected,start.before.loadout.mode,start.combo,start.timing)
-  const swap=assessSwap(base,next)
-  const neutral=rate(measures(base.before,gear,items,start.target.level,o),
-    measures(swap.after,next,items,start.target.level,o),swap,o)
-  return rate(before,after,r,o,neutral.score)
+  const ids=[...changed].filter((id):id is number=>id!=null)
+  // Remove equal weights together, lowest first. Each interaction is counted
+  // once, and ignored effects are absent from every later comparison.
+  const groups=new Map<number,string[]>()
+  for(const [effect,n] of weights.sort((a,b)=>a[1]-b[1])){
+    if(ids.some(id=>hasEffect(start.items[id],effect)))groups.set(n,[...groups.get(n)??[],effect])
+  }
+  if(!groups.size)return rate(before,after,r,o)
+  return rate(before,after,r,o,standard=>{
+    let previous=standard,weightedGain=0,speedAdjustment=0
+    const effects=new Set<string>()
+    for(const [n,group] of groups){
+      for(const effect of group)effects.add(effect)
+      const items=start.items.slice()
+      for(const id of ids)if([...effects].some(effect=>hasEffect(items[id],effect)))
+        items[id]=trialItem(items[id],{effects})
+      const base=baseline(items,start.plan,start.c,start.active?.g,start.active?.selected,start.before.loadout.mode,start.combo,start.timing)
+      const swap=assessSwap(base,next)
+      const neutral=rate(measures(base.before,gear,items,start.target.level,o),
+        measures(swap.after,next,items,start.target.level,o),swap,o).score
+      if(neutral==null)break
+      const gain=previous-neutral
+      weightedGain+=gain*n/100
+      if(group.length===1&&group[0]===speedId)speedAdjustment=gain*n/100-gain
+      previous=neutral
+    }
+    return {score:previous+weightedGain,speedAdjustment}
+  })
 }
-export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences,withoutSpeed?:number|null){
+export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences,adjust?:(score:number)=>{score:number,speedAdjustment:number}){
   const a=before.survival,b=after.survival
   const mean=percent(a.mean,b.mean),limit=percent(a.weakest.limit,b.weakest.limit)
   const defence=weighted([[mean,100-o.oneShot],[limit,o.oneShot]])
@@ -173,9 +193,8 @@ export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences,
   const area=r.damage?.area.percent??null
   const output=outputGain(dps,area,o.area)
   const standard=weighted([[output,o.dps],[defence,o.defence],[travel,o.travel]])
-  const score=standard==null||withoutSpeed==null||o.attackSpeedAffix==null||o.attackSpeedAffix===100?
-    standard:withoutSpeed+(standard-withoutSpeed)*o.attackSpeedAffix/100
-  const speedAdjustment=standard!=null&&score!=null?score-standard:0
+  const {score,speedAdjustment}=standard!=null&&adjust?adjust(standard):{score:standard,speedAdjustment:0}
+  const affixAdjustment=standard!=null&&score!=null?score-standard:0
   const lost=b.lines.filter((v,i)=>v.included&&v.limit<a.lines[i].limit-1e-6)
   const lethal=lost.filter(v=>v.limit<=b.hit&&a.lines.find(l=>l.type===v.type)!.limit>a.hit)
   const missing=(o.dps>0&&(output==null||dps==null&&o.area<100))||(o.travel>0&&(travel==null||dash==null&&o.dash>0||blink==null&&o.blink>0||walk==null&&o.walk>0))
@@ -183,5 +202,5 @@ export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences,
   const verdict=r.issues.length?'暂不可用':score==null||r.damage?.to===null?'资料不足':
     lethal.length?'有一击风险':missing?'部分评分':score< -0.005?'综合下降':tradeoff?'有取舍':
     score>0.005?'推荐换上':'基本持平'
-  return {output,dps,area,mean,limit,defence,walk,dash,blink,travel,score,speedAdjustment,verdict,missing,lost,lethal}
+  return {output,dps,area,mean,limit,defence,walk,dash,blink,travel,score,speedAdjustment,affixAdjustment,verdict,missing,lost,lethal}
 }

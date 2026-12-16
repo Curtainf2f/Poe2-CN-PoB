@@ -82,7 +82,12 @@ test('高度戒备、低血、满血与弱点分别计入，暴击伤害加成�
   plan.route.weapons={44914:2,61601:2}
   const other=character(l)
   assert.equal(other.conditional.some(e=>e.key==='highAlert'),false)
-  assert.equal(battle(g,other,{...defaults,highAlert:true}).total,battle(g,other).total)
+  // The talent is set-specific. The monster's blind immunity is not.
+  const unbuffed=battle(g,other).base,immune=battle(g,other,{...defaults,highAlert:true}).base
+  assert.equal(immune.hit.increased,unbuffed.hit.increased)
+  assert.equal(immune.hit.hands[0].criticalBonus,unbuffed.hit.hands[0].criticalBonus)
+  assert.ok(unbuffed.blind>0)
+  assert.equal(immune.blind,0)
   assert.equal(run().total,base.total)
 })
 

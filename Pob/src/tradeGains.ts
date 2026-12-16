@@ -1,5 +1,6 @@
 import catalog from '../data/trade.json' with {type:'json'}
 import bases from '../data/filterBases.json' with {type:'json'}
+import {affixWeight,corrections} from './affixWeights.ts'
 import {parseStat} from './affixes.ts'
 import {assessPlan,baseline,gearRequirements} from './assessment.ts'
 import {defaults,type Conditions} from './battleRules.ts'
@@ -23,21 +24,21 @@ export const marketStats=(part:string)=>catalog.stats.filter(s=>categories[part]
 export const excludedStats=(part:string,rules:TrialRules)=>marketStats(part)
   .filter(s=>rules.excluded?.has(effectOf(s.text))).map(s=>s.id)
 
-function withoutSpeed(rules?:TrialRules):TrialRules{
-  return rules?.effects.has(speedId)?rules:{...rules,effects:new Set([...(rules?.effects??[]),speedId])}
+function withoutIgnored(opts:Preferences,rules?:TrialRules){
+  const ignored=corrections(opts).filter(([,n])=>!n).map(([id])=>id)
+  return ignored.length?{...rules,effects:new Set([...(rules?.effects??[]),...ignored])}:rules
 }
 
-// rateSwap already removes speed's contribution from the composite score.
-// Other goals need the same symmetric trial as a manual affix reset.
 export function tradePolicy(part:string,goal:Goal,opts:Preferences,local:TrialRules,muted:string[]=[]){
-  const skipSpeed=local.effects.has(speedId)||opts.attackSpeedAffix===0
-  const rules=skipSpeed&&goal!=='score'?withoutSpeed(local):local
+  const adjusted=withoutIgnored(opts,local)!
+  const skipSpeed=[...adjusted.effects].some(id=>id===speedId||id.startsWith('added_')||id==='mod:物理伤害提高#%')
+  const rules=goal==='score'?local:adjusted
   // Adaptive probes may use sources absent from the displayed value table.
   const skip=marketStats(part).filter(s=>{
     const effect=effectOf(s.text)
-    return muted.includes(s.id)||rules.effects.has(effect)||skipSpeed&&effect===speedId
+    return muted.includes(s.id)||adjusted.effects.has(effect)
   }).map(s=>s.id)
-  return {rules,skipSpeed,skip}
+  return {rules,skipSpeed,skip,ignoredEffects:adjusted.effects}
 }
 const handTypes={
   单手近战:['单手剑','单手斧','单手锤','匕首','爪类','连枷','战矛'],
@@ -126,7 +127,7 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
   const {plan,equipped,worn,hand,current,part,category,same,base}=tradeTarget(library,slot,scenario)
   const opts=scenario.opts??preferences({...library.weights,attackSkill:plan.attackSkill})
   const c=scenario.c??library.conditions??defaults
-  const rules=opts.attackSpeedAffix===0?withoutSpeed(scenario.rules):scenario.rules
+  const rules=withoutIgnored(opts,scenario.rules)
   const reference=same&&worn?trialItem(worn,rules):undefined
   const shell:Item={...parseItem(''),name:'市集试算',category:part,defences:reference?.defences??{}}
   if(base?.weapon){
@@ -150,14 +151,15 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     const change=assessPlan({...start,items},start.plan)
     if(change.after.excluded.some(e=>e.slot===slot&&!(e.code==='weapon'&&effectOf(text)===speedId)))return
     const next=measures(change.after,gear,items,target.level,opts)
-    const {score,output,dps,defence,travel}=rate(original,next,change,opts,effectOf(text)===speedId?0:undefined)
-    return {score,output,dps,defence,travel}
+    const {score,output,dps,defence,travel}=rate(original,next,change,opts)
+    const weight=affixWeight(opts,effectOf(text))
+    return {score:score==null||weight===100?score:score*weight/100,output,dps,defence,travel}
   }
   // Timed attacks and rounded evade/hit chances have breakpoints. A single
   // point can miss them all, or get credit for an entire extra attack or %.
   function sample(text:string){
     const id=effectOf(text)
-    if(id===speedId&&opts.attackSpeedAffix===0)return {score:0,output:0,dps:0,defence:0,travel:0}
+    if(affixWeight(opts,id)===0)return {score:0,output:0,dps:0,defence:0,travel:0}
     const amounts=id==='evasion'||id==='accuracy'?[25,50,100,150]:
       id===speedId||id==='mod:闪避值提高#%'?[5,10,15,20]:undefined
     if(!amounts)return calculate(text)
@@ -188,7 +190,7 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
   if(category&&!blocked&&!scenario.extrasOnly&&Object.hasOwn(weaponTypes,part)&&shell.criticalChance&&
     !rows.some(r=>r.effect==='critical_chance_increased')){
     const text='暴击率提高 #%'
-    const result=calculate(text)
+    const result=sample(text)
     if(result)trialRows.push({id:'trial.critical_chance_increased',text,effect:effectOf(text),...result})
   }
   return {start,worn,category,rows,trialRows,gaps,resists,part,current,base,blocked,removedOffhand}

@@ -7,12 +7,14 @@ import {planTools} from '../assistant/plans.ts'
 import {hash,syncSnapshot} from '../assistant/snapshot.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
 import {JSDOM} from 'jsdom'
+import {emptyRoute} from '../src/passives.ts'
+import {parseItem} from '../src/parser.ts'
 import {defaults} from '../src/battleRules.ts'
 import {defaultCombo} from '../src/comboSteps.ts'
 import {app} from '../server.mjs'
 
 const run=(tool,args={})=>tool.run(tool.inputSchema.parse(args))
-function fixture(t){
+function fixture(t,extraInt=0){
   const tmp=fileURLToPath(new URL('../../.tmp/',import.meta.url))
   mkdirSync(tmp,{recursive:true})
   const root=mkdtempSync(join(tmp,'plans-'))
@@ -21,6 +23,10 @@ function fixture(t){
   mkdirSync(join(root,'saves'))
   const file='saves/测试.json',disk=join(root,file),path=join(root,'private/snapshot.json')
   const library=decode(readFileSync(new URL('../examples/双持测试.json',import.meta.url),'utf8'))
+  if(extraInt){
+    const ring=library.plans[0].gear.左戒
+    library.items[ring]=parseItem(library.items[ring].raw+'\n+'+extraInt+' 智慧')
+  }
   library.plans[0].wegame={id:'role',label:'测试'}
   const raw=encode(library)
   writeFileSync(disk,raw)
@@ -36,7 +42,7 @@ test('构建后的本机页面自动同步浏览器中的权重、战斗条件�
     url:'http://127.0.0.1:18742/',runScripts:'outside-only',pretendToBeVisual:true})
   t.after(()=>w.close())
   w.localStorage.setItem(storageKey,raw)
-  w.localStorage.setItem('pob.cn.rating.2',JSON.stringify({dps:81}))
+  w.localStorage.setItem('pob.cn.rating.2',JSON.stringify({dps:81,affixWeights:{maximum_life:175}}))
   w.localStorage.setItem('pob.cn.battle.1',JSON.stringify({seconds:27}))
   let sent
   w.fetch=async(url,options)=>{
@@ -50,6 +56,7 @@ test('构建后的本机页面自动同步浏览器中的权重、战斗条件�
   const c=run(context)
   assert.equal(c.conditions.seconds,27)
   assert.equal(c.weights.dps,81)
+  assert.equal(c.weights.affixWeights.maximum_life,175)
   assert.equal(c.source.name,'双持连招测试')
 })
 
@@ -116,7 +123,8 @@ test('重复技能保留实际选中组',t=>{
 })
 
 test('同步、试算和另存支持分开编辑第二棵树和限定技能，不覆盖旧存档的第一棵树',t=>{
-  const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t)
+  // Empty passive tree leaves 7 intelligence. Level 4 Arctic Armour needs 21.
+  const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t,14)
   syncSnapshot(snapshot,path)
   const trial={treeSet:2,route:{ids:[]},groups:[{skill:'浸血之刃',weaponSet:2}],after:{skill:1},level:50,spirit:100}
   const result=run(simulate,trial)
@@ -135,7 +143,8 @@ test('同步、试算和另存支持分开编辑第二棵树和限定技能，�
 })
 
 test('整套替换、保存验证与保留旧方案，拒绝过期、超限和错误路径',t=>{
-  const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t)
+  // Empty passive tree leaves 7 intelligence. Level 4 Arctic Armour needs 21.
+  const {path,context,simulate,save_plan,snapshot,disk,raw,file}=fixture(t,14)
   syncSnapshot(snapshot,path)
   const trial={route:{ids:[]},groups:[{skill:'浸血之刃',level:1,supports:['SupportLifeLeechPlayer']},
     {skill:'ArcticArmourPlayer',level:4}],after:{skill:1},level:50,spirit:100}
@@ -161,4 +170,25 @@ test('整套替换、保存验证与保留旧方案，拒绝过期、超限和�
   assert.equal(run(context,{file,plan:2}).points.budget,26)
   assert.throws(()=>run(save_plan,request))
   assert.equal(decode(readFileSync(disk,'utf8')).plans.length,2)
+})
+
+test('低属性角色不能取得高等级技能方案的保存校验值，双属性恰好满足时通过',t=>{
+  const {simulate,file,disk,raw}=fixture(t),l=decode(raw),plan=l.plans[l.active]
+  plan.route=emptyRoute('Shadow')
+  plan.skills.level=90
+  l.items[0]=parseItem('物品类别: 匕首\n稀有度: 普通\n幻影短剑\n--------\n物理伤害: 40-40\n暴击率: 15.00%\n每秒攻击次数: 2.00')
+  plan.gear={主手:0}
+  plan.skills.groups=[]
+  const args={file,groups:[{skill:'暗夜之刃',level:20}]}
+  writeFileSync(disk,encode(l))
+  const result=run(simulate,args)
+  assert.equal(result.validation,null)
+  assert.match(result.blocked,/敏捷 86/)
+  assert.match(result.blocked,/智慧 86/)
+  assert.equal(result.after.attributeGaps.敏捷,75)
+  plan.gear.项链=l.items.push(parseItem('物品类别: 项链\n稀有度: 稀有\n测试项链\n项链\n--------\n+75 敏捷\n+75 智慧'))-1
+  writeFileSync(disk,encode(l))
+  const valid=run(simulate,args)
+  assert.deepEqual(valid.after.issues,[])
+  assert.ok(valid.validation)
 })

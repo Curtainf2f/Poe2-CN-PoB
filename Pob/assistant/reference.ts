@@ -5,7 +5,7 @@ import {at,gemLines,mechanics,partsOf,statLines} from '../src/mechanics.ts'
 import {specialVersion} from '../src/affixes.ts'
 import {equipmentVersion,runeEffects} from '../src/equipmentLibrary.ts'
 import {treeVersion} from '../src/passives.ts'
-import {emptyLoadout,supports} from '../src/gems.ts'
+import {emptyLoadout,skillRequirements,supports} from '../src/gems.ts'
 import {name,page,paging,tool} from './common.ts'
 
 export const snapshots={reference:version,special:specialVersion,equipment:equipmentVersion,tree:treeVersion,gems:emptyLoadout().version}
@@ -48,9 +48,11 @@ function gemInfo(e:Extract<Entry,{kind:'skill'|'support'}>,args:{level?:number,r
   if(g.support&&args.level)throw Error('辅助宝石不支持指定等级')
   if(!g.support&&level<g.tier)throw Error('该宝石最低等级为 '+g.tier)
   const i=level-1
+  const requirements=g.support?[]:skillRequirements(g,level)
   const detail=g.support?{values:supportValues[g.id],family:g.family,costPercent:g.cost,reservePercent:g.reserve,
     extraSpirit:g.extra,excludes:[...supports.values()].filter(s=>s!==g&&s.family.some(f=>g.family.includes(f))).map(s=>s.name)}:
-    {level,requiredLevel:g.req[i]||1,weapon:g.weapon,requiredInt:g.hits?.[level-g.tier]?.[2],
+    {level,requiredLevel:g.req[i]||1,weapon:g.weapon,requiredInt:requirements.find(r=>r.name==='智慧')?.value,
+      requiredAttributes:Object.fromEntries(requirements.map(r=>[r.name,r.value])),
       mana:g.mana?.[i],spirit:g.spirit?.[i],crit:g.crit?.[i],cooldown:at(mechanics[g.id].cooldown,level),
       parts:partsOf(g.id).map(p=>({name:p.name,attackPercent:p.attack?Math.round(at(p.attack,level)*100):undefined}))}
   const filter=args.related?.toLowerCase()??''

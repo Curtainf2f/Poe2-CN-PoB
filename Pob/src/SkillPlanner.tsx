@@ -2,13 +2,13 @@ import {NumberBox} from './NumberBox'
 import {useContext,useState} from 'react'
 import {NumberField,Scenario} from './BattlePanel'
 import {resolveStep} from './comboSteps'
-import {skillProfile,withPassives} from './battleRules'
+import {row,skillProfile,withPassives} from './battleRules'
 import {weaponLabel,weaponSlots} from './equipment'
 import {compareDamage,damagePreview} from './assessment'
 import {SkillConditions} from './SkillConditions'
 import {areaChange,areaText,outputGain,percent} from './output'
 import {useRating} from './GlobalRating'
-import {canReserve,conflict,detach,isMulti,link,reservation,skills,socketed,supports,
+import {canReserve,conflict,detach,isMulti,link,reservation,skillRequirements,skills,socketed,supports,
   type Skill,type Support,type Link,type Loadout} from './gems'
 import {character,displayMovement,round} from './character'
 import {HitCard} from './SkillData'
@@ -27,7 +27,7 @@ const weaponNames:Record<string,string>={
   'One Hand Mace':'单手锤','Two Hand Mace':'双手锤','One Hand Sword':'单手剑','Two Hand Sword':'双手剑',
   'Armoured Shield':'护甲盾牌','Any Shield':'盾牌','Any Melee Martial Weapon':'近战武器','Any Martial Weapon':'武术武器',
   'Dual Swords':'双持剑','Unarmed':'空手','Any Melee Martial Weapon or Unarmed':'近战武器或空手',
-  'Dagger & Parrying Shield':'匕首和格挡盾','Dual Daggers':'双持匕首'
+  'Dagger & Parrying Shield':'匕首和招架盾（轻盾）','Dual Daggers':'双持匕首'
 }
 export function weapon(g:Skill){return g.weapon.split(', ').map(t=>weaponNames[t]??t).join(' / ')}
 export function GemIcon({gem}:{gem:Gem}){return <span aria-hidden className={'gemIcon c'+gem.color+(gem.support?' hollow':'')}/>}
@@ -87,7 +87,7 @@ function Finder({current,addSkill,connect,pick,toggle}:{current?:Link,addSkill:(
 }
 function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,connect:()=>void}){
   const profile=skillProfile(g,origin,useContext(Scenario).c)
-  const s=skills.get(g.id)!,r=reservation(g),level=g.level-1,req=s.req[level],int=s.hits?.[g.level-s.tier][2]
+  const s=skills.get(g.id)!,r=reservation(g),level=g.level-1,req=s.req[level]
   return <section className="skillEditor">
     <nav><GemIcon gem={s}/><h2>{s.name}</h2><label><input type="checkbox" checked={g.enabled}
       onChange={e=>set({...g,enabled:e.target.checked})}/>启用</label><button className="loss" onClick={remove}>移除技能</button></nav>
@@ -103,7 +103,8 @@ function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,se
         <NumberBox label="品质 %" max={20} value={g.quality} change={quality=>set({...g,quality})}/>
         {isMulti(s)&&<NumberBox label="数量" min={1} max={99} value={g.count} change={count=>set({...g,count})}/>}</div>
       <small><span className={req>profile.loadout.level?'loss':''}>需求等级 {req||1}</span>
-        {int!=null&&<span className={int>profile.rows[2].value?'loss':''}> · 智慧 {int}</span>}
+        {skillRequirements(s,g.level).map(({name,value})=><span key={name}
+          className={value>row(profile,name)?'loss':''}> · {name} {value}</span>)}
         {s.mana&&' · 宝石原始魔力消耗 '+s.mana[level]}{!!s.crit&&' · 基础暴击率 '+s.crit[level]+'%'}</small>
       {g.quality>0&&!s.efficiency&&<small>已按当前品质计算支持的效果。其余属性见下方计算说明。</small>}
     </div>
@@ -314,6 +315,6 @@ export function SkillPlanner({library,update,panel,initialGroup=0}:Props){
         if(g&&!conflict(g,s)) edit({...g,supports:[...g.supports,s.id]})
       }}/>
     </div>}
-    <footer>数据参考社区 PoB 1.0 和 PoE2DB，国服版本待核对。角色与天赋在「天赋树」中设置。精魂总量可按游戏面板手填，武器组同时切换主副手和分组天赋。辅助按类型和同组冲突初筛，未检查实际孔数、全部武器限制、属性需求或特殊触发。</footer>
+    <footer>数据参考社区 PoB 1.0 和 PoE2DB，国服版本待核对。角色与天赋在「天赋树」中设置。精魂总量可按游戏面板手填，武器组同时切换主副手和分组天赋。辅助按类型和同组冲突初筛，未检查实际孔数、全部武器限制、特殊需求减免或特殊触发。</footer>
   </div>
 }

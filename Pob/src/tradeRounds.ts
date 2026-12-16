@@ -57,7 +57,7 @@ export function searchRounds(search:Search,mode:SearchMode){
       rounds.push({name:'单次伤害',sort:'sum',query:search.hit,note:'按点伤和物理伤害词缀加权，不按市集 DPS 排序。'})
       rounds.push({name:'附加词缀',sort:'sum',query:search.extras,note:'单独补搜技能等级、暴击伤害等有收益的词缀。'})
     }
-    if(weighted)rounds.push({name:'综合词缀',sort:'sum',query:weighted,note:'按全部已选词缀加权，忽略攻速。市集面板 DPS 仍含攻速。'})
+    if(weighted)rounds.push({name:'综合词缀',sort:'sum',query:weighted,note:'按已选词缀加权，市集面板 DPS 仍含被忽略的属性。'})
   }else if(field){
     const panels=new Set<PanelField>([field])
     if(mode==='deep')for(const key of search.alternatives??(attack?['pdps','edps'] as const:[]))panels.add(key)

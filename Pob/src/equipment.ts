@@ -52,7 +52,7 @@ for(const name of ['塔盾','圆盾','轻盾','纹章盾','法器','箭袋'])byC
 export function weapons(items:Item[],gear:Gear){
   const main=items[gear.主手!],off=items[gear.副手!]
   const dual=dualTypes.includes(main?.category)&&dualTypes.includes(off?.category)
-  return {main,off:dual?off:undefined,dual,shield:!!off&&['塔盾','圆盾','轻盾','纹章盾','盾牌'].includes(off.category),
+  return {main,off:dual?off:undefined,dual,parryingShield:off?.category==='轻盾',shield:!!off&&['塔盾','圆盾','轻盾','纹章盾','盾牌'].includes(off.category),
     oneHand:dualTypes.includes(main?.category)||main?.category==='战矛',
     twoHand:twoHanded.includes(main?.category)&&!['弓','弓类','战弩','长杖'].includes(main?.category)}
 }

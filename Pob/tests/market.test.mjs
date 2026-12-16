@@ -1,7 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {readFileSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,readFileSync,rmSync,existsSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {marketSession} from '../marketSession.mjs'
 import {JSDOM} from 'jsdom'
 import {app} from '../server.mjs'
 import {createMarket,marketItem} from '../market.mjs'
@@ -19,6 +21,33 @@ const filters={category:'weapon.dagger',level:60,status:'securable',price:1,curr
 const weights=[{id:'explicit.stat_9187492',weight:100}]
 const query=tradeQuery(filters,weights)
 const command={action:'search',query,league,limit:30,sort:'sum'}
+test('Windows 加密保存市集会话，重启恢复，更换、401 和断开清除',{skip:process.platform!=='win32'},async t=>{
+  const root=join(import.meta.dirname,'../../.tmp')
+  mkdirSync(root,{recursive:true})
+  const folder=mkdtempSync(join(root,'market-'))
+  t.after(()=>rmSync(folder,{recursive:true,force:true}))
+  const file=join(folder,'market-session.dpapi')
+  const status={action:'status'}
+  const signal=new AbortController().signal
+  const restart=()=>createMarket(async(url,options)=>{
+    assert.equal(options.headers.Cookie,'POESESSID='+session+'2')
+    return new Response(null,{status:401})
+  },0,marketSession(folder))
+  assert.equal((await restart()(connect))[0],200)
+  assert.equal(readFileSync(file).includes(session),false)
+  const market=restart()
+  assert.deepEqual(await market(status),[200,{connected:true,verified:false}])
+  assert.equal((await market({...connect,session:session+'2'}))[0],200)
+  assert.equal((await restart()(command,signal))[0],401)
+  assert.equal(existsSync(file),false)
+  writeFileSync(file,'damaged')
+  const fresh=restart()
+  assert.equal((await fresh(status))[1].connected,false)
+  assert.equal((await fresh(connect))[0],200)
+  assert.equal((await fresh({action:'disconnect'}))[0],200)
+  assert.equal(existsSync(file),false)
+  assert.equal((await restart()(status))[1].connected,false)
+})
 const prop=(name,value)=>({name,values:[[value,0]]})
 const row=(name='示例 剖刀')=>({
   listing:{account:{name:'private'},whisper:'private',token:'private',price:{amount:1,currency:'exalted'}},
@@ -411,6 +440,10 @@ test('本机版一次连接即可自动查询、排名和断开，凭据不进�
   await wait(()=>el('.ratingDialog[open]'))
   const weight=()=>el('[aria-label="攻速词条权重"]')
   assert.equal(weight().value,'100')
+  const life=()=>el('[aria-label="+# 生命上限权重"]')
+  life().closest('tr').querySelectorAll('button')[4].click()
+  await wait(()=>life().value==='200')
+  assert.equal(weight().value,'100')
   btn('忽略').click()
   await wait(()=>weight().value==='0')
   btn('应用设置').click()
@@ -418,6 +451,9 @@ test('本机版一次连接即可自动查询、排名和断开，凭据不进�
   assert.equal(JSON.parse(w.localStorage.getItem('pob.cn.rating.2')).attackSpeedAffix,0)
   btn('评分权重').click()
   await wait(()=>weight()?.value==='0')
+  assert.equal(life().value,'200')
+  btn('全部还原 100%').click()
+  await wait(()=>weight().value==='100'&&life().value==='100')
   btn('恢复默认').click()
   await wait(()=>weight().value==='100')
   btn('取消').click()

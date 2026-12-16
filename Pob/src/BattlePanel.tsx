@@ -3,7 +3,7 @@ import {defaultCombo,readCombo,type Combo} from './comboSteps'
 import {captureFocus,restoreFocus,type Focus} from './encounter'
 import type {Plan} from './plans'
 import {battle} from './battle'
-import {clamp,defaults,enemy,equipped,ids,row,skillProfile,type Conditions,type Profile} from './battleRules'
+import {clamp,conditionRanges,normalizeNumber,defaults,enemy,equipped,ids,row,skillProfile,type Conditions,type Profile} from './battleRules'
 import {monsterKey,monsterSettings} from './monster'
 import {areaText} from './output'
 import {round} from './character'
@@ -65,7 +65,9 @@ function Value({label,v,unit=''}:{label:string,v:number|string,unit?:string}){
 export function NumberField({k,title,min,max,step=1}:{k:keyof Conditions,title:string,min:number,max:number,step?:number}){
   const {c,change}=useContext(Scenario)
   const [draft,edit]=useState<string>()
-  const normalize=(v:number)=>clamp(step===1?Math.round(v):v,min,max)
+  const range=conditionRanges[k]
+  if(range)[min,max]=range
+  const normalize=(v:number)=>range?normalizeNumber(k,v):clamp(step===1?Math.round(v):v,min,max)
   const fallback=defaults[k]??(k.startsWith('hits:')?1:0)
   return <label>{title}<input aria-label={title} type="number" step={step} min={min} max={max} value={draft??Number(c[k]??fallback)}
     onChange={e=>{
@@ -181,6 +183,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <Value label="主目标直击秒伤" v={selected.direct}/>
         <Value label="点燃持续秒伤" v={selected.ignite}/>
         <Value label="流血持续秒伤" v={selected.bleed}/>
+        {selected.poison>0&&<Value label="中毒持续秒伤" v={selected.poison}/>}
         <Value label="全部目标直击秒伤" v={selected.packDirect}/>
         {selected.details.map(d=><Value key={d.label} label={d.label} v={d.value}/>)}
         <small>主目标包含在群体直击中。按目标在范围内、指定重叠次数与姿态可持续维持估算。触发资源按需求列出。</small>

@@ -4,7 +4,7 @@ import {hitChance} from './damage.ts'
 import {elements,type Element} from './affixes.ts'
 import {hitResistance,timeToKill} from './monster.ts'
 import type {Link} from './gems.ts'
-import {buffed,clamp,defaults,enemy,equipped,factor,flagStats,ids,mod,skillProfile,type Conditions,type Profile} from './battleRules.ts'
+import {buffed,clamp,defaults,enemy,equipped,factor,flagStats,ids,mod,skillProfile,viperStrike,type Conditions,type Profile} from './battleRules.ts'
 
 type Target=ReturnType<typeof enemy>
 type Exposure={element:'火焰'|'冰霜'|'闪电',uptime:number,exposed:number}
@@ -75,9 +75,12 @@ export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Ta
   const bleed=set.flags.includes('attacks_inflict_bleeding_on_hit')?
     physical*combat.bleedPercentPerMinute/6000*factor(val('active_skill_bleeding_effect_+%_final'))*
       factor(mod(p,'流血强度%')+damageMagnitude)*(c.moving?combat.movingBleed:1):0
+  // Shared per-hit poison, before monster mitigation. Poison ignores hit penetration.
+  const poison=g.id===viperStrike&&set.flags.includes('global_poison_on_hit')?
+    (physical+(byType.get('混沌')?.raw??0))*0.2*factor(val('active_skill_poison_effect_+%_final'))*factor(damageMagnitude):0
   const parryBonus=parried?factor(combat.parryMore):1
   const packHits=landed+Math.max(0,stream.pack-stream.attempts)*(unblinded*(1-blind)+blinded*blind)
-  return {electrocute,electrocuteSeconds,name:stream.name,hand:hand.name,accuracy,attempts:stream.attempts,landed,packHits,byType,parryBonus,
+  return {poison,poisonSeconds:4*factor(damageDuration),electrocute,electrocuteSeconds,name:stream.name,hand:hand.name,accuracy,attempts:stream.attempts,landed,packHits,byType,parryBonus,
     stun:stun*parryBonus,physicalStun:physicalStun*parryBonus,freeze,shock,shockEffect,flammable,ignite,bleed,blind:val('global_chance_to_blind_on_hit_%')/100,
     bleedSeconds:combat.bleedSeconds*factor(damageDuration+mod(p,'流血持续时间%')),
     shockSeconds:combat.shockSeconds*factor(mod(p,'异常状态持续时间%')),
@@ -151,6 +154,19 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
   const attempts=sum(s=>s.attempts),landed=sum(s=>s.landed),packHits=sum(s=>s.packHits)
   const ignite=strongest(lines.map(s=>({damage:s.ignite,uptime:coverage(igniteChance,s.landed*s.igniteSeconds)})))*amp*factor(-c.lessDamage)
   const bleed=strongest(lines.map(s=>({damage:s.bleed,uptime:clamp(s.landed*s.bleedSeconds)})))*amp*factor(-c.lessDamage)*factor(-c.extraPhysical)
+  // Continuous casting approximates the active stacks with the strongest
+  // expected applications over one poison duration, including repeated hits by one hand.
+  let poison=0
+  if(g.id===viperStrike){
+    let slots=p.hands.dual?2:1
+    for(const s of [...lines].sort((a,b)=>b.poison-a.poison)){
+      const count=Math.min(slots,s.landed*s.poisonSeconds)
+      poison+=count*s.poison
+      slots-=count
+      if(!slots)break
+    }
+    poison*=amp*factor(-c.lessDamage)*factor(-target.resist.混沌)
+  }
   const broken=c.broken?0.25:0
   const stun=sum(s=>(s.stun*amp+s.physicalStun*broken)*s.landed)
   const freeze=sum(s=>s.freeze*s.landed)*amp
@@ -173,7 +189,7 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
   })
   const direct=sources.reduce((n,s)=>n+s.direct,0)
   const packDirect=sources.reduce((n,s)=>n+s.pack,0)
-  const total=direct+ignite+bleed
+  const total=direct+ignite+bleed+poison
   const primed=sand&&c.primed&&landed>0
   if(sand){
     detail('致盲覆盖率',blind*100,'%')
@@ -200,12 +216,13 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
   }
   return {hit,target,use,details,range:prepared.range,breakdown,byType,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
     shockSeconds:lines[0]?.shockSeconds??combat.shockSeconds,bleedSeconds:lines[0]?.bleedSeconds??combat.bleedSeconds,
-    electrocuted,buildup,shock,shockEffect,shockChance:landed?sum(s=>s.landed*s.shock)/landed:0,flammable,igniteChance,ignite,bleed,
+    electrocuted,buildup,shock,shockEffect,shockChance:landed?sum(s=>s.landed*s.shock)/landed:0,flammable,igniteChance,ignite,bleed,poison,
     stun,freeze,primed,blind,life,lifeOnHit,lifeOnKill,packDirect,direct,total,
     firstStun:primed?1/landed:stun?1/stun:null}
 }
 
 export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
+  if(!Number.isFinite(c.seconds)||c.seconds<=0)throw Error('战斗时长必须大于 0 秒。')
   const start=p.loadout.mode
   p=skillProfile(g,p,c)
   const mode=p.loadout.mode
@@ -225,12 +242,12 @@ export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
   const gain=base&&phase?(phase.total-base.total)*uptime:0
   const byType=elements.map(element=>({element,raw:weighted(r=>r.byType.get(element)?.raw??0),
     direct:weighted(r=>r.byType.get(element)?.direct??0),pens:[...base?.byType.get(element)?.pens??[]]})).filter(r=>r.raw>0)
-  const bleed=weighted(r=>r.bleed),ignite=weighted(r=>r.ignite)
+  const bleed=weighted(r=>r.bleed),ignite=weighted(r=>r.ignite),poison=weighted(r=>r.poison)
   const chaos=byType.find(r=>r.element==='混沌')?.direct??0
-  const kill=base&&uptime>0?timeToKill(base.target.life,base.target.shield,total/uptime,bleed/uptime,chaos/uptime):null
+  const kill=base&&uptime>0?timeToKill(base.target.life,base.target.shield,total/uptime,(bleed+poison)/uptime,chaos/uptime):null
   const ttk=kill===null?null:kill+swapTime
   const attempts=weighted(r=>r.attempts)
   const exposures=base?.exposures.map(e=>({...e,uptime:weighted(r=>r.exposures.find(other=>other.element===e.element)?.uptime??0)}))??[]
-  return {base,boosted,flag,mode,swapTime,active,total,gain,available,byType,bleed,ignite,ttk,area:base?.range?.scale??null,
+  return {base,boosted,flag,mode,swapTime,active,total,gain,available,byType,bleed,ignite,poison,ttk,area:base?.range?.scale??null,
     exposures,accuracy:attempts?weighted(r=>r.landed)/attempts:0}
 }

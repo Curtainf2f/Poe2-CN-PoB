@@ -5,6 +5,7 @@ import {resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {fetchPlan,WeGameError} from './wegame.mjs'
 import {createMarket} from './market.mjs'
+import {marketSession} from './marketSession.mjs'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
@@ -116,7 +117,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const trayPort=process.argv.includes('--tray')&&process.argv.find(arg=>arg.startsWith('--port='))
   const port=dev?5173:trayPort?Number(trayPort.slice(7)):18742
   const vite=dev?await (await import('vite')).createServer({server:{middlewareMode:true}}):null
-  const server=app(fetchPlan,vite)
+  // Package self-checks use a temporary tray port and must stay isolated.
+  const store=trayPort&&port!==18742?undefined:marketSession()
+  const server=app(fetchPlan,vite,startWatcher,syncSnapshot,createMarket(fetch,2200,store))
   if(process.argv.includes('--tray')){
     // The launcher owns the write end. Also stop if it unexpectedly disappears.
     process.stdin.once('end',()=>{

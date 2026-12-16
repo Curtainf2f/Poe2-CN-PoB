@@ -1,12 +1,13 @@
 import {at,combat,effectiveLevel,mechanics,qualityStat,skillValue} from './mechanics.ts'
 import {canReserve,enabledIn,skills,socketed,type Link} from './gems.ts'
 import {type character,movementFromPenalties,round} from './character.ts'
-import {normalizePassiveOptions,passiveDefaults,passiveValue} from './passiveConditions.ts'
+import {blindImmune,normalizePassiveOptions,passiveCounters,passiveDefaults,passiveValue} from './passiveConditions.ts'
 import {passiveAdjustment,validAdjustment,type PassiveAdjustment} from './passives.ts'
 import {bossSettings,monsterDefaults,monsterPower,resolveMonster} from './monster.ts'
 
 type BaseProfile=ReturnType<typeof character>
 export type Profile=BaseProfile&{passiveState?:{base:BaseProfile,c:Conditions}}
+export const viperStrike='ViperStrikePlayer'
 export const ids={blood:'ChannelledBloodiedBladePlayer',earth:'EarthrendPlayer',charged:'ChargedSlashPlayer',
   sand:'ChannelledSandScourPlayer',cry:'IntimidatePlayer',banner:'WarBannerReservationPlayer',
   dash:'RendingDashPlayer',berserk:'BerserkPlayer'}
@@ -26,20 +27,29 @@ export function isSkillOption(key:string,v:unknown):key is SkillOption{
   return !rest.length&&skills.has(id)&&!Object.values(ids).includes(id)&&typeof v==='number'&&Number.isFinite(v)&&
     (kind==='hits'?v>=0.1&&v<=100:(kind==='more'||kind==='area')&&Number.isInteger(v)&&v>=-99&&v<=500)
 }
+export const conditionRanges:Record<string,number[]>={
+  ...Object.fromEntries(passiveCounters.map(k=>[k,[0,1000]])),
+  rounds:[1,300],seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
+  projectiles:[0,100],disks:[0,3],contact:[0,100],driver:[0,1000],banner:[0,2],glory:[0,100],
+  fireInterval:[0,300],extraMana:[0,10000],rage:[0,100],empowered:[0,100],dashInterval:[0,300]
+}
+export function normalizeNumber(key:string,value:number){
+  const [min,max]=conditionRanges[key]
+  const decimal=['driver','fireInterval','extraMana','dashInterval','swapSeconds'].includes(key)
+  return clamp(decimal?value:Math.round(value),min,max)
+}
 export function readConditions(source:unknown,monster:unknown=source):Conditions{
   const next={...defaults}
   if(source&&typeof source==='object'){
     for(const [key,value] of Object.entries(source)){
       if(isSkillOption(key,value)||validAdjustment(key,value))next[key]=Number(value)
       else if(Object.hasOwn(defaults,key)&&typeof value===typeof defaults[key as keyof Conditions]&&
-        (typeof value==='boolean'||Number.isFinite(value)))Object.assign(next,{[key]:value})
+        (typeof value==='boolean'||Number.isFinite(value))){
+        const normalized=typeof value==='number'&&conditionRanges[key]?normalizeNumber(key,value):value
+        Object.assign(next,{[key]:normalized})
+      }
     }
   }
-  next.rounds=clamp(Math.round(next.rounds),1,300)
-  next.rage=clamp(Math.round(next.rage),0,100)
-  next.empowered=clamp(Math.round(next.empowered),0,100)
-  next.swapSeconds=clamp(next.swapSeconds,0,10)
-  next.dashInterval=clamp(next.dashInterval,0,300)
   if(next.banner===1)next.simple=false
   return normalizePassiveOptions({...next,...bossSettings(monster)})
 }
@@ -59,14 +69,12 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   if(p.passiveState){
     const previous=p.passiveState.c
     if(previous===c||previous.grade===c.grade&&p.conditional.every(e=>
-      passiveValue(e,previous,p.conditional)===passiveValue(e,c,p.conditional)))return p
+      passiveValue(e,previous)===passiveValue(e,c)))return p
     p=p.passiveState.base
   }
-  const highAlert=c.highAlert&&p.conditional.some(e=>e.key==='highAlert')
-  const immune=highAlert&&c.grade===3
   const delta=new Map<string,number>()
   for(const e of p.conditional){
-    const value=passiveValue(e,c,p.conditional)
+    const value=passiveValue(e,c)
     if(!value)continue
     for(const key of e.stat.split('/')){
       const previous=delta.get(key)??0
@@ -75,8 +83,6 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   }
   if(!delta.size)return p
   const skillStats=new Map(p.skillStats)
-  if(immune)skillStats.set('免疫致盲',1)
-  if(!immune&&c.enemyBlinded&&p.conditional.some(e=>e.key==='enemyBlinded'))skillStats.set('手动致盲',1)
   for(const [stat,n] of delta){
     const key=stat+'%',base=mod(p,key)
     skillStats.set(key,stat.endsWith('总增')?(factor(base)*factor(n)-1)*100:base+n)
@@ -205,6 +211,8 @@ export function flagStats(g:Link,p:Profile,c:Conditions,hitsPerSecond:number){
 export function buffed(p:Profile,c:Conditions,aura?:ReturnType<typeof flagStats>){
   p=withPassives(p,c)
   const skillStats=new Map(p.skillStats)
+  if(blindImmune(c))skillStats.set('免疫致盲',1)
+  else if(c.enemyBlinded&&p.conditional.some(e=>e.key==='enemyBlinded'))skillStats.set('手动致盲',1)
   const add=(key:string,n:number)=>skillStats.set(key,(skillStats.get(key)??0)+n)
   const multiply=(key:string,n:number)=>skillStats.set(key,(factor(skillStats.get(key)??0)*factor(n)-1)*100)
   const rage=rageBonus(p,c)

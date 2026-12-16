@@ -1,7 +1,7 @@
 import {z} from 'zod'
 import {assessSwap,baseline} from '../src/assessment.ts'
-import {defaults,isSkillOption,rageBonus,skillProfile,type Conditions} from '../src/battleRules.ts'
-import {incompatible,normalizePassiveOptions,passiveCounters,passiveLabels,passiveValue} from '../src/passiveConditions.ts'
+import {conditionRanges as ranges,normalizeNumber,defaults,isSkillOption,rageBonus,skillProfile,type Conditions} from '../src/battleRules.ts'
+import {incompatible,normalizePassiveOptions,passiveLabels,passiveValue} from '../src/passiveConditions.ts'
 import {passiveAdjustment,validAdjustment} from '../src/passives.ts'
 import {defaultCombo,effects,makeStep,maxSteps,shroudConditions,usesShroud,type Combo} from '../src/comboSteps.ts'
 import {previewHit} from '../src/damage.ts'
@@ -17,12 +17,6 @@ import {snapshots} from './reference.ts'
 import {buildInput,groupInfo,listSaves,omissions,openSave,stats} from './saves.ts'
 
 const named=bosses.map(b=>({key:b.key,name:b.stage+' · '+bossName(b),level:b.level}))
-const ranges:Record<string,number[]>={
-  ...Object.fromEntries(passiveCounters.map(k=>[k,[0,1000]])),
-  rounds:[1,300],seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
-  projectiles:[0,100],disks:[0,3],contact:[0,100],driver:[0,1000],banner:[0,2],glory:[0,100],
-  fireInterval:[0,300],extraMana:[0,10000],rage:[0,100],empowered:[0,100],dashInterval:[0,300]
-}
 export const list=tool('列出磁盘 JSON 存档和方案编号、怪物预设、快照及可覆盖的战斗条件。不读取浏览器草稿。',{},()=>{
   const {model,grade,...conditions}=defaults
   return {saves:listSaves(),snapshots,targets:[levelBoss,...models,...named],conditions,ranges,ratingDefaults,passiveLabels,
@@ -51,13 +45,13 @@ export const scenario={
 type Options=z.infer<z.ZodObject<typeof scenario>>
 const every=z.int().min(1).max(20).optional()
 const comboStep=z.union([numberOrName,
-  z.strictObject({skill:numberOrName,mode:buildInput.mode,repeat:every,every,hold:z.boolean().optional(),frenzy:z.boolean().optional(),
+  z.strictObject({skill:numberOrName,mode:buildInput.mode,followCurrent:z.boolean().optional(),repeat:every,every,hold:z.boolean().optional(),frenzy:z.boolean().optional(),
     untilReady:numberOrName.optional(),resetOnKill:z.boolean().optional(),shadeHits:z.int().min(0).max(20).optional()}),
   z.strictObject({effect:z.enum(effects),amount:z.number().min(-99).max(1000).optional(),
     seconds:z.number().min(0.1).max(300),cast:z.number().min(0).max(10).optional(),every})])
 export const rotationScenario={...scenario,
   combo:z.union([z.literal(true),z.array(comboStep).min(1).max(maxSteps)]).optional()
-    .describe('true 使用默认连招，也可传有序技能组或步骤。技能限定组优先，其余步骤 mode 可固定武器组 1/2，否则跟随方案。conditions.swapSeconds 为每次换组耗时，默认 0。repeat 指定固定次数，untilReady 指定前面已使用的冷却技能组编号或名称，重复当前动作直到它可用。与 skill、part 互斥。')}
+    .describe('true 使用默认连招，也可传有序技能组或步骤。技能限定组优先，其余步骤 mode 可固定武器组 1/2，否则沿用当前组，followCurrent=false 回到起手组。conditions.swapSeconds 为每次换组耗时，默认 0。repeat 指定固定次数，untilReady 指定前面已使用的冷却技能组编号或名称，重复当前动作直到它可用。与 skill、part 互斥。')}
 type RotationOptions=z.infer<z.ZodObject<typeof rotationScenario>>
 export function conditions(args:Options,base:Conditions=defaults):Conditions{
   const changes=args.conditions??{}
@@ -70,10 +64,7 @@ export function conditions(args:Options,base:Conditions=defaults):Conditions{
       if(checked[k as keyof typeof checked]===v)continue
     }else if(typeof defaults[k as keyof Conditions]==='boolean'){
       if(typeof v==='boolean')continue
-    }else if(ranges[k]){
-      const [min,max]=ranges[k]
-      if(typeof v==='number'&&v>=min&&v<=max&&(Number.isInteger(v)||['driver','fireInterval','extraMana','dashInterval','swapSeconds'].includes(k)))continue
-    }
+    }else if(ranges[k]&&typeof v==='number'&&normalizeNumber(k,v)===v)continue
     throw Error('战斗条件 '+k+' 类型或范围不正确')
   }
   if(c.banner===1)c.simple=false
@@ -131,7 +122,7 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
   const cast=active?skillProfile(active.g,before,c):before
   const summary={source,...stats(cast),area:start.area,rageMore:rageBonus(cast,c),
     passiveConditions:cast.conditional.map(e=>({...e,label:passiveLabels[e.key],
-      ...(automatic&&shroudConditions.includes(e.key)?{byStep:true}:{applied:passiveValue(e,c,cast.conditional)})})),
+      ...(automatic&&shroudConditions.includes(e.key)?{byStep:true}:{applied:passiveValue(e,c)})})),
     manualPassives:cast.extra.flatMap(({id})=>{
       const key=passiveAdjustment(cast.route,id)
       return c[key]?[{id,key,more:c[key]}]:[]
@@ -161,7 +152,7 @@ export const battle=tool('估算单个技能或 combo 连招的主目标秒伤�
   const phase=sim.active===1&&sim.boosted?sim.boosted:sim.base!
   const {use}=phase
   return {...summary,panel:hit?.reason===null?{averageHit:hit.average,panelDps:hit.dps,rate:hit.rate,hands:hit.hands}:null,
-    rotation:{dps:sim.total,hitChancePercent:sim.accuracy*100,bleed:sim.bleed,ignite:sim.ignite,
+    rotation:{dps:sim.total,hitChancePercent:sim.accuracy*100,bleed:sim.bleed,ignite:sim.ignite,poison:sim.poison,
       byType:sim.byType,exposures:sim.exposures,timeToKill:sim.ttk,bannerPercent:sim.active*100},
     phase:{inAura:phase===sim.boosted,breakdown:Object.fromEntries(phase.breakdown),details:phase.details,
       mana:{cost:use.cost,demand:use.demand,regen:use.regen,depletionSeconds:use.depletion,left:use.manaLeft}},

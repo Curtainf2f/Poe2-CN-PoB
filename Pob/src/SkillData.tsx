@@ -89,11 +89,13 @@ function Parameters({g,index,level}:{g:Link,index:number,level:number}){
 }
 
 const handledQuality=new Set(['active_skill_bleeding_effect_+%_final','active_skill_hit_damage_stun_multiplier_+%_final',
+  'active_skill_base_all_damage_%_to_gain_as_chaos','active_skill_base_physical_damage_%_to_gain_as_cold',
   'shock_effect_+%','number_of_chains','base_reservation_efficiency_+%','base_skill_area_of_effect_+%',
   'base_cooldown_speed_+%','attack_speed_+%','active_skill_cast_speed_+%_final','dummy_stat_display_nothing'])
 function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof previewHit>}){
   const items:string[]=[]
   if(hit?.reason===null){
+    if(g.id==='DuplicityPlayer')items.push('双面诡诈需敌人即将击中才可反制，连续输出按每次都能触发估算。')
     if(hit.ignored.length)items.push('未完整计入的辅助　'+hit.ignored.join('、'))
     if(!hit.panelRate&&!['IntimidatePlayer','EarthrendPlayer','ChannelledBloodiedBladePlayer','ChannelledSandScourPlayer'].includes(g.id))
       items.push('该形态没有独立动作频率，未推断触发次数。')
@@ -202,7 +204,7 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
         {hit.attack&&<small>武器面板加装备点伤，技能倍率 {round(hit.multiplier*100)}%。{hit.conversionText.join('、')}</small>}
         <small>通用及适用类型伤害合计提高 {round(hit.increased)}%，共同伤害倍率 ×{round(hit.more)}。各元素的提高和总增另算。</small>
         {hit.attack&&<small>各类伤害上下限分别取整，合计后按各手暴击率计算期望。{hit.hands.map(h=>h.name+' '+decimal(h.average)).join('，')}。</small>}
-        {hit.hands.length>1&&<small>双持伤害修正 {hit.dualDamage}%，已含在共同倍率中。每次击中取双手平均。{hit.withBoth&&'一次动作两手各击中一次。'}</small>}
+        {hit.hands.length>1&&<small>双持攻速修正 {hit.dualSpeed}%，伤害修正 {hit.dualDamage}%，均已计入。{hit.withBoth?'两手各击中一次，合计为双手平均值 × 2。':'每次击中取双手平均。'}</small>}
         {hit.time!=null&&<small>{hit.hands.length>1?'双持平均攻击间隔':'基础动作时间'} {hit.baseTime.toFixed(4)} 秒{hit.addedTime>0&&'，加上额外攻击时间 '+decimal(hit.addedTime)+' 秒'}。速度提高 {round(hit.speed)}%，再乘 {round(hit.speedMore)}。</small>}
         {hit.attack&&hit.time!=null&&<small>每秒攻击次数先保留两位小数，再取倒数计算攻击时间。</small>}
         {hit.attack&&hit.dps!=null&&<small>每秒伤害 = {decimal(hit.average)} × {decimal(hit.rate!)}{hit.withBoth&&' × 2'} = {decimal(hit.dps)}</small>}

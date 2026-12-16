@@ -130,11 +130,7 @@ export function comboHits(p:Profile,c:Conditions,credit:(owner:number,damage:num
       if(h.flammable)apply(owner,'易燃',h.flammable*h.landed,combat.flammableSeconds)
       if(h.ignite)apply(owner,'点燃',h.ignite,h.igniteSeconds,ignite)
       if(h.bleed)apply(owner,'流血',h.bleed,h.bleedSeconds,proc(1))
-      if(g.id===dagger.viper){
-        const poison=(physical+(h.byType.get('混沌')?.raw??0))*0.2*factor(value('active_skill_poison_effect_+%_final'))*
-          factor(mod(profile,'异常状态强度%')+mod(profile,'伤害型异常强度%'))
-        apply(owner,'中毒',poison,4*factor(mod(profile,'异常状态持续时间%')+mod(profile,'伤害型异常持续时间%')),proc(1))
-      }
+      if(h.poison)apply(owner,'中毒',h.poison,h.poisonSeconds,proc(1))
       if(!c.disableAutoExposure&&stream.g.supports.length){
         for(const {element,exposed,seconds} of exposureStats(stream.g,profile,target)){
           const chance=element==='火焰'?ignite:element==='闪电'?shock:clamp(h.freeze*h.landed)

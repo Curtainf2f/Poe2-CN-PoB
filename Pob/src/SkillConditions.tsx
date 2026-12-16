@@ -6,7 +6,7 @@ import {round} from './character'
 import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
 import {partsOf} from './mechanics'
 import {passiveAdjustment,resolve} from './passives'
-import {automaticKey,normalizePassiveOptions,passiveLabels,passiveValue,type PassiveEffect,type PassiveKey} from './passiveConditions'
+import {automaticKey,blindImmune,normalizePassiveOptions,passiveLabels,passiveValue,type PassiveEffect,type PassiveKey} from './passiveConditions'
 import './conditions.css'
 
 function Switch({label,on,toggle}:{label:string,on:boolean,toggle:(v:boolean)=>void}){
@@ -81,6 +81,8 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
       </>}
       {id===ids.dash&&<>{field('dashInterval','冲刺间隔（秒）',0,300,0.1)}
         <small>填 0 按技能冷却，手填间隔不能短于冷却。未计入消耗失血和疾风刃的效果。</small></>}
+      {!combo.enabled&&id===dagger.assault&&<small>从零幽影开始，按完整攻击循环折算，末击触发所有存活幽影冲刺。双持时每次冲刺两手各击中一次。{c.ambush&&'当前每次都按伏击末击计算，交替潜行请用连招。'}</small>}
+      {!combo.enabled&&id===dagger.blade&&<small>{c.ambush?'伏击时两手各击中一次，双持伤害总降 35%。':'普通打击双持时攻击速度总增 30%。'}</small>}
       {custom&&<>
         {id===dagger.knives&&steps.length?<small>在连招编辑区设置每次命中主目标的匕首数。</small>:partsOf(id).length>0&&<>{field(`hits:${id}`,attack?'攻击命中段数倍率':'施法命中段数倍率',0.1,100,0.1)}
           <small>填 1 保留原有段数，填 2 按两倍段数估算。仅作用于可计算的技能形态。</small></>}
@@ -103,14 +105,19 @@ function PassiveControls({p}:{p:Profile}){
       groups.get(k)!.push(e)
     }
   }
+  if(groups.has('enemyBlinded')&&!groups.has('highAlert')&&c.grade===3)groups.set('highAlert',[])
   if(!groups.size&&!p.extra.length)return null
-  const active=(e:PassiveEffect)=>passiveValue(e,c,p.conditional)
-  const immune=c.grade===3&&c.highAlert&&groups.has('highAlert')
+  const active=(e:PassiveEffect)=>passiveValue(e,c)
+  const immune=!shroud&&blindImmune(c)
   return <div className="passiveConditions">
     <div className="monsterSub"><h4>天赋条件</h4><small>武器组 {p.loadout.mode} · {groups.size} 项</small></div>
-    {!!groups.size&&<small>仅列本组已点亮的相关天赋。{combo.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)&&'切换顶部武器组可查看另一组天赋。'}{shroud?'幽影连招按动作判断潜行、伏击及相关条件，其余开关按全程估算。':'按整个观察期满足条件估算，数值会随开关和层数更新。'}</small>}
+    {!!groups.size&&<small>仅列本组已点亮的相关天赋。{combo.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)&&'在「天赋树」切换武器组可查看另一组天赋。'}{shroud?'幽影连招按动作判断潜行、伏击及相关条件，其余开关按全程估算。':'按整个观察期满足条件估算，数值会随开关和层数更新。'}</small>}
     {[...groups].map(([key,effects])=>{
       const label=passiveLabels[key],on=effects.some(active)
+      if(!effects.length)return <div key={key} className="skillCondition" data-condition={key}>
+        {shroud?<small>高度戒备随幽影连招判断。</small>:
+          <Switch label={label} on={c.highAlert} toggle={highAlert=>change({...c,highAlert})}/>}
+      </div>
       const byStep=shroud&&shroudConditions.includes(key)
       const totals=new Map<string,number>()
       for(const e of effects){
@@ -135,6 +142,7 @@ function PassiveControls({p}:{p:Profile}){
         {!byStep&&key==='ambush'&&<small>假设每次攻击均从潜行发动并打破潜行。仅计攻击，法术不变。</small>}
         {!byStep&&key==='stealth'&&<small>只计算潜行期间的天赋加成。伏击和近期脱离潜行单独设置。</small>}
         {key==='highAlert'&&<small>进入潜行时，附近敌人获得 8 秒高度戒备。{!byStep&&'这里按全程覆盖估算。'}{immune?'传奇敌人此时免疫致盲。':''}</small>}
+        {key==='enemyBlinded'&&shroud&&c.grade===3&&<small>幽影触发高度戒备期间，传奇敌人免疫致盲，暂停相关增伤。</small>}
         {key==='enemyBlinded'&&immune&&<small className="loss">当前传奇敌人高度戒备，致盲无效。</small>}
       </div>
     })}

@@ -156,7 +156,6 @@ summary{margin-bottom:10px}
 .plans .line{gap:8px}
 .plans .push{margin-left:auto}
 .plans select,.plans input{font:inherit;background:#111820;color:#ecc889;border:1px solid #726049;border-radius:6px;padding:6px 10px;width:clamp(170px,21vw,360px);max-width:100%;color-scheme:dark}
-.plans select[aria-label="当前武器组"]{width:auto}
 .plans input[type=number]{width:5.5em;margin-left:8px}
 .plans button:disabled{opacity:.45}
 .plans small{display:block;margin-top:8px}

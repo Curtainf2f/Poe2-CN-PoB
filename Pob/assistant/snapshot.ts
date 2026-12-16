@@ -13,7 +13,8 @@ export const maxBytes=32*1024*1024
 const snapshot=z.strictObject({
   library:z.string(),file:z.string().nullable(),original:z.string().regex(/^[a-f0-9]{64}$/).nullable(),
   conditions:z.record(z.string(),z.union([z.boolean(),z.number(),z.string(),z.null()])),
-  weights:z.record(z.string(),z.union([z.boolean(),z.number(),z.string()])),
+  weights:z.object({affixWeights:z.record(z.string(),z.int().min(0).max(200)).optional()})
+    .catchall(z.union([z.boolean(),z.number(),z.string()])),
   skill:z.int().positive().nullable(),part:z.int().positive(),combo:z.object({enabled:z.boolean(),steps:z.array(z.unknown()).max(16)})
 })
 export function replaceFile(path:string,text:string,check:()=>void=()=>{},directory=dirname(path)){

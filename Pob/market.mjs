@@ -26,9 +26,10 @@ const querySchema=object({
     trade_filters:object({filters:object({price:object({option:z.string().refine(id=>currencies.has(id)),max:positive})})}).optional()
   })
 })
+const sessionValue=z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)
 const command=z.discriminatedUnion('action',[
   object({action:z.literal('status')}),
-  object({action:z.literal('connect'),session:z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)}),
+  object({action:z.literal('connect'),session:sessionValue}),
   object({action:z.literal('disconnect')}),
   object({action:z.literal('search'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
     query:querySchema,sort:z.enum([...panels,'sum','price']),limit:z.literal([10,30,100])}),
@@ -104,8 +105,9 @@ const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,1024}$/.test(id)
 
 // One local service owns one in-memory session and one outstanding result set.
 // The browser may continue that set, but cannot supply detail IDs or remote URLs.
-export function createMarket(request=fetch,interval=2200){
-  let session='',verified=false,pending,active,nextAt=0,blockedUntil=0
+export function createMarket(request=fetch,interval=2200,store){
+  const saved=sessionValue.safeParse(store?.load())
+  let session=saved.success?saved.data:'',verified=false,pending,active,nextAt=0,blockedUntil=0
   // Only a hideout token from this session's fetched listings can be used.
   // The regular whisper token would contact the seller and is never accepted.
   const destinations=new Map()
@@ -141,7 +143,11 @@ export function createMarket(request=fetch,interval=2200){
       body:payload&&JSON.stringify(payload)
     })
     signal.throwIfAborted()
-    if(response.status===401){clear();throw login()}
+    if(response.status===401){
+      clear()
+      try{store?.remove()}catch{throw new MarketError(401,'会话已失效，本机记录清除失败，请重新设置。')}
+      throw login()
+    }
     if(response.status===403)throw new MarketError(403,destination?
       '市集拒绝传送（403）。请确认游戏角色在线、网页与游戏登录同一账号，再重试或打开该轮市集。':
       '国服市集拒绝访问，请核对登录状态或稍后再试。')
@@ -198,6 +204,12 @@ export function createMarket(request=fetch,interval=2200){
     if(!parsed.success)return [400,{error:'请检查市集筛选条件或会话格式。'}]
     const input=parsed.data
     if(input.action==='connect'||input.action==='disconnect'){
+      try{
+        if(input.action==='connect')store?.save(input.session)
+        else store?.remove()
+      }catch{
+        return [500,{error:'无法保存或清除本机会话，请检查 Windows 加密服务和本地目录权限后重试。'}]
+      }
       clear()
       if(input.action==='connect')session=input.session
     }

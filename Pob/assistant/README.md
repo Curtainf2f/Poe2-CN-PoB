@@ -8,7 +8,7 @@
 
 ## 搜索国服市集
 
-使用源码版本机服务的默认地址 [127.0.0.1:18742](http://127.0.0.1:18742/#trade)。在网页点「POESESSID 设置」，按浮窗教程连接一次，可关闭网页并保持托盘运行。MCP 只调用状态、交易区、搜索和翻页，不能读取、设置或清除凭据。请勿向对话、命令或配置文件粘贴会话值。重启本机服务后需重新设置。
+使用源码版本机服务的默认地址 [127.0.0.1:18742](http://127.0.0.1:18742/#trade)。在网页点「POESESSID 设置」，按浮窗教程连接一次，可关闭网页并保持托盘运行。MCP 只调用状态、交易区、搜索和翻页，不能读取、设置或清除凭据。请勿向对话、命令或配置文件粘贴会话值。Windows 下重启服务后自动恢复加密保存的会话，过期或主动清除后需重新设置。
 
 ```powershell
 node Pob/pob.mjs trade '{"action":"status"}'
@@ -21,8 +21,9 @@ node Pob/pob.mjs trade '{"slot":"鞋子","minTravelGain":0,"noLethal":true,"limi
 ```
 
 - 先用 `pob_context` 核对同步时间和选择。搜索沿用同一草稿、技能形态或连招、武器组、目标、条件和全局权重。显式 `file` 读取磁盘。可以用 `skill` 和 `part` 或 `combo` 指定输出。`mode` 仍表示武器组。
-- 所有部位默认按综合提升 `goal:"score"` 排名，包括主、副手。`weights.attackSpeedAffix` 控制攻速词条的综合评分贡献，100 默认，200 加倍。设为 0 时，市集跳过攻速加权和自动 DPS 排序、下限，综合和单项排名均忽略攻速词条。基础攻速保留，其他属性带来提升的装备仍可入榜。单项排名采用调整后的秒伤时，原始秒伤见 `actualDps`。手填 `floors` 仍按市集面板筛选。
+- 所有部位默认按综合提升 `goal:"score"` 排名，包括主、副手。`weights.affixWeights` 按词条标识设置 0–200 的贡献百分比，例如 `{"maximum_life":150,"fire_resistance":0}`。未设置时按 100 计算。攻速沿用独立字段，`weights.attackSpeedAffix` 控制攻速词条的综合评分贡献，100 默认，200 加倍。设为 0 时，市集跳过攻速加权和自动 DPS 排序、下限，综合和单项排名均忽略攻速词条。基础攻速保留，其他属性带来提升的装备仍可入榜。单项排名采用调整后的秒伤时，原始秒伤见 `actualDps`。手填 `floors` 仍按市集面板筛选。
 - 使用连招时，`trade`、`swap` 和 `upgrades` 各自预热 2 轮，再按指定轮数的总伤害除以实际总耗时计算换装秒伤。用 `cycle.averageDamage` 和 `cycle.averageSeconds` 核对平均每轮伤害和耗时。`trade` 的当前与候选分别见 `cycle` 和 `rows[].cycle`，试穿见 `combo.cycle` 和 `results[].damage.cycle`。`battle` 从首轮开始统计。`conditions.rounds` 指整套连招的循环次数，默认 10，取 1 至 300 的整数。`conditions.seconds` 用于单技能。
+- `minDpsGain`、`minDefenceGain`、`minTravelGain`、`noLethal` 及 `minResists` 使用原属性试穿结果。`minGain` 使用自定义目标分。归零词条不会放宽穿戴要求或上述原属性门槛。
 - 网页按部位保存的市集设置不向 MCP 同步。用 `affixWeights` 指定词条倍率，0 为归零，1 为原值，上限 10。返回的 `preference` 为调整排序后的偏好分。用 `excludeAffixes` 排除含任一指定词条的候选。可用「攻速」、词条原名或市集编号，同一属性各来源共用设置。前往藏身处仅可在网页手动点击。
 - `action` 默认 `search`。用 `status` 查看连接、交易区和通货，用 `preview` 离线预览查询和链接。自适应模式只能提前确定第一轮。默认交易区取国服列表第一项，失联回退至标明日期的快照。使用专家区、永久区时请显式传 `league`。
 - 默认限 1 崇高石、立即购买、非传奇、当前等级。`currency` 支持中文名或编号，`price:null` 不限价。`weaponType` 指定主副手类型，`base` 限定所有轮次的中文基底，`floors` 指定市集面板下限，例如 `{"dps":130,"pdps":75}`。最终逐件检查整套穿戴需求。
@@ -110,7 +111,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - `mode` 默认取存档武器组，可传 1 或 2，同时切换主副手及分组天赋。`build` 和 `context` 的 `weaponSets` 列出两组主副手编号，`legacyShared` 表示仍沿用旧方案的同一对主副手。`gear` 列出当前组全部装备。`swap` 和 `upgrades` 试穿武器时只替换选中组，其他部位共用。
 - `context` 的 `route` 对应当前组，独立双树同时返回 `trees.route`、`trees.route2`。在 `simulate` 中用 `treeSet: 1` 或 `treeSet: 2` 配合完整 `route` 单独替换一组普通天赋，职业、升华和预算共用。独立树无需再传分组标记。对已有独立双树省略 `treeSet` 时修改当前组。
 - `groups` 中各技能可带 `weaponSet: 1` 或 `weaponSet: 2`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在两组使用。
-- `combo` 的未限定技能步骤可指定 `mode`，省略则跟随顶层武器组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
+- `combo` 的未限定技能步骤可指定 `mode`，省略则沿用当前组，传 followCurrent:false 回到起手组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
 - `swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。
 - 输出步骤可用 `untilReady` 代替 `repeat`，值为前面同轮启用的冷却技能组编号、名称或 ID。例如 `"combo":[1,{"skill":2,"untilReady":1}]` 表示第 1 组施放后反复使用第 2 组，直到第 1 组恢复可用。第 2 组至少施放一次。多次使用的技能按剩余次数判断。技能专属条件见[计算说明](../data/README.md#匕首技能联动)。
 - `battle`、`gains`、`swap`、`upgrades`、`tree` 支持 `combo:true` 使用[预设连招](../README.md#编辑技能连招)，也可传最多 16 个有序步骤。与顶层 `skill`、`part` 互斥。技能用组编号、名称或对象，`repeat` 是连续次数，`every` 是间隔轮数，`hold` 指长按，`frenzy` 假定每次有狂怒球。自定义效果支持伤害总增、攻击速度提高、敌人承伤提高、护甲完全粉碎。`amount` 为百分数，`seconds` 和 `cast` 为持续及施放秒数。简化模式会跳过战旗和威吓步骤，详细模式按步骤施放。网页本机保存的编排不会写进存档，查询自定义连招时要提供步骤。
@@ -118,6 +119,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - `rageEnabled:true` 启用固定怒火值 `rage`（默认 30），`berserk:true` 启用已装备的盛怒。`dashInterval` 为撕裂冲刺的最短间隔，单位为秒。其他没有专属条件的技能可按技能 ID 填写 `hits:ArcPlayer` 等命中段数倍率（0.1–100），或用 `more:技能ID` 和 `area:技能ID` 手填额外全局伤害总增与效果区域提高（-99 至 500 的整数百分比）。同名技能只计一次。
 - `weights.area` 为输出内部的范围权重，取 0 到 100 的整数，默认 50。填 0 只看秒伤，填 100 只看范围。`battle` 的 `area` 是相对基础效果区域的倍率，1 表示 100%。换装的 `rating.area` 和 `rating.dps` 是两项百分比变化，`rating.output` 是按上述配比计算的输出收益。缺项时由有权重且有数据的一项计分。
 - `swap` 和 `upgrades` 沿用装备评估模型。默认输出、防御、跑图权重为 50、35、15。`resistGoal` 只影响四抗缺口显示。评分不代表价格。检查 `issues`、`notes`、`omitted` 及连带卸下的物品。旧存档未设置等级时只能做假设试穿。
+- `detail` 的 `requiredAttributes` 列出指定等级的技能三维需求。`simulate` 校验原始宝石等级对应的属性需求，缺口见 `attributeGaps`。`battle` 的单技能结果在 `rotation.poison` 列出蝮蛇打击的中毒秒伤。
 - `supports` 一次只改变一个连接，按原组的范围和循环秒伤计算输出收益。受当前模型覆盖范围限制，未完整计入的候选不参加排名。已有辅助、装备和天赋中未算全的效果仍会影响结论。实际孔位、需求、宝石来源和游戏机制需另行确认。详见[计算范围](../README.md#计算边界)与[数据说明](../data/README.md)。
 
 ## 预览接下来几步天赋

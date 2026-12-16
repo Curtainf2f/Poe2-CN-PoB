@@ -7,7 +7,9 @@ import {partsOf} from './mechanics.ts'
 
 // Store UI selection separately from the build. Skill IDs can repeat.
 export type Focus={id:string,index:number,choice:number,variants:string[]}
-const variants=(groups:Link[],id:string)=>groups.filter(g=>g.id===id).map(g=>JSON.stringify([g.level,g.quality,g.supports,g.count,g.enabled,g.override]))
+// Preserve the saved signature for unbound groups, but distinguish I from II.
+const variants=(groups:Link[],id:string)=>groups.filter(g=>g.id===id).map(g=>
+  JSON.stringify([g.level,g.quality,g.supports,g.count,g.enabled,g.override,...(g.weaponSet?[g.weaponSet]:[])]))
 export function captureFocus(groups:Link[],g:Link,choice:number):Focus{
   return {id:g.id,index:groups.indexOf(g),choice,variants:variants(groups,g.id)}
 }

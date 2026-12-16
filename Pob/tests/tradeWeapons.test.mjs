@@ -6,8 +6,9 @@ import {baseline} from '../src/assessment.ts'
 import {defaults} from '../src/battleRules.ts'
 import {defaultCombo} from '../src/comboSteps.ts'
 import {decode,encode} from '../src/plans.ts'
-import {preferences,trials} from '../src/rating.ts'
-import {tradeGains} from '../src/tradeGains.ts'
+import {affixLabels} from '../src/affixWeights.ts'
+import {measures,preferences,rate,rateSwap,trials} from '../src/rating.ts'
+import {tradeGains,tradePolicy} from '../src/tradeGains.ts'
 import {importListings} from '../src/tradeListings.ts'
 import {capacity,ranked,tradeLink,tradeQuery} from '../src/tradeSearch.ts'
 import {panelDps,rankTrials as rankWeapons,scoredTrials,tradeTrials as weaponTrials} from '../src/tradeWeapons.ts'
@@ -253,4 +254,71 @@ test('双手换装显示连带卸下，主手冲突时副手候选不参与排�
   const off=weaponTrials(next,'副手',importListings(raw,'单手剑').listings,opts)
   assert.match(off[0].issues[0],/无法搭配/)
   assert.equal(rankWeapons(off,'score')[0].gain,null)
+})
+
+test('归零只影响评分，换装硬门槛按原属性检查秒伤、生存、一击风险和跑图',()=>{
+  const l=example(),plan=l.plans[l.active],raw=l.items[plan.gear.左戒].raw
+  const start=baseline(l.items,plan,defaults)
+  function trial(text,effect,weights=opts){
+    const {listings}=importListings(text,'戒指')
+    return scoredTrials(start,'左戒',listings,weights,{effects:new Set([effect])},undefined,'score')[0]
+  }
+  const speed=trial(raw.replace('攻击速度提高 10%','+50 生命上限'),speedId)
+  assert.ok(speed.actualRating.dps<-8)
+  assert.equal(speed.rating.dps,0)
+  assert.ok(rankWeapons([speed],'score')[0].gain>0)
+  assert.equal(rankWeapons([speed],'score',{minDpsGain:0})[0].gain,null)
+  const frost=trial(raw.replace('冰霜抗性 +20%','冰霜抗性 +1%').replace('10%','20%'),
+    'cold_resistance',preferences({hit:411,element:'冰霜'}))
+  assert.ok(frost.actualRating.defence<-19)
+  assert.equal(frost.rating.defence,0)
+  assert.ok(rankWeapons([frost],'score')[0].gain>0)
+  for(const min of [{noLethal:true},{minDefenceGain:0},{minResists:{冰霜:20}}])
+    assert.equal(rankWeapons([frost],'score',min)[0].gain,null)
+  const travel={...speed,actualRating:{...speed.actualRating,travel:-1}}
+  assert.equal(rankWeapons([travel],'score',{minTravelGain:0})[0].gain,null)
+})
+
+test('无词条修正与全表显式 100% 都逐项等于原始 rate 评分',()=>{
+  const lib=example(),plan=lib.plans[lib.active]
+  const ring=lib.items[plan.gear.左戒]
+  const {listings}=importListings(ring.raw.replace('10%','25%')+'\n+60 生命上限','戒指')
+  const start=baseline([...lib.items,listings[0].item],plan,defaults)
+  const all={...opts,affixWeights:Object.fromEntries([...affixLabels.keys()].map(id=>[id,100]))}
+  const {attackSpeedAffix,affixWeights,...absent}=opts
+  const before=measures(start.before,start.before.gear,start.items,start.target.level,opts)
+  let tested=0
+  for(const [i] of start.items.entries())for(const {next,result} of trials(start,i)){
+    if(!result)continue
+    const after=measures(result.after,next,start.items,start.target.level,opts)
+    const expected=rate(before,after,result,absent)
+    for(const o of [absent,all,preferences(all)])assert.deepEqual(rateSwap(start,next,before,after,result,o),expected)
+    tested++
+  }
+  assert.ok(tested>=5)
+  assert.deepEqual(preferences(all),opts)
+  assert.deepEqual(tradeGains(lib,'左戒',{opts:all}).rows,tradeGains(lib,'左戒',{opts:absent}).rows)
+})
+
+test('词条逐项修正、组合忽略、保存和市集单项排序',()=>{
+  const lib=example(),plan=lib.plans[lib.active],ring=lib.items[plan.gear.左戒]
+  const start=baseline(lib.items,plan,defaults)
+  const {listings}=importListings(ring.raw.replace('10%','30%')+'\n+60 生命上限','戒指')
+  const compare=(attackSpeedAffix,maximum_life)=>weaponTrials(start,'左戒',listings,
+    preferences({attackSpeedAffix,affixWeights:{maximum_life}}))[0].rating
+  const raw=compare(100,100),life=compare(0,100),speed=compare(100,0)
+  assert.ok(life.score>0&&speed.score>0)
+  assert.equal(compare(0,0).score,0)
+  assert.equal(compare(0,200).score,2*life.score)
+  assert.equal(compare(50,50).score,raw.score/2)
+  assert.equal(compare(0,0).dps,raw.dps)
+  assert.equal(compare(0,0).defence,raw.defence)
+  const setting=preferences({affixWeights:{maximum_life:0,armour:201,unknown:50}})
+  assert.deepEqual(decode(encode({...lib,weights:setting})).weights.affixWeights,{maximum_life:0})
+  const local={effects:new Set()}
+  const policy=tradePolicy('戒指','defence',setting,local)
+  assert.ok(policy.rules.effects.has('maximum_life'))
+  const row=tradeGains(lib,'左戒',{opts:setting}).rows.find(r=>r.effect==='maximum_life')
+  assert.equal(row.score,0)
+  assert.ok(policy.skip.includes(row.id))
 })

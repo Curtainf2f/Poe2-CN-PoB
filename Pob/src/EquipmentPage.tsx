@@ -62,6 +62,8 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
 }){
   const {items,plans,active}=state
   const plan=plans[active],mode=plan.skills?.mode??1
+  const otherMode=mode===1?2:1
+  const otherGear=gearFor(plan,otherMode)
   const gear=useMemo(()=>gearFor(plan),[plan])
   const {c,group,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
@@ -101,6 +103,12 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
     set(next)
     select(Math.max(0,Math.min(pos,next.items.length-1)))
   },[state,id,set,select])
+  function copyWeapons(){
+    if(weaponSlots.some(slot=>gear[slot]!=null)&&
+      !window.confirm('用武器组 '+weaponLabel(otherMode)+' 的主副手覆盖武器组 '+weaponLabel(mode)+'？原装备仍保留在装备库。'))return
+    const next=withGear(plan,otherGear,mode)
+    set({...state,plans:plans.map((p,i)=>i===active?next:p)})
+  }
   function toggleLock(){
     const item={...items[id]}
     if(item.locked)delete item.locked
@@ -150,7 +158,9 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
           </button>
         })}
       </div>
-      <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案沿用同一对主副手，首次换武器后分开保存。':'主副手与分组天赋一起切换，其他部位共用。'}</small>
+      <button className="weaponHint" disabled={importing||!weaponSlots.some(s=>otherGear[s]!=null)||weaponSlots.every(s=>gear[s]===otherGear[s])}
+        onClick={copyWeapons}>从武器组 {weaponLabel(otherMode)} 复制主副手</button>
+      <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案沿用同一对主副手，首次换武器后分开保存。':'复制沿用装备库编号，之后可独立换装。两组共用其他部位。'}</small>
       <div className="slots">{slots.map(slot=>{
         const n=gear[slot], it=n===undefined?undefined:items[n]
         const trial=removals?.value?.get(slot),score=trial?.rating.score

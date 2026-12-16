@@ -47,13 +47,21 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
     return {...resolved,step,base}
   })
   const rows=steps.map(({name,group,step,base})=>({name,group:group?groups.indexOf(group)+1:null,
-    mode:step.skill?base.loadout.mode:undefined,
+    mode:step.skill?base.loadout.mode:undefined,mixed:false,
     enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,elapsed:0,uptime:0,skipped:0}))
   const notes=new Set<string>(),timeline:Event[]=[]
   const automatic=usesShroud(combo.steps)
   const shadow=automatic||steps.some(s=>s.step.enabled&&s.group&&[dagger.assault,dagger.viper,dagger.knives].includes(s.group.id))
     ?daggerCombo(c,automatic,notes):undefined
   const cooldown=comboCooldowns()
+  // Buffs, resource recovery and damage use wall time. Only cooldown pools
+  // freeze while the automatic Shroud sequence keeps the character in stealth.
+  let cooldownTime=0
+  const paused=()=>automatic&&shadow?.stealth
+  function cooldownWait(id:string){
+    const left=cooldown.readyAt(id,cooldownTime)-cooldownTime
+    return paused()&&left>epsilon?Infinity:left
+  }
   let resetOnKill=false
   const planted=steps.find(s=>s.step.enabled&&s.group?.id===ids.banner)?.group
   function resources(profile:Profile){
@@ -68,6 +76,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
   let mana=current.manaMax,glory=!fixed&&flag?clamp(c.glory,0,flag.cost):0,now=0,wait=0,round=0,actions=0,unfinished=''
   let swaps=0,swapTime=0
   let area=0,casts=0
+  let shoutBase=p
   let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error=''
   const pending:Pending[]=[]
   const hits=comboHits(p,c,(index,value)=>{rows[index].damage+=value})
@@ -117,11 +126,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
   if(!steps.some(({step,group})=>step.enabled&&group&&!utility(group.id)&&step.every===1))
     return finish('请至少设置一个每轮使用的输出技能。')
   if(conditions.charged)notes.add('连招暂未计入埋藏之刃的持续电击。')
-  for(const {base,step,group} of steps){
-    if(step.enabled&&group&&using(base).flag&&(fixed||group.id===ids.banner)&&base.spirit.left<0)
-      notes.add('武器组 '+weaponLabel(base.loadout.mode)+' 精魂不足，战旗未生效。')
-  }
-  if(automatic)notes.add('幽影进入潜行，下一次近战伏击。假设中途未被发现。')
+  if(automatic)notes.add('幽影进入潜行，冷却暂停至破潜动作完成。假设中途未被发现。')
   if(automatic&&steps.some(s=>s.step.enabled&&s.group?.id===dagger.knives))
     notes.add('潜行虚空匕首只铺穿刺，拔除时伤害记在虚空匕首。')
   if(steps.some(s=>s.step.enabled&&s.group?.id===dagger.assault))
@@ -139,16 +144,17 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
       strike(tick.index,tick.streams,tick.profile)
     }
     hits.advance(end,current.profile)
+    if(!paused())cooldownTime+=end-now
     mana=clamp(mana+current.regen*(end-now),0,current.manaMax)
     now=end
   }
-  function prepare(index:number){
-    const {step,group:g,base}=steps[index]
+  function prepare(index:number,base:Profile){
+    const {step,group:g}=steps[index]
     if(!g)return
     const aura=fixed?(base.spirit.left>=0?using(base).flag:undefined):hits.has('战旗')?flag:undefined
     const more=hits.strongest('伤害总增'),speed=hits.strongest('攻击速度提高')
     const phase=shadow?.phase(g,now)
-    const key=[index,ready,aura?.damage,aura?.speed,aura?.accuracy,more,speed,phase?.key].join('/')
+    const key=[index,base.loadout.mode,ready,aura?.damage,aura?.speed,aura?.accuracy,more,speed,phase?.key].join('/')
     const cached=cache.get(key)
     if(cached)return cached
     const profile=buffed(base,phase?.settings??c,aura)
@@ -175,23 +181,30 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
   loop:while(cycles?round<warmup+rounds:now<seconds-epsilon){
     if(cycles&&round===warmup)startMeasurement()
     round++
-    for(const [i,{step,group:g,name,base}] of steps.entries()){
+    for(const [i,{step,group:g,name,base:configured,mode}] of steps.entries()){
       if(!step.enabled||(round-1)%step.every)continue
+      // Skipped actions leave the active set unchanged, including across rounds.
+      const base=step.followCurrent&&!mode?current.profile:configured
       const r=rows[i],id=g?.id,cry=id===ids.cry,plant=id===ids.banner
       const times=step.untilReady?Infinity:g&&!utility(id)?step.repeat:1
       repeat:for(let n=0;n<times;n++){
         if(now>=seconds-epsilon)break loop
         // Always use the step once. Later attempts stop even if waiting
         // for their own cooldown or mana when the selected skill recovers.
-        const stop=n&&step.untilReady?Math.min(seconds,cooldown.readyAt(step.untilReady,now)):seconds
+        const stop=n&&step.untilReady?Math.min(seconds,now+cooldownWait(step.untilReady)):seconds
         if(now>=stop-epsilon)break
         if(actions>=10000)return finish(cycles?'完整循环动作过多，请检查连招设置。':'连招动作过多，请缩短观察时间。')
-        const cd=id?cooldown.readyAt(id,now)-now:0
+        if(n&&step.untilReady&&paused())
+          return finish('潜行期间冷却暂停，此步骤没有破潜，请改用固定次数或安排破潜攻击。')
+        const cd=id?cooldownWait(id):0
+        if(g&&using(base).flag&&(fixed||plant)&&base.spirit.left<0)
+          notes.add('武器组 '+weaponLabel(base.loadout.mode)+' 精魂不足，战旗未生效。')
         if((plant&&(!flag||base.spirit.left<0||glory+epsilon<flag.cost||hits.has('战旗')))||
           (cry&&cd>epsilon)||(step.effect&&hits.has(step.effect))){
           r.skipped++
           continue
         }
+        if(cd===Infinity)return finish('潜行期间冷却暂停，请在「'+name+'」前安排破潜攻击。')
         if(cd>epsilon){
           const delay=Math.min(stop-now,cd)
           wait+=delay
@@ -211,7 +224,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
           mana=Math.min(mana,current.manaMax)
         }
         const {manaMax,regen}=current
-        let move=g&&!plant?prepare(i):undefined
+        let move=g&&!plant?prepare(i,base):undefined
         if(error)return finish(error)
         const war=cry&&g?warcry(g,base,c):undefined
         // WarBannerPlayer uses the placed skill's 0.5s cast, not its reservation.
@@ -227,19 +240,23 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
           advance(now+delay)
           if(now>=seconds-epsilon)break loop
           if(now>=stop-epsilon)break repeat
-          move=prepare(i)
+          move=prepare(i,base)
           if(error)return finish(error)
         }
         if(c.manaLimited&&cry&&mana+epsilon<expense()){r.skipped++;continue}
         const start=now,end=start+cast()
         if(!Number.isFinite(end))return finish(name+' 无法计算动作时间。')
         mana=Math.max(0,mana-expense())
-        if(g&&move)cooldown.spend(g,move.action.hit.level,start,move.action.use.cooldown)
+        if(g&&move)cooldown.spend(g,move.action.hit.level,cooldownTime,move.action.use.cooldown)
         if(id===dagger.shroud)resetOnKill=!!step.resetOnKill
         advance(Math.min(end,seconds))
         if(end>seconds+epsilon){unfinished=name;break loop}
         r.elapsed+=now-start
         actions++
+        if(g){
+          if(!r.casts){r.mode=base.loadout.mode;r.mixed=false}
+          else if(r.mode!==base.loadout.mode){r.mode=undefined;r.mixed=true}
+        }
         r.casts++
         let label=name
         const uptime=(duration:number)=>cover(i,now,now+duration)
@@ -256,6 +273,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
         }else if(war){
           // Warcries preserve ready stance. Waves belong to a subsequent melee action.
           shout=i
+          shoutBase=base
           charges=war.empowered
           hits.apply(i,'威吓',10,war.seconds)
           const until=Math.min(seconds,now+war.seconds)
@@ -278,7 +296,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
             label+=event.label
             if(id===dagger.shroud&&c.distance<=(c.grade===3?8:2.5))hits.apply(i,'致盲',1,4)
             if(resetOnKill&&!event.stealth&&connected>0){
-              if(cooldown.restoreIfEmpty(dagger.shroud,now))label+=' · 击杀重置'
+              if(cooldown.restoreIfEmpty(dagger.shroud,cooldownTime))label+=' · 击杀重置'
               resetOnKill=false
             }
           }else connected=attack(streams).connected
@@ -291,7 +309,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
             pending.sort((a,b)=>a.time-b.time)
           }
           if(charges>0&&action.hit.melee&&action.hit.attack){
-            const wave=prepare(shout)
+            const wave=prepare(shout,shoutBase)
             if(!wave)return finish(error||'无法计算威吓震波。')
             const waves=wave.action.streams.map(s=>({...s,attempts:s.attempts*connected,pack:s.pack*connected}))
             strike(shout,waves,wave.profile)

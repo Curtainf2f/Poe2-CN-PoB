@@ -98,13 +98,13 @@ export function resolveMonster(playerLevel:number,c:MonsterSettings){
 // Penetration only changes positive resistance for the hit, after the cap.
 export const hitResistance=(resist:number,pen:number)=>resist-Math.min(Math.max(0,resist),Math.max(0,pen))
 
-// Steady throughput equivalent. Bleeding bypasses ES, chaos depletes it twice as fast.
-export function timeToKill(life:number,shield:number,total:number,bleed:number,chaos:number){
+// Steady throughput equivalent. Bleeding and poison bypass ES, direct chaos depletes it twice as fast.
+export function timeToKill(life:number,shield:number,total:number,bypass:number,chaos:number){
   if(total<=0)return null
-  const shieldDps=total-bleed+chaos
+  const shieldDps=total-bypass+chaos
   if(!shield)return life/total
-  if(shieldDps<=0)return life/bleed
+  if(shieldDps<=0)return life/bypass
   const delay=shield/shieldDps
-  if(bleed*delay>=life)return life/bleed
-  return delay+(life-bleed*delay)/total
+  if(bypass*delay>=life)return life/bypass
+  return delay+(life-bypass*delay)/total
 }

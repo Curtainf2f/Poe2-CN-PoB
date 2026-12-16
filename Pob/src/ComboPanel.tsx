@@ -82,9 +82,9 @@ export function ComboEditor({groups}:{groups:Link[]}){
           <button aria-label={'移除第 '+position+' 步'} onClick={()=>write(steps.filter((_,j)=>i!==j))}>移除</button>
         </div>
         <div className="comboOptions">
-          {id&&<label>{group?.weaponSet?'技能限定':'武器组'}<select aria-label={'第 '+position+' 步武器组'} disabled={!!group?.weaponSet} value={group?.weaponSet??s.mode??''}
-            onChange={e=>patch({mode:e.target.value?Number(e.target.value) as 1|2:undefined})}>
-            <option value="">跟随方案</option><option value={1}>固定 Ⅰ</option><option value={2}>固定 Ⅱ</option>
+          {id&&<label>{group?.weaponSet?'技能限定':'武器组'}<select aria-label={'第 '+position+' 步武器组'} disabled={!!group?.weaponSet} value={group?.weaponSet??s.mode??(s.followCurrent?'current':'')}
+            onChange={e=>patch({followCurrent:e.target.value==='current',mode:e.target.value==='1'||e.target.value==='2'?Number(e.target.value) as 1|2:undefined})}>
+            <option value="current">沿用当前组</option><option value="">回到起手组</option><option value={1}>固定 Ⅰ</option><option value={2}>固定 Ⅱ</option>
           </select></label>}
           {(targets.size>0||s.untilReady)&&<label>重复方式
             <select aria-label={'第 '+position+' 步重复方式'} value={s.untilReady??''}
@@ -123,7 +123,7 @@ export function ComboEditor({groups}:{groups:Link[]}){
       {choices()}
     </select><button onClick={()=>write(preset.steps)}>恢复默认顺序</button></div>
     <small>按顺序执行一遍启用的步骤算一轮，连续次数在轮内完成。每 2 轮使用表示第 1、3、5 轮尝试施放。同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
-    <small>限定武器组的技能会自动切组，优先于步骤设置。跟随方案时使用顶部选中的武器组。切换耗时默认 0，可按实测填写。</small>
+    <small>限定武器组的技能会自动切组，优先于步骤设置。未限定的技能默认沿用上一步实际使用的武器组，可在「面板」选择起手组。切换耗时默认 0，可按实测填写。</small>
     <small>顺序按方案保存。{c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。'}</small>
     {!comboSaved&&<em>本机保存失败，这次修改只在当前页面有效。</em>}
   </div>
@@ -156,7 +156,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
           const next=usable?.rows[i],s=combo.steps[i]
           const support=!!s.effect||utility(s.skill?.id)
           return <div key={i} className={support?'comboSupport':''}>
-            <b>{r.mode&&weaponLabel(r.mode)+' · '}{r.name}{channel(s.skill?.id)&&s.hold?' · 长按':''}</b>
+            <b>{r.mixed?'Ⅰ / Ⅱ · ':r.mode&&weaponLabel(r.mode)+' · '}{r.name}{channel(s.skill?.id)&&s.hold?' · 长按':''}</b>
             <div>{display(r.casts,next?.casts,' 次')}</div>
             <small>{support?'覆盖 '+display(percent(before,i),usable&&percent(usable,i),'%'):
               s.skill?.id===ids.charged?'回旋 '+display(r.spins,next?.spins,' 次'):
@@ -175,7 +175,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
       <details>
         <summary>伤害占比与施放顺序{usable?' · 当前 → 试穿':''}</summary>
         {before.rows.map((r,i)=>r.enabled&&(r.damage>0||!!usable?.rows[i].damage)&&
-          <div key={i} className="comboShare"><span>{r.mode&&weaponLabel(r.mode)+' · '}{r.name}{combo.steps[i].skill?.id===ids.cry?'震波':''}{compact?' ×'+r.casts:''}</span>
+          <div key={i} className="comboShare"><span>{r.mixed?'Ⅰ / Ⅱ · ':r.mode&&weaponLabel(r.mode)+' · '}{r.name}{combo.steps[i].skill?.id===ids.cry?'震波':''}{compact?' ×'+r.casts:''}</span>
           <span>{display(r.damage,usable?.rows[i].damage)}</span>
           <span>{display(100*r.damage/(before.damage||1),usable&&100*usable.rows[i].damage/(usable.damage||1),'%')}</span></div>)}
         {usable&&<div className="ratingModes"><button aria-pressed={!trial} onClick={()=>showTrial(false)}>当前顺序</button>

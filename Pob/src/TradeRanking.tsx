@@ -70,7 +70,7 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
   const guideKey=JSON.stringify([version,goal,search?.field,search?.alternatives,search?.threshold,
     search?.primary.stats.length,!!search?.weighted,!!search?.mixed,!!search?.hit,!!search?.ignoreSpeed,search?.supplement?.minimum,search?.supplement?.pinned])
   return <section className="weaponRank">
-    {preparing?<div className="guide" role="status">{error}</div>:localService?<AutoTrade key={JSON.stringify([version,goal,search,!!discovery,discovery?.skip,rules.multipliers,opts.attackSpeedAffix])} league={league} part={part} search={search}
+    {preparing?<div className="guide" role="status">{error}</div>:localService?<AutoTrade key={JSON.stringify([version,goal,search,!!discovery,discovery?.skip,rules.multipliers,opts.attackSpeedAffix,opts.affixWeights])} league={league} part={part} search={search}
       discovery={discovery&&{...discovery,minResists:limits.minResists}}
       error={error} update={setListings} score={async(items,probe,signal)=>rankTrials(await evaluateListings(items,probe,signal),goal,limits)} busy={busy} setBusy={setBusy} traveling={!!traveling}/>:
       <details className="offlineTrade">
@@ -104,7 +104,7 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
     <div className="rankContext">
       <div><strong>{skill}</strong><span>当前秒伤 {number(start.dps)}</span></div>
       {adjusted&&<small className="guideNote">自定义排名 · 对比基准秒伤 {number(reference.dps)}。{rules.fixedRate?'当前和候选武器统一按每秒 '+rules.fixedRate+' 次攻击。':
-        weapon&&rules.effects.has(speedId)?'忽略已识别的攻速词缀，保留基底攻速。':''}当前装备与候选同时忽略归零属性。面板反推有取整误差，穿戴检查和装备评估保留原属性。</small>}
+        weapon&&rules.effects.has(speedId)?'忽略已识别的攻速词缀，保留基底攻速。':''}当前装备与候选同时忽略归零属性，目标提升下限按自定义评分判断。穿戴要求、各项不降、抗性下限和一击风险均按原属性检查。面板反推有取整误差。</small>}
       <small>{plan.name} · 武器组 {start.before.loadout.mode===1?'Ⅰ':'Ⅱ'} · {slot} {worn?titleOf(worn):'空位'} · {target.name} Lv.{target.level} · {rotation?'完整循环':c.seconds+' 秒'} · {c.flasks?'用药':'不用药'}</small>
       {rotation?.cycle&&<small>预热 {rotation.cycle.warmup} 轮，按接下来 {rotation.cycle.rounds} 轮总伤害 ÷ 总耗时计算。当前平均每轮 {number(rotation.cycle.averageDamage)} 伤害，耗时 {number(rotation.cycle.averageSeconds)} 秒。</small>}
       {(notice||start.notice)&&<em>{notice||start.notice}</em>}
@@ -156,7 +156,7 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
             {listing.marketDps!=null&&<small>市集显示 DPS {listing.marketDps} · 当前品质 DPS {number(panelDps(listing.item)?.dps)}</small>}
             {adjusted&&<strong>按原属性试穿 · 换后秒伤 {number(actualDps)} · {goals[goal]} {change(actualRating?.[goal])}</strong>}
             {rating&&<div>{(Object.keys(goals) as Goal[]).map(k=><span key={k}>{goals[k]} {change(rating[k])}</span>)}</div>}
-            {!!rating?.speedAdjustment&&<small>攻速词条权重 {opts.attackSpeedAffix}% · 综合评分调整 {number(rating.speedAdjustment)} 个百分点</small>}
+            {!!rating?.affixAdjustment&&<small>词条修正 · 综合评分调整 {number(rating.affixAdjustment)} 个百分点</small>}
             {!!gaps?.length&&<small>抗性缺口 · {gaps.join(' / ')}</small>}
             {issues.map(s=><em key={s}>{s}</em>)}
             {notes?.map(s=><small key={s}>{s}</small>)}

@@ -64,8 +64,7 @@ export function localSession(fallback:()=>Library):Session{
   return {library:withSettings(fallback())}
 }
 
-function fromText(name:string,original:string,handle?:Handle):Session{
-  const token=handle?crypto.randomUUID():name
+function fromText(name:string,original:string,handle?:Handle,token=handle?crypto.randomUUID():name):Session{
   const library=withSettings(decode(original),token)
   const target:Target={name,kind:handle?'file':'slot',original,canonical:encode(library),handle,token}
   return {library,target}
@@ -94,8 +93,15 @@ export function remember(target:Target|undefined,text:string){
   localStorage.setItem(resumeKey,JSON.stringify({name,kind,token,original,draft:text===canonical?undefined:text}))
 }
 
-// Handles can only be structured-cloned. The token prevents a stale handle from targeting a different file.
-async function lastHandle(target:Target,write:boolean):Promise<Handle|undefined>{
+// Keep distinct same-name files separate. Only the last handle can be used
+// for automatic reconnection. Older handles are used solely to compare identity.
+type DocumentRef={token:string,handle:Handle}
+type HandleHistory=DocumentRef & {recent?:DocumentRef[]}
+let recent:DocumentRef[]=[]
+function rememberIdentity(ref:DocumentRef){
+  recent=[ref,...recent.filter(r=>r.token!==ref.token)].slice(0,20)
+}
+async function handleHistory(write?:DocumentRef):Promise<HandleHistory|undefined>{
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{
     const req=indexedDB.open('pob.cn.handles',1)
     req.onupgradeneeded=()=>req.result.createObjectStore('last')
@@ -107,21 +113,44 @@ async function lastHandle(target:Target,write:boolean):Promise<Handle|undefined>
       const tx=db.transaction('last',write?'readwrite':'readonly')
       tx.onabort=()=>reject(tx.error)
       const store=tx.objectStore('last')
-      const req=write?store.put({token:target.token,handle:target.handle},location.pathname):store.get(location.pathname)
-      tx.oncomplete=()=>{
-        const saved=req.result
-        resolve(saved?.token===target.token&&saved?.handle?.name===target.name?saved.handle:undefined)
-      }
+      const req=write?store.put({...write,recent},location.pathname):store.get(location.pathname)
+      tx.oncomplete=()=>resolve(write?undefined:req.result)
     })
   }finally{db.close()}
 }
 
+function includeHistory(saved?:HandleHistory){
+  if(!saved?.handle)return
+  const known=new Set(recent.map(r=>r.token))
+  const older=saved.recent??[{token:saved.token,handle:saved.handle}]
+  recent=[...recent,...older.filter(r=>!known.has(r.token))].slice(0,20)
+}
+async function identity(handle:Handle){
+  // Include the previous single-handle format for pre-upgrade sessions.
+  try{
+    includeHistory(await handleHistory())
+  }catch{} // Without IndexedDB, keep identities for the current tab.
+  for(const ref of recent){
+    try{
+      if(ref.handle===handle||await handle.isSameEntry(ref.handle))return ref.token
+    }catch{} // A stale file handle does not establish identity.
+  }
+  return crypto.randomUUID()
+}
 export async function rememberHandle(target:Target){
-  if(target.handle) await lastHandle(target,true)
+  if(!target.handle)return
+  const ref={token:target.token,handle:target.handle}
+  rememberIdentity(ref)
+  await handleHistory(ref)
 }
 export async function reconnect(target:Target):Promise<Target>{
   if(target.kind==='slot') return target
-  try{return {...target,handle:await lastHandle(target,false)}}catch{return target}
+  try{
+    const saved=await handleHistory()
+    includeHistory(saved)
+    if(saved?.token===target.token&&saved.handle?.name===target.name)return {...target,handle:saved.handle}
+  }catch{}
+  return target
 }
 export async function refresh(target:Target,ask=false){
   let original:string|null
@@ -150,7 +179,11 @@ async function pick<T>(request:Promise<T>){
 
 export async function openDisk(){
   const [handle]=await pick(api().showOpenFilePicker!(pickerOptions))
-  return fromText(handle.name,await (await handle.getFile()).text(),handle)
+  const original=await (await handle.getFile()).text()
+  const token=await identity(handle)
+  const session=fromText(handle.name,original,handle,token)
+  rememberIdentity({token,handle})
+  return session
 }
 export function slots(){
   return Object.keys(localStorage).filter(k=>k.startsWith(slotPrefix)).map(k=>k.slice(slotPrefix.length)).sort()
@@ -184,8 +217,8 @@ export async function saveDisk(text:string,suggestion:string,previous?:Target,as
   // Even a Save As picker can point back at the current file.
   const same=direct||!!(previous?.handle&&await handle.isSameEntry(previous.handle))
   if(same&&await (await handle.getFile()).text()!==previous!.original) throw new SaveIssue(conflictText)
-  const next=fromText(handle.name,text,handle).target!
-  if(direct) next.token=previous.token
+  const token=same?previous!.token:await identity(handle)
+  const next=fromText(handle.name,text,handle,token).target!
   const stream=await handle.createWritable()
   try{
     await stream.write(text)
@@ -194,5 +227,6 @@ export async function saveDisk(text:string,suggestion:string,previous?:Target,as
     try{await stream.abort()}catch{}
     throw error
   }
+  rememberIdentity({token,handle})
   return next
 }

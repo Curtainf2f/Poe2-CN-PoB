@@ -1,6 +1,7 @@
 import {combat,effectiveLevel,partsOf,skillValue} from './mechanics.ts'
 import {areaRadius,skillArea} from './output.ts'
 import {hitChance,previewHit} from './damage.ts'
+import {createShades,repeatFinal,nonFinalSpeed} from './shades.ts'
 import {round} from './character.ts'
 import type {Link} from './gems.ts'
 import {clamp,duration,enemy,equipped,factor,ids,mod,usage,warcry,type Conditions,type Profile} from './battleRules.ts'
@@ -22,14 +23,21 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   const bespoke=blood||sand||charged||earth||cry
   const index=charged&&ready?1:bespoke?0:selection
   const mode=perAction&&partsOf(g.id)[index]?.set.flags.includes('impales_are_spectral')?'impale':
-    perAction&&c.ambush?'ambush':'normal'
+    c.ambush?'ambush':'normal'
   const hit=previewHit(g,p,index,ready,mode)
   if(!valid(hit)||!bespoke&&!hit.panelRate)return
   const target=enemy(p,c)
   const dual=hit.hands.length===2
   const stats=(k:Link,i:number,key:string)=>skillValue(k,partsOf(k.id)[i].set,effectiveLevel(k,p.skillStats),key)
   const val=(i:number,key:string)=>stats(g,i,key)
-  const use=cry?warcry(g,p,c).use:usage(g,p,c,hit.panelRate)
+  const assault=!perAction&&g.id==='ShadowAssaultPlayer'&&index===0
+  const normals=assault&&!c.ambush?2:0
+  const finals=assault&&repeatFinal(g)?2:1
+  const bonus=normals?nonFinalSpeed(g):0
+  const normalRate=bonus?round(hit.panelRate*factor(hit.speed+bonus)/factor(hit.speed)):hit.panelRate
+  const cycle=normals+finals
+  const frequency=normals?cycle/(normals/normalRate+finals/hit.panelRate):hit.panelRate
+  const use=cry?warcry(g,p,c).use:usage(g,p,c,frequency)
   // A combo pays the cost and advances its own clock once per action.
   const rate=perAction?1:use.rate
   let diskTicks=0,diskGap=0
@@ -40,7 +48,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
     if(all<=0)return
     const h=skill===g&&i===index?hit:previewHit(skill,p,i,ready&&skill===g)
     if(!valid(h))return
-    const name=partsOf(skill.id)[i].name
+    const name=skill.id==='BladeOfNightPlayer'&&i===0&&c.ambush?'伏击':partsOf(skill.id)[i].name
     const hands=side==null?h.hands:[h.hands[side]]
     // With no secondary targets, excess eruptions cannot hit anything.
     const pack=c.targets===1?perSecond:Math.max(perSecond,all)
@@ -84,8 +92,41 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
     detail('每次主目标投射物重叠',focus)
     detail('每次额外连锁尝试',bounces)
   }else if(!cry){
-    const strikes=(hit.withBoth?2:1)*(c[`hits:${g.id}`]??1)
+    const extra=dual?val(index,'display_hits_X_additional_times_while_dual_wielding'):0
+    let hits=c[`hits:${g.id}`]??1
+    if(g.id==='EtherealKnivesPlayer'){
+      const count=Math.floor(val(index,'base_number_of_projectiles')*
+        (dual?factor(val(index,'active_skill_projectile_count_+%_final_while_dual_wielding')):1))
+      if(count>0)hits=Math.min(count,hits)
+      detail('投射物数量 / 主目标覆盖',count+' / '+hits)
+    }
+    const strikes=((hit.withBoth?2:1)+extra)*hits
     emit(g,index,rate*strikes,rate*strikes*c.targets,parried)
+    if(dual)detail('每次动作打击段数',strikes)
+    if(assault&&rate>0){
+      // Weight the last cycle like continuous primary DPS to avoid speed breakpoints.
+      // Spread resource throttling evenly over the attack sequence.
+      const shades=createShades()
+      let dashes=0,finishers=0
+      const slowdown=frequency/rate
+      for(let i=0;i<rate*c.seconds;i+=cycle){
+        const start=i/rate+normals*slowdown/normalRate
+        for(let j=1;j<=finals;j++){
+          const end=start+j*slowdown/hit.panelRate
+          const weight=Math.min(1,(rate*c.seconds-i)/cycle)
+          finishers+=weight
+          dashes+=shades.add(g,end,p)*weight
+        }
+      }
+      const dash=previewHit(g,p,1)
+      if(valid(dash)){
+        const count=dashes*(dash.withBoth?2:1)
+        emit(g,1,count/c.seconds,count/c.seconds*c.targets)
+        detail('普通打击 / 末击（每轮）',normals+' / '+finals)
+        detail('折算末击 / 幽影冲刺',round(finishers)+' / '+round(dashes))
+        detail('幽影冲刺尝试击中',count,' 次')
+      }
+    }
     if(earth){
       const count=Math.min(ready?c.blades:1,val(1,'base_maximum_number_of_blade_pillars_allowed'))
       const overlap=Math.min(count,c.overlap)

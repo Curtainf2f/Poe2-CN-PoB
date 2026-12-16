@@ -8,7 +8,8 @@ import {character} from '../src/character.ts'
 import {parseItem} from '../src/parser.ts'
 import {defaults,ids,usage,readConditions} from '../src/battleRules.ts'
 import {simulateCombo} from '../src/combo.ts'
-import {defaultCombo,makeStep,readCombo} from '../src/comboSteps.ts'
+import {conditions as combatConditions} from '../assistant/combat.ts'
+import {defaultCombo,makeStep,readCombo,resolveStep} from '../src/comboSteps.ts'
 import {measures,rate,ratingDefaults} from '../src/rating.ts'
 import {battle} from '../assistant/combat.ts'
 import {swap,upgrades} from '../assistant/gear.ts'
@@ -331,4 +332,29 @@ test('旧存档与新方案默认魔力充足，单技能保留消耗估算并�
   assert.ok(limited.rate<normal.rate)
   assert.equal(normal.depletion,limited.depletion)
   assert.ok(normal.depletion>0)
+})
+
+test('武器组不同的同名技能调序必须重选，普通旧引用仍可恢复',()=>{
+  const g=groups.find(g=>g.id===ids.charged)
+  const list=[{...g,weaponSet:1},{...g,weaponSet:2}]
+  const step=makeStep(list,list[0])
+  assert.equal(resolveStep(list,step).mode,1)
+  const reordered=resolveStep([...list].reverse(),step)
+  assert.match(reordered.error,/重新选择/)
+  assert.equal(reordered.group,undefined)
+  const old=makeStep([g],g)
+  assert.equal(resolveStep([g],old).group,g)
+})
+
+test('导入越界战斗条件时限制到允许范围，正常小数保留，MCP 拒绝越界参数',()=>{
+  for(const [seconds,expected] of [[0,1],[1,1],[300,300],[301,300],[undefined,defaults.seconds]]){
+    const lib=decode(encode({...library,conditions:{...defaults,seconds,swapSeconds:0.25,driver:0.5,overlap:0,kills:-10}}))
+    assert.equal(lib.conditions.seconds,expected)
+    assert.equal(lib.conditions.driver,0.5)
+    assert.equal(lib.conditions.swapSeconds,0.25)
+    assert.equal(lib.conditions.kills,0)
+    assert.equal(lib.conditions.overlap,1)
+    assert.ok(Number.isFinite(baseline(lib.items,lib.plans[lib.active],lib.conditions).dps))
+    if(seconds!==expected&&seconds!==undefined)assert.throws(()=>combatConditions({conditions:{seconds}}),/seconds/)
+  }
 })

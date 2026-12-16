@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {JSDOM} from 'jsdom'
 import {decode,encode,storageKey} from '../src/plans.ts'
-import {withSettings,saveDisk,refresh,resumeKey,suggestedName} from '../src/saveFiles.ts'
+import {makeStep,readCombo} from '../src/comboSteps.ts'
+import {withSettings,openDisk,saveDisk,refresh,resumeKey,suggestedName} from '../src/saveFiles.ts'
 
 const sample=readFileSync('examples/技能对比示例.json','utf8')
 const other=readFileSync('examples/天赋对比示例.json','utf8')
@@ -207,4 +208,24 @@ test('仅更改权重和怪物也能保存、恢复草稿，跨浏览器打开�
   assert.match(fresh.d.querySelector('.monsterBanner').textContent,/地图首领/)
   await fresh.click('评分权重')
   assert.equal(fresh.d.querySelector('[aria-label="冷却回复权重"]').value,'70')
+})
+
+test('重开同一文件恢复连招，同名不同文件和另存副本各自独立',async t=>{
+  let handle=disk()
+  const previous=globalThis.window
+  t.after(()=>{if(previous===undefined)delete globalThis.window;else globalThis.window=previous})
+  globalThis.window={showOpenFilePicker:async()=>[handle],showSaveFilePicker:async()=>handle}
+  const a=await openDisk()
+  const key=session=>JSON.stringify([session.target.token,session.library.plans[session.library.active].name])
+  const groups=a.library.plans[a.library.active].skills.groups
+  const cache={[key(a)]:{enabled:true,steps:[{...makeStep(groups,groups[0]),repeat:7}]}}
+  const original=handle
+  handle=disk()
+  const b=await openDisk()
+  assert.notEqual(key(a),key(b))
+  const copy=await saveDisk(a.target.canonical,'副本.json',a.target,true)
+  assert.equal(copy.token,b.target.token)
+  handle={...original,isSameEntry:async other=>other===original}
+  const reopened=await openDisk()
+  assert.equal(readCombo(cache[key(reopened)],groups).steps[0].repeat,7)
 })

@@ -179,7 +179,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
         <div className="baseLine"><div><small>首领秒伤</small>{fmt(start.dps)}</div><div><small>平均承伤量</small>{fmt(before.survival.mean)}</div>
           <div><small>最低一击线</small>{fmt(before.survival.weakest.limit)}</div><div><small>移速倍率</small>{before.travel.walk}%</div></div>}
         <div className="reportBody">
-          {!!rating?.speedAdjustment&&<small>攻速词条权重 {o.attackSpeedAffix}% · 综合评分调整 {signed(rating.speedAdjustment)} 个百分点</small>}
+          {!!rating?.affixAdjustment&&<small>词条修正 · 综合评分调整 {signed(rating.affixAdjustment)} 个百分点</small>}
           {result&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(p.gear[slot])+' → '+
             (selected.next[slot]==null?'空位':item?.base||item?.name)).join('　·　'):'当前已穿戴在此槽位'}</small>}
           {!item&&<small>粘贴一件装备或从装备库选择，查看各槽位的换装收益。试穿不会入库或改动方案。</small>}

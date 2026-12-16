@@ -1,4 +1,4 @@
-import {clamp,ids} from './battleRules.ts'
+import {clamp,ids,viperStrike} from './battleRules.ts'
 import {captureFocus,restoreFocus,type Focus} from './encounter.ts'
 import {skills,type Link} from './gems.ts'
 import {mechanics,partsOf} from './mechanics.ts'
@@ -6,7 +6,7 @@ import {mechanics,partsOf} from './mechanics.ts'
 export const effects=['伤害总增','攻击速度提高','敌人承伤提高','护甲完全粉碎'] as const
 export type Effect=typeof effects[number]
 export type ComboStep={
-  skill?:Focus,mode?:1|2,effect?:Effect,enabled:boolean,repeat:number,every:number,hold:boolean,frenzy:boolean,
+  skill?:Focus,mode?:1|2,followCurrent?:boolean,effect?:Effect,enabled:boolean,repeat:number,every:number,hold:boolean,frenzy:boolean,
   untilReady?:string,resetOnKill?:boolean,shadeHits?:number,
   amount:number,seconds:number,cast:number
 }
@@ -16,12 +16,12 @@ export const utility=(id?:string)=>id===ids.banner||id===ids.cry
 export const channel=(id?:string)=>id===ids.sand||id===ids.blood
 export const selectable=(g:Link)=>g.enabled&&(utility(g.id)||partsOf(g.id).some(part=>!part.triggered))
 export const dagger={shroud:'ShroudPlayer',knives:'EtherealKnivesPlayer',blade:'BladeOfNightPlayer',
-  assault:'ShadowAssaultPlayer',viper:'ViperStrikePlayer',edge:'JaggedEdgePlayer'}
+  assault:'ShadowAssaultPlayer',viper:viperStrike,edge:'JaggedEdgePlayer'}
 export const usesShroud=(steps:ComboStep[])=>steps.some(s=>s.enabled&&s.skill?.id===dagger.shroud)
 export const shroudConditions=['ambush','stealth','stealthBroken','highAlert','impale8s','melee8s']
 
 export function makeStep(groups:Link[],action:Link|Effect):ComboStep{
-  const source=typeof action==='string'?{effect:action}:{skill:captureFocus(groups,action,0)}
+  const source=typeof action==='string'?{effect:action}:{skill:captureFocus(groups,action,0),followCurrent:true}
   return {...source,enabled:true,repeat:1,every:1,hold:typeof action!=='string'&&channel(action.id),
     frenzy:false,amount:10,seconds:4,cast:0}
 }
@@ -74,6 +74,8 @@ export function readCombo(input:unknown,groups:Link[]):Combo{
     const untilReady=typeof s?.untilReady==='string'?s.untilReady:
       (s as {untilShroud?:boolean})?.untilShroud===true?dagger.shroud:undefined
     return {skill,effect,enabled:s?.enabled!==false,hold:s?.hold===true,frenzy:s?.frenzy===true,
+      // Older saved steps implicitly returned to the starting set.
+      ...(skill&&s.followCurrent===true?{followCurrent:true}:{}),
       ...(skill&&(s.mode===1||s.mode===2)?{mode:s.mode}:{}),
       ...(skill&&untilReady?{untilReady}:{}),
       ...(skill?.id===dagger.shroud&&s?.resetOnKill===true?{resetOnKill:true}:{}),

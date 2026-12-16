@@ -72,6 +72,8 @@ pnpm test
 
 名称和标签参考 PoE2DB 的[技能宝石](https://poe2db.tw/cn/Skill_Gems)、[辅助宝石](https://poe2db.tw/cn/Support_Gems)和[精魂宝石](https://poe2db.tw/cn/Spirit_Gems)。6 个法术使用各自简中页面等级表的第一组击中伤害，并逐级交叉检查魔力消耗。数据日期为 2026-12-13，URL 及 SHA-256 在快照 sources 内。中文页面可能与客户端存在差异。
 
+[技能需求](../src/gems.ts)使用上述快照的力量、敏捷、智慧权重和宝石基础等级对应的角色等级。按 [CalcTools.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcTools.lua) 计算各非零权重的属性，保留[充能挥砍](https://poe2db.tw/cn/Charged_Slash)及[幽影](https://poe2db.tw/cn/Shroud)等级表中的 4 和 7 点低等级需求。一级宝石的角色等级字段为 0，界面显示角色至少 1 级。另以[紧急时刻](https://poe2db.tw/cn/Time_of_Need)核对非等分需求。未推断特殊需求减免或替代属性。
+
 属性常量、表达式筛选与精魂算法参考相同提交的 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua) 和 [CalcSetup、CalcPerform、CalcTools、CalcDefence](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules)。初版实现范围见 [V0.5 计算约定](../../Pob计划/归档/V0.4-技能与V0.5-属性计算.md)，当前范围见[计算边界](../README.md#计算边界)。
 
 首次下载用 `python scripts/gems.py --fetch`，已有缓存时运行 `python scripts/gems.py --check` 复查结构化数据和版本。缓存位于项目根目录的 .tmp/skills。站点 HTML 可能变化，指纹只记录生成当日的原始来源。若语义发生变化，更新版本、迁移和示例，再构建离线文件并执行测试。
@@ -115,7 +117,7 @@ pnpm test
 
 ## V0.8.0 实战估算
 
-[天赋条件](../src/passiveConditions.ts)依据当前天赋快照的英文数值行匹配，在职业、升华、可选效果和武器组解析后应用。参考[伏击](https://poe2db.tw/cn/Ambushing)与[高度戒备](https://poe2db.tw/cn/High_Alert)，伏击按破除潜行的攻击处理，进入潜行时附近敌人的高度戒备持续 8 秒，传奇敌人在该状态下免疫致盲。手动开关表示固定情境，未模拟侦测、逐次破潜、再次潜行或潜行期暂停冷却。异常状态与近期事件的天赋判定取手动设置。未实现的机制保留在未自动计入列表，手填值仅作整体伤害估算。
+[天赋条件](../src/passiveConditions.ts)依据当前天赋快照的英文数值行匹配，在职业、升华、可选效果和武器组解析后应用。参考[伏击](https://poe2db.tw/cn/Ambushing)与[高度戒备](https://poe2db.tw/cn/High_Alert)，伏击按破除潜行的攻击处理，进入潜行时附近敌人的高度戒备持续 8 秒，传奇敌人在该状态下免疫致盲。单技能开关表示固定情境。幽影连招按实际动作更新状态，高度戒备期间的传奇目标同时禁用致盲命中收益和对致盲敌人的条件增伤。异常状态与近期事件的天赋判定取手动设置。未实现的机制保留在未自动计入列表，手填值仅作整体伤害估算。
 
 [battleRules.ts](../src/battleRules.ts) 处理目标、药剂、资源、战旗和威吓，[battle.ts](../src/battle.ts) 按各伤害来源的每秒击中次数求和。游戏面板沿用 V0.7.1 的单次击中规则。战斗条件保存在当前浏览器，默认不触发药剂、咒符、近期击杀、招架、消耗球和战旗。默认目标为同级首领，按传奇稀有度计算，抗性默认 0%。
 
@@ -183,15 +185,19 @@ pnpm test
 
 ## V0.11.0 技能连招
 
+[暗夜之刃](https://poe2db.tw/cn/Blade_of_Night)的额外混沌使用转换前的全部基础伤害，[冰川之刺](https://poe2db.tw/cn/Glacial_Cascade)的额外冰霜使用转换前的物理基础伤害。品质加成先进入对应伤害池，再应用伤害倍率、取整和目标抗性。[双面诡诈](https://poe2db.tw/cn/Duplicity)需要双持匕首或匕首配[轻盾](https://poe2db.tw/cn/Bucklers)。连续输出假设每次都有敌人触发反制，实际频率需自行核对。
+
 ### 匕首技能联动
 
 [匕首技能联动](../src/daggerCombo.ts)根据连招中的实际步骤判断，数值取本地技能、辅助及天赋快照，未在国服逐帧核准。每次试穿都从无幽影、无穿刺、无黑暗开始。可用 `hits:EtherealKnivesPlayer` 指定每次覆盖主目标的匕首数，默认 1。暗影突袭步骤的 `shadeHits` 限制每次末击的幽影冲刺数量，默认 0 表示全部。
 
-- [幽影](https://poe2db.tw/cn/Shroud)完成后进入潜行。冷却从动作开始计，助力之风使可用次数翻倍并降低回复速度，按次排队恢复。可给幽影步骤设置 `resetOnKill:true` 假设脱离潜行后击杀，次数耗尽时恢复一次。未模拟提前被发现、手动取消或怪物死亡换目标。
+- [幽影](https://poe2db.tw/cn/Shroud)完成后进入潜行。冷却从动作开始计，助力之风使可用次数翻倍并降低回复速度，按次排队恢复。按[潜行规则](https://poe2db.tw/cn/High_Alert)从进入潜行至破潜动作完成时暂停冷却。期间增益、魔力回复与持续伤害继续计时。破潜帧为模型假设。可给幽影步骤设置 `resetOnKill:true` 假设脱离潜行后击杀，次数耗尽时恢复一次。未模拟提前被发现、手动取消或怪物死亡换目标。
 - [伏击](https://poe2db.tw/cn/Ambushing)只作用于破潜攻击。隐匿提供黑暗，按每点总增 2% 并考虑黑暗效果天赋。按进入潜行后 8 秒高度戒备及脱离后 4 秒近期状态估算。未计黑暗之握的条件爆炸、残片、其他黑暗来源和幽影对普通近战伏击的回响。
 - [虚空匕首](https://poe2db.tw/cn/Ethereal_Knives)潜行时不直接击中，保留潜行，按覆盖数量和双手物理期望值储存[穿刺](https://poe2db.tw/cn/Impale)。基础为减免前物理的 30%，最多 20 层，后续可提取的攻击按主目标命中期望每次提取一层，优先高伤。[灵体穿刺](https://poe2db.tw/cn/Spectral_Impale)的附加混沌与 60% 爆炸一起计算，对主目标应用抗性和承伤修正并记入匕首步骤。[锯齿锋刃](https://poe2db.tw/cn/Jagged_Edge)按每层提取获得一块碎片估算，从下一动作起提供近战物理点伤。未模拟穿刺超时、中毒目标被提取时的额外爆发及逐投射物轨迹。
 - [暗影突袭](https://poe2db.tw/cn/Shadow_Assault)按每次攻击一个动作，第三次为末击，伏击直接末击，渐入佳境 I、II 允许再打一段末击。[幽影分身](https://poe2db.tw/cn/Shade)基础上限 3，持续 6 秒，计入适用天赋。每次末击生成一个幽影，现有幽影按数量和命中上限触发冲刺，双持每把武器各算一次。冲刺随末击结算，未模拟延迟和提前阵亡。打击本身取双手平均。
-- [蝮蛇打击](https://poe2db.tw/cn/Viper_Strike)假设从幽影拉开的距离伏击，计入当次和后续强化刺击的剧毒爆发。[中毒](https://poe2db.tw/cn/Poison)以减免前物理与混沌的 20% 为基础每秒伤害，基础持续 4 秒，双持按两层估算。未还原其他技能消耗强化或中毒扩散。
+- 单技能连续施放从零幽影起算，按攻击频率、魔力限制和普通动作与末击的耗时折算循环，最后不足一轮按比例计入。短时间也可能出现小数次末击。固定伏击代表每次都跳至末击，全部存活幽影都能冲刺覆盖目标。需要起手时间、实际潜行间隔、限制冲刺覆盖数时请用连招。技能面板仍只列对应形态的单次伤害。未将未确认的打击序号字段当作击中次数。
+- 暗夜之刃普通打击双持攻速总增 30%，伏击按独立形态处理，攻速总增 40%，双持时每手伤害总降 35% 且两手各击中一次。虚空匕首的主目标覆盖数按当前形态投射物数量封顶，双持投射物总增不等于全部命中。
+- [蝮蛇打击](https://poe2db.tw/cn/Viper_Strike)假设从幽影拉开的距离伏击，计入当次和后续强化刺击的剧毒爆发。[中毒](https://poe2db.tw/cn/Poison)以减免前物理与混沌的 20% 为基础每秒伤害，基础持续 4 秒，单持按一层、双持按两层上限估算。单技能采用持续攻击的稳态覆盖，连招逐击处理持续时间和叠层。中毒受目标混沌抗性影响，绕过能量护盾。未还原其他技能消耗强化或中毒扩散。
 
 ### 通用循环与剑类技能
 

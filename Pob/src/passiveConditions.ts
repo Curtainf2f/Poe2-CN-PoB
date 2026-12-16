@@ -264,8 +264,9 @@ export function passiveEffect(line:string,id:number,name:string):PassiveEffect|u
   if(res)return make((elements[res[2]]??'混沌')+'抗性',+res[1])
 }
 
-export function passiveValue(e:PassiveEffect,c:Conditions,effects:PassiveEffect[]=[]){
-  if(e.key==='enemyBlinded'&&c.grade===3&&c.highAlert&&effects.some(x=>x.key==='highAlert'))return 0
+export const blindImmune=(c:Conditions)=>c.grade===3&&c.highAlert
+export function passiveValue(e:PassiveEffect,c:Conditions){
+  if((e.key==='enemyBlinded'||e.also==='enemyBlinded')&&blindImmune(c))return 0
   if(e.also&&!c[e.also])return 0
   const k=e.key
   const value=k==='near2m'?c.distance<=2:k==='far6m'?c.distance>6:

@@ -99,24 +99,26 @@ export type TradeLimits={
   minGain?:number,minDpsGain?:number,minDefenceGain?:number,minTravelGain?:number,noLethal?:boolean,
   minResists?:Record<string,number>
 }
-export function rankTrials<T extends {issues:string[],rating?:ReturnType<typeof rateSwap>,listing:Listing,resists?:Record<string,number>,preference?:number}>(
+export function rankTrials<T extends {issues:string[],rating?:ReturnType<typeof rateSwap>,actualRating?:ReturnType<typeof rateSwap>,listing:Listing,resists?:Record<string,number>,preference?:number}>(
   trials:T[],goal:Goal,limits:TradeLimits={}){
   return trials.map(row=>{
     const gain=row.rating?.[goal]
     const issues=[...row.issues]
-    if(row.rating){
+    // Custom affix weights affect ranking only. Hard limits describe the equipped character.
+    const actual='actualRating' in row?row.actualRating:row.rating
+    if(actual){
       if(limits.minGain!=null&&(gain==null||gain<limits.minGain))issues.push('目标增幅未达 '+limits.minGain+'%')
       for(const [key,min,label] of [['dps',limits.minDpsGain,'秒伤'],['defence',limits.minDefenceGain,'生存'],['travel',limits.minTravelGain,'跑图']] as const){
-        const value=row.rating[key]
+        const value=actual[key]
         if(min!=null&&(value==null||value<min))issues.push(label+'变化未达 '+min+'%')
       }
-      if(limits.noLethal&&row.rating.lethal.length)issues.push('新增一击风险')
+      if(limits.noLethal&&actual.lethal.length)issues.push('新增一击风险')
       for(const [element,min] of Object.entries(limits.minResists??{})){
         const value=row.resists?.[element]
         if(value==null||value<min)issues.push(element+'抗性未达 '+min+'%')
       }
     }
-    const eligible=!issues.length&&gain!=null&&Number.isFinite(gain)
+    const eligible=!!actual&&!issues.length&&gain!=null&&Number.isFinite(gain)
     return {...row,issues,gain:eligible?gain:null}
   }).sort((a,b)=>a.gain==null?Number(b.gain!=null):b.gain==null?-1:
     Number(b.gain>0)-Number(a.gain>0)||(b.preference??b.gain)-(a.preference??a.gain)||b.gain-a.gain||

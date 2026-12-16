@@ -112,10 +112,10 @@ export function suggestPanel(part:string,base?:Reference,worn?:Item,scenario?:{s
 type Strategy={
   filters:Filters,rows:ReturnType<typeof ranked>,minimum?:number,requireStats?:boolean,
   field?:PanelField,base?:Reference,reference?:Reference,worn?:Item,custom?:number,
-  attack:boolean,forceBase?:boolean,ignoreSpeed?:boolean
+  attack:boolean,forceBase?:boolean,ignoreSpeed?:boolean,ignoredEffects?:ReadonlySet<string>
 }
-export function makeSearch({filters,rows,minimum=defaultMinimum,requireStats,field,base,reference,worn,custom,attack,forceBase,ignoreSpeed}:Strategy):Search{
-  rows=rows.filter(r=>!r.id.startsWith('trial.')&&(!ignoreSpeed||r.effect!=='attack_speed_increased'))
+export function makeSearch({filters,rows,minimum=defaultMinimum,requireStats,field,base,reference,worn,custom,attack,forceBase,ignoreSpeed,ignoredEffects}:Strategy):Search{
+  rows=rows.filter(r=>!r.id.startsWith('trial.')&&!(ignoredEffects?.has(r.effect)??(ignoreSpeed&&r.effect==='attack_speed_increased')))
   const weighted=rows.length?tradeQuery(filters,rows,minimum):undefined
   const primary=weighted&&(!field||requireStats)?weighted:tradeQuery(filters,null)
   const pure=field&&(reference?.panel[field]??base?.panel[field])

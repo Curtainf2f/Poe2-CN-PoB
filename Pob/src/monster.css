@@ -77,7 +77,7 @@
 .damageGrid span,.damageGrid strong{padding:5px 0}
 .damageGrid small:first-child,.damageGrid span:first-child{text-align:left}
 .damageGrid i{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%}
-.type物理{background:#bbc5d2}.type火焰{background:#e78267}.type冰霜{background:#8fcffa}.type闪电{background:#ebc564}.type混沌{background:#b495f8}.type点燃{background:#ffa74f}.type流血{background:#be5a6b}
+.type物理{background:#bbc5d2}.type火焰{background:#e78267}.type冰霜{background:#8fcffa}.type闪电{background:#ebc564}.type中毒,.type混沌{background:#b495f8}.type点燃{background:#ffa74f}.type流血{background:#be5a6b}
 .monsterPage .battleBox{margin:12px 15px;padding:10px}
 .monsterPage .battleBox details{padding:0}
 .monsterPage summary{color:#b0cfdc}

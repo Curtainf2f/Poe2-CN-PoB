@@ -1,6 +1,6 @@
 import {localService,staticLabel} from './runtime'
 import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
-import {decode,encode,merge,prepareImport,SnapshotMismatch,switchWeaponSet,syncRole,unique,type Library} from './plans'
+import {decode,encode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
 import {equippedIds} from './equipment'
 import {NumberBox} from './NumberBox'
 import {emptyLoadout,readLoadout} from './gems'
@@ -106,13 +106,6 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       </select>
       <NumberBox key={active} label="角色等级" min={1} max={100} value={current.skills?.level}
         change={level=>set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,skills:{...(p.skills??emptyLoadout()),level}}:p)}))}/>
-      <select aria-label="当前武器组" disabled={loading} value={current.skills?.mode??1}
-        onChange={e=>{
-          const mode=Number(e.target.value) as 1|2
-          set(s=>switchWeaponSet(s,mode))
-        }}>
-        <option value={1}>武器组 Ⅰ</option><option value={2}>武器组 Ⅱ</option>
-      </select>
       {(['新建','复制','重命名','删除'] as const).map(action=>
         <button key={action} disabled={loading||action==='删除'&&plans.length===1} onClick={()=>{
           notify('')

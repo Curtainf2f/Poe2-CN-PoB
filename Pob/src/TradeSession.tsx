@@ -62,7 +62,7 @@ export function TradeSession({session,close,apply}:Props){
         <input id="tradeSessionValue" type="password" ref={input} autoComplete="off" spellCheck={false}
           maxLength={512} disabled={busy} placeholder="仅粘贴值，不含 POESESSID="/>
         {error&&<em role="alert">{error}</em>}
-        <small>此值具有账号权限，请勿分享或发到对话中。仅保留在本机服务内存中，断开或重启服务即清除。MCP 共用搜索连接，无法读取此值。</small>
+        <small>此值具有账号权限，请勿分享或发到对话中。Windows 下使用当前账户加密保存，重启后自动恢复。会话过期需重新设置，可点「断开并清除」删除。MCP 共用搜索连接，无法读取此值。</small>
       </div>
       <div className="weightActions">
         {session.connected&&<button type="button" disabled={busy} onClick={()=>submit(true)}>断开并清除</button>}

@@ -73,7 +73,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const baseLevel=hand&&level?+level:undefined
   const {category,part,worn,current,base}=tradeTarget(library,slot,{weaponType,level:baseLevel})
   const settings=useTradeSettings(planKey,slot,part,worn?.attacksPerSecond??base?.weapon?.attacksPerSecond??1)
-  const {rules,skipSpeed,skip}=useMemo(()=>tradePolicy(part,metric,opts,settings.rules,settings.settings.ids),
+  const {rules,skipSpeed,skip,ignoredEffects}=useMemo(()=>tradePolicy(part,metric,opts,settings.rules,settings.settings.ids),
     [part,metric,opts,settings.rules,settings.settings.ids])
   // Exclusions and multipliers change ranking only, not the white base probes.
   const effects=JSON.stringify([...rules.effects])
@@ -107,7 +107,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   else if(!category)error=slot==='副手'?'请选择副手类型。':'请选择武器类型。'
   else if(!validLeague(league)||online&&!leagues.includes(league))error='请核对当前国服交易区。'
   else try{
-    search=makeSearch({filters,rows:selected,minimum:selected.length&&threshold?+threshold:defaultMinimum,requireStats:extras,
+    search=makeSearch({filters,ignoredEffects,rows:selected,minimum:selected.length&&threshold?+threshold:defaultMinimum,requireStats:extras,
       field,base:best,reference,worn:original,custom:customFloor?+customFloor:undefined,attack,forceBase:!!manual,
       ignoreSpeed})
     search.alternatives=fields
@@ -145,6 +145,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
           {opts.attackSpeedAffix===0&&!rules.excluded?.has(speedId)&&!rules.fixedRate&&
             <small className="tradeWide">攻速词条权重为 0%，搜索和排名均不计攻速词条。其他属性有提升的装备仍可入榜。</small>}
           {opts.attackSpeedAffix>0&&opts.attackSpeedAffix!==100&&metric!=='score'&&<small className="tradeWide">全局攻速词条权重为 {opts.attackSpeedAffix}%。选择「综合」排序可应用此权重。</small>}
+          {!!Object.keys(opts.affixWeights??{}).length&&<small className="tradeWide">已启用其他词条修正。0% 的词条不参与加权搜索和排名，其他比例只影响综合评分。</small>}
           <label>一口价上限<input type="number" min={0} step="any" value={price} placeholder="不限" onChange={e=>setPrice(e.target.value)}/></label>
           <label>通货<select value={currency} onChange={e=>setCurrency(e.target.value)}>
             {catalog.currencies.map(v=><option key={v.id} value={v.id}>{v.text}</option>)}</select></label>

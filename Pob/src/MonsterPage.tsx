@@ -116,7 +116,7 @@ function DamageSummary({sim,target:t,p}:{sim:Result,target:Target,p:Profile}){
   ] as const
   return <div className="monsterDamage">
     <small>命中几率 {fmt(100*sim.accuracy)}% · 击杀折算 {seconds(sim.ttk)}</small>
-    <div className="damageStack">{[...sim.byType,{element:'点燃',direct:sim.ignite},{element:'流血',direct:sim.bleed}].map(({element,direct})=>
+    <div className="damageStack">{[...sim.byType,{element:'点燃',direct:sim.ignite},{element:'流血',direct:sim.bleed},{element:'中毒',direct:sim.poison}].map(({element,direct})=>
       direct>0&&<i key={element} className={'type'+element} style={{width:100*direct/sim.total+'%'}} title={element+' '+fmt(direct)}/>)}</div>
     <div className="damageGrid">
       <small>直击</small><small>减免前</small><small>穿透后抗性</small><small>实战秒伤</small>
@@ -126,6 +126,7 @@ function DamageSummary({sim,target:t,p}:{sim:Result,target:Target,p:Profile}){
         <strong>{fmt(direct)}</strong>
       </div>)}
       {sim.ignite>0&&<div><span><i className="type点燃"/>点燃</span><span>持续</span><span>{fmt(effectiveResist(t,'火焰',0,sim.exposures))}%</span><strong>{fmt(sim.ignite)}</strong></div>}
+      {sim.poison>0&&<div><span><i className="type中毒"/>中毒</span><span>持续</span><span>{fmt(t.resist.混沌)}%</span><strong>{fmt(sim.poison)}</strong></div>}
       {sim.bleed>0&&<div><span><i className="type流血"/>流血</span><span>持续</span><span>无视护甲</span><strong>{fmt(sim.bleed)}</strong></div>}
     </div>
     {sim.byType.map(r=>r.pens.some(Boolean)&&<small key={r.element}>{r.element}穿透 {r.pens.join(' / ')}%（仅击中，默认最低穿至 0%）</small>)}
@@ -213,7 +214,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         {!!(c.extraPhysical||c.lessDamage)&&<small>额外物理减免 {c.extraPhysical}% · 承伤总降 {c.lessDamage}%</small>}
       </div>
       {rotation?<div className="monsterCombo">
-        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.mode?r.name+' '+weaponLabel(r.mode):r.name).join(' → ')}</h4><small>{c.rounds} 轮{!rotation.error&&' · '+fmt(rotation.seconds)+' 秒'}</small></div>
+        <div className="monsterSub"><h4>{rotation.rows.filter(r=>r.enabled).map(r=>r.mixed?r.name+' Ⅰ / Ⅱ':r.mode?r.name+' '+weaponLabel(r.mode):r.name).join(' → ')}</h4><small>{c.rounds} 轮{!rotation.error&&' · '+fmt(rotation.seconds)+' 秒'}</small></div>
         {rotation.error&&<footer role="alert">{rotation.error}</footer>}
         <div className="comboPanel" role="group" aria-label="技能连招设置"><ComboEditor groups={p.loadout.groups}/></div>
         {!rotation.error&&<ComboPanel before={rotation} compact/>}

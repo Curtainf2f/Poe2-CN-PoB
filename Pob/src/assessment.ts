@@ -3,10 +3,10 @@ import {enemy,row,withPassives,type Conditions,type Profile} from './battleRules
 import {character,round} from './character.ts'
 import {simulateCombo,type ComboTiming} from './combo.ts'
 import type {Combo} from './comboSteps.ts'
-import {previewHit} from './damage.ts'
+import {daggerPairIssue,previewHit} from './damage.ts'
 import {encounter} from './encounter.ts'
 import {slots,weaponLabel,withGear,type Gear,type Item} from './equipment.ts'
-import {enabledIn,skills,type Link} from './gems.ts'
+import {enabledIn,skillRequirements,skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
 import {areaChange} from './output.ts'
 import type {Plan} from './plans.ts'
@@ -83,10 +83,19 @@ function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,ste
   const {issues,notes,gaps}=gearRequirements(items,plan,p)
   for(const [index,g] of p.loadout.groups.entries()){
     if(!enabledIn(g,p.loadout.mode))continue
-    if(steps&&!steps.some(s=>s.enabled&&s.group===index+1&&s.mode===p.loadout.mode))continue
-    const s=skills.get(g.id)!,level=s.req[g.level-1],int=s.hits?.[g.level-s.tier]?.[2]
+    if(steps&&!steps.some(s=>s.enabled&&s.group===index+1&&(s.mixed||s.mode===p.loadout.mode)))continue
+    const s=skills.get(g.id)!,level=s.req[g.level-1]
     if(level>p.loadout.level)issues.push(s.name+'需要角色等级 '+level)
-    if(int&&int>row(p,'智慧'))issues.push(s.name+'需要智慧 '+int)
+    for(const {name,value} of skillRequirements(s,g.level)){
+      const available=row(p,name)
+      if(available<value){
+        issues.push(s.name+'需要'+name+' '+value+'，当前 '+available)
+        gaps[name]=Math.max(gaps[name],value-available)
+      }
+    }
+    const pairIssue=daggerPairIssue(s.weapon,p.hands)
+    if(pairIssue)issues.push(s.name+pairIssue)
+    else if(g.id==='DuplicityPlayer')notes.push('双面诡诈需敌人即将击中才可反制，连续输出按每次都能触发估算。')
     const hit=previewHit(g,p)
     if(hit?.reason&&previewHit(g,previous)?.reason===null)notes.push(s.name+'无法继续计算，'+hit.reason)
   }
@@ -111,7 +120,7 @@ export function assessPlan(start:Baseline,candidate:Plan){
   const {items,c,before,active,target,notice}=start
   const after=withPassives(profile(items,candidate,before.loadout.mode),c)
   const steps=start.rotation?.rows
-  const mixed=active&&active.sim.mode!==before.loadout.mode||steps?.some(s=>s.enabled&&s.mode&&s.mode!==before.loadout.mode)
+  const mixed=active&&active.sim.mode!==before.loadout.mode||steps?.some(s=>s.enabled&&(s.mixed||s.mode&&s.mode!==before.loadout.mode))
   const {issues,notes,gaps}=checkRequirements(items,candidate,after,before,mixed?steps:undefined)
   if(mixed){
     const other=withPassives(after.alternate(),c)

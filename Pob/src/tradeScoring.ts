@@ -32,8 +32,11 @@ export function trialItem(item:Item,rules?:TrialRules):Item{
   if(Object.hasOwn(weaponTypes,item.category)){
     if(item.attacksPerSecond&&fixedRate)copy.attacksPerSecond=fixedRate
     else if(item.attacksPerSecond&&effects.has(speedId))copy.attacksPerSecond=Number((item.attacksPerSecond/factor(speedId)).toFixed(2))
-    if(item.criticalChance&&effects.has('critical_chance_increased'))
-      copy.criticalChance=Number((item.criticalChance/factor('critical_chance_increased')).toFixed(2))
+    if(item.criticalChance&&(effects.has('critical_chance_increased')||effects.has('critical_chance_flat'))){
+      const inc=factor('critical_chance_increased')
+      const base=item.criticalChance/inc-(effects.has('critical_chance_flat')?sum('critical_chance_flat'):0)
+      copy.criticalChance=Math.max(0,Number((base*(effects.has('critical_chance_increased')?1:inc)).toFixed(2)))
+    }
     copy.damage={...item.damage}
     for(const [element,d] of Object.entries(item.damage)){
       const flat=stats.filter(s=>s.scope==='weapon'&&s.element===element&&s.statId&&effects.has(s.statId))

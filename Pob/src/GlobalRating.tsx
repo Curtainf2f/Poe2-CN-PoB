@@ -1,3 +1,5 @@
+import {affixLabels,affixWeight,corrections} from './affixWeights'
+import {speedId} from './tradeScoring'
 import {createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {Scenario} from './BattlePanel'
 import {elements} from './affixes'
@@ -69,6 +71,7 @@ export function RatingSummary(){
     <span>全局权重</span>
     {axes.map(([k,name])=><span className={k} key={k}>{name} {opts[k]}</span>)}
     {opts.attackSpeedAffix!==100&&<span>攻速词条 {opts.attackSpeedAffix}%</span>}
+    {!!Object.keys(opts.affixWeights??{}).length&&<span>其他词条修正 {Object.keys(opts.affixWeights).length} 项</span>}
     <Ratio o={opts}/>
     <button aria-haspopup="dialog" onClick={open}>调整权重</button>
     {failed&&<em>存储不可用，设置仅在本次打开期间有效。</em>}
@@ -112,18 +115,7 @@ function Settings({hit,loadout,apply,close}:{hit:number,loadout:Loadout,apply:(o
         {axes.map(([k,name])=>slider(k,name))}
         {total?<small>按比例加权，无需凑足 100。无法计算的分项不参与评分。</small>:<em role="alert">请至少设置一项正权重。</em>}
         <OutputWeight value={o.area} change={area=>change({area})}/>
-        <div className="affixWeight">
-          <div className="weightLine">
-            <label htmlFor="score-attackSpeedAffix">攻速词条</label>
-            <input id="score-attackSpeedAffix" type="range" min="0" max="200" value={o.attackSpeedAffix}
-              aria-valuetext={o.attackSpeedAffix+'%'} onChange={e=>change({attackSpeedAffix:+e.target.value})}/>
-            <label><input aria-label="攻速词条权重" type="number" min="0" max="200" value={o.attackSpeedAffix}
-              onFocus={e=>e.target.select()} onChange={e=>change({attackSpeedAffix:Math.min(200,Math.max(0,Math.round(+e.target.value)))})}/> %</label>
-          </div>
-          <div>{[0,50,100,150,200].map(n=><button key={n} type="button" aria-pressed={o.attackSpeedAffix===n}
-            onClick={()=>change({attackSpeedAffix:n})}>{n===0?'忽略':n===100?'默认 100%':n+'%'}</button>)}</div>
-          <small>调整攻速词条对换装综合评分的贡献。0% 时市集搜索和排名也忽略该词条，200% 时综合评分中的贡献加倍。实际秒伤、武器基础攻速和天赋攻速保持原值。</small>
-        </div>
+        <AffixTable o={o} change={change}/>
         <div className="weightDetails">
           <div>
             <h3>生存条件</h3>
@@ -158,4 +150,48 @@ function Settings({hit,loadout,apply,close}:{hit:number,loadout:Loadout,apply:(o
       </div>
     </form>
   </dialog>
+}
+
+function AffixTable({o,change}:{o:Preferences,change:(patch:Partial<Preferences>)=>void}){
+  const [query,search]=useState('')
+  const [only,filter]=useState(false)
+  const count=corrections(o).length
+  const rows=[...affixLabels].filter(([id,label])=>
+    (!only||affixWeight(o,id)!==100)&&(id===speedId?'攻击速度'+label:label).includes(query.trim()))
+  function update(id:string,value:number){
+    const n=Math.max(0,Math.min(200,Math.round(value)))
+    if(id===speedId)return change({attackSpeedAffix:n})
+    const affixWeights={...o.affixWeights}
+    if(n===100)delete affixWeights[id]
+    else affixWeights[id]=n
+    change({affixWeights})
+  }
+  return <section className="affixWeight">
+    <div className="affixTools">
+      <strong>词条修正</strong>
+      <input type="search" aria-label="搜索词条" placeholder="搜索词条" value={query} onChange={e=>search(e.target.value)}/>
+      <label><input type="checkbox" checked={only} onChange={e=>filter(e.target.checked)}/>只看已改（{count}）</label>
+      <button type="button" disabled={!count} onClick={()=>{change({attackSpeedAffix:100,affixWeights:{}});filter(false)}}>全部还原 100%</button>
+    </div>
+    <div className="affixScroll">
+      <table aria-label="装备词条修正">
+        <thead><tr><th>装备词条</th><th>贡献比例</th><th>快捷设置</th></tr></thead>
+        <tbody>{rows.map(([id,label])=>{
+          const n=affixWeight(o,id)
+          return <tr key={id} className={n===100?'':'changed'}>
+            <td>{label}</td>
+            <td><div className="affixInputs">
+              <input type="range" aria-label={label+'滑块'} min="0" max="200" value={n} onChange={e=>update(id,+e.target.value)}/>
+              <input type="number" aria-label={label+'权重'} min="0" max="200" value={n}
+                onFocus={e=>e.target.select()} onChange={e=>update(id,+e.target.value)}/>%
+            </div></td>
+            <td>{[0,50,100,150,200].map(v=><button key={v} type="button" aria-pressed={v===n}
+              onClick={()=>update(id,v)}>{v===0?'忽略':v+'%'}</button>)}</td>
+          </tr>
+        })}</tbody>
+      </table>
+      {!rows.length&&<small>{query?'没有匹配的词条':'所有词条均为默认值'}</small>}
+    </div>
+    <small>100% 保留原评分，200% 将该词条的综合评分贡献加倍。0% 时市集加权和排名也忽略该词条。实际秒伤和穿戴要求不变，未参与计算的词条没有评分贡献。</small>
+  </section>
 }

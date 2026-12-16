@@ -114,6 +114,7 @@ def extract():
             rates = {k:float(v) for k,v in re.findall(r'\{ "([^"]+)", ([-\d.]+),',quality)}
             item.update(types=seq(body,'skillTypes'), minions=seq(body,'minionSkillTypes'),
                         weapon=string(b,'weaponRequirements'), time=number(body,'castTime'),
+                        attributes=[int(number(b, 'req'+key)) for key in ('Str','Dex','Int')],
                         efficiency=rates.get('base_reservation_efficiency_+%',0))
             for field, attr in [('levelRequirement','req'),('spiritReservationFlat','spirit'),('Mana','mana'),('critChance','crit')]:
                 values = [number(rows[k],field) for k in range(1,21)]
@@ -121,7 +122,7 @@ def extract():
                     item[attr] = [int(v) if v==int(v) else v for v in values]
             if path in SPELLS:
                 item.update(hits(path,tier,rows))
-            assert item['types'] and len(item['req'])==20
+            assert item['types'] and len(item['req'])==20 and sum(item['attributes'])==100
         result.append(item)
     assert len({g['id'] for g in result}) == len(result)
     assert len([g for g in result if 'hits' in g]) == 6

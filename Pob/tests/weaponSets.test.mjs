@@ -33,7 +33,7 @@ function sample(){
   const route=readRoute(allocate(emptyRoute('Duelist'),59915,2,0))
   const plan={name:'双组',gear:{主手:0,副手:4,左戒:3},weapon2:{主手:1,副手:2},skills:{...emptyLoadout(),level:25,groups},route}
   const library={items,plans:[plan],active:0}
-  const step={...makeStep(groups,group),hold:false}
+  const step={...makeStep(groups,group),hold:false,followCurrent:false}
   const combo={enabled:true,steps:[step,{...step,mode:2}]}
   return {library,plan,items,group,combo}
 }
@@ -184,6 +184,27 @@ test('旧配置首次换武器后两组分开，卸空不回退，复制、合�
   }
 })
 
+test('新步骤沿用实际武器组，跨轮切换按组取面板，旧步骤仍回起手组',()=>{
+  const {library,plan,group}=sample()
+  const groups=plan.skills.groups
+  const bound={...group,weaponSet:2}
+  groups.push(bound)
+  const free={...makeStep(groups,group),hold:false}
+  const second={...makeStep(groups,bound),hold:false}
+  const p=character(library),c={...defaults,rounds:2,swapSeconds:0.2,manaLimited:false}
+  const run=steps=>simulateCombo(p,c,readCombo({enabled:true,steps},groups))
+  const result=run([free,second,free])
+  assert.deepEqual(result.timeline.map(e=>e.mode),[1,2,2,2,2,2])
+  assert.equal(result.swaps,1)
+  assert.equal(result.rows[0].mixed,true)
+  const fixed=run([{...free,mode:1},second])
+  near(result.rows[0].elapsed,(fixed.rows[0].elapsed+fixed.rows[1].elapsed)/2)
+  near(result.rows[0].damage,(fixed.rows[0].damage+fixed.rows[1].damage)/2)
+  const {followCurrent,...legacy}=free
+  assert.deepEqual(run([second,legacy]).timeline.map(e=>e.mode),[2,1,2,1])
+  assert.deepEqual(run([{...second,enabled:false},free]).timeline.map(e=>e.mode),[1,1])
+})
+
 test('连招按动作分别取攻速和伤害，共用时间，计入换组延迟并报告无效组',()=>{
   const {library,plan,group,combo,items}=sample()
   const p=character(library)
@@ -273,6 +294,15 @@ test('离线成品切组换装、已穿戴保护、两组秒伤与连招步骤�
   assert.equal(get('.inventory input').disabled,true)
   assert.equal(get('.inventory .row:nth-child(2) input').disabled,true)
   click('退出多选')
+  await wait(()=>!get('.inventory input'))
+  w.confirm=()=>false
+  click('从武器组 Ⅰ 复制主副手')
+  assert.deepEqual(saved().weapon2,plan.weapon2)
+  w.confirm=()=>true
+  click('从武器组 Ⅰ 复制主副手')
+  await wait(()=>saved().weapon2.主手===0)
+  assert.deepEqual(saved().weapon2,{主手:0,副手:4})
+  assert.deepEqual(saved().gear,plan.gear)
   await wait(()=>get('.inventory button:nth-child(6)'))
   get('.inventory button:nth-child(6)').click()
   await wait(()=>get('.choice[data-slot=主手] button')?.textContent==='替换 · 主手')
@@ -285,7 +315,8 @@ test('离线成品切组换装、已穿戴保护、两组秒伤与连招步骤�
   const shown=()=>[...d.querySelectorAll('.setDamage b')].map(b=>b.textContent)
   const expected=[1,2].map(mode=>baseline(items,{...plan,weapon2:{主手:5}},defaults,group,0,mode).dps.toFixed(2)+' 秒伤')
   assert.deepEqual(shown(),expected)
-  change('[aria-label="当前武器组"]',1)
+  assert.equal(get('.plans select[aria-label="当前武器组"]'),null)
+  change('[aria-label="面板武器组"]',1)
   await wait(()=>get('.setDamage div[data-current=true] b')?.textContent===expected[0])
   assert.deepEqual(shown(),expected)
   click('战斗设置')
@@ -320,4 +351,15 @@ test('离线成品切组换装、已穿戴保护、两组秒伤与连招步骤�
   await wait(()=>saved().route2?.ids[0]===59915)
   assert.deepEqual(saved().route.ids,[])
   assert.equal(saved().skills.groups[0].weaponSet,1)
+})
+
+test('校验技能属性使用实际施放组，另一组的属性不能补足缺口',()=>{
+  const {plan,items,group,combo}=sample()
+  plan.route=emptyRoute('Duelist')
+  group.level=4
+  plan.gear.主手=items.push(parseItem(items[0].raw+'\n+2 敏捷'))-1
+  const check=()=>assessSwap(baseline(items,plan,defaults,group,0,1,combo),plan.gear)
+  assert.deepEqual(check().issues,['武器组 Ⅱ · 浸血之刃需要敏捷 13，当前 11'])
+  plan.weapon2.主手=items.push(parseItem(items[1].raw+'\n+2 敏捷'))-1
+  assert.deepEqual(check().issues,[])
 })

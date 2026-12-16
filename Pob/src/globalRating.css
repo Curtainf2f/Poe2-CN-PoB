@@ -57,11 +57,27 @@ header .pageTabs button{flex:1;min-width:max-content;white-space:nowrap;padding-
 .ratingDialog input:is([type=range],[type=checkbox]){accent-color:var(--accent,#e5c38e);padding:0;margin:0;cursor:pointer;min-height:20px}
 .ratingDialog input[type=range]{width:100%}
 .weightLine input[type=number]{text-align:center;color:var(--accent)}
-.affixWeight{display:grid;gap:8px;padding:12px 16px;background:#121c24;--accent:#eac58d}
-.affixWeight .weightLine{grid-template-columns:64px minmax(0,1fr) 84px}
-.affixWeight input[type=number]{width:64px}
-.affixWeight>div+div{display:flex;flex-wrap:wrap;gap:5px}
-.affixWeight button{font-size:12px;padding:4px 9px}
+.affixWeight{display:grid;gap:8px;padding:12px 16px;background:#121c24;--accent:#eac58d;min-width:0;grid-template-columns:minmax(0,1fr)}
+.affixTools,.affixInputs{display:flex;align-items:center;gap:6px}
+.affixTools{flex-wrap:wrap;gap:10px}
+.affixTools strong,.affixWeight .changed{color:var(--accent)}
+.affixTools input[type=search]{flex:1;width:130px}
+.affixScroll{max-height:280px;overflow:auto;scrollbar-color:#465565 #10171f}
+.affixScroll table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}
+.affixScroll :is(th,td){padding:6px 4px;text-align:left;white-space:normal;border-bottom:1px solid #2b3945}
+.affixScroll th{position:sticky;top:0;background:#202c37;color:#abbecf;z-index:1}
+.affixScroll th:first-child{width:29%}
+.affixScroll th:last-child{width:235px}
+.affixScroll tr.changed{background:#292821}
+.affixInputs input[type=number]{width:58px;flex:none;text-align:center}
+.affixWeight button{font-size:12px;padding:4px 5px;margin:1px}
+@media(max-width:680px){
+ .affixScroll thead{display:none}
+ .affixScroll tr{display:grid;grid-template-columns:1fr 96px;padding:4px 0;border-bottom:1px solid #33404d}
+ .affixScroll td{border:none;align-self:center}
+ .affixScroll td:last-child{grid-column:1/-1}
+ .affixInputs input[type=range]{display:none}
+}
 .affixWeight button[aria-pressed=true]{color:#f0d3a4;background:#383127;border-color:#95784a}
 .affixWeight small{color:#a0b3c2;line-height:1.6}
 .weightDetails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:6px}

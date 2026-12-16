@@ -7,7 +7,9 @@ import {battle} from '../src/battle.ts'
 import {character} from '../src/character.ts'
 import {simulateCombo} from '../src/combo.ts'
 import {dagger,makeStep,readCombo} from '../src/comboSteps.ts'
-import {link,skills} from '../src/gems.ts'
+import {assessSwap,baseline} from '../src/assessment.ts'
+import {previewHit} from '../src/damage.ts'
+import {link,skills,skillRequirements} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
 import {allocate,emptyRoute} from '../src/passives.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
@@ -131,8 +133,13 @@ test('幽影次数依次恢复，可用即回到开场，缺蓝与未完成动�
   assert.match(actions[0].label,/黑暗 10/)
   assert.equal(long.timeline.filter(e=>e.round===1&&e.index===3).length,1)
   assert.ok(actions[1].start-actions[0].start<5)
-  assert.ok(actions[2].start-actions[0].start>=9/1.3*2)
-  assert.ok(actions[2].start-actions[0].start<9/1.3*2+1.2)
+  const paused=actions.slice(0,2).reduce((sum,a)=>{
+    const exit=long.timeline.find(e=>e.round===a.round&&e.label.includes('伏击'))
+    return sum+exit.end-a.end
+  },0)
+  const recovering=actions[2].start-actions[0].start-paused
+  assert.ok(recovering>=9/1.3*2)
+  assert.ok(recovering<9/1.3*2+1.2)
   assert.equal(long.wait,0)
   const limited=run({seconds:40,manaLimited:true})
   assert.ok(limited.wait>0&&limited.actions<long.actions&&limited.mana>=0)
@@ -202,4 +209,80 @@ test('离线战斗设置只显示通用编排，手动添加技能并按冷却�
   await wait(()=>!find('.comboEdit'))
   assert.ok(find('[data-condition="ambush"] input'))
   assert.deepEqual(JSON.parse(w.localStorage.getItem(storageKey)),JSON.parse(raw))
+})
+
+test('技能基础等级按三维权重校验，低等级双属性与单属性及非等分需求都可表示',()=>{
+  const req=(id,level)=>skillRequirements(skills.get(id),level).map(r=>[r.name,r.value])
+  assert.equal([...skills.values()].filter(s=>s.attributes.reduce((a,b)=>a+b)===100).length,290)
+  assert.deepEqual(req(shroud,1),[['敏捷',4],['智慧',4]])
+  assert.deepEqual(req(shroud,2),[['敏捷',7],['智慧',7]])
+  assert.deepEqual(req(blade,20),[['敏捷',86],['智慧',86]])
+  assert.deepEqual(req([...skills.values()].find(s=>s.path==='Time_of_Need').id,20),[['力量',122],['智慧',48]])
+  for(const s of skills.values())if(s.hits)
+    s.hits.forEach((hit,i)=>assert.deepEqual(req(s.id,i+s.tier),[['智慧',hit[2]]]))
+})
+
+test('双面诡诈需要完整组合，副手为空或塔盾都不能作为招架盾',()=>{
+  const {l,plan,groups:[g]}=fixture(['DuplicityPlayer'])
+  plan.gear.项链=l.items.push(parseItem('物品类别: 项链\n稀有度: 稀有\n测试项链\n项链\n--------\n+35 敏捷\n+35 智慧'))-1
+  for(const [off,ok] of [['匕首',true],['',false],['塔盾',false],['轻盾',true]]){
+    if(!off)delete plan.gear.副手
+    else if(off!=='匕首')plan.gear.副手=l.items.push(parseItem('物品类别: '+off+'\n稀有度: 普通\n测试'+off))-1
+    const start=baseline(l.items,plan,defaults,g)
+    const result=assessSwap(start,plan.gear)
+    assert.equal(start.dps>0,ok)
+    if(ok)assert.deepEqual(result.issues,[])
+    else assert.match(result.issues.join(''),/招架盾/)
+  }
+})
+
+test('蝮蛇打击单技能和稳定连招使用相同中毒与混沌抗性，单持一层、双持两层',()=>{
+  const {l,plan,groups:[g]}=fixture([viper])
+  const combo={enabled:true,steps:[makeStep([g],g)]}
+  for(const dual of [true,false]){
+    if(!dual)delete plan.gear.副手
+    const p=character(l)
+    for(const chaos of [0,75]){
+      const c={...defaults,evasion:0,armour:0,chaos,rounds:100}
+      const solo=battle(g,p,c),cycle=simulateCombo(p,c,combo,'cycles')
+      assert.ok(Math.abs(solo.total-cycle.dps)<1e-8)
+      assert.ok(Math.abs(solo.poison-solo.base.direct/solo.base.use.rate*0.2*2.2*(1-chaos/100))<1e-8)
+      assert.equal(solo.total,solo.base.direct+solo.poison)
+    }
+  }
+})
+
+test('不需要额外的高度戒备天赋，传奇目标免疫致盲期间也不吃手动增伤',()=>{
+  const {plan,run}=fixture([shroud,blade])
+  plan.route=allocate(plan.route,61373)
+  function damage(grade,enemyBlinded){
+    return run({rounds:1,evasion:0,armour:0,grade,enemyBlinded}).rows[1].damage
+  }
+  assert.equal(damage(3,true),damage(3,false))
+  assert.ok(damage(0,true)>damage(0,false))
+})
+
+test('潜行冻结冷却，直到恢复的步骤不能在保留潜行时永久等待',()=>{
+  const {preset,run}=fixture([shroud,knives,blade])
+  const c=preset(),r=run({rounds:2},c)
+  const [first,,,exit,next]=r.timeline
+  assert.ok(Math.abs(next.start-(9+exit.end-first.end))<1e-8)
+  c.steps[1].untilReady=shroud
+  assert.match(run({},c).error,/潜行期间冷却暂停/)
+  c.steps=[c.steps[0]]
+  assert.match(run({},c).error,/潜行期间冷却暂停/)
+})
+
+test('品质的额外混沌和额外冰霜分别使用转换前的全部与物理伤害',()=>{
+  for(const [id,type] of [[blade,'混沌'],['GlacialCascadePlayer','冰霜']]){
+    const {l,plan,groups:[g]}=fixture([id])
+    if(type==='冰霜'){
+      l.items[0]=parseItem(l.items[0].raw.replace('匕首','节杖').replace('幻影短剑','测试节杖'))
+      delete plan.gear.副手
+    }
+    const ranges=quality=>Object.fromEntries(previewHit({...g,quality},character(l)).hands[0].ranges.map(r=>[r.element,r.min]))
+    const base=ranges(0),q20=ranges(20)
+    assert.equal(q20.物理,base.物理)
+    assert.equal(q20[type]-(base[type]??0),type==='混沌'?9:6)
+  }
 })

@@ -41,7 +41,7 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
       dps:start.rotation.dps,area:start.area}:null
   const effective=before.loadout.mode
   const gaps=gearRequirements(items,plan,before).gaps
-  if(start.active&&start.active.sim.mode!==effective||start.rotation?.rows.some(s=>s.enabled&&s.mode&&s.mode!==effective)){
+  if(start.active&&start.active.sim.mode!==effective||start.rotation?.rows.some(s=>s.enabled&&(s.mixed||s.mode&&s.mode!==effective))){
     const other=gearRequirements(items,plan,before.alternate()).gaps
     for(const key of attributes)gaps[key]=Math.max(gaps[key],other[key])
   }
@@ -86,7 +86,7 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
     for(const e of source.conditional){
       if(unchanged.has(e.id))continue
       const name=(e.key==='recent'?'近期击杀':passiveLabels[e.key]+' · ')+e.stat
-      const value=passiveValue(e,c,source.conditional),unit=e.stat==='固定护甲'?'':'%'
+      const value=passiveValue(e,c),unit=e.stat==='固定护甲'?'':'%'
       if(value)bonuses[name+unit]=(bonuses[name+unit]??0)+(removing?-value:value)
       else omitted.push(name+' '+(removing?'':'+')+(removing?-e.value:e.value)+unit+'（当前条件未满足）')
     }

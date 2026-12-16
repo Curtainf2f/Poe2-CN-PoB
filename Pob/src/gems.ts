@@ -1,8 +1,18 @@
 import snapshot from '../data/gems.json' with {type:'json'}
 
 type Gem={id:string,name:string,en:string,path:string,color:number,tier:number,tags:string[]}
-export type Skill=Gem&{support?:false,types:string[],minions:string[],time:number,weapon:string,req:number[],
+export type Skill=Gem&{support?:false,types:string[],minions:string[],time:number,weapon:string,req:number[],attributes:[number,number,number],
   efficiency:number,spirit?:number[],mana?:number[],crit?:number[],element?:string,hits?:[number,number,number][]}
+const attributeNames=['力量','敏捷','智慧'] as const
+// Gems.lua supplies percentages. Use the base gem's required character level,
+// including zero for tier 1. Keep the low-level 4 and 7 shown by PoE2DB.
+export function skillRequirements(s:Skill,level:number){
+  const required=s.req[level-1]
+  return attributeNames.flatMap((name,i)=>{
+    const weight=s.attributes[i]
+    return weight?[{name,value:4+Math.round((5+(required-3)*1.7)*(weight/100)**0.9)}]:[]
+  })
+}
 export type Support=Gem&{support:true,need:string[],ban:string[],add:string[],ignore:boolean,family:string[],
   reserve:number,extra:number,cost:number,spell?:{speed:number,speedMore:number,damageMore:number,noCrit:boolean}}
 export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,supports:string[],override?:number,weaponSet?:1|2}

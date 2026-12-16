@@ -162,7 +162,7 @@ export function planTools(root=projectRoot,path=snapshotPath){
     const {opened,info}=load(args,root,path)
     const p=withPassives(character(opened.library),info.conditions)
     return {...info,...describeBuild(opened,true),...stats(p),lifeRegen:round(p.regen),route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined,loadout:p.loadout,campaign:opened.plan.campaign,
-      passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,info.conditions,p.conditional)})),
+      passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,info.conditions)})),
       target:resolveMonster(p.loadout.level,info.conditions)}
   })
   const trial=tool('只读试算整套 BD，与原方案独立计算并按权重评分。保存需保留参数和 validation。',simulation,

@@ -1,6 +1,7 @@
 import {assessSwap,baseline,currentRequirements,type Assessment} from './assessment.ts'
 import {elements,type Element} from './affixes.ts'
 import {mitigatedPhysical} from './battle.ts'
+import {resistanceCap} from './character.ts'
 import {clamp,cooldownRecovery,equipped,factor,mod,row,skillProfile,type Profile} from './battleRules.ts'
 import {previewHit} from './damage.ts'
 import {skills,type Loadout} from './gems.ts'
@@ -56,23 +57,33 @@ export function trials(start:ReturnType<typeof baseline>,id:number){
 
 // Solve x * (1 - min(cap, A / (A + 10x))) = pool. A fixed reduction
 // derived from the average test hit would overstate survival against heavy hits.
-export function physicalThreshold(pool:number,armour:number){
-  return Math.min(pool/(1-combat.playerPhysicalCap/100),(pool+Math.sqrt(pool*pool+0.4*armour*pool))/2)
+export function physicalThreshold(pool:number,armour:number,extra=0,cap=combat.playerPhysicalCap/100){
+  const remaining=1-extra/100
+  if(remaining<=0)return pool/(1-cap)
+  const b=pool+armour*extra/1000
+  return Math.min(pool/(1-cap),(b+Math.sqrt(b*b+0.4*armour*pool*remaining))/(2*remaining))
 }
 export function survival(p:Profile,offhand:Item|undefined,level:number,o:Preferences){
   const life=row(p,'生命上限'),shield=row(p,'能量护盾上限')
   const armour=Math.max(0,row(p,'护甲')),evasion=Math.max(0,row(p,'闪避值'))
   const accuracy=combat.monsterAccuracy[level-1],hit=o.hit||combat.monsterDamage[level-1]
-  const evade=100-Math.round(100*(1-0.95*evasion/(evasion+4*accuracy)))
+  const chance=mod(p,'无法闪避')?0:Math.min(p.skillStats.get('固定闪避上限%')??95,100-Math.round(100*(1-0.95*evasion/(evasion+4*accuracy))))
+  const evade=mod(p,'闪避不幸')?chance*chance/100:chance
   const panel=offhand?.panel.格挡率??offhand?.panel.格挡几率??''
-  const block=clamp((parseFloat(panel)||0)*factor(mod(p,'格挡率%')),0,combat.playerBlockCap)
+  const block=mod(p,'无法格挡')?0:clamp((parseFloat(panel)||0)*factor(mod(p,'格挡率%')),0,Math.min(90,combat.playerBlockCap+mod(p,'格挡率上限%')))
   const through=o.avoid?(1-evade/100)*(1-block/100):1
   const lines=elements.map(type=>{
     const pool=life+shield*(type==='混沌'?0.5:1)
-    const resist=type==='物理'?null:Math.min(combat.playerResistanceCap,row(p,type+'抗性'))
-    const limit=resist==null?physicalThreshold(pool,armour):pool/(1-resist/100)
-    const taken=resist==null?mitigatedPhysical(hit,armour,0,combat.playerPhysicalCap/100):hit*(1-resist/100)
-    return {type,limit,taken,resist,pool,included:o.element==='全部'||o.element===type}
+    const elemental=type!=='物理'&&type!=='混沌'
+    const maxRes=resistanceCap(p,type)
+    const resist=type==='物理'?null:Math.min(maxRes,row(p,type+'抗性'))
+    const fraction=1-(resist??0)/100
+    const applied=type==='物理'?armour:armour*(mod(p,'护甲作用于'+type+'%')+(elemental?mod(p,'护甲作用于元素%'):0))/100
+    const extra=type==='物理'?mod(p,'额外物理减免%'):0
+    const cap=(type==='物理'?p.skillStats.get('固定物理减免上限%')??combat.playerPhysicalCap:combat.playerPhysicalCap)/100
+    const limit=physicalThreshold(pool,applied,extra,cap)/fraction
+    const taken=mitigatedPhysical(hit*fraction,applied,extra,cap)
+    return {type,limit,taken,resist,maxRes,pool,included:o.element==='全部'||o.element===type}
   })
   const used=lines.filter(r=>r.included)
   const weakest=used.reduce((a,b)=>a.limit<=b.limit?a:b)

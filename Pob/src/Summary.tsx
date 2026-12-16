@@ -1,9 +1,10 @@
 import {memo} from 'react'
-import {groups,labels,display,summarize} from './totals'
+import {groups,labels,display,summarize,unmodelled} from './totals'
 import type {Item,Gear} from './equipment'
 
-export const Summary=memo(function Summary({items,gear}:{items:Item[],gear:Gear}){
-  const {totals,sources,excluded,bonuses,details}=summarize(items,gear)
+export const Summary=memo(function Summary({items,gear,bonded}:{items:Item[],gear:Gear,bonded?:boolean}){
+  const {totals,sources,excluded,bonuses,details}=summarize(items,gear,bonded)
+  const pending=excluded.filter(unmodelled)
   return <section className="summary">
     <nav><h2>装备属性合计</h2><small>仅统计已穿戴装备 · 不含角色基础值、天赋和药剂使用效果</small></nav>
     <div className="totals" aria-live="polite">
@@ -20,7 +21,7 @@ export const Summary=memo(function Summary({items,gear}:{items:Item[],gear:Gear}
       {details.map((d,i)=><div className="source" key={i}><small>{d.slot}</small>{d.raw}</div>)}
     </details>}
     <details>
-      <summary>查看属性来源（{sources.length}）{excluded.length>0 && <em>　未计入 {excluded.length} 条</em>}</summary>
+      <summary>查看属性来源（{sources.length}）{pending.length>0 && <em>　未计入 {pending.length} 条</em>}</summary>
       {!sources.length && !excluded.length && <small>在装备库中选择装备，点击详情卡上的装备按钮。</small>}
       {sources.map(({slot,key,value},i)=><div className="source" key={i}>
         <small>{slot} · {items[gear[slot]!].base}</small>{labels[key]}<strong>{display(key,value)}</strong>

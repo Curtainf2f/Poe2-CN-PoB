@@ -32,11 +32,16 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
   const plan=plans[active]
   const worn=useMemo(()=>{
     const gear=gearFor(plan),other=plan.skills?.mode===2?1:2
-    const result=new Map<number,string>(slots.filter(s=>gear[s]!=null).map(s=>[gear[s]!,s]))
+    const result=new Map<number,{label:string,alternate?:string}>()
+    for(const slot of slots){
+      const id=gear[slot]
+      if(id!=null)result.set(id,{label:slot})
+    }
     const pair=gearFor(plan,other)
     for(const slot of weaponSlots){
       const id=pair[slot]
-      if(id!=null&&!result.has(id))result.set(id,'武器组 '+weaponLabel(other)+' · '+slot)
+      const alternate='武器组 '+weaponLabel(other)
+      if(id!=null&&!result.has(id))result.set(id,{label:alternate+' · '+slot,alternate})
     }
     return result
   },[plan])
@@ -80,14 +85,16 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
     <div className="inventory">
       {needle&&!matches.length&&<div className="quiet">未找到装备　<button onClick={()=>search('')}>清除筛选</button></div>}
       {matches.map(({it,i})=>{
-        const slot=!importing&&worn.get(i)
+        const position=importing?undefined:worn.get(i)
+        const slot=position?.label
         const title=it.name||it.base||'待识别'
         const props={className:'row '+color(it),onMouseEnter:()=>preview(i),onMouseLeave:()=>preview(undefined)}
         const info=<><span className="itemName">{title}<small>#{i+1}　{it.category}　物等 {it.itemLevel??'—'}{slot&&' · '+slot}
           {it.simulation&&<span className="simTag">{it.simulation.review?'模拟 · 需复核':it.simulation.status==='pending'?'模拟 · 待确认':'模拟'}</span>}</small></span>
           {(it.locked||slot||used.has(i))&&<span className="itemBadges">
             {it.locked&&<b className="lockBadge"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2"/><rect x="3" y="7" width="10" height="7" rx="1.5"/></svg>已上锁</b>}
-            {slot?<b className="wornBadge" title={'当前方案 · '+slot}><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg>已装备</b>:used.has(i)&&<b>其他方案</b>}
+            {position?.alternate?<b title={'当前方案 · '+slot}>{position.alternate}</b>
+              :slot?<b className="wornBadge" title={'当前方案 · '+slot}><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg>已装备</b>:used.has(i)&&<b>其他方案</b>}
           </span>}</>
         return selection?<label key={i} {...props} title={used.get(i)?.join('、')} data-checked={selection.ids.has(i)} data-locked={locked(i)}>
           <input type="checkbox" aria-label={'选择 #'+(i+1)+' '+title} checked={selection.ids.has(i)} disabled={locked(i)} onChange={()=>toggle(i)}/>{info}

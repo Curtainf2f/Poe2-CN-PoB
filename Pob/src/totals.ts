@@ -1,5 +1,7 @@
 import {modStatus} from './parser.ts'
-import type {Stat} from './affixes.ts'
+import {conditionalEffects,effects,fixedEffects,handEffects,scaledEffects} from './equipmentEffects.ts'
+import type {PassiveEffect,PassiveKey} from './passiveConditions.ts'
+import {parseStat,type Stat} from './affixes.ts'
 import {slots,type Gear,type Item,type Slot} from './equipment.ts'
 
 export const groups = [
@@ -43,22 +45,56 @@ for(const name of ['元素','火焰','冰霜','闪电']){
 }
 for(const name of ['生命上限','魔力上限','能量护盾上限','护甲','闪避值','攻击伤害','法术伤害','施法速度','攻击暴击率',
   '法术暴击率','暴击伤害加成','法术暴击伤害加成','元素伤害','物理伤害','火焰伤害','冰霜伤害','闪电伤害','混沌伤害',
-  '近战伤害','投射物伤害','伤害','剑类伤害','弓类伤害','生命再生率','命中值','晕眩阈值','冷却回复速度','效果区域'])
+  '近战伤害','投射物伤害','伤害','剑类伤害','弓类伤害','生命再生率','命中值','晕眩阈值','冷却回复速度','效果区域',
+  '力量','敏捷','智慧','技能速度','近战攻击速度','范围伤害','攻击暴击伤害加成','战吼速度','战吼冷却回复速度','荣耀产生速度',
+  '感电几率','易燃强度','点燃强度','曝露效果','穿刺强度','榴弹伤害','生命偷取量','魔力偷取量','获得的咒符充能','使用的药剂充能','使用的咒符充能'])
   modifiers['mod:'+name+'提高#%']=name+'%'
+for(const [key,name] of Object.entries(effects))modifiers['mod:'+key]=name
+for(const name of ['生命上限','攻击伤害','生命再生速度','魔力再生速度','生命药剂回复','药剂的魔力回复','点燃持续时间']){
+  const key=name.replace('药剂的魔力回复','魔力药剂回复')+'总增%'
+  modifiers['mod:'+name+'总增#%']=key
+  modifiers['mod:'+name+'总降#%']=key
+}
+for(const [key,name] of Object.entries(modifiers))if(key.endsWith('提高#%'))modifiers[key.replace('提高','降低')]=name
+for(const name of ['暴击率','魔力再生率','药剂生命回复速度','药剂魔力回复速度','照亮范围','生命偷取速度'])
+  modifiers['mod:'+name+'降低#%']=name+'%'
+modifiers['mod:生命偷取速度减慢#%']='生命偷取速度%'
+modifiers['mod:最大生命降低#%']='生命上限%'
+const attributes:Record<string,Key>={力量:'strength',敏捷:'dexterity',智慧:'intelligence'}
+const resistances:Record<string,Key>={火焰:'fire_resistance',冰霜:'cold_resistance',闪电:'lightning_resistance',混沌:'chaos_resistance'}
 
 const reasons={
-  bonded:'羁绊效果未计入',hiddenPrefix:'导入缺少前缀详情',hiddenSuffix:'导入缺少后缀详情',
+  bonded:'羁绊未激活',hiddenPrefix:'导入缺少前缀详情',hiddenSuffix:'导入缺少后缀详情',
   unknown:'未识别',missing:'缺少描述',charm:'咒符触发效果',flask:'药剂效果',spirit:'按装备精魂面板计算',
-  unverified:'词缀类型待确认',defence:'局部防御按装备面板计算',weapon:'局部属性按武器面板计算',
+  unverified:'词缀类型待确认',requirement:'局部需求按装备面板计算',defence:'局部防御按装备面板计算',weapon:'局部属性按武器面板计算',
   damage:'局部伤害按武器面板计算',condition:'条件效果，未假定触发',range:'伤害单独处理',unsupported:'暂未纳入合计'
 }
 type Exclusion=keyof typeof reasons
 type Excluded={slot:Slot,raw:string,reason:string,code:Exclusion,stat?:Stat}
 
+const accountedSupplies=new Set([
+  'mod:同时获得#防卫','mod:持续时间延长#%','mod:生命回复提高#%','mod:魔力回复提高#%',
+  'mod:使用时会移除魔力,等同于生命回复值的#%','mod:使用时会扣除生命,等同于魔力回复值的#%',
+  'charge_capacity_increased','charges_per_second','recovery_increased','mod:回复速度提高#%','mod:回复量降低#%',
+  'mod:能量球上限提高#%','mod:每次使用消耗的充能次数降低#%','mod:获得的充能提高#%',
+  'mod:击败敌人时有#%的几率获得一个能量球','mod:立即回复#%回复量','mod:立即回复',
+  'mod:恢复效果在低血状态下使用时总增#%','mod:回复效果在低魔下使用时总增#%',
+  'mod:使用时回复#生命','mod:使用时回复#魔力','mod:使用时给予一个狂怒球','mod:可以免疫冻结',
+  'mod:陷入冻结时自动使用','mod:当你受到击中冰霜伤害时使用','mod:当你受到击中火焰伤害时使用',
+  'mod:当你受到击中闪电伤害时使用','cold_resistance','fire_resistance','lightning_resistance'
+])
+// Local panels and timed supplies are deliberately excluded from permanent
+// totals. Report only genuinely missing effects in combat/UI/MCP diagnostics.
+export function unmodelled(e:Excluded){
+  if(['weapon','damage','defence','requirement','spirit','bonded'].includes(e.code))return false
+  if(e.code==='flask'||e.code==='charm')return !accountedSupplies.has(e.stat?.statId??'')
+  return true
+}
+
 const combatStats=new Set([
   'attack_speed_increased','critical_chance_increased','critical_chance_flat','critical_bonus','accuracy',
   'all_attributes','dexterity','intelligence','spirit','mana_on_kill','maximum_mana','mana_regeneration_increased',
-  'flask_mana_increased','flask_mana_speed_increased','flask_charges_increased','low_life_damage'
+  'flask_mana_increased','flask_mana_speed_increased','flask_charges_increased','low_life_damage','mod:#怒火上限','mod:致盲效果提高#%'
 ])
 // Classification follows parsed IDs and normalized effects, never localized UI messages.
 export function affectsDamage(s:Stat){
@@ -67,19 +103,33 @@ export function affectsDamage(s:Stat){
   if(s.scope==='weapon'||s.scope==='attack'||s.scope==='spell'||combatStats.has(id)||id.startsWith('level:'))return true
   if(!id.startsWith('mod:'))return false
   const effect=modifiers[id]??id.slice(4)
-  return /伤害|穿透|暴击|命中|施法速度|攻击速度|魔力|精魂|冷却|范围效果|效果区域/.test(effect)
+  return /伤害|穿透|暴击|命中|速度|魔力|精魂|冷却|范围|额外|流血|中毒|异常|感电|点燃|易燃|触电|曝露|穿刺|伏击|腐化之血|护甲完全破损|持续时间|施法|荣耀|敏捷|智慧|转化|战吼|投射物/.test(effect)
 }
 
-export function summarize(items:Item[],gear:Gear){
+export function bondedStat(s:Stat){
+  return {...parseStat(s.raw.replace(/^\s*羁绊\s*[:：]\s*/,'').replace(/\s*[(（]rune[)）]\s*$/i,'')),raw:s.raw}
+}
+export function summarize(items:Item[],gear:Gear,bonded=false){
   const bonuses=new Map<string,number>()
   const weaponAccuracy={主手:0,副手:0}
   const weaponStun={主手:0,副手:0}
   const weaponPenetration={主手:new Map<string,number>(),副手:new Map<string,number>()}
+  const handStats={主手:new Map<string,number>(),副手:new Map<string,number>()}
+  const conditional:PassiveEffect[]=[]
+  const scaling:{stat:string,source:string,step:number,value:number}[]=[]
+  const attributeIncreases=new Map<Slot,Map<string,number>>()
+  let pulse:{seconds:number,step:number,amount:number}|undefined
+  const manaGuards:{percent:number,seconds:number}[]=[]
   let ignoreArmourPenalty=false,preventIncreasedRarity=false
   const consumables:{slot:Slot,item:Item}[]=[]
   const added:Stat[]=[]
   const details:{slot:Slot,raw:string}[]=[]
-  const bonus=(name:string,n:number)=>bonuses.set(name,(bonuses.get(name)??0)+n)
+  const bonus=(name:string,n:number)=>{
+    for(const key of name.split('/')){
+      const prev=bonuses.get(key)??0
+      bonuses.set(key,key.endsWith('总增%')?prev+n+prev*n/100:prev+n)
+    }
+  }
   const totals={} as Record<Key,number>
   for(const [,keys] of groups) for(const key of keys) totals[key]=0
   const sources:{slot:Slot,key:Key,value:number}[]=[]
@@ -88,8 +138,11 @@ export function summarize(items:Item[],gear:Gear){
     const id=gear[slot]
     if(id===undefined) continue
     const item=items[id]
+    const condition=(key:PassiveKey,stat:string,value:number)=>{
+      conditional.push({id:-(id+1),name:slot+' · '+(item.name||item.base),key,stat,value,slot})
+    }
     if(item.flask)consumables.push({slot,item})
-    const localDefence=!['腰带','项链','左戒','右戒'].includes(slot)
+    const localDefence=['头盔','手套','胸甲','鞋子'].includes(slot)||slot==='副手'&&!!Object.keys(item.defences).length
     const weapon=!!(item.attacksPerSecond||item.physicalDamage)&&(slot==='主手'||slot==='副手')
     const add=(key:Key,value:number)=>{
       totals[key]+=value
@@ -107,18 +160,89 @@ export function summarize(items:Item[],gear:Gear){
     for(const raw of item.unmatched) skip(raw,'unknown')
     for(const mod of item.mods){
       if(!mod.stats.length) skip(mod.header,'missing')
-      for(const stat of mod.stats){
+      for(let index=0;index<mod.stats.length;index++){
+        const original=mod.stats[index]
+        const status=modStatus(mod,original.raw)
+        const enabled=bonded&&status==='bonded'
+        const stat=enabled?bondedStat(original):original
         const key=stat.statId
-        const status=modStatus(mod,stat.raw)
-        if(status) skip(stat,status)
-        else if(!key) skip(stat,'unknown')
+        const text=key==='low_life_damage'?'伤害在低血时提高#%':key?.startsWith('mod:')?key.slice(4):''
+        const value=stat.value
+        const pair=text.match(/^#(力量|敏捷|智慧)和(力量|敏捷|智慧)$/)
+        const res=text.match(/^#%(火焰|冰霜|闪电|混沌)与(火焰|冰霜|闪电|混沌)抗性$/)
+        const ambush='mod:伏击使用此武器击中会在击中时'
+        const blood='mod:施加等同于所造成伤害#%的腐化之血'
+        if(status&&!enabled) skip(original,status)
+        else if(!key) skip(original,'unknown')
         else if(item.category==='咒符') skip(stat,'charm')
         else if(item.category.endsWith('药剂')) skip(stat,'flask')
         else if(key==='spirit'&&item.panel.精魂)skip(stat,'spirit')
         else if(mod.type==='other') skip(stat,'unverified')
+        else if(text==='属性需求降低#%'&&Object.keys(item.requirements).length)skip(stat,'requirement')
         else if(key==='mod:无视护甲所带来的移动速度降低效果'||key==='mod:你无法提高物品稀有度'){
           if(key==='mod:无视护甲所带来的移动速度降低效果')ignoreArmourPenalty=true
           else preventIncreasedRarity=true
+          details.push({slot,raw:stat.raw})
+        }
+        else if(!weapon&&(text==='必定命中'||text==='没有远距离命中惩罚')){
+          bonus(handEffects[text],1)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(Object.hasOwn(fixedEffects,text)){
+          bonus(fixedEffects[text],1)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(weapon&&Object.hasOwn(handEffects,text)&&(!text.includes('#')||value!=null)){
+          const map=handStats[slot],name=handEffects[text]
+          map.set(name,(map.get(name)??0)+(value??1))
+          details.push({slot,raw:stat.raw})
+        }
+        else if(weapon&&(text==='伏击使用该武器击中时,施加流血'||text==='伏击使用该武器击中造成的伤害为幸运')){
+          condition('ambush',slot+(text.endsWith('流血')?'伏击流血':'伏击幸运'),100)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(weapon&&key===ambush&&mod.stats[index+1]?.statId===blood&&mod.stats[index+1].value!=null){
+          condition('ambush',slot+'伏击腐化之血',mod.stats[index+1].value!)
+          details.push({slot,raw:stat.raw+' '+mod.stats[++index].raw})
+        }
+        else if(text==='若你在过去#秒内曾达到低血,则仍被视为处于低血'&&value===20){
+          bonus('视为低血持续秒数',value)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(text==='敌人进入在场范围时使流血效果变为恶性'){
+          condition('bleedEntered','恶性流血',100)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(text==='使用魔力药剂时,获得等同于药剂回复量#%的防卫,持续#秒'&&stat.values?.length===2){
+          manaGuards.push({percent:stat.values[0].value,seconds:stat.values[1].value})
+          details.push({slot,raw:stat.raw})
+        }
+        else if(text==='每隔#秒,恢复中每有#点每秒生命回复,为你回复#点生命'&&stat.values?.every(v=>v.value>0)){
+          const [seconds,step,amount]=stat.values.map(v=>v.value)
+          pulse={seconds,step,amount}
+          details.push({slot,raw:stat.raw})
+        }
+        else if(Object.hasOwn(scaledEffects,text)&&stat.values&&stat.values[0]?.value>0){
+          const [source,name]=scaledEffects[text],[step,low,high]=stat.values.map(r=>r.value)
+          scaling.push({source,step,stat:name+(high==null?'':'下限'),value:low})
+          if(high!=null)scaling.push({source,step,stat:name+'上限',value:high})
+          details.push({slot,raw:stat.raw})
+        }
+        else if(value!=null&&Object.hasOwn(conditionalEffects,text)){
+          condition(...conditionalEffects[text],value)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(stat.values?.[0]?.value===8&&stat.values.length===2&&
+          (text==='若你在过去#秒内造成过投射物攻击击中,近战伤害提高#%'||text==='若你在过去#秒内造成过近战击中,投射物伤害提高#%')){
+          const melee=text.endsWith('近战伤害提高#%')
+          condition(melee?'projectile8s':'melee8s',melee?'近战伤害':'投射物伤害',stat.values[1].value)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(value!=null&&pair)for(const attr of pair.slice(1))add(attributes[attr],value)
+        else if(value!=null&&res)for(const el of res.slice(1))add(resistances[el],value)
+        else if(value!=null&&text==='所有抗性#%')for(const key of Object.values(resistances))add(key,value)
+        else if(key==='mod:对重度晕眩的敌人必定暴击'){
+          condition('enemyHeavyStunned','必定暴击',100)
           details.push({slot,raw:stat.raw})
         }
         else if(key==='mod:移动速度降低#%'&&stat.value!=null)add('movement_speed_increased',-stat.value)
@@ -134,8 +258,9 @@ export function summarize(items:Item[],gear:Gear){
           bonus('物品稀有度%',-stat.value)
           details.push({slot,raw:stat.raw})
         }
-        else if(localDefence&&(['armour','energy_shield','evasion','energy_shield_increased'].includes(key)||
-          /^mod:(护甲|闪避|能量护盾).*提高#%$/.test(key)))skip(stat,'defence')
+        else if(!enabled&&localDefence&&(['armour','energy_shield','evasion','energy_shield_increased'].includes(key)||
+          /^mod:(护甲|闪避值|能量护盾|能量护盾上限|护甲与闪避|护甲与能量护盾|闪避与能量护盾|护甲、闪避和能量护盾|护甲,闪避与能量护盾)(提高|降低)#%$/.test(key)))skip(stat,'defence')
+        else if(slot==='副手'&&(item.panel.格挡率||item.panel.格挡几率)&&text==='格挡几率提高#%')skip(stat,'defence')
         else if(key==='mod:击中造成的闪电伤害作用于触电积蓄'){
           bonus('闪电可触电%',1)
           details.push({slot,raw:stat.raw})
@@ -153,13 +278,26 @@ export function summarize(items:Item[],gear:Gear){
           weaponStun[slot]+=stat.value
           details.push({slot,raw:stat.raw})
         }
-        else if(weapon&&['attack_speed_increased','critical_chance_increased','critical_chance_flat','mod:物理伤害提高#%'].includes(key))
+        else if(!enabled&&weapon&&['attack_speed_increased','critical_chance_increased','critical_chance_flat','mod:物理伤害提高#%','mod:物理伤害降低#%','mod:暴击率降低#%','mod:没有物理伤害'].includes(key))
           skip(stat,'weapon')
+        else if(enabled&&stat.scope==='weapon')skip(original,'unsupported')
         else if(stat.scope==='weapon')skip(stat,'damage')
+        else if(stat.scope==='thorns'&&stat.low&&stat.high){
+          bonus(stat.element+'荆棘下限',stat.low.value)
+          bonus(stat.element+'荆棘上限',stat.high.value)
+          details.push({slot,raw:stat.raw})
+        }
         else if(stat.scope==='attack'||stat.scope==='spell'){added.push(stat);details.push({slot,raw:stat.raw})}
-        else if(key==='low_life_damage'||/低血|近期|使用时|若你/.test(stat.raw)) skip(stat,'condition')
+        else if(key==='low_life_damage'||/低血|近期|使用时|若你/.test(stat.raw)) skip(original,'condition')
         else if(stat.value!==undefined&&(Object.hasOwn(modifiers,key)||key.startsWith('level:'))){
-          bonus(modifiers[key]??('技能等级:'+key.slice(6)),stat.value)
+          const name=modifiers[key]??('技能等级:'+key.slice(6))
+          const n=/(降低|减慢|总降)#%$/.test(text)?-stat.value:stat.value
+          bonus(name,n)
+          if(/^(力量|敏捷|智慧)%$/.test(name)){
+            const own=attributeIncreases.get(slot)??new Map<string,number>()
+            own.set(name,(own.get(name)??0)+n)
+            attributeIncreases.set(slot,own)
+          }
           details.push({slot,raw:stat.raw})
         }
         else if(key==='all_attributes' && stat.value!==undefined){
@@ -169,9 +307,11 @@ export function summarize(items:Item[],gear:Gear){
           for(const res of ['fire_resistance','cold_resistance','lightning_resistance'] as const) add(res,stat.value)
         }
         else if(stat.value!==undefined && Object.hasOwn(labels,key)) add(key as Key,stat.value)
-        else skip(stat,stat.unit==='range'?'range':'unsupported')
+        else skip(original,stat.unit==='range'?'range':'unsupported')
       }
     }
   }
-  return {totals,sources,excluded,bonuses,details,added,weaponAccuracy,weaponStun,weaponPenetration,consumables,ignoreArmourPenalty,preventIncreasedRarity}
+  const hasConversion=Array.from(bonuses.keys()).some(k=>/转(火焰|冰霜|闪电|混沌)%$/.test(k))
+  return {totals,sources,excluded,bonuses,details,added,weaponAccuracy,weaponStun,weaponPenetration,handStats,conditional,attributeIncreases,pulse,hasConversion,
+    bonded,consumables,manaGuards,scaling,ignoreArmourPenalty,preventIncreasedRarity}
 }

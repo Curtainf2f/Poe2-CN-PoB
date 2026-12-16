@@ -161,7 +161,7 @@ def combat_data():
     def table(key):
         row = re.search(r'data\.'+key+r' = \{([^}]+)\}', body)[1]
         values = [round(float(n), 2) if '.' in n else int(n) for n in re.findall(r'\d+(?:\.\d+)?', row)]
-        assert len(values) == 100 and min(values) > 0
+        assert len(values) == 100 and (min(values) >= 0 if key == 'monsterLeechResistanceTable' else min(values) > 0)
         return values
 
     def constant(key):
@@ -169,6 +169,7 @@ def combat_data():
 
     return dict(evasion=table('monsterEvasionTable'), threshold=table('monsterAilmentThresholdTable'),
                 monsterAccuracy=table('monsterAccuracyTable'), monsterDamage=table('monsterDamageTable'),
+                leechResistance=table('monsterLeechResistanceTable'), leechCap=constant('EffectiveMaxDamageForLeech'),
                 playerPhysicalCap=constant('maximum_physical_damage_reduction_%'),
                 playerBlockCap=constant('object_inherent_base_maximum_block_%_from_ot'),
                 playerResistanceCap=constant('base_maximum_all_resistances_%'),
@@ -211,6 +212,10 @@ def detail():
         info = fields(levels(body), ['Mana', 'ManaPerMinute', 'Life', 'Rage', 'RagePerMinute', 'cooldown',
                                      'storedUses', 'attackTime', 'attackSpeedMultiplier', 'baseMultiplier', 'critChance'])
         info['sets'] = stat_sets(body)
+        if key == 'ChannelledSandScourPlayer':
+            # https://poe2db.tw/us/Sand_Scour — added before attack speed, strike only.
+            strike = next(s for s in info['sets'] if s['label'] == 'Strike')
+            strike['addedAttackTimeMs'] = 250
         if key == 'ChannelledBloodiedBladePlayer':
             # The demo tooltip lists +0.50 s (https://lockit.gg/poe2/1-0/duelist/).
             # CN client timing matches this addition before speed modifiers.

@@ -5,8 +5,9 @@ import {Scenario} from './BattlePanel'
 import {ComboPanel} from './ComboPanel'
 import {baseline,type Assessment} from './assessment'
 import {skills} from './gems'
-import {combat,partsOf} from './mechanics'
-import {round} from './character'
+import {partsOf} from './mechanics'
+import {resistanceCap,round} from './character'
+import {unmodelled} from './totals'
 import {areaText} from './output'
 import {measures,percent,rateSwap,trials,unidentified,type Preferences} from './rating'
 import {Icon} from './Icon'
@@ -84,16 +85,16 @@ function AttributeChanges({start,result}:{start:ReturnType<typeof baseline>,resu
   const p=start.before,next=result?.after
   const notes=new Set([...(result?.notes??[]),...p.extra.flatMap(e=>e.lines),...next?.extra.flatMap(e=>e.lines)??[]])
   for(const e of [...p.excluded,...next?.excluded??[]]){
-    if(!['weapon','damage','defence','spirit'].includes(e.code))notes.add(e.slot+' · '+e.raw+'（'+e.reason+'）')
+    if(unmodelled(e))notes.add(e.slot+' · '+e.raw+'（'+e.reason+'）')
   }
   const rows=p.rows.map((r,i)=>({name:r.name,from:r.value,to:next?.rows[i].value,unit:r.percent?'%':''}))
   rows.push({name:'剩余精魂',from:p.spirit.left,to:next?.spirit.left,unit:''})
   return <section className="ratingChanges">
-    <nav><h2>角色属性</h2><small>抗性缺口按 75% 计算</small></nav>
+    <nav><h2>角色属性</h2><small>抗性缺口按各项抗性上限计算</small></nav>
     <div className="changeGrid">
       {rows.filter(r=>r.name.includes('抗性')||['生命上限','能量护盾上限','剩余精魂','护甲','闪避值'].includes(r.name)||
         r.to!=null&&r.from!==r.to).map(r=>{
-        const gap=r.name.includes('抗性')?Math.max(0,combat.playerResistanceCap-(r.to??r.from)):0
+        const gap=r.name.includes('抗性')?Math.max(0,resistanceCap(next??p,r.name.slice(0,2))-(r.to??r.from)):0
         return <div key={r.name}><small>{r.name.replace('上限','')}{gap>0&&<em> 缺 {gap}%</em>}</small>
           <Pair a={r.from} b={r.to} unit={r.unit}/>
           {r.to!=null&&r.to!==r.from&&<span className={direction(r.to-r.from)}>{signed(r.to-r.from)}</span>}</div>
@@ -117,7 +118,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const start=useMemo(()=>baseline(pool,plan,c,group,choice,undefined,combo,'cycles'),[pool,plan,c,group,choice,combo])
   const itemId=idx<0?items.length:idx
   const options=useMemo(()=>item?trials(start,itemId):[],[start,item,itemId])
-  const {target,before:p,active:skill,rotation}=start
+  const {target,before:p,active:skill}=start
   const before=measures(p,p.gear,pool,target.level,o)
   const evaluated=options.map(t=>{
     if(!t.result)return {...t,after:undefined,rating:undefined}
@@ -128,6 +129,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const best=eligible.sort((a,b)=>b.rating!.score!-a.rating!.score!)[0]
   const selected=evaluated.find(v=>pick&&pick.item===candidate&&v.slot===pick.slot)??best??evaluated.find(v=>v.result)??evaluated[0]
   const result=selected?.result,rating=selected?.rating,after=selected?.after
+  const rotation=result?.reference??start.rotation
   const worn=selected&&!selected.affected.length&&!selected.blocked
   const equipButton=candidate&&selected&&<button className="primary" disabled={!result||worn}
     title={selected.blocked||(idx<0?'加入装备库并装备到当前方案':'装备到当前方案')}
@@ -213,7 +215,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
       <PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>
       <section><details><summary>计算方法与限制</summary>
         <small>综合变化按输出、防御、跑图的相对变化加权。输出看技能范围与首领秒伤。防御按平均承伤量和所选类型中最低的一击线加权。</small>
-        <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，物理随击中大小重算护甲减免。只计常驻属性与副手面板格挡，未计回复、偏转、抗性上限变化及特殊承伤转移。</small>
+        <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，护甲按击中大小计算。计入已识别的抗性上限、闪避与格挡限制，未计回复、偏转和特殊承伤转移。</small>
         <small>跑图基于移速、攻击频率和冷却回复的相对变化。双持取平均攻击间隔，没有武器面板时仅比较全局攻速。设置按本机方案保存。</small>
       </details></section>
     </div>

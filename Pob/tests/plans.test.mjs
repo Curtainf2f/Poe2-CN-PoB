@@ -150,6 +150,30 @@ test('删除装备可取消，确认后跨方案卸下，保留其他装备及�
   assert.equal(button(),undefined)
 })
 
+test('同名武器仅当前组显示已装备，切组后两组仍受删除保护',async t=>{
+  const dom=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://local.test',runScripts:'outside-only'})
+  const w=dom.window,d=w.document
+  t.after(()=>w.close())
+  const items=parseItems([raw[0],raw[0].replace('1.55','1.81')].join('\n\n'))
+  w.localStorage.setItem(storageKey,encode({items,active:0,plans:[
+    {name:'双组',gear:{主手:1},weapon2:{主手:0}}
+  ]}))
+  w.eval(d.querySelector('script').textContent)
+  const badges=()=>[...d.querySelectorAll('.inventory .row')].map(row=>row.querySelector('.itemBadges')?.textContent)
+  async function until(fn){
+    for(let i=0;i<100&&!fn();i++)await new Promise(r=>setTimeout(r,20))
+    assert.ok(fn())
+  }
+  await until(()=>badges().length===2)
+  assert.deepEqual(badges(),['武器组 Ⅱ','已装备'])
+  d.querySelectorAll('.weaponSets button')[1].click()
+  await until(()=>badges()[0]==='已装备')
+  assert.deepEqual(badges(),['已装备','武器组 Ⅰ'])
+  const batch=[...d.querySelectorAll('button')].find(b=>b.textContent==='批量删除')
+  batch.click()
+  await until(()=>d.querySelectorAll('.inventory input:disabled').length===2)
+})
+
 test('装备库多选支持跨搜索、取消确认、按当前方案保护和显式卸下后清空',async t=>{
   const initial={items:base.items,active:0,plans:[
     {name:'开荒',gear:{主手:0}},{name:'备用',gear:{主手:0,胸甲:4}}]}

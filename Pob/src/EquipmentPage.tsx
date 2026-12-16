@@ -8,6 +8,7 @@ import {removeItems,switchWeaponSet,type Library} from './plans'
 import {Inventory,color,confirmRemoval,type Selection} from './Inventory'
 import {Comparison} from './SwapPanel'
 import {Summary} from './Summary'
+import {bondedActive} from './passives'
 import {Catalog} from './Catalog'
 import {Card} from './Card'
 import {RunePreview} from './RunePreview'
@@ -122,7 +123,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   }
 
   return <>
-    <Summary items={items} gear={gear}/>
+    <Summary items={items} gear={gear} bonded={bondedActive(plan.route,mode)}/>
     <div className="grid">
       <section><nav><h2>{importing?'粘贴装备':'装备库'}</h2><small>{needle&&matches.length+' / '}{list.length} 件</small>
       {importing?<button onClick={()=>input(null)}>取消</button>:!!items.length&&

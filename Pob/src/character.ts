@@ -4,10 +4,16 @@ import {gearFor,weapons,type Item} from './equipment.ts'
 import {combat} from './mechanics.ts'
 import {summarize} from './totals.ts'
 import {treeFor} from './weaponTrees.ts'
-import {attributes,bonuses,profession} from './passives.ts'
+import {attributes,bondedActive,bonuses,profession} from './passives.ts'
 import {emptyLoadout,ledger} from './gems.ts'
 
 export const round=(v:number)=>Math.round(v*100)/100
+export function resistanceCap(p:{skillStats:Map<string,number>},type:string){
+  const stats=p.skillStats
+  const elemental=type==='混沌'?0:stats.get('元素抗性上限%')??0
+  return Math.min(90,stats.get('固定抗性上限%')??(combat.playerResistanceCap+
+    (stats.get('全部抗性上限%')??0)+(stats.get(type+'抗性上限%')??0)+elemental))
+}
 const penalties:Record<string,number>=combat.movementPenalties
 function movementPenalty(item:Item|undefined,shield:boolean){
   if(!item||shield&&!['塔盾','圆盾','轻盾','纹章盾','盾牌'].includes(item.category))return 0
@@ -33,6 +39,27 @@ export function movementFromPenalties({chest,shield,ignore}:{chest:number,shield
 }
 export const displayMovement=(n:number)=>(n>0?'+':'')+n.toFixed(1)+'%'
 export type Row={name:string,base:number,gear:number,flat:number,story:number,penalty:number,storyInc:number,inc:number,value:number,percent?:boolean}
+// Final restrictions apply again after conditional modifiers have changed a row.
+export function rowValue(r:Omit<Row,'value'>,stats:Map<string,number>){
+  const name=r.name
+  if(name==='能量护盾上限'&&stats.get('无能量护盾')||name==='魔力上限'&&stats.get('无魔力')||
+    name==='闪电抗性'&&stats.get('无闪电抗性'))return 0
+  let value=r.base+r.gear+r.flat+r.story+r.penalty
+  if(name==='混沌抗性'&&stats.get('混沌抗性翻倍'))value*=2
+  if(r.percent)return Math.floor(value)
+  const more=stats.get(name+'总增%')??0
+  return Math.floor(Math.max(0,value*(100+r.inc+r.storyInc)/100*(100+more)/100))
+}
+export function lifeRecovery(gear:ReturnType<typeof summarize>,stats:Map<string,number>,life:number){
+  const value=(k:string)=>stats.get(k)??0
+  const blocked=value('无法回复生命')||value('仅生命偷取')
+  const raw=(gear.totals.life_regeneration_per_second+value('每秒生命再生')+life*value('每秒再生生命上限%')/100)*
+    Math.max(0,1+value('生命再生率%')/100)*Math.max(0,1+value('生命再生速度总增%')/100)
+  const regen=blocked||value('生命再生不生效')?0:raw
+  const pulse=gear.pulse
+  const pulseLife=!blocked&&pulse?Math.floor(raw/pulse.step+1e-9)*pulse.amount:0
+  return {regen,pulseLife}
+}
 type Character=ReturnType<typeof computeCharacter>&{alternate:()=>Character}
 
 // Build the second profile lazily. Most trials only use one set. The two
@@ -50,43 +77,58 @@ function computeCharacter(library:Library,index:number,mode:1|2){
   const hands=weapons(library.items,worn)
   const {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands)
   const get=(key:string)=>totals.get(key)??0
-  const equipment=summarize(library.items,worn)
+  const equipment=summarize(library.items,worn,bondedActive(route,mode))
+  conditional.push(...equipment.conditional)
+  if(equipment.bonuses.has('视为低血持续秒数'))for(const e of conditional)if(e.key==='lowLife')e.afterLowLife=true
   const {totals:gear,excluded}=equipment
   const gearBonus=(key:string)=>equipment.bonuses.get(key)??0
   const skillStats=new Map(totals)
   for(const [key,n] of equipment.bonuses)skillStats.set(key,get(key)+n)
   if(equipment.preventIncreasedRarity)skillStats.set('物品稀有度%',Math.min(0,skillStats.get('物品稀有度%')??0))
-  skillStats.set('攻击速度%',get('攻击速度%')+gear.attack_speed_increased)
+  skillStats.set('攻击速度%',get('攻击速度%')+gearBonus('攻击速度%')+gear.attack_speed_increased)
   const campaign=campaignBonus(plan.campaign)
   const storySpirit=campaign.mods['精魂']??0
-  const spiritTotal=loadout.spirit||(storySpirit+gearBonus('精魂'))
+  const spiritTotal=skillStats.get('无精魂')?0:loadout.spirit||Math.max(0,Math.floor((storySpirit+gearBonus('精魂'))*(1+gearBonus('精魂%')/100)))
   const rows:Row[]=[]
   function add(name:string,base:number,equipment:number,percent=false){
     const flat=get(name+(percent?'%':'')),inc=percent?0:get(name+'%')+gearBonus(name+'%')
     const story=campaign.mods[name+(percent?'%':'')]??0
     const storyInc=percent?0:campaign.mods[name+'%']??0
     const penalty=elementalResists.includes(name)?campaign.penalty:0
-    const value=Math.floor((base+equipment+flat+story+penalty)*(100+inc+storyInc)/100)
+    const value=rowValue({name,base,gear:equipment,flat,story,penalty,storyInc,inc,percent},skillStats)
     rows.push({name,base,gear:equipment,flat,story,penalty,storyInc,inc,value,percent})
     return value
   }
   const [str,dex,int]=attributes.map((key,i)=>add(key,role.attributes[i],[gear.strength,gear.dexterity,gear.intelligence][i]))
   const level=loadout.level
-  add('生命上限',16+12*level+2*str,gear.maximum_life)
-  const mana=add('魔力上限',30+4*level+2*int,gear.maximum_mana)
-  if(scaling.length){
+  const life=add('生命上限',16+12*level+2*str,gear.maximum_life+gearBonus('每级生命')*level+
+    gearBonus('每咒符生命')*equipment.consumables.filter(s=>s.item.category==='咒符').length)
+  const mana=add('魔力上限',30+4*level+(skillStats.get('无智慧加成')?0:2*int),gear.maximum_mana)
+  if(scaling.length||equipment.scaling.length){
     const shield=hands.shield?library.items[worn.副手!].defences:undefined
-    const sources:Record<string,number>={力量:str,敏捷:dex,智慧:int,魔力上限:mana,最低属性:Math.min(str,dex,int),
+    const sources:Record<string,number>={力量:str,敏捷:dex,智慧:int,魔力上限:mana,生命上限:life,精魂:spiritTotal,等级:level,最低属性:Math.min(str,dex,int),
       盾牌护甲闪避:(shield?.护甲??0)+(shield?.闪避值??0)}
     for(const {stat,source,step,value,cap} of scaling){
       const inc=Math.min(cap??Infinity,Math.floor(sources[source]/step)*value)
       totals.set(stat,get(stat)+inc)
       skillStats.set(stat,(skillStats.get(stat)??0)+inc)
     }
+    for(const {stat,source,step,value} of equipment.scaling){
+      const n=Math.floor(sources[source]/step)*value
+      skillStats.set(stat,(skillStats.get(stat)??0)+n)
+      equipment.bonuses.set(stat,gearBonus(stat)+n)
+    }
   }
-  add('能量护盾上限',0,gear.energy_shield)
-  add('护甲',0,gear.armour)
-  add('闪避值',7,gear.evasion)
+  const chest=library.items[worn.胸甲!]?.defences,off=library.items[worn.副手!]
+  const shield=hands.shield?gearBonus('盾牌防御%')/100:0
+  const es=add('能量护盾上限',0,gear.energy_shield+gearBonus('能量护盾上限')+
+    (off?.defences.能量护盾??0)*(off?.category==='法器'?gearBonus('法器护盾%')/100:shield))
+  if(gearBonus('每护盾再生'))skillStats.set('每秒生命再生',(skillStats.get('每秒生命再生')??0)+es*gearBonus('每护盾再生'))
+  add('护甲',0,gear.armour+gearBonus('护甲')+str*gearBonus('每力量护甲')+mana*gearBonus('魔力提供护甲%')/100+
+    (chest?.护甲??0)*gearBonus('胸甲护甲%')/100+(off?.defences.护甲??0)*shield)
+  add('闪避值',7,gear.evasion+gearBonus('闪避值')+(chest?.闪避值??0)*gearBonus('胸甲闪避%')/100+(off?.defences.闪避值??0)*shield)
+  for(const end of ['下限','上限'])if(gearBonus('物理荆棘'+end))
+    skillStats.set('物理荆棘'+end,Math.round(gearBonus('物理荆棘'+end)*(1+gearBonus('荆棘伤害%')/100)))
   add('火焰抗性',0,gear.fire_resistance,true)
   add('冰霜抗性',0,gear.cold_resistance,true)
   add('闪电抗性',0,gear.lightning_resistance,true)
@@ -98,10 +140,10 @@ function computeCharacter(library:Library,index:number,mode:1|2){
   rows.push({name:'移动速度修正',base:-movement.penalty,gear:moveGear,flat:movePassive,story:moveStory,
     penalty:0,inc:movement.increased,storyInc:0,value:movement.value,percent:true})
   const byName=(name:string)=>rows.find(r=>r.name===name)!.value
-  const regen=(gear.life_regeneration_per_second+byName('生命上限')*get('每秒再生生命上限%')/100)*(1+(skillStats.get('生命再生率%')??0)/100)
+  const {regen,pulseLife}=lifeRecovery(equipment,skillStats,byName('生命上限'))
   const weapon=hands.main
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
-  return {role,asc,rows,hands,gear:worn,equipment,skillStats,regen,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,spiritTotal,spirit:ledger({...loadout,spirit:spiritTotal}),route,
+  return {role,asc,rows,hands,gear:worn,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,spiritTotal,spirit:ledger({...loadout,spirit:spiritTotal}),route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

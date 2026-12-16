@@ -155,6 +155,14 @@ test('遍历完整天赋树、职业替换、分支选项和武器条件，所�
       }
     }
   }
+  const {l,plan}=example()
+  plan.gear.主手=l.items.push(parseItem('物品类别: 单手剑\n稀有度: 传奇\n短剑\n--------\n若你在过去20秒内曾达到低血，则仍被视为处于低血\n伤害在低血时提高100%'))-1
+  plan.gear.鞋子=l.items.push(parseItem('物品类别: 鞋子\n稀有度: 传奇\n鞋子\n--------\n敌人进入在场范围时使流血效果变为恶性'))-1
+  for(const e of character(l).conditional.filter(e=>e.slot)){
+    const key=e.afterLowLife?'lowLife20s':e.key
+    assert.equal(passiveValue(e,{...defaults,[key]:true}),e.value)
+    found.add(key)
+  }
   assert.deepEqual([...found].sort(),Object.keys(passiveLabels).sort())
 })
 

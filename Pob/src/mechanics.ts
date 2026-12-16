@@ -20,6 +20,7 @@ export function skillValue(g:Link,set:StatSet,level:number,key:string){
 export function effectiveLevel(g:Link,mods:Map<string,number>){
   const s=skills.get(g.id)!
   let level=g.level+(mods.get('技能等级:')??0)
+  if(!s.tags.includes('元素')&&s.tags.some(t=>['火焰','冰霜','闪电'].includes(t)))level+=mods.get('技能等级:元素')??0
   for(const tag of s.tags){
     level+=mods.get('技能等级:'+tag)??0
     if(s.tags.includes('法术')&&elements.includes(tag as Element))level+=mods.get('技能等级:'+tag+'法术')??0

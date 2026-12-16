@@ -1,11 +1,10 @@
 import data from '../data/filterBases.json' with {type:'json'}
 import {gearRequirements} from './assessment.ts'
 import {row} from './battleRules.ts'
-import {character} from './character.ts'
+import {character,resistanceCap} from './character.ts'
 import {defaultCombo,resolveStep,utility,type Combo} from './comboSteps.ts'
 import {slots,weaponTypes,withGear,type Item,type Slot} from './equipment.ts'
 import {skills,type Link,type Skill} from './gems.ts'
-import {combat} from './mechanics.ts'
 import type {Library} from './plans.ts'
 
 export const filterBases=data.bases
@@ -105,7 +104,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
   const attrs={str:row(p,'力量'),dex:row(p,'敏捷'),int:row(p,'智慧')}
   const resistances=['火焰','冰霜','闪电','混沌'].map((element,i)=>{
     const value=row(p,element+'抗性')
-    return {element,value,gap:Math.max(0,combat.playerResistanceCap-value),ring:['Ruby','Sapphire','Topaz','Amethyst'][i]+' Ring'}
+    return {element,value,gap:Math.max(0,resistanceCap(p,element)-value),ring:['Ruby','Sapphire','Topaz','Amethyst'][i]+' Ring'}
   })
   // Only equipped simulations express the current plan's crafting goals.
   for(const slot of slots){
@@ -148,7 +147,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
     const missing=resistances.filter(r=>r.gap>0).sort((a,b)=>b.gap-a.gap)
     for(const r of missing){
       const ring=byEnglish.get(r.ring)!
-      if(ring.level<=level)add(ring,'gap',r.element+'抗性 '+r.value+'%，距 '+combat.playerResistanceCap+'% 差 '+r.gap+'%')
+      if(ring.level<=level)add(ring,'gap',r.element+'抗性 '+r.value+'%，距 '+resistanceCap(p,r.element)+'% 差 '+r.gap+'%')
     }
     const prism=byEnglish.get('Prismatic Ring')!
     if(prism.level<=level&&missing.filter(r=>r.element!=='混沌').length>=2)add(prism,'gap','多项元素抗性未满，留意全元素抗性')

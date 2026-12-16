@@ -1,6 +1,6 @@
 import {at,combat,effectiveLevel,mechanics,qualityStat,skillValue} from './mechanics.ts'
 import {canReserve,enabledIn,skills,socketed,type Link} from './gems.ts'
-import {type character,movementFromPenalties,round} from './character.ts'
+import {type character,lifeRecovery,movementFromPenalties,round,rowValue} from './character.ts'
 import {blindImmune,normalizePassiveOptions,passiveCounters,passiveDefaults,passiveValue} from './passiveConditions.ts'
 import {passiveAdjustment,validAdjustment,type PassiveAdjustment} from './passives.ts'
 import {bossSettings,monsterDefaults,monsterPower,resolveMonster} from './monster.ts'
@@ -15,7 +15,7 @@ const baseConditions={
   ...monsterDefaults,grade:3,seconds:10,rounds:10,swapSeconds:0,stance:0,hold:false,frenzy:false,parry:false,primed:false,
   blades:3,overlap:1,charged:0,projectiles:1,disks:1,contact:100,driver:1,skipCooldown:false,
   simple:true,rageEnabled:false,rage:30,berserk:false,empowered:0,dashInterval:0,
-  intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,extraMana:0,
+  intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,coldInterval:0,lightningInterval:0,freezeInterval:0,extraMana:0,
   ...passiveDefaults
 }
 // Keep per-skill assumptions flat so snapshots and CLI overrides use the same keys.
@@ -31,11 +31,12 @@ export const conditionRanges:Record<string,number[]>={
   ...Object.fromEntries(passiveCounters.map(k=>[k,[0,1000]])),
   rounds:[1,300],seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
   projectiles:[0,100],disks:[0,3],contact:[0,100],driver:[0,1000],banner:[0,2],glory:[0,100],
-  fireInterval:[0,300],extraMana:[0,10000],rage:[0,100],empowered:[0,100],dashInterval:[0,300]
+  fireInterval:[0,300],coldInterval:[0,300],lightningInterval:[0,300],freezeInterval:[0,300],
+  extraMana:[0,10000],rage:[0,100],empowered:[0,100],dashInterval:[0,300]
 }
 export function normalizeNumber(key:string,value:number){
   const [min,max]=conditionRanges[key]
-  const decimal=['driver','fireInterval','extraMana','dashInterval','swapSeconds'].includes(key)
+  const decimal=key.endsWith('Interval')||['driver','extraMana','swapSeconds'].includes(key)
   return clamp(decimal?value:Math.round(value),min,max)
 }
 export function readConditions(source:unknown,monster:unknown=source):Conditions{
@@ -57,7 +58,8 @@ export const factor=(pct:number)=>Math.max(0,1+pct/100)
 export const clamp=(v:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
 export const row=(p:Profile,key:string)=>p.rows.find(r=>r.name===key)?.value??0
 export const mod=(p:Profile,key:string)=>p.skillStats.get(key)??0
-export const equipped=(p:Profile,id:string)=>p.loadout.groups.find(g=>enabledIn(g,p.loadout.mode)&&g.id===id)
+export const equipped=(p:Profile,id:string)=>p.loadout.groups.find(g=>enabledIn(g,p.loadout.mode)&&g.id===id&&
+  !(mod(p,'无法使用战吼')&&skills.get(id)?.types.includes('Warcry')))
 export function skillProfile(g:Link,p:Profile,c=p.passiveState?.c){
   const base=g.weaponSet&&g.weaponSet!==p.loadout.mode?p.alternate():p
   return c?withPassives(base,c):base
@@ -88,26 +90,26 @@ export function withPassives(p:Profile,c:Conditions):Profile{
     skillStats.set(key,stat.endsWith('总增')?(factor(base)*factor(n)-1)*100:base+n)
   }
   const speed=delta.get('移动速度')??0
+  if(p.equipment.preventIncreasedRarity)skillStats.set('物品稀有度%',Math.min(0,skillStats.get('物品稀有度%')??0))
   const movement=speed?movementFromPenalties(p.movement,p.movement.increased+speed):p.movement
   if(speed)skillStats.set('移动速度%',movement.value)
   const rows=p.rows.map(r=>{
     if(speed&&r.name==='移动速度修正')return {...r,flat:r.flat+speed,inc:movement.increased,value:movement.value}
     const change=delta.get(r.name)??0,flatBonus=delta.get('固定'+r.name)??0
     if(!change&&!flatBonus)return r
-    if(r.percent)return {...r,flat:r.flat+change,value:r.value+change}
-    const inc=r.inc+change,flat=r.flat+flatBonus
-    return {...r,inc,flat,value:Math.floor((r.base+r.gear+flat+r.story+r.penalty)*(100+inc+r.storyInc)/100)}
+    const next={...r,inc:r.inc+(r.percent?0:change),flat:r.flat+flatBonus+(r.percent?change:0)}
+    return {...next,value:rowValue(next,skillStats)}
   })
-  const regen=(p.equipment.totals.life_regeneration_per_second+row(p,'生命上限')*
-    ((p.totals.get('每秒再生生命上限%')??0)+(delta.get('每秒再生生命上限')??0))/100)*factor(skillStats.get('生命再生率%')??0)
-  return {...p,passiveState:{base:p,c},skillStats,rows,movement,regen}
+  const recovery=lifeRecovery(p.equipment,skillStats,rows.find(r=>r.name==='生命上限')!.value)
+  return {...p,passiveState:{base:p,c},skillStats,rows,movement,...recovery}
 }
 
+export const rageCap=(p:Profile)=>Math.max(0,Math.floor((30+mod(p,'怒火上限'))*factor(mod(p,'怒火上限总增%'))))
 export function rageBonus(p:Profile,c:Conditions){
   if(!c.rageEnabled||mod(p,'无怒火效果'))return 0
   const buff=c.berserk&&p.spirit.left>=0&&equipped(p,ids.berserk)
   const effect=buff?skillValue(buff,mechanics[buff.id].sets[0],effectiveLevel(buff,p.skillStats),'skill_base_rage_effect_+%_to_apply'):0
-  return clamp(Math.round(c.rage),0,100)*factor(effect+mod(withPassives(p,c),'怒火效果%'))
+  return clamp(Math.round(c.rage),0,rageCap(p))*factor(effect+mod(withPassives(p,c),'怒火效果%'))
 }
 export const duration=(p:Profile)=>factor(mod(p,'技能效果持续时间%'))
 export function enemy(p:Profile,c:Conditions){
@@ -118,52 +120,79 @@ export function enemy(p:Profile,c:Conditions){
 // non-overlapping uses, continuous charge income and partial final effects.
 export function supplies(p:Profile,c:Conditions){
   p=withPassives(p,c)
+  const noLife=!!(mod(p,'无法回复生命')||mod(p,'仅生命偷取')),noMana=!!(mod(p,'仅魔力再生')||mod(p,'无魔力'))
   const rows=p.equipment.consumables.map(({slot,item})=>{
     const panel=item.flask!,charm=item.category==='咒符'
     const stats=item.mods.flatMap(m=>m.stats)
     const amount=(id:string)=>stats.reduce((a,v)=>a+(v.statId===id?v.value??0:0),0)
     const life=panel.life!=null,kind=life?'生命':'魔力'
-    const recovery=(panel.life??panel.mana??0)*factor(mod(p,'药剂'+kind+'回复%'))
-    const seconds=(panel.seconds??0)/(charm?1:Math.max(0.01,factor(mod(p,'药剂'+kind+'回复速度%'))))
+    const lowLife=c.lowLife||c.lowLife20s&&!!mod(p,'视为低血持续秒数')
+    const low=life?lowLife?amount('mod:恢复效果在低血状态下使用时总增#%'):0:c.lowMana?amount('mod:回复效果在低魔下使用时总增#%'):0
+    const blocked=life?noLife||mod(p,'药剂无法回复生命'):noMana
+    const recovery=blocked?0:(panel.life??panel.mana??0)*factor(mod(p,'药剂'+kind+'回复%'))*
+      factor(mod(p,kind+'药剂回复总增%'))*factor(mod(p,'药剂回复总增%'))*factor(low)
+    const seconds=(panel.seconds??0)*factor(mod(p,charm?'咒符持续时间%':'药剂持续时间%'))/
+      (charm?1:Math.max(0.01,factor(mod(p,'药剂'+kind+'回复速度%'))))
+    const instant=(life?lowLife&&mod(p,'低血药剂瞬回'):c.lowMana&&mod(p,'低魔药剂瞬回'))||stats.some(v=>v.statId==='mod:立即回复')?
+      1:clamp((amount('mod:立即回复#%回复量')+mod(p,'药剂立即回复%'))/100)
     const onKill=amount('mod:击败敌人时有#%的几率获得一个能量球')/100
     const killCharge=monsterPower(c)*(charm?0.5:[0.5,1,2,2][c.grade])+onKill
     const killRate=killCharge*c.kills/c.seconds
-    const gain=(amount('charges_per_second')+killRate)*(charm?1:factor(mod(p,'获得的药剂充能%')+mod(p,'获得的'+kind+'药剂充能%')))+
+    const flat=amount('charges_per_second')+(charm?mod(p,'咒符每秒充能'):mod(p,'药剂每秒充能')+mod(p,kind+'药剂每秒充能'))
+    const gain=(flat+killRate)*factor(amount('mod:获得的充能提高#%')+(charm?mod(p,'获得的咒符充能%'):mod(p,'获得的药剂充能%')+mod(p,'获得的'+kind+'药剂充能%')))+
       (charm?0:killRate*mod(p,'击杀药剂充能%')/100)
-    const capacity=panel.capacity??0,cost=panel.cost??0,initial=panel.charges??capacity
-    const resistance=charm?amount('fire_resistance'):0
-    const trigger=charm&&resistance!==0&&stats.some(v=>v.raw.includes('受到击中火焰伤害时使用'))
-    let uses=0,uptime=0,charges=initial,clock=0,next=trigger?c.fireInterval:0
-    if(cost>0&&seconds>0&&capacity>=cost&&(charm?trigger&&c.fireInterval>0:c.flasks)){
+    const free=charm&&!!mod(p,'咒符不消耗充能')
+    const capacity=panel.capacity??0,initial=panel.charges??capacity
+    const cost=free?0:panel.cost?Math.max(1,Math.floor(panel.cost*factor(mod(p,charm?'使用的咒符充能%':'使用的药剂充能%')))):0
+    const event=charm?([
+      ['火焰','fire_resistance',c.fireInterval],['冰霜','cold_resistance',c.coldInterval],['闪电','lightning_resistance',c.lightningInterval],
+      ['冻结','',c.freezeInterval]
+    ] as const).find(([el])=>stats.some(v=>v.statId==='mod:'+(el==='冻结'?'陷入冻结时自动使用':'当你受到击中'+el+'伤害时使用'))):undefined
+    const trigger=!!event&&!mod(p,'无法使用咒符'),interval=event?.[2]??0
+    const effect=factor(mod(p,'咒符效果%')),resistance=event&&!(event[0]==='闪电'&&mod(p,'无闪电抗性'))?amount(event[1])*effect:0
+    let uses=0,uptime=0,charges=initial,clock=0,next=trigger?interval:0
+    if((cost>0||free)&&seconds>0&&capacity>=cost&&(charm?trigger&&interval>0:c.flasks)){
       while(next<c.seconds&&uses<1000){
         charges=Math.min(capacity,charges+(next-clock)*gain)
         clock=next
         if(charges+1e-8<cost){
           if(!gain)break
           const wait=(cost-charges)/gain
-          next+=charm?Math.ceil(wait/c.fireInterval)*c.fireInterval:wait
+          next+=charm?Math.ceil(wait/interval)*interval:wait
           continue
         }
         charges-=cost
         uses++
         uptime+=Math.min(seconds,c.seconds-next)
-        next+=charm?Math.ceil(seconds/c.fireInterval)*c.fireInterval:seconds
+        next+=charm?Math.ceil(seconds/interval)*interval:seconds
       }
     }
     const remaining=Math.min(capacity,charges+(c.seconds-clock)*gain)
-    return {slot,charm,life,recovery,seconds,gain,uses,uptime,remaining,initial,cost,onKill,trigger,resistance,
-      available:cost?Math.floor(initial/cost):0,local:amount('recovery_increased'),
-      perSecond:seconds?recovery/seconds:0,rate:seconds?recovery/seconds*uptime/c.seconds:0}
+    const perSecond=seconds?recovery*(1-instant)/seconds:0
+    const guards=panel.mana&&uses?p.equipment.manaGuards.map(g=>({seconds:g.seconds,amount:recovery*g.percent/100*factor(mod(p,'获得防卫%'))})):[]
+    const guard=charm&&uses?amount('mod:同时获得#防卫')*effect*factor(mod(p,'获得防卫%')):0
+    if(guard)guards.push({seconds,amount:guard})
+    const manaLost=uses*recovery*amount('mod:使用时会移除魔力,等同于生命回复值的#%')/100
+    const lifeLost=uses*recovery*amount('mod:使用时会扣除生命,等同于魔力回复值的#%')/100
+    const frenzyGained=charm&&stats.some(s=>s.statId==='mod:使用时给予一个狂怒球')?uses:0
+    const freezeImmune=charm&&stats.some(s=>s.statId==='mod:可以免疫冻结')?uptime:0
+    return {slot,charm,life,recovery,seconds,gain,uses,uptime,remaining,initial,cost,onKill,trigger,resistance,element:event?.[0],free,guards,
+      frenzyGained,freezeImmune,lifeUsed:noLife?0:amount('mod:使用时回复#生命')*effect*uses,manaUsed:noMana?0:amount('mod:使用时回复#魔力')*effect*uses,
+      lifeLost,manaLost,available:cost?Math.floor(initial/cost):0,local:amount('recovery_increased')+amount('mod:'+kind+'回复提高#%'),
+      perSecond,rate:(perSecond*uptime+recovery*instant*uses)/c.seconds}
   })
-  const manaOnKill=p.equipment.totals.mana_on_kill*c.kills/c.seconds
-  const regen=row(p,'魔力上限')*combat.manaPercentPerMinute/6000*factor(mod(p,'魔力再生率%'))+c.extraMana+manaOnKill
-  const mana=rows.reduce((s,r)=>s+(!r.life&&!r.charm?r.rate:0),0)
-  const life=rows.reduce((s,r)=>s+(r.life?r.rate:0),0)
+  const manaOnKill=noMana?0:(p.equipment.totals.mana_on_kill+row(p,'魔力上限')*mod(p,'击败回复魔力%')/100)*c.kills/c.seconds
+  const regen=row(p,'魔力上限')*combat.manaPercentPerMinute/6000*factor(mod(p,'魔力再生率%'))*factor(mod(p,'魔力再生速度总增%'))+c.extraMana+manaOnKill
+  const mana=rows.reduce((s,r)=>s+(!r.life&&!r.charm?r.rate:0)+(r.manaUsed-r.manaLost)/c.seconds,0)
+  const life=rows.reduce((s,r)=>s+(r.life?r.rate:0)+(r.lifeUsed-r.lifeLost)/c.seconds,0)
   return {rows,regen,mana,life,manaOnKill}
 }
 
 export function cooldownRecovery(g:Link,p:Profile){
   let speed=mod(p,'冷却回复速度%')+qualityStat(g,'base_cooldown_speed_+%'),more=1
+  if(skills.get(g.id)?.types.includes('Warcry'))speed+=mod(p,'战吼冷却回复速度%')
+  if(skills.get(g.id)?.types.includes('Spell'))speed+=mod(p,'法术冷却回复速度%')
+  if(skills.get(g.id)?.tags.includes('陷阱'))speed+=mod(p,'陷阱冷却回复速度%')
   for(const s of socketed(g)){
     const stats=mechanics[s.id].sets[0].stats
     speed+=at(stats['support_cooldown_reduction_cooldown_recovery_+%'],1)
@@ -175,8 +204,14 @@ export function cooldownRecovery(g:Link,p:Profile){
 export function usage(g:Link,p:Profile,c:Conditions,baseRate:number){
   const info=mechanics[g.id],level=effectiveLevel(g,p.skillStats)
   const mult=socketed(g).reduce((n,s)=>n*factor(s.cost),1)
-  const cost=round(at(info.Mana,level)*mult)
-  const upkeep=at(info.ManaPerMinute,level)/60*mult
+  const types=skills.get(g.id)!.types,spell=types.includes('Spell')
+  const efficiency=mod(p,'魔力消耗效能%')+(spell?mod(p,'法术消耗效能%'):0)+(types.includes('Attack')?mod(p,'攻击消耗效能%'):0)+
+    (types.includes('Channel')?mod(p,'引导消耗效能%'):0)
+  const converted=mod(p,'全部魔力消耗转生命')?1:clamp((mod(p,'魔力消耗转生命%')+(spell?mod(p,'法术魔力消耗转生命%'):0))/100)
+  const manaMult=mult*factor(mod(p,'魔力消耗%'))/Math.max(0.01,factor(efficiency))
+  const lifeCost=round(at(info.Life,level)*mult+at(info.Mana,level)*manaMult*(converted+mod(p,'额外生命消耗%')/100))
+  const cost=round(at(info.Mana,level)*manaMult*(1-converted))
+  const upkeep=at(info.ManaPerMinute,level)/60*manaMult*(1-converted)
   const cooldown=Math.max(at(info.cooldown,level)/cooldownRecovery(g,p),g.id===ids.dash?c.dashInterval:0)
   const skip=g.id===ids.cry&&c.skipCooldown
   const cap=cooldown&&!skip?1/cooldown:Infinity
@@ -186,7 +221,7 @@ export function usage(g:Link,p:Profile,c:Conditions,baseRate:number){
   const demand=cost*requested+(requested?upkeep:0)
   const rate=c.manaLimited&&demand?requested*clamp(pool/(demand*c.seconds)):requested
   const sustained=demand?requested*clamp(regen/demand):requested
-  return {cost,upkeep,cooldown,skip,rate,requested,sustained,demand,regen,supply,
+  return {cost,lifeCost,upkeep,cooldown,skip,rate,requested,sustained,demand,regen,supply,
     manaLeft:clamp(pool-demand*c.seconds,0,mana),depletion:demand>regen?mana/(demand-regen):null}
 }
 
@@ -195,15 +230,23 @@ export function flagStats(g:Link,p:Profile,c:Conditions,hitsPerSecond:number){
   const level=effectiveLevel(g,p.skillStats)
   const stat=(key:string)=>at(set.stats[key],level)
   const cost=stat('active_skill_requires_X_glory')
-  const gain=hitsPerSecond*monsterPower(c)*stat('active_skill_generates_mp_%_glory_per_attack_hit')/100*
-    (c.grade===3?factor(stat('glory_generated_from_unique_monsters_+%_final')):1)
-  const seconds=stat('base_skill_effect_duration')/1000*duration(p)
+  const scale=factor(mod(p,'荣耀产生速度%')+mod(p,'旗帜荣耀产生速度%'))
+  const hitGain=monsterPower(c)*stat('active_skill_generates_mp_%_glory_per_attack_hit')/100*
+    (c.grade===3?factor(stat('glory_generated_from_unique_monsters_+%_final')):1)*scale
+  const killGain=mod(p,'击败荣耀')*scale*c.kills/c.seconds
+  const gain=hitsPerSecond*hitGain+killGain
+  const durationMultiplier=socketed(g).reduce((mult,s)=>{
+    const stats=mechanics[s.id].sets[0].stats
+    return mult*factor(at(stats['support_more_duration_skill_effect_duration_+%_final'],1))*
+      factor(at(stats['support_reduced_duration_skill_effect_duration_+%_final'],1))
+  },1)
+  const seconds=stat('base_skill_effect_duration')/1000*factor(mod(p,'技能效果持续时间%')+mod(p,'旗帜持续时间%'))*durationMultiplier
   const first=c.glory>=cost?0:gain?(cost-c.glory)/gain:Infinity
   const interval=gain?Math.max(seconds,cost/gain):Infinity
   const uses=first<c.seconds?Math.ceil((c.seconds-first)/interval)||1:0
   const last=uses>1?first+(uses-1)*interval:first
   const active=uses?(uses-1)*seconds+Math.min(seconds,c.seconds-last):0
-  return {gain,first,interval,seconds,uses,coverage:clamp(active/c.seconds),cost,
+  return {gain,hitGain,killGain,first,interval,seconds,uses,coverage:clamp(active/c.seconds),cost,
     damage:stat('base_skill_buff_attack_damage_+%_final_to_apply'),speed:stat('base_skill_buff_banner_attack_speed_+%_to_apply'),
     accuracy:stat('base_skill_buff_banner_accuracy_+%_to_apply')}
 }
@@ -251,7 +294,7 @@ export function warcry(g:Link,p:Profile,c:Conditions){
   const time=skills.get(g.id)!.time/factor(mod(p,'技能速度%')+mod(p,'战吼速度%'))
   const use=usage(g,p,c,time>0?1/time:0)
   const power=Math.min(monsterPower(c)*c.targets*factor(mod(p,'战吼计算威力%')),stat('warcry_empowers_per_X_monster_power_mp_cap'))
-  const empowered=power?Math.max(1,Math.floor(power/stat('warcry_empowers_per_X_monster_power'))):0
+  const empowered=power?Math.max(1,Math.floor(power/stat('warcry_empowers_per_X_monster_power')))+mod(p,'战吼额外强化'):0
   const attacks=Math.min(c.driver,empowered*use.rate)
   const maxHits=Math.min(c.targets,stat('insulting_cry_max_triggered_shockwaves_per_action'))
   const seconds=stat('warcry_intimidate_for_ms')/1000*duration(p)

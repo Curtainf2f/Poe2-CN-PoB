@@ -7,7 +7,6 @@ import {defaults,type Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
 import {gearFor,withGear,targets,tryEquip,weaponTypes,type Item} from './equipment.ts'
 import type {Link} from './gems.ts'
-import {combat} from './mechanics.ts'
 import {parseItem} from './parser.ts'
 import type {Library} from './plans.ts'
 import {measures,preferences,rate,type Preferences} from './rating.ts'
@@ -143,7 +142,7 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
   const {before,target}=start
   const original=measures(before,gear,start.items,target.level,opts)
   const {gaps}=gearRequirements(start.items,start.plan,before)
-  const resists=original.survival.lines.filter(l=>l.resist!=null).map(l=>({name:l.type+'抗性',gap:combat.playerResistanceCap-l.resist!}))
+  const resists=original.survival.lines.filter(l=>l.resist!=null).map(l=>({name:l.type+'抗性',gap:l.maxRes-l.resist!}))
   const calculate=(text:string,amount=1)=>{
     const item=addRoll(shell,text,amount)
     if(!item)return

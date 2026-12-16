@@ -130,7 +130,9 @@ test('样本全套装备只统计穿戴的那一件环锁甲，伤害与瓶内�
     fire_resistance:9,cold_resistance:0,lightning_resistance:0,chaos_resistance:0,
     attack_speed_increased:6,movement_speed_increased:10,life_on_kill:6,mana_on_kill:3
   })
-  assert.equal(excluded.length,2)
+  assert.deepEqual(excluded.map(x=>x.code),['damage'])
+  const {bonuses}=summarize(all,gear)
+  assert.deepEqual([bonuses.get('物理荆棘下限'),bonuses.get('物理荆棘上限')],[1,3])
   assert.deepEqual(summarize(all,equip(gear,all,'胸甲',4)).totals,totals)
   assert.equal(summarize(all,equip(gear,all,'手套')).totals.armour,25)
 })

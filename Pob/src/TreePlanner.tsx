@@ -4,7 +4,7 @@ import {attributeColors,TreeMap} from './TreeMap'
 import {TreeRoutes} from './TreeRoutes'
 import {passiveLabels} from './passiveConditions'
 import {inRefundScope} from './treeRefund'
-import {active,allocate,attributes,bonuses,changeAsc,changeRole,chooseEffect,counts,kinds,
+import {active,allocate,attributes,bondedActive,bonuses,changeAsc,changeRole,chooseEffect,counts,kinds,
   node,nodeText,paths,profession,prune,readRoute,refund,resolve,roles,tree,treeVersion,
   type Mode,type Passive,type Route} from './passives'
 import type {Library,Plan} from './plans'
@@ -21,7 +21,7 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
   const worn=gearFor(library.plans[library.active],mode||undefined)
   const {totals,extra,conditional,scaling}=bonuses(route,mode,weapons(library.items,worn))
   const {role}=profession(route)
-  const gear=summarize(library.items,worn).totals
+  const gear=summarize(library.items,worn,bondedActive(route,mode)).totals
   const {mods}=campaignBonus(library.plans[library.active].campaign)
   const stats=[gear.strength,gear.dexterity,gear.intelligence]
   return <div className="nodeSummary">

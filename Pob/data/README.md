@@ -100,6 +100,12 @@ pnpm test
 - [damage.ts](../src/damage.ts) 以每个形态的单次直接击中为单位，按成品面板、额外点伤、转化与额外获得、提高与总增、暴击期望计算。双持规则参考 [双持](https://poe2db.tw/cn/Dual_Wielding)。当前精度约定见下文。
 - [extended.test.mjs](../tests/extended.test.mjs) 覆盖两类词条的原文、上下限和高级显示格式、两份 WeGame 示例、未知文字保留、双持截图、技能变更、形态和离线界面。
 
+### 装备战斗效果
+
+- [装备规则](../src/equipmentEffects.ts)按整行匹配，区分固定限制、单手局部、属性换算和条件效果。羁绊的开关来自[众神之智](https://poe2db.tw/us/Wisdom_of_the_Maji)（42253）。[伤害转化](https://poe2db.tw/us/Damage_Conversion)先处理技能，再同时分配装备转化。
+- [偷取](https://poe2db.tw/us/Leech)按实际击中伤害和怪物等级估算，生命和魔力分别取有效实例。每级怪物偷取抗性和单击基数上限与技能数据使用同一份 [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua)，抗性原值除以 10000。单技能按持续使用估算，连招按命中时点更新回魔。
+- [腐化之血](https://poe2db.tw/us/Corrupted_Blood)在连招中保留来源，后续符合条件的伤害才能消耗。单技能按施加量、可消耗的伤害与储量上限估算。模型未追踪护盾耗尽的时点，有护盾的目标暂不折算该项额外生命损失。
+
 ## V0.7.1 国服双持面板校准
 
 后续校准例外：暗夜之刃普通打击按两把武器的平均每秒攻击次数推算基础间隔。国服 12 级技能样本中，双匕首攻速为 1.70 和 1.80，乘 1.19、0.8 和 1.3 后显示每秒 2.17 次，满血平均击中 528.26，秒伤 1146.32。该推算只验证了这个形态。

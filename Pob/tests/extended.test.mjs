@@ -298,6 +298,27 @@ test('按成品药剂与充能循环计算，触发咒符不写回角色常驻�
   assert.equal(p.equipment.totals.fire_resistance,0)
   assert.equal(supplies(p,defaults).rows[2].uptime,0)
 })
+test('国服 9 级沙暴斩：打击先加 0.25 秒，恩吉尔的和谐保留暴击率但取消暴击伤害加成',()=>{
+  const main=item('单手剑',['物理伤害: 22-33','闪电伤害: 1-10','暴击率: 10%','每秒攻击次数: 1.71'])
+  const off=item('单手剑',['物理伤害: 18-31','火焰伤害: 13-29','暴击率: 5.55%','每秒攻击次数: 1.45'])
+  const ring=item('戒指',['{ 显式词缀 }','攻击附加 3 - 9 物理伤害','攻击附加 19 - 34 火焰伤害','攻击附加 1 - 20 闪电伤害'])
+  const amulet=parseItem(['物品类别: 项链','稀有度: 传奇','恩吉尔的和谐','碧蓝项链','--------',
+    '{ 传奇属性 — 暴击 }','暴击率提高 107 (100-200)%','{ 传奇属性 — 伤害, 暴击 }','你没有暴击伤害加成 — 数值不可调整'].join('\n'))
+  const sand={...link(skills.get(ids.sand)),level:9,supports:['SupportRapidAttacksPlayer','SupportRagePlayer']}
+  const plan={name:'双剑',gear:{主手:0,副手:1,左戒:2,项链:3},skills:{...emptyLoadout(),level:36,groups:[sand]}}
+  const lib={items:[main,off,ring,amulet],plans:[plan],active:0}
+  const p=character(lib)
+  for(const [key,value] of Object.entries({'攻击伤害%':135,'近战伤害%':80,'火焰伤害%':32,'攻击暴击率%':15,'攻击速度%':17,'额外暴击伤害加成%':40}))
+    p.skillStats.set(key,value)
+  const h=previewHit(sand,p)
+  assert.deepEqual([h.addedTime,h.time,h.average],[0.25,0.67,192.25])
+  assert.deepEqual(h.hands.map(w=>[w.min,w.max,w.crit,w.criticalBonus]),[[107,245,22.2,0],[128,289,12.32,0]])
+  const disks=previewHit(sand,p,1)
+  assert.deepEqual([disks.addedTime,disks.time],[0,null])
+  assert.equal(parseStat('你没有暴击伤害加成').statId,amulet.mods.at(-1).stats[0].statId)
+  delete plan.gear.项链
+  assert.equal(previewHit(sand,character(lib)).hands[0].criticalBonus,100)
+})
 test('浸血之刃打击面板与国服 16 级双持逐项一致，独立爆炸没有攻击频率',()=>{
   const lib=panelExample(),p=character(lib),g=p.loadout.groups[1]
   const h=previewHit(g,p)
@@ -370,7 +391,13 @@ test('赤红短刃的符文和传奇局部词缀只计一次，双持对照国�
   assert.deepEqual(sword.unmatched,[])
   assert.equal(sword.flavour.length,3)
   assert.deepEqual(sword.mods.map(m=>m.type),['rune',...Array(5).fill('unique')])
-  assert.equal(p.excluded.filter(e=>e.slot==='主手'&&e.code==='condition').length,2)
+  assert.equal(p.excluded.filter(e=>e.slot==='主手'&&e.code==='condition').length,0)
+  assert.equal(p.skillStats.get('视为低血持续秒数'),20)
+  assert.ok(p.conditional.some(e=>e.slot==='主手'&&e.key==='lowLife'&&e.value===100))
+  const normal=battle(p.loadout.groups[0],p)
+  const low=battle(p.loadout.groups[0],p,{...defaults,lowLife:true})
+  assert.equal(low.base.hit.increased,normal.base.hit.increased+100)
+  assert.ok(low.total>normal.total)
   const h=previewHit(p.loadout.groups[2],p),charged=previewHit(p.loadout.groups[0],p)
   assert.deepEqual([h.time,h.rate,h.average,h.dps],[0.55,1.83,39.26,71.85])
   assert.deepEqual(h.hands.map(w=>[w.min,w.max,w.crit]),[[22,48,12.7],[22,51,7.05]])

@@ -91,10 +91,10 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
       <details>
         <summary>换装后抗性下限{Object.keys(limits.minResists??{}).length?' · 已设置':''}</summary>
         <div>{['火焰','冰霜','闪电','混沌'].map(key=><label key={key}>{key}
-          <input type="number" max={75} placeholder="不限" disabled={busy} value={limits.minResists?.[key]??''}
+          <input type="number" max={90} placeholder="不限" disabled={busy} value={limits.minResists?.[key]??''}
             onChange={e=>{
               const minResists={...limits.minResists}
-              if(e.target.value)minResists[key]=Math.min(75,+e.target.value)
+              if(e.target.value)minResists[key]=Math.min(90,+e.target.value)
               else delete minResists[key]
               filter({...limits,minResists})
             }}/> %</label>)}</div>

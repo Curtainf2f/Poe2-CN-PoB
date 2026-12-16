@@ -47,7 +47,7 @@ export function Comparison({items,gear,id,apply,draft=false,original=false,plan}
 }){
   const {c,group,choice,notice,combo}=useContext(Scenario)
   const start=useMemo(()=>plan?baseline(items,plan,c,group,choice,undefined,combo,'cycles'):null,[items,plan,c,group,choice,combo])
-  const choices=useMemo(()=>comparisons(items,gear,id).filter((_,i)=>!original||i===0).map(option=>({
+  const choices=useMemo(()=>comparisons(items,gear,id,start?.before.equipment.bonded).filter((_,i)=>!original||i===0).map(option=>({
     ...option,result:start&&!option.blocked?assessSwap(start,option.next):null
   })),[items,gear,id,original,start])
   if(!choices.length) return <div className="choice"><em>尚未适配此类别</em></div>

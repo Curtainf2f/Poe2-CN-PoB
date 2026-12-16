@@ -1,5 +1,9 @@
 # 在对话里查国服 PoB
 
+装备条件与天赋条件共用战斗设置。`lowLife20s` 表示过去 20 秒达到过低血，需要有相应装备效果。`bleedEntered` 表示流血目标已进入在场范围。`fireInterval`、`coldInterval`、`lightningInterval` 和 `freezeInterval` 分别指定火焰、冰霜、闪电击中和冻结的发生间隔，单位为秒，0 表示不发生。
+
+单技能 `battle` 的 `phase.life` 和 `phase.mana` 列出消耗、击中回复和偷取，`phase.supplies` 给出药剂与咒符触发估算，`rotation.corruptedBlood` 单列腐化之血贡献。`omitted.gear` 列出尚未处理的装备行，成品面板已计算的局部词条与未激活的羁绊不在此列。
+
 天赋条件可在 `pob_context`、`pob_battle` 的 `passiveConditions` 查看，含来源节点、条件键、数值和当前生效值。`pob_list` 的 `conditions`、`ranges`、`passiveLabels` 分别列出可写条件、范围和中文名称。例如 `{"conditions":{"ambush":true,"highAlert":true,"fullLife":true}}` 假设每次攻击都伏击，目标全程高度戒备且自身满血。`stealth` 单独控制潜行期属性，`stealthBroken` 表示近期已破潜。未点亮或不属于当前武器组的天赋不生效。距离、手动曝露等派生条件沿用首领设置。手填的天赋伤害总增另列在战斗结果的 `manualPassives`。
 
 可以直接让助手查资料、评估换装或筛选辅助。比如「按我已保存的方案，分别用普通怪和剧情亚曼拉试算浸血之刃，比较库存里的单手剑」。

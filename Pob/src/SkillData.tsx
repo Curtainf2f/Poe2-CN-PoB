@@ -3,6 +3,7 @@ import {skills,socketed,type Link} from './gems'
 import {type character,round} from './character'
 import {at,combat,mechanics,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
 import {previewHit} from './damage'
+import {unmodelled} from './totals'
 import {skillProfile} from './battleRules'
 import {BattlePanel,Scenario} from './BattlePanel'
 import {effects,supportValues} from './reference'
@@ -107,9 +108,7 @@ function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof p
       items.push('未完整换算品质属性　'+k)
   }
   const passives=profile.extra.flatMap(p=>p.lines)
-  const equipment=profile.excluded.filter(e=>!e.reason.startsWith('局部')&&!e.reason.startsWith('按装备')&&
-    !(e.reason==='药剂效果'&&/^(回复量提高|每秒获得 .*次充能|击败敌人时有 .*几率获得一个能量球)/.test(e.raw))&&
-    !(e.reason==='咒符触发效果'&&/^(当你受到击中火焰伤害时使用|火焰抗性)/.test(e.raw)))
+  const equipment=profile.excluded.filter(unmodelled)
   return <details className="pending"><summary>未计算的条目</summary>
     {items.map(x=><small key={x}>{x}</small>)}
     {!!passives.length&&<small>未满足条件或未纳入的天赋　{passives.join('、')}</small>}
@@ -176,6 +175,8 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
         <h4>命中</h4>
         {hit.hands.map(h=><Row key={h.name} label={h.name+'命中值'}>{h.accuracy!.rating}</Row>)}
         {hit.hands.map(h=>h.accuracy!.chances.map(c=><Row key={h.name+c.distance} label={'在 '+c.distance+' 米处的预期'+h.name+'命中几率'}>{c.chance}%</Row>))}
+        {hit.hands.map(h=>h.accuracy?.alwaysHit?<small key={h.name}>{h.name}必定命中。</small>:
+          h.accuracy?.ignoreDistance?<small key={h.name}>{h.name}不受远距离命中惩罚，仍需判定目标闪避。</small>:null)}
         <small>以 {profile.loadout.level} 级普通怪物为例，距离为取样点。</small>
       </div>}
       {hit.hands.some(h=>h.ignite)&&<div className="breakdown">

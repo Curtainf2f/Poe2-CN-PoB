@@ -72,6 +72,8 @@ const templates=new Map<string,[string,string]>([
   ['眩晕积累提高#%',['stun_buildup_increased','晕眩积蓄值提高']],
   ['造成的晕眩积蓄值提高#%',['stun_buildup_increased','晕眩积蓄值提高']],
   ['每秒获得#次充能',['charges_per_second','每秒获得充能']],
+  ['充能上限提高#%',['charge_capacity_increased','充能上限提高']],
+  ['最大充能提高#%',['charge_capacity_increased','充能上限提高']],
   ['回复量提高#%',['recovery_increased','回复量提高']],
   ['获得的药剂充能提高#%',['flask_charges_increased','获得的药剂充能提高']],
   ['药剂的生命回复提高#%',['flask_life_increased','药剂生命回复提高']],
@@ -82,13 +84,20 @@ const templates=new Map<string,[string,string]>([
   ['伤害在低血时提高#%',['low_life_damage','低血时伤害提高']],
 ])
 for(const el of elements.slice(1))templates.set(el+'抗性#%',[damageIds[el]+'_resistance',el+'抗性'])
-for(const type of ['近战','投射物','法术','攻击','召唤生物','陷阱','',...elements,...elements.map(e=>e+'法术')]){
+for(const type of ['近战','投射物','法术','攻击','召唤生物','陷阱','元素','印记','',...elements,...elements.map(e=>e+'法术')]){
   templates.set('所有'+type+'技能等级#',['level:'+type,'所有'+type+'技能等级'])
+  templates.set('#所有'+type+'技能等级',['level:'+type,'所有'+type+'技能等级'])
 }
+for(const line of ['无法造成暴击','无法暴击','你的击中无法被闪避','攻击无法被闪避','无法造成物理伤害','无法造成混沌伤害',
+  '无法点燃','无法感电','无法冻结','无法施加流血','无法使敌人中毒','无法偷取生命','无法偷取魔力',
+  '攻击的暴击率提高#%','攻击暴击伤害加成提高#%','近战攻击速度提高#%','范围伤害提高#%','攻击和施法速度提高#%',
+  '暴击率降低#%','暴击伤害加成降低#%','法术伤害降低#%','攻击伤害降低#%','物理伤害降低#%','元素伤害降低#%',
+  '最大生命降低#%','每秒再生生命上限的#%','命中值降低#%','魔力再生率降低#%','法术的暴击率提高#%',
+  '攻击每击中一名敌人获得#点魔力','每击中一名敌人获得#点魔力','混沌抗性#%','所有抗性#%'])known.add(line)
 
 export function parseStat(raw:string):Stat{
   const values:Roll[]=[]
-  const text=compact(raw)
+  const text=compact(raw).replace(/(?:-数值不可调整|\(数值不可调整\))$/,'')
   const key=text.replace(/((?<![\d)])[-+]?\d+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\))?/g,(_,v,min,max)=>{
     values.push({value:+v,min:min==null?null:+min,max:max==null?null:+max})
     return '#'

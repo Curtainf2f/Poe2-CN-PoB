@@ -56,7 +56,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
       pack:pack/hands.length,parried})
   }
   const parried=c.parry&&hit.attack&&!cry
-  const initialHitChance=hit.hands.reduce((s,h)=>s+(h.accuracy?hitChance(h.accuracy.rating,c.distance,target.evasion)/100:1),0)/hit.hands.length
+  const initialHitChance=hit.hands.reduce((s,h)=>s+(h.accuracy?hitChance(h.accuracy.rating,c.distance,target.evasion,h.accuracy)/100:1),0)/hit.hands.length
   const range=skillArea(g,p,index,hit.level,ready)
   const area=range?.scale??1
   const radius=(n:number)=>areaRadius(n,area)
@@ -147,9 +147,10 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
       detail('释放沙盘 / 主目标重叠',disks+' / '+overlap)
       detail('每盘接触期间击中',ticks,' 次')
       detail('沙盘合计对主目标击中',ticks*overlap,' 次/用')
-      detail('沙盘初始半径',radius(val(1,'active_skill_base_area_of_effect_radius')),' 米')
-      detail('沙盘最大半径',radius(val(1,'active_skill_base_area_of_effect_radius')*
-        Math.sqrt(factor(val(1,'sand_disk_final_area_of_effect_+%_final')))),' 米')
+      const diskScale=skillArea(g,p,1,hit.level,ready)?.scale??area
+      const diskRadius=val(1,'active_skill_base_area_of_effect_radius')
+      detail('沙盘初始半径',areaRadius(diskRadius,diskScale),' 米')
+      detail('沙盘最大半径',areaRadius(diskRadius,diskScale*factor(val(1,'sand_disk_final_area_of_effect_+%_final'))),' 米')
     }
   }
   if((blood||sand)&&c.frenzy)detail('维持此循环需狂怒球',rate,' 个/秒')
@@ -197,7 +198,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
     detail('威吓覆盖率',intimidation*100,'%')
     detail('敌人平均造成伤害降低',intimidation*10,'%')
   }
-  if(parried)detail('被招架窗口',combat.parryMs/1000+mod(p,'被招架减益额外持续（秒）'),' 秒')
+  if(parried)detail('被招架窗口',(combat.parryMs/1000+mod(p,'被招架减益额外持续（秒）'))*factor(mod(p,'被招架持续时间%')),' 秒')
   if(p.recentKillDamage)detail('近期击杀伤害提高',c.recent?p.recentKillDamage:0,'%')
   if(area!==1)detail('效果范围提高',(area-1)*100,'%')
 

@@ -29,6 +29,9 @@ export function profession(r:Route){
   return {role,asc:role.asc.find(a=>a.id===r.asc)}
 }
 export function active(r:Route,id:number,mode:Mode){return !r.weapons[id]||r.weapons[id]===mode}
+export function bondedActive(r:Route|undefined,mode:Mode){
+  return !!r&&r.ids.includes(42253)&&active(r,42253,mode)&&inBranch(r,resolve(r,42253))
+}
 export type PassiveAdjustment=`passiveMore:${number}:${string}:${number}`
 export function passiveAdjustment(r:Route,id:number):PassiveAdjustment{
   const variant=data.overrides[r.asc]?.[id]?r.asc:data.overrides[r.role]?.[id]?r.role:'base'
@@ -223,12 +226,19 @@ export function readRoute(r:Route):Route{
 }
 
 const flat:Record<string,string>={
+  'Maximum Fire Resistance':'火焰抗性上限','Maximum Cold Resistance':'冰霜抗性上限',
+  'Maximum Lightning Resistance':'闪电抗性上限','Maximum Chaos Resistance':'混沌抗性上限',
+  'Maximum Elemental Resistances':'元素抗性上限','Maximum Block chance':'格挡率上限',
   'Shade Limit':'幽影上限','Maximum Darkness':'黑暗上限',
   'Strength':'力量','Dexterity':'敏捷','Intelligence':'智慧','Armour':'护甲','Evasion Rating':'闪避值',
   'maximum Energy Shield':'能量护盾上限','maximum Life':'生命上限','maximum Mana':'魔力上限',
   'Fire Resistance':'火焰抗性','Lightning Resistance':'闪电抗性','Cold Resistance':'冰霜抗性','Chaos Resistance':'混沌抗性'
 }
 const increases:Record<string,string>={
+  'amount of Life Leeched':'生命偷取量','amount of Mana Leeched':'魔力偷取量',
+  'Magnitude of Poison you inflict':'中毒强度','Poison Duration':'中毒持续时间','Shock Duration':'感电持续时间',
+  'Mana Cost Efficiency':'魔力消耗效能','Warcry Cooldown Recovery Rate':'战吼冷却回复速度',
+  'Magnitude of Impale':'穿刺强度','Impale Magnitude':'穿刺强度','Glory Generation':'荣耀产生速度',
   'Shade duration':'幽影持续时间',
   'maximum Energy Shield':'能量护盾上限','Evasion Rating':'闪避值','Armour':'护甲',
   'Attack Speed':'攻击速度','Cast Speed':'施法速度','Movement Speed':'移动速度',
@@ -308,6 +318,13 @@ function applicable(line:string,w?:WeaponContext):string{
   }
   return line
 }
+const fixedPassives:Record<string,string>={
+  'Accuracy Rating is Doubled':'命中值翻倍','Never deal Critical Hits':'无法暴击',
+  'You have no Spirit':'无精魂','You have no Mana':'无魔力','Skill Mana Costs Converted to Life Costs':'全部魔力消耗转生命',
+  'Deal no Non-Fire Damage':'仅火焰伤害','You deal no Damage over Time':'无持续伤害',
+  'Cannot use Charms':'无法使用咒符','Chaos Resistance is doubled':'混沌抗性翻倍',
+  'Chance to Evade is Unlucky':'闪避不幸','Cannot Recover Life other than from Leech':'仅生命偷取',
+}
 export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
   const totals=new Map<string,number>()
   const conditional:PassiveEffect[]=[]
@@ -331,6 +348,19 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
         continue
       }
       if(line==='No Rage effect'){add('无怒火效果',1);continue}
+      const maxRage=line.match(/^\+(\d+) to Maximum Rage$/i)
+      if(maxRage){add('怒火上限',+maxRage[1]);continue}
+      if(line==='100% more Maximum Rage'){add('怒火上限总增%',100);continue}
+      if(id===42253&&bondedActive(r,mode))continue // applied to the socketed runes in summarize()
+      if(Object.hasOwn(fixedPassives,line)){add(fixedPassives[line],1);continue}
+      if(line==='Your Hits cannot be Evaded by Heavy Stunned Enemies'){
+        conditional.push({id,name:n.name,key:'enemyHeavyStunned',stat:'必定命中',value:100})
+        continue
+      }
+      if(line==='75% of Damage Converted to Fire Damage'){add('全部转火焰%',75);continue}
+      if(line==='30% more Recovery from Flasks'){add('药剂回复总增%',30);continue}
+      if(line==='50% more amount of Life Leeched'){add('生命偷取总增%',50);continue}
+      if(line==='Leech Life 67% less quickly'){add('生命偷取速度总增%',-67);continue}
       const darkness=line.match(/^Skills that consume Darkness count as consuming (\d+)% increased amount of Darkness$/)
       if(darkness){add('黑暗效果%',+darkness[1]);continue}
       const channel=line.match(/^Channelling Skills deal (\d+)% increased Damage$/)

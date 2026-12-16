@@ -5,7 +5,8 @@ import {skills,type Link} from './gems.ts'
 import {slots,weaponSlots,weaponLabel,type Item} from './equipment.ts'
 import {elements,type Stat} from './affixes.ts'
 import type {Library} from './plans.ts'
-import {affectsDamage} from './totals.ts'
+import {affectsDamage,bondedStat} from './totals.ts'
+import {modStatus} from './parser.ts'
 import {simulateCombo} from './combo.ts'
 import {resolveStep,utility,type Combo} from './comboSteps.ts'
 import {encounter} from './encounter.ts'
@@ -121,8 +122,12 @@ function undoLocal(item:Item,s:Stat){
     if(!max)delete item.damage[s.element]
     return true
   }
-  if(!s.value||stats.filter(a=>a.statId===id).length!==1)return false
-  const mult=1+s.value/100
+  if(!s.value)return false
+  const same=stats.filter(a=>a.statId===id)
+  if(same.length>1&&id!=='attack_speed_increased'&&id!=='critical_chance_increased')return false
+  // Corruption and ordinary local increases share a single additive pool.
+  const others=same.reduce((sum,a)=>sum+(a===s?0:a.value??0),0)
+  const mult=(100+others+s.value)/(100+others)
   if(mult<=0)return false
   if(id==='attack_speed_increased'&&item.attacksPerSecond)item.attacksPerSecond=round(item.attacksPerSecond/mult)
   else if(id==='critical_chance_increased'&&item.criticalChance)item.criticalChance=round(item.criticalChance/mult)
@@ -149,21 +154,25 @@ export function equipmentGains(library:Library,g:Link,p:Profile,c:Conditions,cho
       seen.add(index)
       const hand=slot==='主手'||slot==='副手'
       const prefix=mixed&&hand?'武器组 '+weaponLabel(base.loadout.mode)+' · ':''
-      for(const m of item.mods)for(const s of m.stats){
-        const label=prefix+slot+' · '+s.raw.trim()
+      for(const m of item.mods)for(let i=0;i<m.stats.length;i++){
+        const s=m.stats[i]
+        const paired=s.statId==='mod:伏击使用此武器击中会在击中时'&&m.stats[i+1]?.statId==='mod:施加等同于所造成伤害#%的腐化之血'?m.stats[++i]:undefined
+        const label=prefix+slot+' · '+s.raw.trim()+(paired?' '+paired.raw.trim():'')
         const reason=excluded.get(s)
         const local=reason==='damage'||reason==='weapon'
         // Leave non-offensive stats out, but show supported zero gains (e.g. capped accuracy).
-        if(!affectsDamage(s)){
+        if(reason==='bonded')continue
+        const effective=base.equipment.bonded&&modStatus(m,s.raw)==='bonded'?bondedStat(s):s
+        if(!affectsDamage(effective)){
           if(reason==='unknown')skipped.push(label)
           continue
         }
         const copy={...item,damage:{...item.damage}}
-        if(local?!undoLocal(copy,s):!!reason||!s.statId){
+        if(local?!undoLocal(copy,s):!!reason||!effective.statId){
           skipped.push(label)
           continue
         }
-        copy.mods=item.mods.map(mod=>mod===m?{...mod,stats:mod.stats.filter(a=>a!==s)}:mod)
+        copy.mods=item.mods.map(mod=>mod===m?{...mod,stats:mod.stats.filter(a=>a!==s&&a!==paired)}:mod)
         const items=library.items.slice()
         items[index]=copy
         const next=measure(g,character({...library,items},library.active,p.loadout.mode),c,choice,combo)

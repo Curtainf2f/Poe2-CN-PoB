@@ -13,6 +13,8 @@ const flags={
   enemyLowLife:['敌人低血','against Enemies that are on Low Life','against targets that are on Low Life'],
   fullLife:['自身满血','while on Full Life','when on Full Life'],
   lowLife:['自身低血','while on Low Life','when on Low Life'],
+  lowLife20s:['过去 20 秒内曾达到低血'],
+  bleedEntered:['敌人流血期间进入在场范围'],
   fullMana:['满魔力','while on Full Mana'],
   lowMana:['低魔力','if on Low Mana','while on Low Mana'],
   notLowMana:['魔力不处于低位','while not on Low Mana'],
@@ -192,7 +194,7 @@ const suffixes=new Map<string,PassiveKey>()
 for(const key of Object.keys(definitions) as PassiveKey[]){
   for(const text of definitions[key].slice(1))suffixes.set(text.toLowerCase(),key)
 }
-export type PassiveEffect={id:number,name:string,key:PassiveKey,stat:string,value:number,cap?:number,min?:number,also?:Flag}
+export type PassiveEffect={id:number,name:string,key:PassiveKey,stat:string,value:number,cap?:number,min?:number,also?:Flag,slot?:string,afterLowLife?:boolean}
 const stats:Record<string,string>={
   'Damage':'伤害','Damage with Hits':'击中伤害','Melee Damage with Hits':'近战伤害','Melee Damage':'近战伤害',
   'Spell Damage':'法术伤害','Attack Damage':'攻击伤害','Projectile Damage':'投射物伤害',
@@ -269,7 +271,7 @@ export function passiveValue(e:PassiveEffect,c:Conditions){
   if((e.key==='enemyBlinded'||e.also==='enemyBlinded')&&blindImmune(c))return 0
   if(e.also&&!c[e.also])return 0
   const k=e.key
-  const value=k==='near2m'?c.distance<=2:k==='far6m'?c.distance>6:
+  const value=e.afterLowLife&&c.lowLife20s?true:k==='near2m'?c.distance<=2:k==='far6m'?c.distance>6:
     k==='exposureActive'?c.exposeCold||c.exposeFire||c.exposeLightning:c[k]
   const count=e.min?Number(Number(value)>=e.min):Number(value)
   return Math.min(e.cap??Infinity,e.value*count)

@@ -4,31 +4,60 @@ on:
     branches: [main]
     paths:
       - 'Pob/装备解析器.html'
+      - 'Pob/scripts/prepare-pages.mjs'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
+  actions: read
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: install -Dm644 Pob/装备解析器.html public/index.html
-      - uses: actions/upload-pages-artifact@v5
+      - name: Prepare static site
+        run: |
+          node Pob/scripts/prepare-pages.mjs public
+          node --input-type=module --check < public/pob-*.js
+          test -s public/index.html
+      - id: upload
+        uses: actions/upload-pages-artifact@v5
         with:
           path: public
+      # The upload can finish before the artifact is listed for this run.
+      - name: Wait for the uploaded Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          test -n "$ARTIFACT_ID"
+          for delay in 0 2 4 8 16 30; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" \
+              | jq -e --arg id "$ARTIFACT_ID" 'any(.artifacts[]; (.id | tostring) == $id and .expired == false)' >/dev/null; then
+              exit 0
+            fi
+          done
+          echo "::error::Pages artifact $ARTIFACT_ID is not available for run $GITHUB_RUN_ID"
+          exit 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5

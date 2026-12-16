@@ -1,10 +1,10 @@
 import {at,combat,mechanics,partsOf,skillValue} from './mechanics.ts'
 import {skillRotation,type Stream} from './skillRotation.ts'
-import {hitChance} from './damage.ts'
+import {hitChance,rollMean} from './damage.ts'
 import {elements,type Element} from './affixes.ts'
 import {hitResistance,timeToKill} from './monster.ts'
 import type {Link} from './gems.ts'
-import {buffed,clamp,defaults,enemy,equipped,factor,flagStats,ids,mod,skillProfile,viperStrike,type Conditions,type Profile} from './battleRules.ts'
+import {buffed,clamp,defaults,enemy,equipped,factor,flagStats,ids,mod,row,skillProfile,viperStrike,type Conditions,type Profile} from './battleRules.ts'
 
 type Target=ReturnType<typeof enemy>
 type Exposure={element:'火焰'|'冰霜'|'闪电',uptime:number,exposed:number}
@@ -14,8 +14,8 @@ export function effectiveResist(target:Target,element:keyof Target['resist'],pen
   return e?base+(hitResistance(e.exposed,pen)-base)*e.uptime:base
 }
 const coverage=(chance:number,hits:number)=>hits>0?1-(1-clamp(chance))**hits:0
-const average=(low:number,high:number)=>(low+high)/2
 
+export const brokenArmourBonus=(p:Profile)=>0.25*factor(mod(p,'护甲完全破损效果%'))
 export function mitigatedPhysical(amount:number,armour:number,extra=0,cap=0.75){
   if(amount<=0)return 0
   return amount*(1-Math.min(cap,extra/100+armour/(armour+10*amount)))
@@ -23,68 +23,110 @@ export function mitigatedPhysical(amount:number,armour:number,extra=0,cap=0.75){
 
 export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Target,blind:number,exposures:Exposure[]=[],electrocuted=0){
   const {hand,hit,g,index,parried}=stream
+  const local=hand.name?p.equipment.handStats[hand.name]:undefined
   const set=partsOf(g.id)[index].set
   const val=(key:string)=>skillValue(g,set,hit.level,key)
-  const unblinded=hand.accuracy?hitChance(hand.accuracy.rating,c.distance,target.evasion)/100:1
-  const blinded=hand.accuracy?hitChance(hand.accuracy.rating,c.distance,target.evasion*0.8)/100:1
+  const unblinded=hand.accuracy?hitChance(hand.accuracy.rating,c.distance,target.evasion,hand.accuracy)/100:1
+  const blindEffect=clamp(0.2*factor(mod(p,'致盲效果%')))
+  const blinded=hand.accuracy?hitChance(hand.accuracy.rating,c.distance,target.evasion*(1-blindEffect),hand.accuracy)/100:1
   const accuracy=parried||set.flags.includes('global_always_hit')?1:unblinded*(1-blind)+blinded*blind
   const landed=stream.attempts*accuracy
   const crit=hand.crit/100,critical=factor(hand.criticalBonus)
   const criticalMean=1+crit*(critical-1)
+  function nonPhysical(element:Exclude<Element,'物理'>,base:number,pen:number){
+    const normal=factor(-effectiveResist(target,element,pen,exposures))
+    const ignore=element!=='混沌'&&(mod(p,'暴击无视元素抗性')||element==='闪电'&&mod(p,'暴击无视闪电抗性'))
+    return base*(ignore?normal*(1-crit)+crit*critical:normal*criticalMean)
+  }
   let stun=0,physicalStun=0,freeze=0,fire=0,physical=0,lightning=0
   const byType=new Map<Element,{raw:number,dealt:number,pen:number}>()
   for(const [i,r] of hand.ranges.entries()){
-    const base=average(r.min,r.max)
+    const base=rollMean(r,r.element==='物理'?hand.physicalLucky:hand.lucky)
     const raw=base*criticalMean
     const pen=hand.penetration[r.element]
     const dealt=(r.element==='物理'?
       mitigatedPhysical(base,target.armour,c.extraPhysical)*(1-crit)+mitigatedPhysical(base*critical,target.armour,c.extraPhysical)*crit:
-      raw*factor(-effectiveResist(target,r.element,pen,exposures)))*factor(-c.lessDamage)
+      nonPhysical(r.element,base,pen))*factor(-c.lessDamage)
     byType.set(r.element,{raw,dealt,pen})
     const buildup=dealt*hand.stun[i].mult*combat.stunScale/target.poise
     stun+=buildup
     if(r.element==='物理')physicalStun=buildup
     if(r.element==='物理')physical=raw
-    if(r.element==='火焰'&&hit.canIgnite)fire=raw
-    if(r.element==='闪电'&&!hit.noShock)lightning=dealt
-    if(r.element==='冰霜'&&!hit.noAilments)freeze=dealt*combat.freezeScale/target.poise*
+    if(hit.canIgnite&&(r.element==='火焰'||mod(p,r.element+'点燃')))fire+=raw
+    if(!hit.noShock&&(r.element==='闪电'||mod(p,r.element+'感电')))lightning+=dealt
+    if(!hit.noFreeze&&(r.element==='冰霜'||local?.has('全伤冻结')||mod(p,r.element+'冻结')))freeze+=dealt*combat.freezeScale/target.poise*
       factor(mod(p,'冻结积累%')+(hit.attack?mod(p,'攻击冻结积累%'):0))*factor(val('active_skill_hit_damage_freeze_multiplier_+%_final'))
   }
   // Only unconditioned damage can start a new electrocution.
-  const electrocute=hit.canElectrocute?(byType.get('闪电')?.dealt??0)*combat.electrocuteScale/target.poise*
+  const allCharge=local?.has('全伤触电')
+  let charge=0
+  if(hit.canElectrocute||allCharge||mod(p,'混沌触电'))for(const [el,v] of byType)
+    if(allCharge||el==='闪电'&&hit.canElectrocute||el==='混沌'&&mod(p,'混沌触电'))charge+=v.dealt
+  const electrocute=hit.allowElectrocute?charge*combat.electrocuteScale/target.poise*
     factor(mod(p,'触电积蓄%'))*factor(val('active_skill_electrocutes_as_though_dealt_damage_+%_final')):0
-  const electrocuteSeconds=combat.electrocuteSeconds*factor(mod(p,'触电持续时间%'))*hit.electrocuteDuration
+  const elementalDuration=mod(p,'元素异常持续时间%')
+  const electrocuteSeconds=combat.electrocuteSeconds*factor(mod(p,'触电持续时间%')+elementalDuration)*hit.electrocuteDuration
   if(electrocuted&&hand.extraLightning){
     const pen=hand.penetration.闪电
     const previous=byType.get('闪电')
     const raw=hand.extraLightning*criticalMean*electrocuted
-    const dealt=raw*factor(-effectiveResist(target,'闪电',pen,exposures))*factor(-c.lessDamage)
+    const dealt=nonPhysical('闪电',hand.extraLightning*electrocuted,pen)*factor(-c.lessDamage)
     byType.set('闪电',{raw:raw+(previous?.raw??0),dealt:dealt+(previous?.dealt??0),pen})
     if(!hit.noShock)lightning+=dealt
     stun+=dealt*(hit.melee?1.5:1)*factor(hit.stunInc+hand.localStun)*hit.stunMore*combat.stunScale/target.poise
   }
   const shock=clamp(lightning/target.threshold*combat.shockChance/100*factor(val('active_skill_shock_chance_+%_final'))*
     factor(mod(p,'异常几率%')+mod(p,'感电几率%')))
-  const magnitude=mod(p,'异常状态强度%'),damageMagnitude=magnitude+mod(p,'伤害型异常强度%')
+  const magnitude=mod(p,'异常状态强度%'),damageMagnitude=magnitude+mod(p,'伤害型异常强度%')+
+    (criticalMean?mod(p,'暴击伤害型异常强度%')*crit*critical/criticalMean:0)
+  const faster=Math.max(0.01,factor(mod(p,'伤害型异常加速%')))
+  const dot=mod(p,'无持续伤害')?0:faster
   const damageDuration=mod(p,'异常状态持续时间%')+mod(p,'伤害型异常持续时间%')
-  const shockEffect=combat.shockEffect*factor(val('shock_effect_+%')+mod(p,'感电强度%')+magnitude)
+  const shockEffect=combat.shockEffect*factor(val('shock_effect_+%')+mod(p,'感电强度%')+magnitude+mod(p,'非伤害型异常强度%'))
   const flammable=fire/target.threshold*combat.igniteChance/100*factor(val('active_skill_ignite_chance_+%_final'))*
     factor(mod(p,'异常几率%'))*factor(mod(p,'易燃强度%'))
   const ignite=fire*combat.ignitePercentPerMinute/6000*factor(-effectiveResist(target,'火焰',0,exposures))*
-    factor(val('active_skill_ignite_effect_+%_final'))*factor(mod(p,'点燃强度%')+damageMagnitude)
-  const bleed=set.flags.includes('attacks_inflict_bleeding_on_hit')?
-    physical*combat.bleedPercentPerMinute/6000*factor(val('active_skill_bleeding_effect_+%_final'))*
-      factor(mod(p,'流血强度%')+damageMagnitude)*(c.moving?combat.movingBleed:1):0
+    factor(val('active_skill_ignite_effect_+%_final'))*factor(mod(p,'点燃强度%')+damageMagnitude)*dot
+  const alwaysBleed=set.flags.includes('attacks_inflict_bleeding_on_hit')||local?.has('必定流血')||
+    (hand.name?mod(p,hand.name+'伏击流血%'):mod(p,'物理法术流血')&&physical)
+  const bleedChance=mod(p,'无法流血')?0:alwaysBleed?1:clamp((mod(p,'流血几率%')+(local?.get('流血几率%')??0)+
+    (hit.attack?0:crit*mod(p,'法术暴击流血几率%')))/100)
+  const bleedBase=physical+(mod(p,'冰霜流血')?byType.get('冰霜')?.raw??0:0)+(mod(p,'火焰流血')?byType.get('火焰')?.raw??0:0)
+  const bleed=bleedChance?
+    bleedBase*combat.bleedPercentPerMinute/6000*factor(val('active_skill_bleeding_effect_+%_final'))*
+      factor(mod(p,'流血强度%')+damageMagnitude)*dot*(c.moving||mod(p,'恶性流血')||mod(p,'恶性流血%')?combat.movingBleed:1):0
   // Shared per-hit poison, before monster mitigation. Poison ignores hit penetration.
-  const poison=g.id===viperStrike&&set.flags.includes('global_poison_on_hit')?
-    (physical+(byType.get('混沌')?.raw??0))*0.2*factor(val('active_skill_poison_effect_+%_final'))*factor(damageMagnitude):0
+  const alwaysPoison=set.flags.includes('global_poison_on_hit')||local?.has('必定中毒')||hit.attack&&mod(p,'攻击中毒')
+  const poisonRoll=clamp((mod(p,'中毒几率%')+mod(p,hit.attack?'攻击中毒几率%':'法术中毒几率%'))/100)
+  const poisonChance=mod(p,'无法中毒')?0:alwaysPoison?1:mod(p,'暴击中毒')?crit+(1-crit)*poisonRoll:poisonRoll
+  const poisonBase=mod(p,'全伤中毒')?[...byType.values()].reduce((n,v)=>n+v.raw,0):physical+(byType.get('混沌')?.raw??0)
+  const poison=poisonChance?poisonBase*0.2*factor(val('active_skill_poison_effect_+%_final'))*factor(damageMagnitude+mod(p,'中毒强度%'))*dot:0
   const parryBonus=parried?factor(combat.parryMore):1
   const packHits=landed+Math.max(0,stream.pack-stream.attempts)*(unblinded*(1-blind)+blinded*blind)
-  return {poison,poisonSeconds:4*factor(damageDuration),electrocute,electrocuteSeconds,name:stream.name,hand:hand.name,accuracy,attempts:stream.attempts,landed,packHits,byType,parryBonus,
-    stun:stun*parryBonus,physicalStun:physicalStun*parryBonus,freeze,shock,shockEffect,flammable,ignite,bleed,blind:val('global_chance_to_blind_on_hit_%')/100,
-    bleedSeconds:combat.bleedSeconds*factor(damageDuration+mod(p,'流血持续时间%')),
-    shockSeconds:combat.shockSeconds*factor(mod(p,'异常状态持续时间%')),
-    igniteSeconds:combat.igniteSeconds*factor(val('active_skill_ignite_duration_+%_final'))*factor(damageDuration+mod(p,'点燃持续时间%'))}
+  const corrupted=hand.name?mod(p,hand.name+'伏击腐化之血%')/100:0
+  return {corrupted,poison,poisonSeconds:4*factor(damageDuration+mod(p,'中毒持续时间%'))/faster,electrocute,electrocuteSeconds,name:stream.name,hand:hand.name,accuracy,attempts:stream.attempts,landed,packHits,byType,parryBonus,
+    stun:stun*parryBonus,physicalStun:physicalStun*parryBonus,freeze,shock,shockEffect,flammable,ignite,bleed,bleedChance,poisonChance,blind:val('global_chance_to_blind_on_hit_%')/100,
+    bleedSeconds:combat.bleedSeconds*factor(damageDuration+mod(p,'流血持续时间%'))/faster,
+    shockSeconds:combat.shockSeconds*factor(mod(p,'异常状态持续时间%')+elementalDuration+mod(p,'感电持续时间%')),
+    igniteSeconds:combat.igniteSeconds*factor(val('active_skill_ignite_duration_+%_final'))*factor(damageDuration+elementalDuration+mod(p,'点燃持续时间%'))*factor(mod(p,'点燃持续时间总增%'))/faster}
+}
+
+// Recovery is based on dealt hits, never DoT. The snapshot stores monster
+// leech resistance in ten-thousandths. Weapon leech is local to the hitting hand.
+export function hitRecovery(p:Profile,level:number,hand:string,physical:number,total:number){
+  const local=hand==='主手'||hand==='副手'?p.equipment.handStats[hand]:undefined
+  const amount=(kind:string)=>{
+    if(mod(p,'无法偷取'+kind)||mod(p,'无法回复'+kind))return 0
+    const pct=mod(p,'物理'+kind+'偷取%')+(local?(local.get('物理'+kind+'偷取%')??0)+mod(p,'物理攻击'+kind+'偷取%'):0)
+    const spell=hand?0:mod(p,'法术'+kind+'偷取%')
+    if(!pct&&!spell)return 0
+    return (Math.min(combat.leechCap,physical)*pct+Math.min(combat.leechCap,total)*spell)/100*
+      (1-combat.leechResistance[level-1]/10000)*factor(mod(p,kind+'偷取量%'))*factor(mod(p,kind+'偷取总增%'))
+  }
+  const lifeSpeed=factor(mod(p,'生命偷取速度%'))*factor(mod(p,'生命偷取速度总增%'))
+  const blocked=mod(p,'无魔力')||mod(p,'仅魔力再生')
+  return {lifeRate:amount('生命')*lifeSpeed,lifeSeconds:lifeSpeed?1/lifeSpeed:0,
+    manaRate:blocked?0:amount('魔力'),onHit:hand&&!blocked?mod(p,'击中获得魔力'):0}
 }
 
 export function exposureStats(g:Link,p:Profile,target:Target){
@@ -99,7 +141,21 @@ export function exposureStats(g:Link,p:Profile,target:Target){
 }
 
 // Resolve a prepared rotation against the target, including ailments and sustain.
-function rotation(g:Link,p:Profile,c:Conditions,selection:number){
+function rotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMana=0,iteration=0):ReturnType<typeof evaluateRotation>{
+  const result=evaluateRotation(g,p,c,selection,bonusMana)
+  if(!result)return
+  const gained=result.manaLeech+result.manaOnHit
+  if(c.manaLimited&&result.use.rate<result.use.requested&&iteration<8&&Math.abs(gained-bonusMana)>0.001)
+    return rotation(g,p,c,selection,gained,iteration+1)
+  const {use}=result
+  use.regen+=gained-bonusMana
+  use.depletion=use.demand>use.regen?row(p,'魔力上限')/(use.demand-use.regen):null
+  use.manaLeft=clamp(row(p,'魔力上限')+(use.regen-use.demand)*c.seconds,0,row(p,'魔力上限'))
+  use.sustained=use.demand?use.requested*clamp(use.regen/use.demand):use.requested
+  return result
+}
+function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMana:number){
+  if(bonusMana)c={...c,extraMana:c.extraMana+bonusMana}
   const prepared=skillRotation(g,p,c,selection)
   if(!prepared)return
   const {hit,target,use,rate,streams,details,detail,intimidation,sand,cry}=prepared
@@ -153,21 +209,26 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
   const amp=factor(shock*shockEffect+intimidation*10+electrocuted*mod(p,'触电承伤%'))
   const attempts=sum(s=>s.attempts),landed=sum(s=>s.landed),packHits=sum(s=>s.packHits)
   const ignite=strongest(lines.map(s=>({damage:s.ignite,uptime:coverage(igniteChance,s.landed*s.igniteSeconds)})))*amp*factor(-c.lessDamage)
-  const bleed=strongest(lines.map(s=>({damage:s.bleed,uptime:clamp(s.landed*s.bleedSeconds)})))*amp*factor(-c.lessDamage)*factor(-c.extraPhysical)
+  const bleedUptime=(s:typeof lines[number])=>s.bleedChance===1?clamp(s.landed*s.bleedSeconds):coverage(s.bleedChance,s.landed*s.bleedSeconds)
+  const bleed=strongest(lines.map(s=>({damage:s.bleed,uptime:bleedUptime(s)})))*amp*factor(-c.lessDamage)*factor(-c.extraPhysical)
+  if(mod(p,'击退流血敌人几率%')){
+    const uptime=c.enemyBleeding?1:1-lines.reduce((n,s)=>s.bleed?n*(1-bleedUptime(s)):n,1)
+    detail('每秒击退流血敌人（未计位移）',sum(s=>s.landed)*uptime*clamp(mod(p,'击退流血敌人几率%')/100))
+  }
   // Continuous casting approximates the active stacks with the strongest
   // expected applications over one poison duration, including repeated hits by one hand.
   let poison=0
-  if(g.id===viperStrike){
-    let slots=p.hands.dual?2:1
+  if(lines.some(s=>s.poison)){
+    let slots=g.id===viperStrike&&p.hands.dual?2:1
     for(const s of [...lines].sort((a,b)=>b.poison-a.poison)){
-      const count=Math.min(slots,s.landed*s.poisonSeconds)
+      const count=Math.min(slots,s.landed*s.poisonSeconds*s.poisonChance)
       poison+=count*s.poison
       slots-=count
       if(!slots)break
     }
     poison*=amp*factor(-c.lessDamage)*factor(-target.resist.混沌)
   }
-  const broken=c.broken?0.25:0
+  const broken=c.broken?brokenArmourBonus(p):0
   const stun=sum(s=>(s.stun*amp+s.physicalStun*broken)*s.landed)
   const freeze=sum(s=>s.freeze*s.landed)*amp
   // Increased physical hit damage taken from a full break is additive with shock.
@@ -185,15 +246,20 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
       byType.set(el,b)
     }
     const direct=damage*s.landed*s.parryBonus
-    return {...s,direct,pack:direct+damage*(s.packHits-s.landed)}
+    const recovery=hitRecovery(p,target.level,s.hand,(s.byType.get('物理')?.dealt??0)*(amp+broken)*s.parryBonus,damage*s.parryBonus)
+    return {...s,...recovery,direct,pack:direct+damage*(s.packHits-s.landed)}
   })
   const direct=sources.reduce((n,s)=>n+s.direct,0)
   const packDirect=sources.reduce((n,s)=>n+s.pack,0)
-  const total=direct+ignite+bleed+poison
+  const applied=sources.reduce((n,s)=>n+s.corrupted*s.direct,0)
+  const eligible=sources.reduce((n,s)=>n+(s.corrupted?0:s.direct),0)+ignite+bleed+poison
+  const corrupted=target.shield?0:Math.min(applied,eligible,target.life/2/c.seconds)
+  if(applied)detail('腐化之血额外生命损失（每秒估算）',corrupted)
+  const total=direct+ignite+bleed+poison+corrupted
   const primed=sand&&c.primed&&landed>0
   if(sand){
     detail('致盲覆盖率',blind*100,'%')
-    detail('目标平均闪避与命中总降',blind*20,'%')
+    detail('目标平均闪避与命中总降',blind*Math.min(100,20*factor(mod(p,'致盲效果%'))),'%')
     detail('结束姿态',!c.hold?'普通':c.frenzy||primed||(rate>0&&stun/rate>=1)?'沙':'就绪')
   }
   if(cry)detail('震波群体直击秒伤',packDirect)
@@ -203,9 +269,14 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
     detail('刀刃电击秒伤',dps)
     detail('观察期电击伤害',dps*c.seconds)
   }
-  const lifeOnHit=hit.attack?mod(p,'击中获得生命')*packHits:0
-  const lifeOnKill=p.equipment.totals.life_on_kill*c.kills/c.seconds
-  const life=lifeOnHit+lifeOnKill+use.supply.life+p.regen
+  const noLife=mod(p,'无法回复生命')||mod(p,'仅生命偷取')
+  const lifeOnHit=!noLife&&hit.attack?mod(p,'击中获得生命')*packHits:0
+  const lifeOnKill=noLife?0:(p.equipment.totals.life_on_kill+row(p,'生命上限')*mod(p,'击败回复生命%')/100)*c.kills/c.seconds
+  const lifePulse=p.equipment.pulse?p.pulseLife*Math.floor(c.seconds/p.equipment.pulse.seconds)/c.seconds:0
+  const lifeLeech=strongest(sources.map(s=>({damage:s.lifeRate,uptime:clamp(s.landed*s.lifeSeconds)})))
+  const manaLeech=strongest(sources.map(s=>({damage:s.manaRate,uptime:clamp(s.landed)})))
+  const manaOnHit=sources.reduce((n,s)=>n+s.onHit*s.packHits,0)
+  const life=lifeOnHit+lifeOnKill+use.supply.life+p.regen+lifePulse+lifeLeech
   const breakdown=new Map<string,{hits:number,damage:number,pack:number}>()
   for(const s of sources){
     const b=breakdown.get(s.name)??{hits:0,damage:0,pack:0}
@@ -217,7 +288,7 @@ function rotation(g:Link,p:Profile,c:Conditions,selection:number){
   return {hit,target,use,details,range:prepared.range,breakdown,byType,exposures,attempts,landed,packHits,accuracy:attempts?landed/attempts:0,
     shockSeconds:lines[0]?.shockSeconds??combat.shockSeconds,bleedSeconds:lines[0]?.bleedSeconds??combat.bleedSeconds,
     electrocuted,buildup,shock,shockEffect,shockChance:landed?sum(s=>s.landed*s.shock)/landed:0,flammable,igniteChance,ignite,bleed,poison,
-    stun,freeze,primed,blind,life,lifeOnHit,lifeOnKill,packDirect,direct,total,
+    stun,freeze,primed,blind,life,lifeOnHit,lifeOnKill,lifePulse,lifeLeech,manaLeech,manaOnHit,corrupted,packDirect,direct,total,
     firstStun:primed?1/landed:stun?1/stun:null}
 }
 
@@ -248,6 +319,6 @@ export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0){
   const ttk=kill===null?null:kill+swapTime
   const attempts=weighted(r=>r.attempts)
   const exposures=base?.exposures.map(e=>({...e,uptime:weighted(r=>r.exposures.find(other=>other.element===e.element)?.uptime??0)}))??[]
-  return {base,boosted,flag,mode,swapTime,active,total,gain,available,byType,bleed,ignite,poison,ttk,area:base?.range?.scale??null,
+  return {base,boosted,flag,mode,swapTime,active,total,gain,available,byType,bleed,ignite,poison,corrupted:weighted(r=>r.corrupted),ttk,area:base?.range?.scale??null,
     exposures,accuracy:attempts?weighted(r=>r.landed)/attempts:0}
 }

@@ -14,23 +14,43 @@ type Event={start:number,end:number,round:number,index:number,label:string,mode:
 type Pending={time:number,index:number,streams:Stream[],profile:Profile}
 const epsilon=1e-8
 export type ComboTiming='window'|'rounds'|'cycles'
+// Keep the full attack cadence (including warmup) off the public, truncated timeline.
+type Cadence=Map<string,number>
+const cadences=new WeakMap<object,Cadence>()
 
 // Replay one clock per loadout. No skill gets its own mana pool or independent
 // sustained DPS budget. Only hits completed inside the window enter the score.
-export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming='rounds'){
-  if(timing==='window'||(!conditions.flasks&&!conditions.kills))return replay(p,conditions,combo,timing)
+export function simulateCombo(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming='rounds',pace?:Cadence){
+  if(timing==='window'||(!conditions.flasks&&!conditions.kills))return replay(p,conditions,combo,timing,pace)
   // Average flask and kill recovery over actual duration, including mana waits.
-  let result=replay(p,{...conditions,manaLimited:false},combo,timing)
+  let result=replay(p,{...conditions,manaLimited:false},combo,timing,pace)
   for(let i=0;i<12&&!result.error;i++){
     const seconds=result.duration
-    result=replay(p,{...conditions,seconds},combo,timing)
+    result=replay(p,{...conditions,seconds},combo,timing,pace)
     if(Math.abs(result.duration-seconds)<0.0001)return result
   }
   if(!result.error)result.notes.push('药剂与击杀回蓝按近似循环耗时估算。')
   return result
 }
 
-function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
+type Rotation=ReturnType<typeof simulateCombo>
+export function tryCadence(p:Profile,c:Conditions,combo:Combo,full:Rotation,other:Rotation){
+  const pace=cadences.get(other),own=cadences.get(full)
+  if(!pace||!own||full.dps==null||other.dps==null||full.dps>=other.dps)return full
+  for(const [key,time] of own){
+    if((pace.get(key)??0)<=time+epsilon)continue
+    const paced=simulateCombo(p,c,combo,'cycles',pace)
+    if(paced.dps!=null&&paced.dps>full.dps+epsilon){
+      paced.notes.push('按另一套装备的攻击间隔试算，计入主动等待。全速秒伤 '+full.dps.toFixed(2)+'，调整节奏后 '+paced.dps.toFixed(2)+'。')
+      return paced
+    }
+    break
+  }
+  return full
+}
+
+function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,pace?:Cadence){
+  const cadence=timing==='cycles'?new Map<string,number>():undefined
   p=withPassives(p,conditions)
   const fixed=conditions.simple
   const c={...conditions,intimidate:fixed&&conditions.intimidate,charged:0,skipCooldown:false}
@@ -79,7 +99,9 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
   let shoutBase=p
   let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error=''
   const pending:Pending[]=[]
-  const hits=comboHits(p,c,(index,value)=>{rows[index].damage+=value})
+  const hits=comboHits(p,c,(index,value)=>{rows[index].damage+=value},value=>{mana=Math.min(current.manaMax,mana+value)})
+  if([p,alternate].some(q=>q?.conditional.some(e=>e.stat.endsWith('伏击腐化之血'))))
+    notes.add('伏击腐化之血仅由后续批次的生命损失消耗。目标有护盾时暂不折算。')
   const cache=new Map<string,{profile:Profile,action:Prepared,phase?:DaggerPhase}>()
   let measuredFrom=0,priorShock=0
   const coverage:{index:number,from:number,to:number}[]=[]
@@ -109,8 +131,10 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
       notes.add('触电覆盖率'+(c.electrocuted?'（手动）':' ')+(100*shock/elapsed).toFixed(1)+'%')
     const damage=rows.reduce((n,r)=>n+r.damage,0)
     const cycle=cycles&&!reason?{warmup,rounds,averageDamage:damage/rounds,averageSeconds:elapsed/rounds}:undefined
-    return {error:reason,notes:[...notes],rows,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
+    const result={error:reason,notes:[...notes],rows,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
       dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
+    if(cadence)cadences.set(result,cadence)
+    return result
   }
   let position=0
   for(const [index,{step,error,name,group}] of steps.entries()){
@@ -134,7 +158,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
   if(steps.some(s=>s.step.enabled&&s.step.resetOnKill))notes.add('假设每次脱离潜行后击杀敌人，幽影次数用尽时重置冷却。')
   function strike(index:number,streams:Stream[],profile:Profile){
     const result=hits.strike(index,streams,profile)
-    if(!fixed&&flag)glory=Math.min(flag.cost,glory+flag.gain*result.hits)
+    if(!fixed&&flag)glory=Math.min(flag.cost,glory+flag.hitGain*result.hits)
     return result
   }
   function advance(end:number){
@@ -144,6 +168,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
       strike(tick.index,tick.streams,tick.profile)
     }
     hits.advance(end,current.profile)
+    if(!fixed&&flag?.killGain)glory=Math.min(flag.cost,glory+flag.killGain*(end-now))
     if(!paused())cooldownTime+=end-now
     mana=clamp(mana+current.regen*(end-now),0,current.manaMax)
     now=end
@@ -234,7 +259,9 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
         while(c.manaLimited&&mana+epsilon<expense()){
           if(cry)break
           if(expense()>manaMax+epsilon)return finish(name+' 的单次魔力消耗超过魔力上限。')
-          const delay=regen>0?Math.min(stop-now,(expense()-mana)/regen):stop-now
+          const leech=mod(base,'仅魔力再生')?0:hits.strongest('魔力偷取')
+          const delay=Math.min(stop-now,regen+leech>0?(expense()-mana)/(regen+leech):Infinity,
+            leech?hits.manaUntil-now:Infinity,pending.length?pending[0].time-now:Infinity)
           if(!Number.isFinite(delay))return finish(name+'缺少可持续的魔力回复，无法完成循环。')
           wait+=delay
           advance(now+delay)
@@ -321,6 +348,16 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming){
           if(ready&&channel(id))label+=' · 长按'
         }
         if(timeline.length<100)timeline.push({start:start-measuredFrom,end:now-measuredFrom,index:i,label,mode:current.profile.loadout.mode,round,mana,glory})
+        if(cadence&&move?.action.hit.attack&&!cry){
+          const key=round+'/'+i+'/'+n
+          cadence.set(key,now-start)
+          // Only idle after a real hit. Never borrow damage, buffs, mana or cooldowns.
+          const delay=(pace?.get(key)??0)-(now-start)
+          if(delay>epsilon){
+            wait+=delay
+            advance(now+delay)
+          }
+        }
       }
     }
   }

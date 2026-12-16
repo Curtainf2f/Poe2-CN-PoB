@@ -10,6 +10,7 @@ import {movementSkills} from '../src/rating.ts'
 import {active,counts,nodeText,resolve as passive} from '../src/passives.ts'
 import {gearFor,slots,targets,weaponSlots,type Item} from '../src/equipment.ts'
 import {skillProfile} from '../src/battleRules.ts'
+import {unmodelled} from '../src/totals.ts'
 import {character,round} from '../src/character.ts'
 import {gearRequirements} from '../src/assessment.ts'
 import {name,numberOrName,page,paging,select,tool} from './common.ts'
@@ -87,7 +88,7 @@ export function stats(p:ReturnType<typeof character>){
     stage:p.campaign.stage,elementalPenalty:p.campaign.penalty}
 }
 export function omissions(p:ReturnType<typeof character>){
-  return {gear:p.excluded.filter(e=>['unknown','missing','unverified','condition','unsupported'].includes(e.code))
+  return {gear:p.excluded.filter(unmodelled)
     .map(({slot,raw,reason})=>({slot,raw,reason})),passives:p.extra,campaign:p.campaign.notes}
 }
 export const build=tool('读取磁盘方案的角色、属性、装备编号、技能组及形态、天赋和未计入效果。', {

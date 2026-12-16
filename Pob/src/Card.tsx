@@ -1,9 +1,10 @@
 import type {Item} from './equipment'
 import {modStatus} from './parser'
+import {bondedActive} from './passives'
 import type {Plan} from './plans'
 
 export function Card({item,plan,compact=false}:{item:Item,plan:Plan,compact?:boolean}) {
-  const bonded=plan.route?.ids.includes(42253) // 萨满 · 众神之智
+  const bonded=bondedActive(plan.route,plan.skills?.mode??1)
   const {physicalDamage: damage, flask} = item
   const metrics = {
     '物品等级':item.itemLevel, '需求等级':item.requiredLevel, ...item.defences, ...item.panel,
@@ -44,7 +45,7 @@ export function Card({item,plan,compact=false}:{item:Item,plan:Plan,compact?:boo
         {!m.stats.length && <em>缺少属性描述</em>}
         {m.stats.map((s,j)=>{
           const status=modStatus(m,s.raw)
-          if(status==='bonded')return <div className="stat" key={j}><span>{s.raw}</span><small title="需要萨满升华天赋「众神之智」">{bonded?'羁绊已激活 · 未计入':'羁绊未激活'}</small></div>
+          if(status==='bonded')return <div className="stat" key={j}><span>{s.raw}</span><small title="需要萨满升华天赋「众神之智」">{bonded?'羁绊已激活':'羁绊未激活'}</small></div>
           if(status)return <div className="stat" key={j}><em title={s.raw}>导入数据缺少{status==='hiddenPrefix'?'前':'后'}缀详情</em></div>
           return <div className="stat" key={j}>{s.unit==='text'?<span>{s.raw}</span>:s.statId ? <>
           <span>{s.label}</span>{s.low && s.high ? <>

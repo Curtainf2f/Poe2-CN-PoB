@@ -1,6 +1,5 @@
 import {assessSwap,baseline} from './assessment.ts'
 import {tryEquip,type Item} from './equipment.ts'
-import {combat} from './mechanics.ts'
 import {measures,rateSwap,type Preferences} from './rating.ts'
 import type {Goal,TradeSlot} from './tradeGains.ts'
 import {listingKey,type Listing} from './tradeListings.ts'
@@ -89,8 +88,8 @@ export function tradeTrials(start:Start,slot:TradeSlot,listings:Listing[],opts:P
     for(const e of result.after.excluded){
       if(e.slot===slot&&!['weapon','damage','defence','spirit'].includes(e.code))notes.add(e.raw+'（'+e.reason+'）')
     }
-    const gaps=after.survival.lines.flatMap(l=>l.resist!=null&&l.resist<combat.playerResistanceCap?
-      [l.type+' '+(combat.playerResistanceCap-l.resist)+'%']:[])
+    const gaps=after.survival.lines.flatMap(l=>l.resist!=null&&l.resist<l.maxRes?
+      [l.type+' '+(l.maxRes-l.resist)+'%']:[])
     const resists=Object.fromEntries(after.survival.lines.flatMap(l=>l.resist==null?[]:[[l.type,l.resist] as const]))
     return {...common,issues,notes:[...notes],gaps,resists,rating,dps:result.damage?.to,cycle:result.rotation?.cycle}
   })

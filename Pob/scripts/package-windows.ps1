@@ -46,9 +46,9 @@ try {
     Copy-Item -LiteralPath "$pob\server.mjs","$pob\wegame.mjs","$pob\market.mjs","$pob\marketSession.mjs" -Destination $runtime
     Copy-Item -LiteralPath "$pob\assistant\snapshot.ts" -Destination "$runtime\assistant"
     $modules = @(
-        'affixes','assessment','battle','battleRules','campaign','character','combo','comboHits','comboSteps',
+        'affixes','affixWeights','assessment','battle','battleRules','campaign','character','combo','comboHits','comboSteps',
         'comboCooldowns','daggerCombo','weaponTrees','craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passiveConditions','passives',
-        'plans','rating','skillRotation','totals','tradeScoring'
+        'equipmentEffects','plans','rating','shades','skillRotation','totals','tradeScoring'
     )
     foreach ($file in $modules) {
         Copy-Item -LiteralPath "$pob\src\$file.ts" -Destination "$runtime\src"

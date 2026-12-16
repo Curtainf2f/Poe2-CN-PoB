@@ -1,6 +1,6 @@
 import {useContext,useState} from 'react'
 import {Scenario,NumberField} from './BattlePanel'
-import {flagStats,ids,rageBonus,skillProfile,type Conditions,type Profile} from './battleRules'
+import {flagStats,ids,rageBonus,rageCap,skillProfile,type Conditions,type Profile} from './battleRules'
 import {canReserve,skills,type Link} from './gems'
 import {round} from './character'
 import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
@@ -48,7 +48,7 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
     {p.spirit.left<0&&(flag||id===ids.berserk||manual&&canReserve(g))&&<small className="loss">精魂不足，{name}的增益未生效。</small>}
     {open&&<div className="skillFields">
       {flag&&<>
-        <small>攻击伤害总增 {flag.damage}%，攻速提高 {flag.speed}%，命中值提高 {flag.accuracy}%。</small>
+        <small>战旗持续 {round(flag.seconds)} 秒，攻击伤害总增 {flag.damage}%，攻速提高 {flag.speed}%，命中值提高 {flag.accuracy}%。</small>
         {!c.simple&&<>
           {!combo.enabled&&<label>放置方式<select value={c.banner} onChange={e=>patch({banner:+e.target.value})}>
             <option value="0">不放置</option><option value="1">满荣耀放置</option><option value="2">已在光环内</option>
@@ -111,7 +111,7 @@ function PassiveControls({p}:{p:Profile}){
   const immune=!shroud&&blindImmune(c)
   return <div className="passiveConditions">
     <div className="monsterSub"><h4>天赋条件</h4><small>武器组 {p.loadout.mode} · {groups.size} 项</small></div>
-    {!!groups.size&&<small>仅列本组已点亮的相关天赋。{combo.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)&&'在「天赋树」切换武器组可查看另一组天赋。'}{shroud?'幽影连招按动作判断潜行、伏击及相关条件，其余开关按全程估算。':'按整个观察期满足条件估算，数值会随开关和层数更新。'}</small>}
+    {!!groups.size&&<small>仅列本组装备和天赋的相关条件。{combo.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)&&'在「天赋树」切换武器组可查看另一组条件。'}{shroud?'幽影连招按动作判断潜行、伏击及相关条件，其余开关按全程估算。':'按整个观察期满足条件估算，数值会随开关和层数更新。'}</small>}
     {[...groups].map(([key,effects])=>{
       const label=passiveLabels[key],on=effects.some(active)
       if(!effects.length)return <div key={key} className="skillCondition" data-condition={key}>
@@ -135,11 +135,15 @@ function PassiveControls({p}:{p:Profile}){
           <small className={byStep||on?'effectActive':''}>{byStep?'随连招判断':on?current||'合计 0%':'未生效'}</small>
         </div>
         <details><summary>{sources.join('、')}{effects.length>1?' · '+effects.length+' 条':''}</summary>
-          {effects.map((e,i)=><small key={i}>{e.name} #{e.id} · {format(e.stat,e.value)}
+          {effects.map((e,i)=><small key={i}>{e.name}{!e.slot&&' #'+e.id} · {format(e.stat,e.value)}
             {e.min?'（至少 '+e.min+'）':e.cap?'（上限 '+e.cap+'%）':''}
             {e.also&&' · 同时需要'+passiveLabels[key===e.key?e.also:e.key]}</small>)}
         </details>
         {!byStep&&key==='ambush'&&<small>假设每次攻击均从潜行发动并打破潜行。仅计攻击，法术不变。</small>}
+        {key==='lowLife'&&p.skillStats.has('视为低血持续秒数')&&<>
+          <Switch label={passiveLabels.lowLife20s} on={c.lowLife20s} toggle={lowLife20s=>change({...c,lowLife20s})}/>
+          <small>任一条件满足即可生效，按观察期内持续满足估算。</small>
+        </>}
         {!byStep&&key==='stealth'&&<small>只计算潜行期间的天赋加成。伏击和近期脱离潜行单独设置。</small>}
         {key==='highAlert'&&<small>进入潜行时，附近敌人获得 8 秒高度戒备。{!byStep&&'这里按全程覆盖估算。'}{immune?'传奇敌人此时免疫致盲。':''}</small>}
         {key==='enemyBlinded'&&shroud&&c.grade===3&&<small>幽影触发高度戒备期间，传奇敌人免疫致盲，暂停相关增伤。</small>}
@@ -182,7 +186,7 @@ export function CombatControls({p}:{p:Profile}){
         <Switch label="怒火" on={c.rageEnabled} toggle={rageEnabled=>change({...c,rageEnabled})}/>
         {c.rageEnabled?<NumberField k="rage" title="怒火值" min={0} max={100}/>:<small>关闭</small>}
       </div>
-      {c.rageEnabled&&<small>攻击伤害总增 {round(rageBonus(p,c))}%。默认上限 30，超出请自行核对。按固定值估算。</small>}
+      {c.rageEnabled&&<small>攻击伤害总增 {round(rageBonus(p,c))}%。按固定值估算，本组怒火上限 {rageCap(p)}。</small>}
     </div>}
     <PassiveControls p={p}/>
     {['就绪暴击伤害加成%','就绪额外物理%','就绪范围效果%'].some(k=>p.skillStats.has(k))&&

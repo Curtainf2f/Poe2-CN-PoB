@@ -79,7 +79,7 @@ const input={
   minDpsGain:z.number().optional().describe('换装后秒伤变化下限，0 表示不能下降，单位 %'),
   minDefenceGain:z.number().optional().describe('换装后生存变化下限，单位 %'),
   minTravelGain:z.number().optional().describe('换装后跑图变化下限，单位 %'),
-  minResists:z.partialRecord(z.enum(['火焰','冰霜','闪电','混沌']),z.number().max(75)).optional().describe('换装后整套抗性下限，单位 %'),
+  minResists:z.partialRecord(z.enum(['火焰','冰霜','闪电','混沌']),z.number().max(90)).optional().describe('换装后整套抗性下限，单位 %'),
   noLethal:z.boolean().optional().describe('排除新增一击风险'),
   limit:z.int().min(1).max(20).optional().describe('返回前几件，默认 5，不改变搜索批量。'),
   raw:z.boolean().optional().describe('附带可供 pob_swap 使用的装备原文')

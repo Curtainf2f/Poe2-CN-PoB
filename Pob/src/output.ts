@@ -13,6 +13,9 @@ export function skillArea(g:Link,p:Profile,index:number,level:number,ready:boole
   if(skill.types.includes('Slam'))inc+=mod(p,'猛击范围效果%')
   if(skill.tags.includes('剑类'))inc+=mod(p,'剑类范围效果%')
   if(skill.types.includes('Warcry'))inc+=mod(p,'战吼范围效果%')
+  if(part.set.label==='Sand Disks')inc+=mod(p,'沙盘范围效果%')
+  if(skill.tags.includes('旗帜'))inc+=mod(p,'旗帜范围效果%')
+  if(skill.tags.includes('诅咒'))inc+=mod(p,'诅咒范围效果%')
   if(ready&&skill.types.includes('ReadiedSkill'))inc+=mod(p,'就绪范围效果%')
   let more=1
   for(const s of socketed(g)){

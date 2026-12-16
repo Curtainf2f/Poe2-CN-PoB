@@ -153,9 +153,10 @@ export const battle=tool('估算单个技能或 combo 连招的主目标秒伤�
   const {use}=phase
   return {...summary,panel:hit?.reason===null?{averageHit:hit.average,panelDps:hit.dps,rate:hit.rate,hands:hit.hands}:null,
     rotation:{dps:sim.total,hitChancePercent:sim.accuracy*100,bleed:sim.bleed,ignite:sim.ignite,poison:sim.poison,
-      byType:sim.byType,exposures:sim.exposures,timeToKill:sim.ttk,bannerPercent:sim.active*100},
-    phase:{inAura:phase===sim.boosted,breakdown:Object.fromEntries(phase.breakdown),details:phase.details,
-      mana:{cost:use.cost,demand:use.demand,regen:use.regen,depletionSeconds:use.depletion,left:use.manaLeft}},
+      byType:sim.byType,exposures:sim.exposures,timeToKill:sim.ttk,bannerPercent:sim.active*100,corruptedBlood:sim.corrupted},
+    phase:{inAura:phase===sim.boosted,breakdown:Object.fromEntries(phase.breakdown),details:phase.details,supplies:use.supply.rows,
+      life:{cost:use.lifeCost,recovery:phase.life,onHit:phase.lifeOnHit,onKill:phase.lifeOnKill,leech:phase.lifeLeech,periodic:phase.lifePulse},
+      mana:{cost:use.cost,demand:use.demand,regen:use.regen,depletionSeconds:use.depletion,left:use.manaLeft,leech:phase.manaLeech,onHit:phase.manaOnHit}},
     note:'panel 是选定形态的面板，rotation 是整套循环的主目标估算。战旗部分覆盖时 phase 展示光环外。'}
 })
 

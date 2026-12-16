@@ -64,8 +64,9 @@ export function parseItem(raw: string) {
       inQuote=!line.includes('”')&&!line.startsWith('—')
       continue
     }
-    if (!heading && !current && line==='分裂之物') {
-      item.panel.状态=line
+    if (!heading && !current && ['分裂之物','被腐化'].includes(line)) {
+      item.panel.状态=[item.panel.状态,line].filter(Boolean).join('、')
+      if(line==='被腐化')item.properties.push(original)
       continue
     }
     if (line.startsWith('{')) {
@@ -78,7 +79,7 @@ export function parseItem(raw: string) {
         type: affix?.[2]==='前缀' ? 'prefix' : affix?.[2]==='后缀' ? 'suffix' :
           /^\{\s*基底词缀/.test(line) ? 'implicit' : /^\{\s*传奇(?:属性|词缀)/.test(line) ? 'unique' :
           /^\{\s*(?:符文|runeMods)/i.test(line) ? 'rune' :
-          /^\{\s*显式词缀\s*\}$/.test(line) ? (item.rarity==='传奇'?'unique':'explicit') : 'other',
+          /^\{\s*(?:腐化强化|腐化词缀|腐化属性|腐化基底词缀|附魔属性|附魔词缀|显式词缀)(?:\s*[—–-][^}]*)?\s*\}$/.test(line) ? (item.rarity==='传奇'?'unique':'explicit') : 'other',
         name: line.match(/["“]([^"”]+)["”]/)?.[1] ?? null,
         tier: Number(line.match(/等阶\s*[:：]\s*(\d+)/)?.[1]) || null,
         tags: tagText?.split(/[,，、]/).map(s => s.trim()).filter(Boolean) ?? [],
@@ -100,9 +101,11 @@ export function parseItem(raw: string) {
     }
     if (item.category === '生命药剂' || item.category === '魔力药剂' || item.category==='咒符') {
       const flask = item.flask ??= {} as Flask
-      const recovery = line.match(/^([\d.]+)\s*秒内回复\s*(\d+)\s*(生命|魔力)$/)
-      const usage = line.match(/^每次使用会从\s*(\d+)\s*充能次数中消耗\s*(\d+)\s*次$/)
-      const charges = line.match(/^目前有\s*(\d+)\s*充能次数$/)
+      // The client annotates individual *finished* numbers, including duration and capacity.
+      const panelLine=line.normalize('NFKC').replace(/(?<=\d)\s*\((?:augmented|已增强)\)/gi,'')
+      const recovery = panelLine.match(/^(\d+(?:\.\d+)?)\s*秒内回复\s*(\d+)\s*(生命|魔力)$/)
+      const usage = panelLine.match(/^每次使用会从\s*(\d+)\s*充能次数中消耗\s*(\d+)\s*次$/)
+      const charges = panelLine.match(/^目前有\s*(\d+)\s*充能次数$/)
       if (recovery && recovery[3]+'药剂' === item.category) {
         flask.seconds = +recovery[1]
         flask[recovery[3] === '生命' ? 'life' : 'mana'] = +recovery[2]
@@ -110,7 +113,7 @@ export function parseItem(raw: string) {
       }
       if (usage) { flask.capacity = +usage[1]; flask.cost = +usage[2]; continue }
       if (charges) { flask.charges = +charges[1]; continue }
-      const duration=line.match(/^持续\s*([\d.]+)\s*秒$/)
+      const duration=panelLine.match(/^持续\s*(\d+(?:\.\d+)?)\s*秒$/)
       if(duration){ flask.seconds=+duration[1]; continue }
       if (line.startsWith('点击右键以喝下药剂')||line.startsWith('满足条件时自动使用')) { flask.description = line; continue }
     }
@@ -124,11 +127,12 @@ export function parseItem(raw: string) {
     const field = line.match(/^(.+?)\s*[:：]\s*(.*)$/)
     if (!field) {
       if (heading && item.rarity && names.length < 2) names.push(line)
+      else if(!heading&&item.rarity==='传奇'&&['愿骑手能百发百中。','平静与愤怒有时是一体两面。'].includes(line))item.flavour.push(line)
       else item.unmatched.push(original)
       continue
     }
     const [, key, value] = field
-    const clean=value.normalize('NFKC').replace(/\s*\((?:augmented|已增强)\)$/i,'').trim()
+    const clean=value.normalize('NFKC').replace(/\s*\((?:augmented|已增强)\)/gi,'').trim()
     const element=elements.find(el=>key===el+'伤害')
     const normalized=value.normalize('NFKC')
     const damage=readDamage(element?normalized.replace(new RegExp('\\s*\\('+damageIds[element]+'\\)$','i'),''):normalized)

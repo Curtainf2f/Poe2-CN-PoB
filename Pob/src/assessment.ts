@@ -1,7 +1,7 @@
 import {battle} from './battle.ts'
 import {enemy,row,withPassives,type Conditions,type Profile} from './battleRules.ts'
 import {character,round} from './character.ts'
-import {simulateCombo,type ComboTiming} from './combo.ts'
+import {simulateCombo,tryCadence,type ComboTiming} from './combo.ts'
 import type {Combo} from './comboSteps.ts'
 import {daggerPairIssue,previewHit} from './damage.ts'
 import {encounter} from './encounter.ts'
@@ -61,6 +61,8 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile,deficits?:Defi
   // One attribute increase counts towards all slots. Only the largest deficit matters.
   const gaps:Record<string,number>={力量:0,敏捷:0,智慧:0}
   const gear=p.gear
+  if(gear.头盔!=null&&gear.胸甲!=null&&p.skillStats.has('不能使用胸甲'))report('头盔限制，不能使用胸甲')
+  if(gear.左戒!=null&&gear.右戒!=null&&p.skillStats.has('不能使用其他戒指'))report('戒指限制，不能使用其他戒指')
   if(!plan.skills)notes.push('角色等级未设置，穿戴需求需核对。')
   if(items[gear.副手!]?.category==='箭袋'&&gear.主手==null)report('箭袋需要弓作为主手')
   for(const slot of slots){
@@ -77,7 +79,8 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile,deficits?:Defi
       const stat=p.rows.find(r=>r.name===key)!
       // The item being checked cannot supply its own required attributes.
       const own=p.equipment.sources.reduce((n,s)=>n+(s.slot===slot&&s.key===id?s.value:0),0)
-      const available=Math.floor((stat.base+stat.gear-own+stat.flat+stat.story)*(100+stat.inc+stat.storyInc)/100)
+      const ownInc=p.equipment.attributeIncreases.get(slot)?.get(key+'%')??0
+      const available=Math.floor((stat.base+stat.gear-own+stat.flat+stat.story)*(100+stat.inc-ownInc+stat.storyInc)/100)
       if(available<needed){
         gaps[key]=Math.max(gaps[key],needed-available)
         report(slot+'需要'+key+' '+needed+'，其他来源提供 '+available,'item:'+gear[slot]+':'+key,needed-available)
@@ -163,13 +166,19 @@ export function assessPlan(start:Baseline,candidate:Plan){
     rows.push({name:'剩余精魂',from:before.spirit.left,to:after.spirit.left,delta:after.spirit.left-before.spirit.left,unit:''})
   }
   let damage
-  const rotation=start.combo?.enabled?simulateCombo(after,c,start.combo,start.timing):undefined
-  if(rotation&&start.rotation){
-    const from=start.rotation.dps,to=rotation.dps
+  let rotation=start.combo?.enabled?simulateCombo(after,c,start.combo,start.timing):undefined
+  let reference=start.rotation
+  if(rotation&&reference&&start.combo){
+    if(start.timing==='cycles'){
+      const original=reference
+      reference=tryCadence(before,c,start.combo,original,rotation)
+      rotation=tryCadence(after,c,start.combo,rotation,original)
+    }
+    const from=reference.dps,to=rotation.dps
     if(rotation.error&&rotation.error!==notice)notes.push('试穿后 · '+rotation.error)
-    notes.push(...new Set([...start.rotation.notes,...rotation.notes]))
-    const part=start.rotation.rows.filter(r=>r.enabled).map(r=>r.name).join(' → ')
-    if(from!==null)damage={name:'技能连招',part,index:-1,from,to,area:areaChange(start.area,rotation.area),
+    notes.push(...new Set([...reference.notes,...rotation.notes]))
+    const part=reference.rows.filter(r=>r.enabled).map(r=>r.name).join(' → ')
+    if(from!==null)damage={name:'技能连招',part,index:-1,from,to,area:areaChange(reference.area,rotation.area),
       percent:to!==null&&from>0?(to-from)*100/from:null}
   }else if(active){
     const {g,sim,selected}=active
@@ -182,6 +191,6 @@ export function assessPlan(start:Baseline,candidate:Plan){
     damage={name,part,index:active.index,from:sim.total,to,area:areaChange(start.area,result.area),
       percent:to!=null&&sim.total>0?(to-sim.total)*100/sim.total:null}
   }
-  return {after,rows,deficits,issues,notes,gaps,damage,rotation,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
+  return {after,rows,deficits,issues,notes,gaps,damage,rotation,reference,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
 }
 export type Assessment=ReturnType<typeof assessSwap>

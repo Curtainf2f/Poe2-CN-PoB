@@ -6,7 +6,7 @@ import {decode,encode,storageKey} from '../src/plans.ts'
 import {baseline,assessSwap,damagePreview,compareDamage} from '../src/assessment.ts'
 import {character} from '../src/character.ts'
 import {parseItem} from '../src/parser.ts'
-import {defaults,ids,usage,readConditions} from '../src/battleRules.ts'
+import {defaults,flagStats,ids,usage,readConditions} from '../src/battleRules.ts'
 import {simulateCombo} from '../src/combo.ts'
 import {conditions as combatConditions} from '../assistant/combat.ts'
 import {defaultCombo,makeStep,readCombo,resolveStep} from '../src/comboSteps.ts'
@@ -35,7 +35,8 @@ test('沙暴斩长按经威吓保留就绪，触发震波和回旋，第二次�
   const [sand,cry,charged,banner]=result.rows
   assert.ok(sand.casts>=charged.casts&&charged.casts>1)
   assert.equal(charged.spins,charged.casts)
-  assert.equal(cry.empowered,2)
+  assert.equal(cry.empowered,3)
+  assert.equal(cry.empowered,cry.casts)
   assert.ok(cry.damage>0&&cry.skipped>0)
   assert.equal(banner.casts,0)
   assert.match(result.notes.join(' '),/荣耀未满/)
@@ -70,6 +71,39 @@ test('荣耀按击中累计，插旗耗时并中断就绪，自动跳过未充�
   const unavailable=run(combo,{glory:100},{...p,spirit:{...p.spirit,left:-1}})
   assert.equal(unavailable.rows[1].casts,0)
   assert.match(unavailable.notes.join(' '),/精魂不足/)
+})
+
+test('战旗的延长与压缩辅助独立乘算，连招使用实际持续时间',()=>{
+  const profile={...p,skillStats:new Map(p.skillStats).set('技能效果持续时间%',32)}
+  const flag=groups.find(g=>g.id===ids.banner)
+  const seconds=id=>flagStats({...flag,supports:[id]},profile,defaults,1).seconds
+  near(seconds('ProlongedDurationSupportPlayer'),17.16)
+  near(seconds('CompressedDurationSupportPlayer'),9.24)
+  const linked={...profile,loadout:{...p.loadout,groups:groups.map(g=>g===flag?{...g,supports:['ProlongedDurationSupportPlayer']}:g)}}
+  const combo=defaultCombo(linked.loadout.groups)
+  combo.steps[3].every=25
+  const result=detailed(combo,{glory:100,rounds:20},linked)
+  near(result.rows[3].uptime,17.16)
+})
+
+test('攻速跨过续旗时点时双向换装均可沿用慢剑节奏，保留全速结果和真实伤害损失',()=>{
+  const pool=[...items,...[1.42,1.44].map(attacksPerSecond=>({...items[0],attacksPerSecond}))]
+  const slow=items.length,fast=slow+1
+  const start=id=>baseline(pool,{...plan,gear:{...plan.gear,主手:id}},
+    {...defaults,rounds:15,simple:false,grade:3},undefined,0,1,preset(),'cycles')
+  const a=start(slow),b=start(fast)
+  assert.ok(b.dps<a.dps&&b.rotation.rows[3].uptime<a.rotation.rows[3].uptime)
+  const up=assessSwap(a,b.before.gear),down=assessSwap(b,a.before.gear)
+  assert.ok(up.rotation.wait>0&&up.damage.percent>=0)
+  assert.match(up.notes.join(' '),/全速秒伤/)
+  near(up.damage.from,down.damage.to)
+  near(up.damage.to,down.damage.from)
+  near(up.rotation.seconds,a.rotation.seconds)
+  assert.ok(b.dps<down.damage.from)
+  const physicalDamage={min:1,max:1,augmented:false}
+  const weak={...pool[fast],physicalDamage,damage:{物理:physicalDamage}}
+  const loss=assessSwap({...a,items:[...pool,weak]},{...a.before.gear,主手:pool.length})
+  assert.ok(loss.damage.percent<0)
 })
 
 test('穿插效果按完成时刻、持续时间与轮次生效，过期不永久叠加',()=>{
@@ -118,7 +152,9 @@ test('共享魔力、冷却与同一观察期，不计算未完成的动作及�
   const end=short.timeline[0].end
   const initial=run(disk,{seconds:end})
   near(initial.damage,run(combo,{seconds:end}).damage)
-  assert.ok(run(disk,{seconds:1}).damage>run(combo,{seconds:1}).damage)
+  const firstTick=end+0.15
+  near(run(disk,{seconds:firstTick-0.001}).damage,initial.damage)
+  assert.ok(run(disk,{seconds:firstTick}).damage>initial.damage)
 })
 
 test('换装两侧独立重跑同一连招，评分使用整段秒伤，失去武器不能回退到其他技能',()=>{

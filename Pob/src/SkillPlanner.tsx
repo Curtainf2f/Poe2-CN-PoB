@@ -12,6 +12,7 @@ import {canReserve,conflict,detach,isMulti,link,reservation,skillRequirements,sk
   type Skill,type Support,type Link,type Loadout} from './gems'
 import {character,displayMovement,round} from './character'
 import {HitCard} from './SkillData'
+import {unmodelled} from './totals'
 import {effectiveLevel,partsOf} from './mechanics'
 import {previewHit} from './damage'
 import {effects,supportValues} from './reference'
@@ -203,7 +204,8 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
   const [comparison,compare]=useState(-1)
   const {c}=useContext(Scenario)
   const other=comparison>=0&&comparison!==library.active&&library.plans[comparison]?withPassives(character(library,comparison),c):null
-  const {rows,excluded,extra}=profile
+  const {rows,extra}=profile
+  const excluded=profile.excluded.filter(unmodelled)
   return <div className="panelGrid">
     <DamagePreview profile={profile} other={other} items={library.items}/>
     <section>
@@ -238,6 +240,7 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
     <details><summary>更多属性与加成</summary>
       <div className="breakdown">
         <div className="breakdownRow"><span>每秒生命再生</span><strong>{round(profile.regen)}</strong></div>
+        {profile.equipment.pulse&&<div className="breakdownRow"><span>每 {profile.equipment.pulse.seconds} 秒回复生命</span><strong>{round(profile.pulseLife)}</strong></div>}
         {[...profile.skillStats].filter(([k])=>k!=='移动速度%'&&!rows.some(r=>r.name===k)).map(([key,n])=>
           <div className="breakdownRow" key={key}><span>{key.replace(/^(命中值|晕眩阈值)%$/,'$1提高').replace(/%$/,'').replace('技能等级:','技能等级 · ')}</span>
             <strong>{n>0?'+':''}{round(n)}{key.endsWith('%')?'%':''}</strong></div>)}

@@ -136,9 +136,12 @@ export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:bool
     <div className="battleFields">
       {check('flasks','连续使用已装备药剂')}
       {field('fireInterval','受到火焰击中的间隔（秒）',0,300,0.1)}
+      {field('coldInterval','受到冰霜击中的间隔（秒）',0,300,0.1)}
+      {field('lightningInterval','受到闪电击中的间隔（秒）',0,300,0.1)}
+      {field('freezeInterval','陷入冻结的间隔（秒）',0,300,0.1)}
       {field('extraMana','额外每秒回魔',0,10000,0.1)}
     </div>
-    <small>间隔设为 0 时不触发火焰咒符。击败数用于充能与回复，近期击杀单独控制。</small>
+    <small>间隔设为 0 时不触发对应咒符。击败数用于充能与回复，近期击杀单独控制。</small>
   </details>
 }
 
@@ -213,29 +216,41 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <Value label="每秒魔力需求" v={selected.use.demand}/>
         {selected.use.supply.manaOnKill>0&&<Value label="每秒击败回复魔力" v={selected.use.supply.manaOnKill}/>}
         <Value label="每秒回魔（含期间药剂）" v={selected.use.regen}/>
+        {!!selected.use.lifeCost&&<Value label="每次生命消耗（未限制施放）" v={selected.use.lifeCost}/>}
+        {!!selected.manaOnHit&&<Value label="每秒击中回复魔力" v={selected.manaOnHit}/>}
+        {!!selected.manaLeech&&<Value label="每秒魔力偷取" v={selected.manaLeech}/>}
+        {!!selected.lifeLeech&&<Value label="每秒生命偷取" v={selected.lifeLeech}/>}
+        {!!selected.lifePulse&&<Value label="间隔回复折合每秒生命" v={selected.lifePulse}/>}
         <Value label="魔力预计耗尽时间" v={selected.use.depletion??'期间可维持'} unit=" 秒"/>
         <Value label="期间结束剩余魔力" v={selected.use.manaLeft}/>
         <Value label="每秒击中回复生命" v={selected.lifeOnHit}/>
         <Value label="每秒击败回复生命" v={selected.lifeOnKill}/>
-        <Value label="每秒生命回复合计" v={selected.life}/>
+        <Value label="每秒生命净回复" v={selected.life}/>
         <small>{!c.manaLimited&&'魔力不足不降低输出。'}满魔开始，按平均消耗和可用回复估算。生命回复列出潜在总量，溢出部分未扣除。</small>
       </details>
       {!!selected.use.supply.rows.length&&<details><summary>药剂充能与咒符触发</summary>
         {selected.use.supply.rows.map(f=><Fragment key={f.slot}>
           <h5>{f.slot}</h5>
-          <Value label="起始可用次数 / 期间使用" v={f.available+' / '+f.uses}/>
+          <Value label="起始可用次数 / 期间使用" v={(f.free?'不限':f.available)+' / '+f.uses}/>
           <Value label="每秒充能 / 期末余量" v={round(f.gain)+' / '+round(f.remaining)}/>
           {f.onKill>0&&<Value label="击败额外获得 1 充能几率" v={pct(f.onKill)}/>}
           {f.charm?<>{f.trigger&&<>
-            <Value label="触发时火焰抗性（未封顶）" v={row(p,'火焰抗性')+f.resistance} unit="%"/>
+            {!!f.resistance&&<Value label={'触发时'+f.element+'抗性（未封顶）'} v={row(p,f.element+'抗性')+f.resistance} unit="%"/>}
             <Value label="生效时间占比" v={pct(f.uptime/c.seconds)}/>
-            <Value label="期间平均火焰抗性（未封顶）" v={row(p,'火焰抗性')+f.resistance*f.uptime/c.seconds} unit="%"/>
+            {!!f.resistance&&<Value label={'期间平均'+f.element+'抗性（未封顶）'} v={row(p,f.element+'抗性')+f.resistance*f.uptime/c.seconds} unit="%"/>}
+            {!!f.lifeUsed&&<Value label="触发回复生命" v={f.lifeUsed}/>}
+            {!!f.manaUsed&&<Value label="触发回复魔力" v={f.manaUsed}/>}
+            {!!f.frenzyGained&&<Value label="获得狂怒球（消耗按技能设置）" v={f.frenzyGained}/>}
+            {!!f.freezeImmune&&<Value label="免疫冻结覆盖率" v={pct(f.freezeImmune/c.seconds)}/>}
           </>}</>:<>
             <Value label="每次回复 / 用时" v={round(f.recovery)+' / '+round(f.seconds)+' 秒'}/>
             <Value label="生效期间每秒回复" v={f.perSecond}/>
             <Value label="观察期内总回复" v={f.rate*c.seconds}/>
+            {!!f.lifeLost&&<Value label="期间扣除生命" v={f.lifeLost}/>}
+            {!!f.manaLost&&<Value label="期间扣除魔力" v={f.manaLost}/>}
             {f.local>0&&<small>成品面板已含 {f.local}% 本地回复量提高与品质。</small>}
           </>}
+          {f.guards.map((guard,i)=><Value key={i} label={'每次获得防卫（持续 '+guard.seconds+' 秒）'} v={guard.amount}/>)}
         </Fragment>)}
         <small>按均匀获得充能、同一药剂效果结束后再使用估算。咒符只在设定的受击时刻尝试触发。</small>
       </details>}

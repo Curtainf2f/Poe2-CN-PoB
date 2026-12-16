@@ -163,7 +163,7 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     const id=effectOf(text)
     if(affixWeight(opts,id)===0)return {score:0,output:0,dps:0,defence:0,travel:0}
     const amounts=id==='evasion'||id==='accuracy'?[25,50,100,150]:
-      id===speedId||id==='mod:闪避值提高#%'?[5,10,15,20]:undefined
+      id===speedId||id==='mod:闪避值提高#%'||/偏转值/.test(text)?[5,10,15,20]:undefined
     if(!amounts)return calculate(text)
     const trials=amounts.map(n=>calculate(text,n))
     const points=amounts.reduce((n,v)=>n+v,0)

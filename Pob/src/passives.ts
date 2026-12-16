@@ -240,7 +240,7 @@ const increases:Record<string,string>={
   'Mana Cost Efficiency':'魔力消耗效能','Warcry Cooldown Recovery Rate':'战吼冷却回复速度',
   'Magnitude of Impale':'穿刺强度','Impale Magnitude':'穿刺强度','Glory Generation':'荣耀产生速度',
   'Shade duration':'幽影持续时间',
-  'maximum Energy Shield':'能量护盾上限','Evasion Rating':'闪避值','Armour':'护甲',
+  'maximum Energy Shield':'能量护盾上限','Evasion Rating':'闪避值','Armour':'护甲','Deflection Rating':'偏转值',
   'Attack Speed':'攻击速度','Cast Speed':'施法速度','Movement Speed':'移动速度',
   'Attack Damage':'攻击伤害','Projectile Damage':'投射物伤害','Melee Damage':'近战伤害',
   'Grenade Damage':'榴弹伤害','Bolt Speed':'弩箭速度','Grenade Area of Effect':'榴弹范围效果',
@@ -326,7 +326,7 @@ const fixedPassives:Record<string,string>={
   'You have no Spirit':'无精魂','You have no Mana':'无魔力','Skill Mana Costs Converted to Life Costs':'全部魔力消耗转生命',
   'Deal no Non-Fire Damage':'仅火焰伤害','You deal no Damage over Time':'无持续伤害',
   'Cannot use Charms':'无法使用咒符','Chaos Resistance is doubled':'混沌抗性翻倍',
-  'Chance to Evade is Unlucky':'闪避不幸','Cannot Recover Life other than from Leech':'仅生命偷取',
+  'Chance to Evade is Unlucky':'闪避不幸','Chance to Deflect is Lucky':'偏转幸运%','Cannot Recover Life other than from Leech':'仅生命偷取',
 }
 export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
   const totals=new Map<string,number>()
@@ -344,6 +344,17 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext){
     const cn=nodeText(n,r.choices[id])
     for(const [idx,original] of nodeText(n,r.choices[id],true).entries()){
       const line=applicable(original,context)
+      if(line==='Deflect all Hits while in Stealth'||line==="Deflect Hits you take if you haven't Deflected Recently"){
+        conditional.push({id,name:n.name,key:line.endsWith('Stealth')?'stealth':'notDeflected',stat:'必定偏转',value:100})
+        continue
+      }
+      const gain=line.match(/^Gain Deflection Rating equal to (\d+)% of (Evasion Rating|Armour)$/)
+      if(gain){add(gain[2]==='Armour'?'护甲获得偏转%':'闪避获得偏转%',+gain[1]);continue}
+      const prevent=line.match(/^Prevent ([+-]\d+)% of Damage from Deflected Hits$/)
+        ??line.match(/^([+-]\d+)% to amount of Damage Prevented by Deflection$/)
+      if(prevent){add('偏转阻挡%',+prevent[1]);continue}
+      const applied=line.match(/^\+(\d+)% of Armour also applies to Elemental Damage$/)
+      if(applied){add('护甲作用于元素%',+applied[1]);continue}
       const minion=line.match(/^Minions (?:deal|have) (\d+)% (increased|reduced) (Damage|Physical Damage|Attack and Cast Speed|Attack Speed|Area of Effect|Critical Damage Bonus|Critical Hit Chance)$/)
       if(minion){
         const stat:Record<string,string>={Damage:'伤害','Physical Damage':'物理伤害','Attack and Cast Speed':'攻击速度',

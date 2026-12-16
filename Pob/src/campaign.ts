@@ -24,7 +24,7 @@ export const rewards=[
   reward('第三章','blackjaw','烈焰之核',resist('火焰',10)),
   reward('第三章','bog','宝石枯朽徽记',stat('精魂',30)),
   reward('第四章','karui','卡鲁的训诫',effect('护甲、闪避与能量护盾提高 30%',{'护甲%':30,'闪避值%':30,'能量护盾上限%':30}),
-    effect('15% 护甲作用于元素伤害，获得闪避值 12% 的偏转值，能量护盾充能提前 12%')),
+    effect('15% 护甲作用于元素伤害，获得闪避值 12% 的偏转值，能量护盾充能提前 12%',{'闪避获得偏转%':12,'护甲作用于元素%':15})),
   reward('第四章','eye','辛格拉之眼',stat('魔力上限%',5)),
   reward('第四章','tawhoa','塔赫亚的文身',stat('敏捷',5),resist('闪电',5)),
   reward('第四章','tasalio','塔萨里奥的文身',stat('智慧',5),resist('冰霜',5)),
@@ -50,6 +50,7 @@ export function campaignBonus(selected:Campaign={}){
   for(const r of rewards){
     const option=r.options[selected[r.id]-1]
     if(!option)continue
+    if(r.id==='karui'&&selected.karui===2)notes.push(r.name+' · 能量护盾充能提前 12%')
     if(!Object.keys(option.mods).length)notes.push(r.name+' · '+option.label)
     for(const [key,n] of Object.entries(option.mods))mods[key]=(mods[key]??0)+n
   }

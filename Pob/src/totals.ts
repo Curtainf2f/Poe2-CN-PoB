@@ -159,6 +159,10 @@ export function summarize(items:Item[],gear:Gear,bonded=false){
       if(key) add(key,value)
     }
     if(item.panel.精魂&&/^\+?\d+$/.test(item.panel.精魂)){bonus('精魂',+item.panel.精魂);details.push({slot,raw:'精魂 '+item.panel.精魂})}
+    if(item.panel.偏转值&&/^\+?\d+$/.test(item.panel.偏转值)){
+      bonus('偏转值',+item.panel.偏转值)
+      details.push({slot,raw:'偏转值 '+item.panel.偏转值})
+    }
     for(const raw of item.unmatched) skip(raw,'unknown')
     for(const mod of item.mods){
       if(!mod.stats.length) skip(mod.header,'missing')
@@ -188,6 +192,14 @@ export function summarize(items:Item[],gear:Gear,bonded=false){
         }
         else if(!weapon&&(text==='必定命中'||text==='没有远距离命中惩罚')){
           bonus(handEffects[text],1)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(text==='低血状态时偏转为幸运'||text==='若近期打破过潜行状态,受到偏转击中的几率为幸运'){
+          condition(text.startsWith('低血')?'lowLife':'stealthBroken','偏转幸运',1)
+          details.push({slot,raw:stat.raw})
+        }
+        else if(text==='每有#%的几率偏转该击中,#%的护甲同样作用于元素伤害'&&stat.values?.[0]?.value===5&&stat.values[1]){
+          bonus('每5%偏转元素护甲%',stat.values[1].value)
           details.push({slot,raw:stat.raw})
         }
         else if(Object.hasOwn(fixedEffects,text)){

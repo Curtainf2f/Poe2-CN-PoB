@@ -57,8 +57,9 @@ function Defence({before,after,rating,opts}:{before:Stats,after?:Stats,rating?:R
     </div>
     <div className="defNotes">
       {rating?.lost.length?<em>一击线下降 · {rating.lost.map(l=>l.type).join('、')}</em>:null}
-      <small>一击线为满血满盾下可致命的原始单击伤害，不计闪避和格挡。{b&&'白线标记试穿前数值。'}</small>
-      <small>平均承伤{opts.avoid?<>按命中值 {a.accuracy} 估算，闪避 <Pair a={a.evade} b={b?.evade} unit="%"/>，格挡 <Pair a={a.block} b={b?.block} unit="%"/>。</>:'按必定命中且未格挡估算。'}</small>
+      <small>一击线为满血满盾下可致命的原始单击伤害，不计闪避、格挡和偏转。{b&&'白线标记试穿前数值。'}</small>
+      <small>平均承伤{opts.avoid?<>按命中值 {a.accuracy} 估算，闪避 <Pair a={a.evade} b={b?.evade} unit="%"/>，格挡 <Pair a={a.block} b={b?.block} unit="%"/>。</>:'按必定命中且未格挡、未偏转估算。'}</small>
+      {opts.avoid&&<small>偏转几率 <Pair a={a.deflect} b={b?.deflect} unit="%"/>，成功时阻挡 <Pair a={a.prevented} b={b?.prevented} unit="%"/>，平均减伤 <Pair a={a.deflectReduction} b={b?.deflectReduction} unit="%"/>。</small>}
     </div>
   </section>
 }
@@ -92,7 +93,7 @@ function AttributeChanges({start,result}:{start:ReturnType<typeof baseline>,resu
   return <section className="ratingChanges">
     <nav><h2>角色属性</h2><small>抗性缺口按各项抗性上限计算</small></nav>
     <div className="changeGrid">
-      {rows.filter(r=>r.name.includes('抗性')||['生命上限','能量护盾上限','剩余精魂','护甲','闪避值'].includes(r.name)||
+      {rows.filter(r=>r.name.includes('抗性')||['生命上限','能量护盾上限','剩余精魂','护甲','闪避值','偏转值'].includes(r.name)||
         r.to!=null&&r.from!==r.to).map(r=>{
         const gap=r.name.includes('抗性')?Math.max(0,resistanceCap(next??p,r.name.slice(0,2))-(r.to??r.from)):0
         return <div key={r.name}><small>{r.name.replace('上限','')}{gap>0&&<em> 缺 {gap}%</em>}</small>
@@ -216,7 +217,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
       <PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>
       <section><details><summary>计算方法与限制</summary>
         <small>综合变化按输出、防御、跑图的相对变化加权。输出看技能范围与首领秒伤。防御按平均承伤量和所选类型中最低的一击线加权。</small>
-        <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，护甲按击中大小计算。计入已识别的抗性上限、闪避与格挡限制，未计回复、偏转和特殊承伤转移。</small>
+        <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，护甲按击中大小计算。计入已识别的抗性上限、闪避与格挡限制，未计回复和特殊承伤转移。</small>
         <small>跑图基于移速、攻击频率和冷却回复的相对变化。双持取平均攻击间隔，没有武器面板时仅比较全局攻速。设置按本机方案保存。</small>
       </details></section>
     </div>

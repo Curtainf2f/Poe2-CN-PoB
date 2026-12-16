@@ -4,6 +4,7 @@ import type {Conditions} from './battleRules.ts'
 // A condition is offered only when we also know how to evaluate its effect.
 const flags={
   stealth:['处于潜行','while in Stealth'],
+  notDeflected:['近期没有偏转'],
   ambush:['从潜行发动伏击','with Ambushing Skills'],
   attackEmpowered:['攻击受到强化','with Empowered Attacks'],
   skillBoosted:['技能受到强化','with Boosted Skills'],
@@ -205,6 +206,7 @@ const stats:Record<string,string>={
   'Stun Buildup':'眩晕积累','Stun Threshold':'眩晕门槛','Electrocute Buildup':'触电积蓄','Shock Chance':'感电几率',
   'Area of Effect':'范围效果','Area of Effect for Attacks':'攻击范围效果','Skill Effect Duration':'技能效果持续时间',
   'chance to inflict Ailments':'异常几率','Movement Speed':'移动速度','Armour':'护甲','Evasion Rating':'闪避值',
+  'Deflection Rating':'偏转值',
   'Armour and Evasion Rating':'护甲/闪避值','Armour, Evasion and Energy Shield':'护甲/闪避值/能量护盾上限',
   'maximum Energy Shield':'能量护盾上限','Block chance':'格挡率','Chance to Block':'格挡率',
   'Mana Regeneration Rate':'魔力再生率','Life Regeneration Rate':'生命再生率','Life and Mana Regeneration Rate':'生命再生率/魔力再生率',

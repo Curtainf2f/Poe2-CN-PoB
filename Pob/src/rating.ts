@@ -63,6 +63,10 @@ export function physicalThreshold(pool:number,armour:number,extra=0,cap=combat.p
   const b=pool+armour*extra/1000
   return Math.min(pool/(1-cap),(b+Math.sqrt(b*b+0.4*armour*pool*remaining))/(2*remaining))
 }
+export function deflectChance(rating:number,accuracy:number){
+  if(rating<1)return 0
+  return clamp(100-Math.round(150*accuracy/(accuracy+0.12*rating)-50),0,95)
+}
 export function survival(p:Profile,offhand:Item|undefined,level:number,o:Preferences){
   const life=row(p,'生命上限'),shield=row(p,'能量护盾上限')
   const armour=Math.max(0,row(p,'护甲')),evasion=Math.max(0,row(p,'闪避值'))
@@ -71,14 +75,19 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
   const evade=mod(p,'闪避不幸')?chance*chance/100:chance
   const panel=offhand?.panel.格挡率??offhand?.panel.格挡几率??''
   const block=mod(p,'无法格挡')?0:clamp((parseFloat(panel)||0)*factor(mod(p,'格挡率%')),0,Math.min(90,combat.playerBlockCap+mod(p,'格挡率上限%')))
-  const through=o.avoid?(1-evade/100)*(1-block/100):1
+  const deflection=row(p,'偏转值'),baseChance=deflectChance(deflection,accuracy)
+  const deflect=mod(p,'必定偏转%')?100:mod(p,'偏转幸运%')?baseChance*(2-baseChance/100):baseChance
+  const elementalArmour=mod(p,'护甲作用于元素%')+Math.floor(baseChance/5)*mod(p,'每5%偏转元素护甲%')
+  const prevented=clamp(40+mod(p,'偏转阻挡%'),0,100)
+  const deflectReduction=deflect*prevented/100
+  const through=o.avoid?(1-evade/100)*(1-block/100)*(1-deflectReduction/100):1
   const lines=elements.map(type=>{
     const pool=life+shield*(type==='混沌'?0.5:1)
     const elemental=type!=='物理'&&type!=='混沌'
     const maxRes=resistanceCap(p,type)
     const resist=type==='物理'?null:Math.min(maxRes,row(p,type+'抗性'))
     const fraction=1-(resist??0)/100
-    const applied=type==='物理'?armour:armour*(mod(p,'护甲作用于'+type+'%')+(elemental?mod(p,'护甲作用于元素%'):0))/100
+    const applied=type==='物理'?armour:armour*(mod(p,'护甲作用于'+type+'%')+(elemental?elementalArmour:0))/100
     const extra=type==='物理'?mod(p,'额外物理减免%'):0
     const cap=(type==='物理'?p.skillStats.get('固定物理减免上限%')??combat.playerPhysicalCap:combat.playerPhysicalCap)/100
     const limit=physicalThreshold(pool,applied,extra,cap)/fraction
@@ -89,7 +98,7 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
   const weakest=used.reduce((a,b)=>a.limit<=b.limit?a:b)
   // Model independent equal-probability pure hits, not five fragments of one hit.
   const meanLoss=through*used.reduce((total,line)=>total+line.taken/line.pool,0)/used.length
-  return {life,shield,armour,accuracy,hit,evade,block,lines,weakest,mean:hit/meanLoss}
+  return {life,shield,armour,accuracy,hit,evade,block,deflection,deflect,prevented,deflectReduction,lines,weakest,mean:hit/meanLoss}
 }
 
 export function movementSkills(loadout:Loadout){

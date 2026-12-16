@@ -126,7 +126,7 @@ function Settings({hit,loadout,apply,close}:{hit:number,loadout:Loadout,apply:(o
             </select></label>
             <label>单击原伤<input type="number" min="1" max="1000000000" placeholder={'自动 '+hit} value={o.hit||''}
               onChange={e=>change({hit:+e.target.value})}/></label>
-            <label><input type="checkbox" checked={o.avoid} onChange={e=>change({avoid:e.target.checked})}/>平均承伤计入闪避、格挡</label>
+            <label><input type="checkbox" checked={o.avoid} onChange={e=>change({avoid:e.target.checked})}/>平均承伤计入闪避、格挡、偏转</label>
           </div>
           <div>
             <h3>跑图方式</h3>

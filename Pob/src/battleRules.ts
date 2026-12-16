@@ -1,6 +1,6 @@
 import {at,combat,effectiveLevel,mechanics,qualityStat,skillValue} from './mechanics.ts'
 import {canReserve,enabledIn,skills,socketed,type Link} from './gems.ts'
-import {type character,lifeRecovery,movementFromPenalties,round,rowValue} from './character.ts'
+import {type character,deflectionBase,lifeRecovery,movementFromPenalties,round,rowValue} from './character.ts'
 import {blindImmune,normalizePassiveOptions,passiveCounters,passiveDefaults,passiveValue} from './passiveConditions.ts'
 import {passiveAdjustment,validAdjustment,type PassiveAdjustment} from './passives.ts'
 import {bossSettings,monsterDefaults,monsterPower,resolveMonster} from './monster.ts'
@@ -101,6 +101,11 @@ export function withPassives(p:Profile,c:Conditions):Profile{
     const next={...r,inc:r.inc+(r.percent?0:change),flat:r.flat+flatBonus+(r.percent?change:0)}
     return {...next,value:rowValue(next,skillStats)}
   })
+  const index=rows.findIndex(r=>r.name==='偏转值')
+  if(index>=0&&(delta.has('闪避值')||delta.has('护甲')||delta.has('固定护甲')||delta.has('固定闪避值'))){
+    const next={...rows[index],base:deflectionBase(rows,skillStats)}
+    rows[index]={...next,value:rowValue(next,skillStats)}
+  }
   const recovery=lifeRecovery(p.equipment,skillStats,rows.find(r=>r.name==='生命上限')!.value)
   return {...p,passiveState:{base:p,c},skillStats,rows,movement,...recovery}
 }

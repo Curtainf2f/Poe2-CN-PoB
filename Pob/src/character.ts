@@ -123,6 +123,12 @@ function wearFailures(items:Item[],gear:Gear,p:ReturnType<typeof calculate>,know
   return failures
 }
 
+// Gain uses final ratings without consuming either source. Round only the final row.
+export function deflectionBase(rows:Row[],stats:Map<string,number>){
+  const from=(name:string,key:string)=>(rows.find(r=>r.name===name)?.value??0)*(stats.get(key)??0)
+  return (from('闪避值','闪避获得偏转%')+from('护甲','护甲获得偏转%'))/100
+}
+
 function calculate(library:Library,index:number,mode:1|2,worn:Gear){
   const plan=library.plans[index],skills=plan.skills??emptyLoadout(),route=treeFor(plan,mode)
   const loadout=skills.mode===mode?skills:{...skills,mode}
@@ -140,6 +146,9 @@ function calculate(library:Library,index:number,mode:1|2,worn:Gear){
   if(equipment.preventIncreasedRarity)skillStats.set('物品稀有度%',Math.min(0,skillStats.get('物品稀有度%')??0))
   skillStats.set('攻击速度%',get('攻击速度%')+gearBonus('攻击速度%')+gear.attack_speed_increased)
   const campaign=campaignBonus(plan.campaign)
+  for(const key of ['闪避获得偏转%','护甲作用于元素%']){
+    if(campaign.mods[key])skillStats.set(key,(skillStats.get(key)??0)+campaign.mods[key])
+  }
   const storySpirit=campaign.mods['精魂']??0
   const autoSpirit=skillStats.get('无精魂')?0:Math.max(0,Math.floor((storySpirit+gearBonus('精魂'))*(1+gearBonus('精魂%')/100)))
   const spiritTotal=skillStats.get('无精魂')?0:loadout.spirit||autoSpirit
@@ -187,6 +196,7 @@ function calculate(library:Library,index:number,mode:1|2,worn:Gear){
   add('冰霜抗性',0,gear.cold_resistance,true)
   add('闪电抗性',0,gear.lightning_resistance,true)
   add('混沌抗性',0,gear.chaos_resistance,true)
+  add('偏转值',deflectionBase(rows,skillStats),gearBonus('偏转值'))
   const moveGear=gear.movement_speed_increased,movePassive=get('移动速度%'),moveStory=campaign.mods['移动速度%']??0
   const movement=movementSpeed(library.items[worn.胸甲!],library.items[worn.副手!],
     moveGear+movePassive+moveStory,ignoreArmourPenalty||equipment.ignoreArmourPenalty)

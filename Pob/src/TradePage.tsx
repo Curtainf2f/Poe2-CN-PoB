@@ -207,7 +207,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
           {base&&!blocked&&<small>按 {base.level} 级「{base.name}」的无词缀面板估算，仅作参考。</small>}
           {removedOffhand&&<small>本次试算已卸下不兼容的副手。</small>}
           <span>{skill} · {start.target.name} Lv.{start.target.level}</span>
-          <small>保留面板，移除本槽原词缀后独立试算。为减小取整误差，闪避值和命中值试加 25、50、100、150 点，攻速和闪避提高试加 5%、10%、15%、20%，用总增幅除以总点数。其他属性加 1 点，伤害区间两端各加 1。</small>
+          <small>保留面板，移除本槽原词缀后独立试算。为减小取整误差，闪避值和命中值试加 25、50、100、150 点，攻速、闪避提高和偏转值相关比例试加 5%、10%、15%、20%，用总增幅除以总点数。其他属性加 1 点，伤害区间两端各加 1。</small>
           {(notice||start.notice)&&<em>{notice||start.notice}</em>}
           {start.dps==null&&<em>无法计算输出，综合评分只计可用分项。</em>}
           <small>距抗性上限　{resists.map(l=>l.name.slice(0,1)+' '+l.gap+'%').join(' · ')}</small>

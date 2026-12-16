@@ -20,7 +20,7 @@ export const discoveryBudget=5
 function feature(id:string,text:string):Feature{
   const unit=/技能等级/.test(text)?1:/命中值|点闪避值|^\+# 护甲/.test(text)?100:
     /生命上限$|能量护盾上限$/.test(text)?70:/提高 #%|抗性/.test(text)?20:12
-  const family=/抗性/.test(text)?'抗性':/生命|能量护盾|闪避|护甲|力量/.test(text)?'生存':
+  const family=/抗性/.test(text)?'抗性':/生命|能量护盾|闪避|偏转|护甲|力量/.test(text)?'生存':
     /移动速度/.test(text)?'移速':/速度/.test(text)?'速度':/暴击|技能等级/.test(text)?'暴击与等级':
     /物理伤害/.test(text)?'物理':/火焰|冰霜|闪电|元素/.test(text)?'元素':'其他'
   return {id,text,unit,family,effect:effectOf(text)}

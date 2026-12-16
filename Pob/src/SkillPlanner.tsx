@@ -227,6 +227,8 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
       </select></nav>
     {profile.failures.map(({message})=><small key={message}>未生效 · {message}</small>)}
     {!!profile.conditional.length&&<small>属性和技能页的单次击中均按「战斗设置 → 天赋条件」计算。</small>}
+    {!!(profile.skillStats.get('闪避获得偏转%')||profile.skillStats.get('护甲获得偏转%'))&&
+      <small>偏转基础值由最终闪避值的 {profile.skillStats.get('闪避获得偏转%')??0}% 和最终护甲的 {profile.skillStats.get('护甲获得偏转%')??0}% 相加，不扣除原属性。</small>}
     <div className="statScroll"><table className="characterStats"><thead>
       <tr><th>属性</th><th>基础</th><th>装备</th><th>天赋</th><th>剧情奖励</th><th>主线惩罚</th><th>总提高</th><th>当前</th>
       {other&&<><th>对比</th><th>差值</th></>}</tr></thead>

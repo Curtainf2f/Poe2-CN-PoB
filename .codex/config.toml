@@ -1,0 +1,3 @@
+[mcp_servers.pob_cn]
+command = "node"
+args = ["Pob/pob.mjs", "--mcp"]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "PoE2 国服助手"
+  short_description: "维护国服 PoB 项目，核对流派、装备评分、物品过滤器、市集与估价"
+  default_prompt: "请用 $poe2-cn 分析我在国服当前赛季的流派，推荐优先升级的装备。"

@@ -1,0 +1,15 @@
+---
+name: pob-cn
+description: 使用本项目国服 PoB 的 pob_cn MCP 或命令行查询本地资料、读取角色存档、试算 BD 和装备、比较天赋路线、搜索市集或保存方案与权重。
+---
+
+# 国服 PoB 使用手册
+
+查询本地资料、分析存档和给出 BD 建议时，优先用本项目的 `pob_cn` MCP。当前会话没有加载该服务时，在项目根目录运行 `node Pob/pob.mjs help`，用同名命令去掉 `pob_` 前缀直接查询。两者共用计算逻辑，无需操作网页。用法见 [查询说明](../../../Pob/assistant/README.md)。
+
+- 规划 BD 先用 `pob_context` 核对同步时间、角色、权重、目标和连招。用 `pob_simulate` 同时试算天赋和技能。用户要求保存时用 `pob_save_plan` 传入原试算参数和校验值，追加独立命名的方案。指定 file 可直接读取磁盘并复核新方案。
+- 查资料用 `pob_search`、`pob_detail`。用 `pob_list`、`pob_build`、`pob_items` 核对磁盘存档、方案和编号。这三个查询不读取草稿。
+- 试算用 `pob_battle`、`pob_gains`、`pob_supports`、`pob_swap`、`pob_upgrades`。比较时明确技能组、形态、武器组、目标和战斗条件。区分模型估算和实测，说明穿戴限制、抗性缺口、未计入效果和明显取舍。
+- 用 `pob_tree` 规划天赋。按实际预算区分当前可点的步骤和完整路线。多个目标各自从原方案出发，不能合并收益。核对职业替换后的节点名称和未计入效果。
+- 搜索市集用 `pob_trade`，先检查连接状态并预览条件。会话凭据只在本机网页设置。
+- 仅在用户要求修改共享权重时使用 `pob_save_weights`。先用 `pob_context` 指定 `file` 读取最新 `diskRevision`，只提交需要修改的字段。磁盘写入不会更新网页草稿。

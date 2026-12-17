@@ -69,10 +69,8 @@ export function setWeaponLinks(loadout:Loadout,row:WeaponSkill,supports:string[]
 
 export function supportCounts(loadout:Loadout,rows:WeaponSkill[]):SupportCounts{
   const counts=[0,0,0,0]
-  // Disabling a rotation step leaves its sockets in place. Switching sets
-  // excludes both skills bound to another set and that set's native skills.
+  // Weapon bindings restrict skill use, but ordinary gems stay socketed.
   for(const group of loadout.groups){
-    if(group.weaponSet&&group.weaponSet!==loadout.mode)continue
     for(const s of socketed(group))counts[s.color]++
   }
   for(const row of rows){

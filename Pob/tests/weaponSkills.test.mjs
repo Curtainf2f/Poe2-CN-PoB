@@ -48,6 +48,23 @@ test('跨组三把战弩合计十绿不触发宝石爱好者，25% 鞋和 4% 胸
   }
 })
 
+test('限定第二组的黏油榴弹在其他组也计入三色辅助并补齐十绿',()=>{
+  const {plan,library}=sample()
+  delete plan.skills.weaponLinks
+  addSixGreen(plan)
+  plan.skills.groups[1].id='GalvanicRoundsAmmoPlayer'
+  plan.skills.groups.push({...link(skills.get('PermafrostBoltsAmmoPlayer')),supports:green.slice(0,2)})
+  const before=character(library)
+  assert.equal(before.colors.green,9)
+  plan.skills.groups.push({...link(skills.get('OilGrenadePlayer')),weaponSet:2,
+    supports:['SupportShortFusePlayer','SupportEncroachingGroundPlayer','SupportNovaProjectilesPlayer']})
+  for(const mode of before.sets){
+    const p=character(library,0,mode)
+    assert.deepEqual(p.colors,{red:1,green:10,blue:1})
+    assert.equal(p.movement.increased,before.movement.increased+5)
+  }
+})
+
 test('47 级三组战弩各有 3 孔，9 → 10 → 9 只在点出宝石爱好者的树上改变移速',()=>{
   const {plan,library,rows,c,group}=sample()
   addSixGreen(plan)
@@ -154,7 +171,7 @@ test('各色插槽同时驱动对应的抗性上限，普通技能跨组只计�
   assert.equal(infusion.totals.get('冰霜抗性上限%'),3)
   group.enabled=false
   group.weaponSet=3
-  assert.equal(character(library).colors.green,3)
+  assert.equal(character(library).colors.green,4)
   assert.equal(character(library).alternate(3).colors.green,3)
   group.supports=[]
   assert.equal(character(library,0,3).colors.green,2)

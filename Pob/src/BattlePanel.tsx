@@ -26,7 +26,7 @@ export function MinionSummary({total,rows}:{total:number,rows:ReturnType<typeof 
     <strong>{total-dps>0.005&&'角色 '+round(total-dps)+' + '}召唤物 {round(dps)} 秒伤</strong>
     {rows.map(s=><small key={s.group}>第 {s.group} 组 · {s.name} Lv.{s.level} × {s.count}　{round(s.dps)} 秒伤
       {s.reason&&' · '+s.reason}{!!s.ignored.length&&' · 辅助未完整计入 '+s.ignored.join('、')}</small>)}
-    <small>假定持续在场。只计普通魔卫和焚焰使炸弹直击，未计补召、走位、指令引爆和召唤物异常伤害。</small>
+    <small>假定持续在场，未计补召、走位、指令引爆和召唤物异常伤害。</small>
   </div>
 }
 function readSettings<T>(key:string):Record<string,T>{
@@ -118,7 +118,7 @@ export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:bool
       {field('kills','期间击败数',0,10000)}
       {skillCard&&p.conditional.some(e=>e.key==='recent')&&check('recent','近期有击杀')}
     </div>
-    <h5>技能与联动</h5>
+    {skillCard&&<><h5>技能与联动</h5>
     <div className="battleFields">
       {(blood||earth||charged||sand)&&pick('stance','起始姿态',['普通','就绪','血','沙'])}
       {(blood||sand)&&check('hold','结束后长按')}
@@ -143,6 +143,7 @@ export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:bool
     {charged&&<small>选择「就绪回旋」或「投射物」会预览就绪循环。刀刃联动使用已启用的裂地斩。</small>}
     {earth&&<small>可充能刀刃数表示受到外部闪电连接的数量，默认每把只充能一次。</small>}
     {!c.simple&&c.intimidate&&g.id!==ids.cry&&g.id!==ids.banner&&<small>威吓独立估算冷却和消耗，未扣除战吼占用的主技能时间与魔力。</small>}
+    </>}
     <h5>回复与触发</h5>
     <div className="battleFields">
       {check('flasks','连续使用已装备药剂')}

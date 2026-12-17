@@ -150,6 +150,34 @@ test('助手可指定范围权重和连招，拒绝无效手填，停用后额�
   near(battle(sand,extra,c).area,1)
 })
 
+test('详细弩连招只显示碎片命中和已有的手动调整',async t=>{
+  const {library,plan}=fixture()
+  plan.skills.groups=['IncendiaryShotAmmoPlayer','OilGrenadePlayer','RapidShotAmmoPlayer',ids.cry,ids.sand]
+    .map(id=>({...link(skills.get(id)),level:10}))
+  library.conditions={...defaults,simple:false,'more:RapidShotAmmoPlayer':12}
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://local.test/#monster',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  w.localStorage.setItem(storageKey,encode(library))
+  const find=s=>w.document.querySelector(s)
+  w.eval(find('script').textContent)
+  for(let i=0;i<100&&!find('.combatControls');i++)await new Promise(resolve=>setTimeout(resolve,25))
+  const controls=find('.combatControls')
+  assert.ok(controls)
+  assert.equal(controls.querySelector('[aria-label="燃烧射击 · 每发命中主目标的碎片数"]')?.value,'10')
+  const rows=[...controls.querySelectorAll('.skillCondition')].map(row=>row.textContent).join('')
+  assert.doesNotMatch(rows,/黏油榴弹|沙暴斩|威吓|未编入连招/)
+  assert.equal(controls.querySelector('.skillOption button'),null)
+  assert.match(controls.textContent,/快速射击 · 已手动调整/)
+  assert.equal(controls.querySelector('[aria-label="额外伤害总增 %"]')?.value,'12')
+  controls.querySelector('.gainTabs button').click()
+  await new Promise(resolve=>setTimeout(resolve,0))
+  const cry=controls.querySelector('[aria-label="威吓效果"]')
+  cry.click()
+  await new Promise(resolve=>setTimeout(resolve,0))
+  assert.ok(cry.checked)
+  assert.equal(controls.querySelector('[aria-label="威吓设置"]'),null)
+})
+
 test('离线战斗设置页按装备显示设置，旧多目标迁移到单首领，开关和权重不改角色 JSON',async t=>{
   const {library,run}=fixture()
   const raw=encode(library)
@@ -167,7 +195,10 @@ test('离线战斗设置页按装备显示设置，旧多目标迁移到单首�
   const dps=()=>find('.monsterNumbers strong').textContent
   assert.equal(dps(),run().dps.toFixed(2))
   assert.match(find('.monsterBanner').textContent,/同级首领/)
-  assert.ok(label('沙暴斩设置')&&label('威吓效果')&&label('战旗效果')&&!label('撕裂冲刺设置'))
+  assert.ok(label('威吓效果')&&label('战旗效果')&&!label('撕裂冲刺设置'))
+  assert.ok(!label('沙暴斩设置')&&!label('沙盘接触时间 %'))
+  assert.equal(d.querySelectorAll('[aria-label="主目标投射物"]').length,1)
+  assert.equal(d.querySelectorAll('[aria-label="开场已就绪"]').length,1)
   const mana=label('输出计入魔力限制')
   assert.ok(mana.closest('.combatControls')&&!mana.closest('details')&&!mana.checked)
   assert.equal(d.querySelectorAll('[aria-label="输出计入魔力限制"]').length,1)

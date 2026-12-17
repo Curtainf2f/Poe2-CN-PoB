@@ -78,6 +78,24 @@ pnpm test
 
 首次下载用 `python scripts/gems.py --fetch`，已有缓存时运行 `python scripts/gems.py --check` 复查结构化数据和版本。缓存位于项目根目录的 .tmp/skills。站点 HTML 可能变化，指纹只记录生成当日的原始来源。若语义发生变化，更新版本、迁移和示例，再构建离线文件并执行测试。
 
+## WeGame 剧情奖励及召唤物
+
+2026-12-18 只读核对国服客户端 `Data/Balance/Simplified Chinese/PassiveSkills.datc64`（SHA-256 `eb5614c1efcb0dce8eaccf25ab27effeef0938a8f4456619f81fb3a72d0c7ad0`）。本次表宽 500 字节，按偏移 48 的无符号 16 位编号匹配 `QuestFlagRewardPassive` 行，用 Stats 表核对属性。其他版本需重查结构。导入时用 [wegame.mjs](../wegame.mjs) 中的映射分离奖励和可分配节点。
+
+| 编号 | 国服名称 | 效果 |
+|---|---|---|
+| 14354 | 宝石枯朽徽记 | 精魂 +30 |
+| 17386 | 烛火精华 | 生命上限 +20 |
+| 34570 | 冬狼之首 | 冰霜抗性 +10% |
+| 46213 | 宝石盛放徽记 | 精魂 +30 |
+| 49123 | 烈焰之核 | 火焰抗性 +10% |
+| 49308 | 格鲁坎的姐妹 | 闪电抗性 +10% |
+| 52660 | 剧毒饮剂 | 选择入口。51539、1322、23584 分别对应晕眩阈值、元素异常状态阈值和魔力再生率。只返回入口时无法判断选项。 |
+
+[恶魔术士](https://poe2db.tw/cn/Demon_Magus)按 [other.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills/other.lua) 的 DemonMagusPlayer 处理。无固定精魂保留，每种不同镶嵌技能提供 15% 总增。法术取分享中的镶嵌等级和本地 mechanics 数据。精华吸取击中可暴击，两种持续伤害分别按持续时间与轮转周期计算覆盖率。同名减益刷新。假设有足够魔力，未从角色循环扣除术士耗魔。
+
+[混沌狂热者电火花变体](https://poe2spectrewiki.com/chaos-zealot-spark/)取 [Spectres.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Spectres.lua) 的 VaalFlayedSpearLightningUltimatium_ 及 [spectre.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills/spectre.lua) 的 VaalZealotLightningSpark。按 CalcTools 的第 3 类插值和 CalcActiveSkill 的友军等级修正估算。以分享的单只实际保留为准，不再套保留效能。狂野碎片额外投射物不保证单体重复命中，穿透后的伤害惩罚不作用于首个目标。只模拟连续电火花，不推断怪物行为或新星频率。上述结果均未经国服战斗实测。
+
 ## 召唤物常规攻击
 
 在 `Pob/` 运行 `node scripts/minions.mjs` 可从 [manifest.json](manifest.json) 指定的社区 PoB 版本重建 [minions.json](minions.json)。也可传入含 `Misc.lua`、`Minions.lua`、`minion.lua` 和 `act_int.lua` 的缓存目录。前两份来自 [Data](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data)，后两份来自同一目录下的 Skills。保留表沿用 gems.json 的 1–20 级，另取有数据的多重保留技能 21–40 级。

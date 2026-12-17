@@ -16,6 +16,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
   const [wegame,openImport]=useState(false)
   const [url,setUrl]=useState('')
   const [bind,bindCurrent]=useState(false)
+  const [useKnown,setUseKnown]=useState(false)
   const latest=useRef(state)
   latest.current=state
   const [loading,busy]=useState(false)
@@ -34,7 +35,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       if(!response.ok){notify(result.error||'WeGame 读取失败，现有方案已保留。');return}
       if(!result.read){notify('请重启装备解析器本机服务以启用角色更新。');return}
       const incoming=decode(result.json)
-      const {library,updated,notes}=syncRole(latest.current,incoming,result.read,bind)
+      const {library,updated,notes}=syncRole(latest.current,incoming,result.read,bind,useKnown)
+      setUseKnown(false)
       const p=library.plans[library.active]
       const report=[(updated?'已更新 ':'已追加 ')+p.name,equippedIds(p).size+' 件已穿戴',(p.route?.ids.length??0)+(p.route2?' / '+p.route2.ids.length:'')+(p.route3?' / '+p.route3.ids.length:'')+' 个天赋',
         (p.skills?.groups.length??0)+' 组技能',...(p.skills?.weaponLinks?.length?[p.skills.weaponLinks.length+' 组武器技能已连接辅助']:[]),...notes,...result.warnings].join(' · ')
@@ -113,7 +115,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
           bindCurrent(false)
           edit(action)
         }}>{action}</button>)}
-      <button className="push" aria-expanded={wegame} disabled={loading||files.busy} onClick={()=>{bindCurrent(false);openImport(!wegame);notify('')}}>WeGame 导入</button>
+      <button className="push" aria-expanded={wegame} disabled={loading||files.busy} onClick={()=>{bindCurrent(false);setUseKnown(false);openImport(!wegame);notify('')}}>WeGame 导入</button>
       <button disabled={loading||files.busy} title="追加到当前存档，不改写来源文件" onClick={()=>file.current?.click()}>导入方案</button>
       <input hidden ref={file} type="file" accept=".json,application/json" onChange={e=>{
         const source=e.target.files?.[0]
@@ -137,6 +139,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       <small>粘贴 WeGame 公开角色分享链接。本存档已关联的角色会更新原方案，保留剧情。配置变化时仅保留上一版，想长期保留请先复制。新角色默认追加。</small>
       {!current.wegame&&!current.previousFor&&<div><label><input type="checkbox" disabled={loading} checked={bind} onChange={e=>bindCurrent(e.target.checked)}/> 首次关联旧方案「{current.name}」，用角色数据更新该方案的装备、天赋和技能</label></div>}
       {current.wegame&&<small>当前关联角色 · {current.wegame.label}</small>}
+      <div><label><input type="checkbox" disabled={loading} checked={useKnown} onChange={e=>setUseKnown(e.target.checked)}/> 遇到未知天赋编号时，仍用已识别的连通天赋替换旧路线（会移除分享中未出现的旧点）</label></div>
       <div className="line" style={{marginTop:8}}>
         <input aria-label="WeGame 分享链接" autoFocus style={{flex:'1 1 260px'}} placeholder="https://www.wegame.com.cn/helper/poe2/#/share/…"
           autoComplete="off" value={url} disabled={loading} onChange={e=>setUrl(e.target.value)}/>

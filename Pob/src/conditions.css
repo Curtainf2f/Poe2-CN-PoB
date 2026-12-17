@@ -19,7 +19,9 @@
 .skillCondition .effectSwitch input:checked,.combatControls .effectSwitch input:checked{border-color:#68cbb5;background:#20534e}
 .effectSwitch input:checked:before{background:#89e6ce;transform:translateX(13px)}
 .skillFields .effectSwitch{margin-right:12px}
-.combatControls>.effectSwitch{margin-top:8px}
+.combatOptions:not(:empty){display:flex;flex-wrap:wrap;gap:12px 18px;padding:12px 0;border-top:1px solid #303b46}
+.combatOptions label:not(.effectSwitch){display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;font-size:14px}
+.combatOptions input[type=number]{width:78px;padding:4px 6px}
 .passiveConditions{border-top:1px solid #34404b}
 .passiveConditions>.monsterSub{padding-inline:0}
 .passiveConditions>small{margin-bottom:8px}

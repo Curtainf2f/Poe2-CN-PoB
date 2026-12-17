@@ -117,7 +117,7 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
     throw Error(previewHit(g,before,choice)?.reason||'该技能或形态没有可计算的输出循环，请查看 pob_build')
   const {issues,notes,gaps}=assessSwap(start,before.gear)
   if(!g&&!combo)notes.push(active?'未指定 skill，优先采用第一个可计算的角色技能组。':'无可计算输出，仅比较角色属性。')
-  if((start.rotation?.minions??active?.sim.minions)?.length)notes.push('总秒伤已含在场召唤物直击，按自动或手填数量持续攻击估算。未计补召、强化魔卫、指令引爆和召唤物异常伤害。')
+  if((start.rotation?.minions??active?.sim.minions)?.length)notes.push('总秒伤已含在场召唤物，按自动或手填数量持续输出估算。恶魔术士含法术持续伤害。未计补召、强化魔卫、指令引爆和召唤物异常伤害。')
   if(combo&&!args.combo&&!savedCombo)notes.push('未指定 skill 或 combo，按装备评估页的默认连招计算。')
   const automatic=combo?.enabled&&usesShroud(combo.steps)
   const cast=active?skillProfile(active.g,before,c):before

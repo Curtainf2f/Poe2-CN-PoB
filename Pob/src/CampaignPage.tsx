@@ -26,7 +26,7 @@ export function CampaignPage({selected={},update}:{selected?:Campaign,update:(ne
       <input type="search" aria-label="搜索剧情词条" placeholder="搜索章节、奖励或属性" value={query} onChange={e=>search(e.target.value)}/>
       <label><input type="checkbox" checked={only} onChange={e=>filter(e.target.checked)}/> 只看已选</label>
     </nav>
-    <footer>WeGame 和装备文本无法确认领奖进度。请按角色实际奖励手动选择，随当前方案保存。数据参考 <a href="https://poe2db.tw/cn/Quest" target="_blank" rel="noreferrer">PoE2DB</a>，以国服客户端为准。</footer>
+    <footer>WeGame 自动导入能确认的剧情奖励。主线进度和未返回的分支请手动核对。数据参考 <a href="https://poe2db.tw/cn/Quest" target="_blank" rel="noreferrer">PoE2DB</a>，以国服客户端为准。</footer>
     {!visible.length&&<footer>没有匹配的剧情奖励。</footer>}
     {[...new Set(visible.map(r=>r.act))].map(act=><div key={act}><h3>{act}</h3>
       {visible.filter(r=>r.act===act).map(r=><div className="quest" key={r.id}><b>{r.name}</b>

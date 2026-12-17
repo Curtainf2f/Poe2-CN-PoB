@@ -2,6 +2,7 @@ import {at,combat,effectiveLevel,mechanics,minionAttack,partsOf,skillValue} from
 import {skillRotation,type Stream} from './skillRotation.ts'
 import {hitChance,previewHit,rollMean} from './damage.ts'
 import {igniteStats,ignitionWindow} from './ignite.ts'
+import {importedMinion} from './importedMinions.ts'
 import {elements,type Element} from './affixes.ts'
 import {hitResistance,timeToKill} from './monster.ts'
 import {canReserve,enabledIn,skills,type Link} from './gems.ts'
@@ -23,7 +24,7 @@ export function mitigatedPhysical(amount:number,armour:number,extra=0,cap=0.75){
 }
 
 type DamageTypes=Map<Element,{raw:number,direct:number,pens:Set<number>}>
-// Steady-state direct hits only. The count describes living attackers, not
+// The count describes living attackers, not
 // summons cast per second. Never credit their hits to player recovery or procs.
 export function minionOutput(p:Profile,c:Conditions,target:Target,focus?:Link,byType?:DamageTypes,exposures:Exposure[]=[],amp=1){
   const rows:{group:number,name:string,level:number,count:number,hits:number,dps:number,reason:string,ignored:string[]}[]=[]
@@ -34,7 +35,7 @@ export function minionOutput(p:Profile,c:Conditions,target:Target,focus?:Link,by
     const bonus=c.danseMacabre&&offering.supports.includes(dance)?
       at(mechanics[dance].sets[0].stats['offering_spells_effect_+%_if_consumed_additional_skeleton'],1):0
     const skillStats=new Map(p.skillStats)
-    for(const [key,stat] of [['召唤生物伤害%','pain_offering_damage_+%'],['召唤生物攻击速度%','pain_offering_attack_and_cast_speed_+%']]){
+    for(const [key,stat] of [['召唤生物伤害%','pain_offering_damage_+%'],['召唤生物攻击速度%','pain_offering_attack_and_cast_speed_+%'],['召唤生物施法速度%','pain_offering_attack_and_cast_speed_+%']]){
       skillStats.set(key,mod(p,key)+Math.floor(skillValue(offering,set,level,stat)*factor(bonus)))
     }
     p={...p,skillStats}
@@ -80,6 +81,20 @@ export function minionOutput(p:Profile,c:Conditions,target:Target,focus?:Link,by
         b.pens.add(pen)
         byType.set(el,b)
       }
+    }
+  }
+  if(c.includeMinions)for(const [index,ref] of (p.loadout.references??[]).entries()){
+    const source=importedMinion(ref,p)
+    if(!source)continue
+    const {raw,element,...row}=source
+    const dps=raw*factor(-effectiveResist(target,element,0,exposures))*factor(-c.lessDamage)*amp
+    rows.push({...row,group:p.loadout.groups.length+index+1,dps})
+    if(byType&&raw){
+      const b=byType.get(element)??{raw:0,direct:0,pens:new Set<number>()}
+      b.raw+=raw
+      b.direct+=dps
+      b.pens.add(0)
+      byType.set(element,b)
     }
   }
   return rows

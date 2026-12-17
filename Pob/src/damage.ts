@@ -3,7 +3,7 @@ import {elements,damageIds,type Element} from './affixes.ts'
 import {weaponTypes,type Item} from './equipment.ts'
 import {round} from './character.ts'
 import {skillProfile,type Profile} from './battleRules.ts'
-import {at,combat,effectiveLevel,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
+import {at,combat,effectiveLevel,isMelee,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import summons from '../data/minions.json' with {type:'json'}
 import {magazine} from './crossbow.ts'
 import {igniteStats} from './ignite.ts'
@@ -216,7 +216,7 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
   const dualDamage=attack&&dual?value('active_skill_damage_+%_final_while_dual_wielding'):0
   const dualSpeed=attack&&dual?value('active_skill_attack_speed_+%_final_while_dual_wielding'):0
   const hasType=(type:string)=>skill.types.includes(type)
-  const melee=(hasType('Melee')||set.flags.includes('attack_is_melee_override'))&&!set.flags.includes('attack_is_not_melee_override')
+  const melee=isMelee(g.id,set)
   const speed=stat(kind+'速度')+stat('技能速度')+linked('绿色辅助技能速度',2)+links.speed+(attack?value('attack_speed_+%'):0)+
     (!attack&&hasType('Mark')?stat('印记施法速度'):0)+(!attack&&hasType('Curse')?stat('诅咒施法速度'):0)+
     (attack&&melee?stat('近战攻击速度'):0)+(hasType('Channel')?stat('引导技能速度'):0)+(hasType('Cold')&&!attack?stat('冰霜技能施法速度'):0)+

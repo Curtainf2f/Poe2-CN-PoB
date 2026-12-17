@@ -50,6 +50,9 @@ for(const name of ['生命上限','魔力上限','能量护盾上限','护甲','
   '感电几率','易燃强度','点燃强度','曝露效果','穿刺强度','榴弹伤害','生命偷取量','魔力偷取量','获得的咒符充能','使用的药剂充能','使用的咒符充能'])
   modifiers['mod:'+name+'提高#%']=name+'%'
 for(const [key,name] of Object.entries(effects))modifiers['mod:'+key]=name
+modifiers['mod:在场的友军的施法速度提高#%']='召唤生物施法速度%'
+modifiers['mod:在场的友军的暴击几率提高#%']='召唤生物暴击率%'
+modifiers['mod:召唤生物的施法速度提高#%']='召唤生物施法速度%'
 for(const name of ['伤害','攻击速度','攻击和施法速度','暴击率','暴击伤害加成','效果区域'])
   modifiers['mod:召唤生物的'+name+'提高#%']='召唤生物'+(name==='攻击和施法速度'?'攻击速度':name)+'%'
 for(const name of ['生命上限','攻击伤害','生命再生速度','魔力再生速度','生命药剂回复','药剂的魔力回复','点燃持续时间']){
@@ -307,6 +310,7 @@ export function summarize(items:Item[],gear:Gear,bonded=false){
           const name=modifiers[key]??('技能等级:'+key.slice(6))
           const n=/(降低|减慢|总降)#%$/.test(text)?-stat.value:stat.value
           bonus(name,n)
+          if(key==='mod:召唤生物的攻击和施法速度提高#%'||key==='mod:召唤生物的攻击和施法速度降低#%')bonus('召唤生物施法速度%',n)
           if(/^(力量|敏捷|智慧)%$/.test(name)){
             const own=attributeIncreases.get(slot)??new Map<string,number>()
             own.set(name,(own.get(name)??0)+n)

@@ -36,7 +36,14 @@ export function weaponSkills(plan:Plan,items:Item[],active:(mode:WeaponSet)=>Gea
       else if(['盾牌','塔盾','纹章盾'].includes(item.category))entries.set('ShieldBlock',baseLevel)
       for(const text of item.skills){
         const match=text.trim().match(/^(?:等级\s*(\d+)\s*)?(.+?)(?:\s*\(固有\))?$/)
-        const id=match&&granted.get(match[2])
+        // Sword and buckler parries share a display name. Prefer the slot's own skill.
+        if(!match)continue
+        const existing=[...entries.keys()].find(key=>nativeSkills[key].name===match[2])
+        if(existing){
+          if(Number(match[1])>0)entries.set(existing,Number(match[1]))
+          continue
+        }
+        const id=granted.get(match[2])
         if(!id||entries.has(id))continue
         entries.set(id,Number(match[1])||skillLevel(item.itemLevel??1))
       }

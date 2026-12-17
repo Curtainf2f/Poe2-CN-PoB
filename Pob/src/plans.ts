@@ -295,7 +295,7 @@ function configuration({gear,weapon2,weapon3,route,route2,route3,skills,campaign
 }
 
 // Only live imports refresh a linked plan. File merges and copies stay independent.
-export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=false){
+export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=false,useKnown=false){
   const source=incoming.plans[incoming.active]
   const w=source.wegame
   const index=w?state.plans.findIndex(p=>p.wegame?.id===w.id):-1
@@ -311,7 +311,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
       else if(read.treeSets&&!read.treeSets.includes(mode))
         notes.push('武器组 '+weaponLabel(mode)+' 未提供专属天赋，仅采用共享天赋')
     }
-    notes.push('请在「剧情」中设置主线进度和奖励')
+    notes.push(source.campaign?'已导入可确认的剧情奖励，请核对主线进度':'请在「剧情」中设置主线进度和奖励')
     return {library:next,updated:false,notes}
   }
   const old=state.plans[target],fresh=next.plans[next.active]
@@ -320,7 +320,8 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     plan.name=unique(state.plans.filter((_,i)=>i!==target),source.name)
   if(read.gear)plan.gear=fresh.gear
   else notes.push('装备识别不完整，保留原穿戴')
-  if(fresh.route&&(read.route||!old.route||read.unknownNodes&&coversTrees(old,fresh,read))){
+  if(fresh.route&&(read.route||!old.route||read.unknownNodes&&(coversTrees(old,fresh,read)||useKnown&&fresh.route.ids.length>0&&old.route.role===fresh.route.role&&old.route.asc===fresh.route.asc))){
+    if(read.unknownNodes)notes.push('仅采用已识别的连通天赋')
     const r=fresh.route
     const budget=old.route?.budget??r.budget
     const restore=(tree:Route,previous?:Route)=>{
@@ -382,8 +383,20 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
       if(!read.spirit){skills.spirit=previous.spirit;notes.push('保留原精魂总量')}
       if(!read.groups){
         skills.groups=previous.groups
+        if(previous.references)skills.references=previous.references
+        else delete skills.references
         notes.push('技能读取不完整，保留原技能组')
       }else{
+        const references=[...previous.references??[]]
+        if(skills.references)skills.references=skills.references.map(r=>({...r}))
+        for(const row of skills.references??[]){
+          const index=references.findIndex(r=>r.source===row.source&&r.name===row.name)
+          if(index<0)continue
+          const [saved]=references.splice(index,1)
+          if(saved.count!==undefined)row.count=saved.count
+          if(saved.spark!==undefined)row.spark=saved.spark
+          if(saved.hits!==undefined)row.hits=saved.hits
+        }
         const pool=[...previous.groups]
         skills.groups=skills.groups.map(g=>{
           const i=pool.findIndex(s=>s.id===g.id)
@@ -398,7 +411,10 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     }
     plan.skills=skills
   }
-  notes.push(old.campaign?'已保留剧情设置':'请在「剧情」中设置主线进度和奖励')
+  if(fresh.campaign){
+    plan.campaign={...old.campaign,...fresh.campaign}
+    notes.push('已更新可确认的剧情奖励'+(plan.campaign.stage?'，保留主线进度':'，请核对主线进度'))
+  }else notes.push(old.campaign?'已保留剧情设置':'请在「剧情」中设置主线进度和奖励')
   const plans=state.plans.map((p,i)=>i===target?normalizeSets(plan):p)
   if(w&&configuration(old)!==configuration(plan)){
     const previous=plans.findIndex(p=>p.previousFor===w.id)

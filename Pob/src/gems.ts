@@ -23,7 +23,11 @@ export const nativeSkills=weaponData.skills
 export type NativeId=keyof typeof nativeSkills
 export type WeaponLink={mode:WeaponSet,slot:'主手'|'副手',id:NativeId,supports:string[]}
 export const weaponKey=(w:Omit<WeaponLink,'supports'>)=>[w.mode,w.slot,w.id].join('/')
-export type Loadout={version:string,spirit:number,level:number,mode:WeaponSet,groups:Link[],weaponLinks?:WeaponLink[]}
+export type SkillReference={source:'升华'|'技能槽',name:string,level:number,sockets:string[],reserve?:number,
+  levels?:number[],count?:number,spark?:boolean,hits?:number}
+export const isZealot=(r:SkillReference)=>/^灵体[：:]混沌狂热者$/.test(r.name)
+export const isMagus=(r:SkillReference)=>r.source==='升华'&&r.name==='恶魔术士'
+export type Loadout={version:string,spirit:number,level:number,mode:WeaponSet,groups:Link[],weaponLinks?:WeaponLink[],references?:SkillReference[]}
 const gems=snapshot.gems as unknown as (Skill|Support)[]
 export const skills=new Map(gems.filter((g):g is Skill=>!g.support).map(g=>[g.id,g]))
 export const supports=new Map(gems.filter((g):g is Support=>!!g.support).map(g=>[g.id,g]))
@@ -99,6 +103,13 @@ export const enabledIn=(g:Link,mode:WeaponSet)=>g.enabled&&(!g.weaponSet||g.weap
 // effective reservations participate, and no allocation mutates the loadout.
 export function spiritBudget(plan:Loadout,reserve:(group:Link)=>ReturnType<typeof reservation>=reservation){
   let used=0,unknown=0
+  // The share gives the actual per-spectre reservation after modifiers.
+  // The ascendancy grants a free companion. Its spells consume mana instead.
+  for(const r of plan.references??[]){
+    if(!/^灵体[：:]/.test(r.name)||r.count===0)continue
+    if(r.reserve===undefined)unknown++
+    else used+=r.reserve*(r.count??1)
+  }
   const reservations=new Map<Link,ReturnType<typeof reservation>&{auto:boolean,count:number}>()
   const multi=plan.groups.filter(g=>enabledIn(g,plan.mode)&&isMulti(skills.get(g.id)!))
   for(const group of plan.groups){
@@ -154,6 +165,25 @@ export function readLoadout(data:Loadout,third=false):Loadout{
     return next
   })
   const result:Loadout={version:snapshot.version,mode:data.mode,level:data.level,spirit:data.spirit,groups}
+  if(data.references!==undefined){
+    if(!Array.isArray(data.references))invalid()
+    result.references=data.references.map(row=>{
+      if(!row||!['升华','技能槽'].includes(row.source)||typeof row.name!=='string'||!int(row.level,0,100)||
+        !Array.isArray(row.sockets)||row.sockets.some(s=>typeof s!=='string')||
+        row.reserve!==undefined&&!int(row.reserve,0,99999))invalid()
+      const {source,name,level,sockets,reserve,levels,count,spark,hits}=row
+      if(levels!==undefined&&(!Array.isArray(levels)||levels.length!==sockets.length||levels.some(n=>!int(n,0,40)))||
+        count!==undefined&&!int(count,0,isMagus(row)?1:99)||spark!==undefined&&typeof spark!=='boolean'||
+        hits!==undefined&&!int(hits,1,20))invalid()
+      const result:SkillReference={source,name,level,sockets}
+      if(reserve!==undefined)result.reserve=reserve
+      if(levels!==undefined)result.levels=levels
+      if(count!==undefined)result.count=count
+      if(spark!==undefined)result.spark=spark
+      if(hits!==undefined)result.hits=hits
+      return result
+    })
+  }
   if(data.weaponLinks!==undefined){
     if(!Array.isArray(data.weaponLinks))invalid()
     const seen=new Set<string>()

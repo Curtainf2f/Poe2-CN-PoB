@@ -51,7 +51,7 @@ function AutoField({field:k,target}:{field:Field,target:Target}){
   </div>
 }
 
-function TargetControls({p,target:t}:{p:Profile,target:Target}){
+function TargetControls({p,target:t,active,choice}:{p:Profile,target:Target,active?:Link,choice?:number}){
   const {c,change,saved}=useContext(Scenario)
   const overrides=fields.filter(k=>c[k]!=null)
   const exposed=c.exposeFire||c.exposeCold||c.exposeLightning
@@ -79,7 +79,7 @@ function TargetControls({p,target:t}:{p:Profile,target:Target}){
         <a className="dbLink" href={db+(t.boss?.page??'Monster')} target="_blank" rel="noreferrer">资料 ↗</a>
       </div>
     </div>
-    <CombatControls p={p}/>
+    <CombatControls p={p} active={active} choice={choice}/>
     <details className="advancedTarget"><summary>首领防御与减益{overrides.length>0&&' · '+overrides.length+' 项手填'}</summary>
     <div className="monsterSub"><h4>基础与防御</h4>{overrides.length?
       <button onClick={()=>change({...c,...Object.fromEntries(fields.map(k=>[k,null]))})}>全部自动 · {overrides.length} 项手填</button>:<small>直接输入可覆盖</small>}</div>
@@ -195,7 +195,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
   })):[],[active,p,c])
   const excluded=p.loadout.groups.filter(g=>g.enabled&&!(c.simple&&utility(g.id))&&!results.some(r=>r.g===g))
   return <div className="monsterPage">
-    <TargetControls p={rotation?p:cast} target={t}/>
+    <TargetControls p={rotation?p:cast} target={t} active={active?.g} choice={active?.selected}/>
     <section className="monsterReport">
       <nav><h2>输出估算</h2><OutputModes/></nav>
       <div className="monsterNumbers" aria-live="polite">

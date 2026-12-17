@@ -163,7 +163,7 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   if(equipment.preventIncreasedRarity)skillStats.set('物品稀有度%',Math.min(0,skillStats.get('物品稀有度%')??0))
   skillStats.set('攻击速度%',get('攻击速度%')+gearBonus('攻击速度%')+gear.attack_speed_increased)
   const campaign=campaignBonus(plan.campaign)
-  for(const key of ['闪避获得偏转%','护甲作用于元素%']){
+  for(const key of ['闪避获得偏转%','护甲作用于元素%','晕眩阈值%','魔力再生率%']){
     if(campaign.mods[key])skillStats.set(key,(skillStats.get(key)??0)+campaign.mods[key])
   }
   const storySpirit=campaign.mods['精魂']??0

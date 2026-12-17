@@ -384,6 +384,7 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
         const stat:Record<string,string>={Damage:'伤害','Physical Damage':'物理伤害','Attack and Cast Speed':'攻击速度',
           'Attack Speed':'攻击速度','Area of Effect':'效果区域','Critical Damage Bonus':'暴击伤害加成','Critical Hit Chance':'暴击率'}
         add('召唤生物'+stat[minion[3]]+'%',+minion[1]*(minion[2]==='increased'?1:-1))
+        if(minion[3]==='Attack and Cast Speed')add('召唤生物施法速度%',+minion[1]*(minion[2]==='increased'?1:-1))
         continue
       }
       const reserve=line.match(/^(\d+)% (increased|reduced) Reservation Efficiency of Minion Skills$/)

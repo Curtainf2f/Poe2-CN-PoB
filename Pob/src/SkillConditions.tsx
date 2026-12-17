@@ -8,6 +8,7 @@ import {at,effectiveLevel,mechanics,minionAttack,partsOf} from './mechanics'
 import {fragments,rapid} from './crossbow'
 import {passiveAdjustment,resolve} from './passives'
 import {automaticKey,blindImmune,normalizePassiveOptions,passiveLabels,passiveValue,type PassiveEffect,type PassiveKey} from './passiveConditions'
+import {combatSelection} from './combatSelection'
 import './conditions.css'
 
 function Switch({label,on,toggle}:{label:string,on:boolean,toggle:(v:boolean)=>void}){
@@ -15,20 +16,21 @@ function Switch({label,on,toggle}:{label:string,on:boolean,toggle:(v:boolean)=>v
     checked={on} onChange={e=>toggle(e.target.checked)}/>{label}</label>
 }
 
-export function SkillConditions({p,g}:{p:Profile,g:Link}){
+export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boolean}){
   const {c,change,combo,setCombo}=useContext(Scenario)
   const [open,show]=useState(false)
   const {id}=g
   if(!g.enabled)return null
   p=skillProfile(g,p,c)
   const name=skills.get(id)!.name
-  const steps=combo.enabled?combo.steps.flatMap((step,i)=>
+  const steps=!combat&&combo.enabled?combo.steps.flatMap((step,i)=>
     step.enabled&&step.skill?.id===id&&resolveStep(p.loadout.groups,step).group===g?[i]:[]):[]
   const patch=(update:Partial<Conditions>)=>change({...c,...update})
   if(minionAttack(id)){
     const r=p.reservations.get(g)!
     const bombs=id==='SummonSkeletalArsonistsPlayer'
     const max=1+g.supports.reduce((n,key)=>n+at(mechanics[key].sets[0].stats.number_of_additional_projectiles,1),0)
+    if(combat&&(!bombs||max<=1||!r.count||canReserve(g)&&p.spirit.left<0))return null
     return <div className="skillCondition">
       <div className="skillOption"><span>{name} × {r.count}</span><small>{r.auto&&'精魂自动 · '}{bombs?'炸弹直击':'普通魔卫'}</small></div>
       {bombs&&max>1&&<div className="skillFields"><NumberField k={`hits:${id}`} title="每次命中主目标的炸弹数" min={1} max={max} step={0.1}/></div>}
@@ -45,7 +47,7 @@ export function SkillConditions({p,g}:{p:Profile,g:Link}){
   const attack=partsOf(id).some(part=>part.attack)
   const first=partsOf(id)[0]
   const pellets=first&&fragments(g,first.set,effectiveLevel(g,p.skillStats))
-  const outside=combo.enabled&&!steps.length&&!utility(id)
+  const outside=!combat&&combo.enabled&&!steps.length&&!utility(id)
   const field=(k:keyof Conditions,label:string,min:number,max:number,step=1)=>
     <NumberField k={k} title={label} min={min} max={max} step={step}/>
   const stepFlag=(i:number,k:'hold'|'frenzy',label:string)=>
@@ -188,19 +190,29 @@ function PassiveControls({p}:{p:Profile}){
   </div>
 }
 
-export function CombatControls({p}:{p:Profile}){
-  const {c,change}=useContext(Scenario)
-  const groups=p.loadout.groups.filter(g=>g.enabled)
-  const attacks=groups.some(g=>partsOf(g.id).some(part=>part.attack))
+export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choice?:number}){
+  const {c,change,combo}=useContext(Scenario)
+  const {available:groups,has,acts,attacks,melee,ready,minions,offering,pellets,manual,sandFrenzy}=combatSelection(p,c,combo,active,choice)
+  const single=!combo.enabled
+  const banner=has(ids.banner)&&attacks
+  const cry=has(ids.cry)
+  const linked=cry&&(acts(ids.cry)||(single||c.simple)&&c.intimidate)
+  const earth=acts(ids.earth),charged=acts(ids.charged)
+  const auto=combo.enabled&&usesShroud(combo.steps)
+  const passive=(key:PassiveKey)=>p.conditional.some(e=>e.key===key||e.also===key)
+  const field=(k:keyof Conditions,title:string,min=0,max=100,step=1)=>
+    <NumberField k={k} title={title} min={min} max={max} step={step}/>
+  const toggle=(key:keyof Conditions,label:string)=>
+    <Switch label={label} on={!!c[key]} toggle={v=>change({...c,[key]:v})}/>
   return <div className="combatControls">
     <div className="monsterSub"><h4>实战效果</h4>
-      <div className="gainTabs">{[true,false].map(simple=><button key={String(simple)} aria-pressed={c.simple===simple}
-        onClick={()=>change({...c,simple,banner:simple&&c.banner===1?2:c.banner})}>{simple?'简化':'详细'}</button>)}</div>
+      {(cry||has(ids.banner))&&<div className="gainTabs">{[true,false].map(simple=><button key={String(simple)} aria-pressed={c.simple===simple}
+        onClick={()=>change({...c,simple,banner:simple&&c.banner===1?2:c.banner})}>{simple?'简化':'详细'}</button>)}</div>}
     </div>
-    {groups.some(g=>utility(g.id))&&<small>{c.simple?'开启的战旗和威吓在所属武器组全程生效，不占出招时间。':'按战斗条件或连招步骤计算荣耀、放旗和战吼。'}</small>}
-    {groups.some(g=>minionAttack(g.id))&&<div className="skillCondition">
+    {(cry||banner)&&<small>{[banner&&'战旗',cry&&'威吓'].filter(Boolean).join('和')}{c.simple?'开启后全程生效，不占出招时间。':single?'按下方条件计算。':'在连招步骤中设置。'}</small>}
+    {(groups.some(g=>minionAttack(g.id))||!!p.loadout.references?.length)&&<div className="skillCondition">
       <Switch label="合计在场召唤物秒伤" on={c.includeMinions} toggle={includeMinions=>change({...c,includeMinions})}/>
-      <small>开启后把已启用的魔卫、焚焰使计入单技能或连招。选召唤技能看召唤物合计，关闭开关可单看该组。可在「技能」页切换自动数量或手填。</small>
+      <small>开启后把已启用的魔卫、焚焰使、恶魔术士和电火花灵体计入单技能或连招。可在「技能」页设置数量和变体。</small>
     </div>}
     <div className="skillCondition">
       <div className="skillOption">
@@ -216,10 +228,52 @@ export function CombatControls({p}:{p:Profile}){
       {c.rageEnabled&&<small>攻击伤害总增 {round(rageBonus(p,c))}%。按固定值估算，本组怒火上限 {rageCap(p)}。</small>}
     </div>}
     <PassiveControls p={p}/>
-    {['就绪暴击伤害加成%','就绪额外物理%','就绪范围效果%'].some(k=>p.skillStats.has(k))&&
-      <Switch label="开场已就绪" on={c.stance!==0} toggle={v=>change({...c,stance:v?1:0})}/>}
-    {groups.map((g,i)=><SkillConditions key={g.id+i} g={g} p={p}/>)}
-    {!groups.length&&<small>在「技能」启用宝石后，这里会显示对应设置。</small>}
-    {attacks&&<Switch label="首领已被招架" on={c.parry} toggle={parry=>change({...c,parry})}/>}
+    <div className="combatOptions">
+      {attacks&&c.rageEnabled&&c.rage>0&&has(ids.berserk)&&toggle('berserk','盛怒')}
+      {ready&&<Switch label="开场已就绪" on={c.stance!==0} toggle={v=>change({...c,stance:v?1:0})}/>}
+      {attacks&&toggle('parry','首领已被招架')}
+      {!auto&&!passive('ambush')&&(acts(dagger.assault)||acts(dagger.blade))&&toggle('ambush','从潜行发动伏击')}
+      {!auto&&!passive('stealth')&&!single&&acts(dagger.knives)&&toggle('stealth','潜行施放虚空匕首')}
+      {banner&&c.simple&&<Switch label="战旗效果" on={c.banner===2} toggle={on=>change({...c,banner:on?2:0})}/>}
+      {banner&&!c.simple&&single&&<>
+        <label>战旗放置方式<select value={c.banner} onChange={e=>change({...c,banner:+e.target.value})}>
+          <option value="0">不放置</option><option value="1">满荣耀放置</option><option value="2">已在光环内</option>
+        </select></label>
+        {c.banner===1&&field('glory','起始荣耀')}
+      </>}
+      {cry&&(c.simple||single&&!acts(ids.cry))&&toggle('intimidate',c.simple?'威吓效果':'联动威吓')}
+      {linked&&c.simple&&melee&&field('empowered','震波强化占比 %')}
+      {linked&&!c.simple&&single&&<>
+        {toggle('skipCooldown','消耗耐力球跳过冷却')}
+        {(melee||acts(ids.cry))&&field('driver','每秒后续近战次数',0,1000,0.1)}
+      </>}
+      {single&&(acts(ids.sand)||acts(ids.blood))&&<>
+        {toggle('hold','结束后长按')}{toggle('frenzy','每次消耗狂怒球')}
+        {acts(ids.sand)&&toggle('primed','目标可被重度晕眩')}
+      </>}
+      {sandFrenzy&&field('disks','沙暴斩 · 沙盘重叠数',0,3)}
+      {sandFrenzy&&c.disks>0&&field('contact','沙盘接触时间 %')}
+      {single&&charged&&(c.stance!==0||choice>0)&&field('projectiles','充能挥砍 · 主目标投射物')}
+      {earth&&(!single||c.stance!==0)&&field('blades','裂地斩 · 就绪时刀刃数',1,10)}
+      {single&&(earth||charged&&has(ids.earth))&&field('charged','可充能刀刃数',0,10)}
+      {earth&&(!single||c.stance!==0)&&c.blades>1&&field('overlap','裂地斩 · 喷发重叠数',1,100)}
+      {acts(ids.dash)&&field('dashInterval','撕裂冲刺间隔（秒，0 按冷却）',0,300,0.1)}
+      {single&&acts(dagger.knives)&&field('hits:EtherealKnivesPlayer','每次命中主目标的匕首数',1,100,0.1)}
+    </div>
+    {offering&&<SkillConditions g={offering} p={p} combat/>}
+    {minions.map((g,i)=><SkillConditions key={g.id+i} g={g} p={p} combat/>)}
+    {[...pellets].map(([id,n])=><div key={id} className="skillCondition skillOption">
+      <NumberField k={`hits:${id}`} title={skills.get(id)!.name+' · 每发命中主目标的碎片数'} min={1} max={n} initial={n} step={0.1}/>
+      <small>最多 {n} 枚，默认全中</small>
+    </div>)}
+    {manual.map(({id,multiplier,more,area})=><details key={id} className="skillCondition">
+      <summary>{skills.get(id)!.name} · 已手动调整</summary>
+      <div className="skillFields">
+        {multiplier&&field(`hits:${id}`,'命中段数倍率',0.1,100,0.1)}
+        {(more||area)&&<small>以下增益作用于所有输出技能。</small>}
+        {more&&field(`more:${id}`,'额外伤害总增 %',-99,500)}
+        {area&&field(`area:${id}`,'额外效果区域提高 %',-99,500)}
+      </div>
+    </details>)}
   </div>
 }

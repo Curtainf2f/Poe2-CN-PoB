@@ -44,6 +44,9 @@ export type Part={name:string,set:StatSet,effect:Effect,triggered:boolean,attack
 // The snapshot does not change during a session. Each rotation reads a part
 // many times (per hand, target and affix); only its level-dependent values vary.
 const partCache=new Map<string,readonly Part[]>()
+export function isMelee(id:string,set:StatSet){
+  return (skills.get(id)!.types.includes('Melee')||set.flags.includes('attack_is_melee_override'))&&!set.flags.includes('attack_is_not_melee_override')
+}
 export function partsOf(id:string):readonly Part[]{
   const cached=partCache.get(id)
   if(cached)return cached

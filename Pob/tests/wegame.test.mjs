@@ -273,9 +273,36 @@ test('WeGame 未知天赋不覆盖已知加点，缺少第三组时不创建独�
   input.tree.specialisations.set1=[]
   const next={},partial=convert(input,[],next)
   assert.ok(syncRole(synced,partial,next).library.plans[0].route.ids.includes(49122))
+  const accepted=syncRole(synced,partial,next,false,true).library
+  assert.ok(!accepted.plans[0].route.ids.includes(49122))
+  assert.ok(accepted.plans.find(p=>p.previousFor).route.ids.includes(49122))
   input.tree.hashes.pop()
   const complete={},updated=convert(input,[],complete)
   assert.ok(!syncRole(synced,updated,complete).library.plans[0].route.ids.includes(49122))
+})
+
+test('轻盾和权杖的无位置技能按装备匹配，灵体和升华镶嵌独立保留',()=>{
+  const warnings=[],read={}
+  const item=(inventoryId,baseType,name,skill)=>({inventoryId,baseType,typeLine:baseType,frameType:2,ilvl:35,
+    properties:[{type:109,name}],grantedSkills:[{values:[[skill,25]]}]})
+  const gem=(baseType,inventoryId,socketedItems=[])=>({baseType,inventoryId,socketedItems,
+    properties:[{name:'等级',values:[['11',0]]},{name:'保留',values:[['39 [Spirit|精魂]',0]]}]})
+  const result=convert({role:{name:'测试',role_id:'42',level:43,class_name:'Infernalist'},spirit:224,
+    tree:{hashes:[23880,13174]},equipments:[
+      item('Offhand','嵌板轻盾','艾兹麦 [Buckler|轻盾]','招架'),
+      item('Weapon','罪孽权杖','[Sceptre|权杖]','等级 10 魔侍武士召唤生物')],
+    groups:[gem('魔侍武士',null),gem('招架',null),gem('火球','SkillSlots'),
+      gem('恶魔术士','AscendancySkills',[{typeLine:'瘟疫'},{typeLine:'精华吸取'}]),
+      gem('灵体：混沌狂热者','SkillSlots',[{typeLine:'穿透 I'}])]},warnings,read)
+  const plan=decode(encode(result)).plans[0]
+  assert.ok(read.gear&&read.groups)
+  assert.equal(plan.gear.副手,0)
+  assert.deepEqual(result.items[0].skills,['等级 11 招架'])
+  assert.deepEqual(read.weaponLinks,['1/主手/SummonSkeletalWarriors','1/副手/Parry'])
+  assert.equal(plan.skills.groups.length,1)
+  assert.deepEqual(plan.skills.references[0].sockets,['瘟疫','精华吸取'])
+  assert.equal(plan.skills.references[1].reserve,39)
+  assert.doesNotMatch(warnings.join(),/未匹配|未导入|仅入库/)
 })
 
 test('WeGame 缺失或空的第三组不覆盖已有第三棵树，即使原来只点了共享点',()=>{

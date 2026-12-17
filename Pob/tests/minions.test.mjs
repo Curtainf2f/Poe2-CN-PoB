@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {JSDOM} from 'jsdom'
-import {decode,encode,storageKey} from '../src/plans.ts'
+import {decode,encode,storageKey,syncRole} from '../src/plans.ts'
 import {parseItem} from '../src/parser.ts'
 import {allocate,emptyRoute} from '../src/passives.ts'
 import {emptyLoadout,link,skills} from '../src/gems.ts'
@@ -20,6 +20,52 @@ import {convert} from '../wegame.mjs'
 const item=(type,...lines)=>parseItem(['物品类别: '+type,'稀有度: 魔法','测试'+type,'--------',...lines].join('\n'))
 const gem=(id,...supports)=>({...link(skills.get(id)),level:6,supports})
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' != '+b)
+test('国服剧情编号独立于普通树，恶魔术士和单只电火花灵体参与精魂、单技能和连招',()=>{
+  const gem=(baseType,level,inventoryId,socketedItems=[])=>({baseType,inventoryId,socketedItems,
+    properties:[{name:'等级',values:[[String(level),0]]}]})
+  const spectre=gem('灵体：混沌狂热者',11,'SkillSlots',[{typeLine:'狂野碎片 I'},{typeLine:'穿透 I'}])
+  spectre.properties.push({name:'保留',values:[['39 [Spirit|精魂]',0]]})
+  const input={role:{class_name:'Infernalist',name:'测试',level:43,role_id:'123'},equipments:[],spirit:224,
+    tree:{hashes:[23880,13174,14354,17386,34570,46213,49123,49308,52660],skill_overrides:{52660:null}},
+    groups:[gem('火球',6,'SkillSlots'),gem('恶魔术士',11,'AscendancySkills',[gem('瘟疫',5),gem('精华吸取',5)]),spectre]}
+  const warnings=[],read={},incoming=convert(input,warnings,read)
+  assert.equal(read.route,true)
+  assert.doesNotMatch(warnings.join(),/未计入天赋/)
+  assert.match(warnings.join(),/剧毒饮剂/)
+  const lib=decode(encode(incoming)),plan=lib.plans[0]
+  assert.deepEqual(plan.route.ids,[23880,13174])
+  assert.deepEqual(plan.campaign,{beira:1,mist:1,candle:1,garukhan:1,blackjaw:1,bog:1})
+  plan.campaign.venom=1
+  const [magus,zealot]=plan.skills.references
+  assert.deepEqual(magus.levels,[5,5])
+  Object.assign(zealot,{spark:true,count:1})
+  assert.deepEqual(JSON.parse(encode(syncRole(lib,incoming,read).library)),JSON.parse(encode(lib)))
+  assert.equal(incoming.plans[0].skills.references[1].spark,undefined)
+  const p=character(lib),fire=plan.skills.groups[0],c={...defaults,chaos:0,lightning:0}
+  assert.equal(p.storySpirit,60)
+  assert.equal(p.skillStats.get('晕眩阈值%'),25)
+  assert.deepEqual(p.spirit,{used:39,left:185,unknown:0})
+  const full=battle(fire,p,c),[m,z]=full.minions
+  close(m.dps,(20*1.07/1.8+431/60+29.5)*1.15*1.3)
+  close(z.dps,(25+74)/2*1.79*1.15*1.07/1.2)
+  const resisted=battle(fire,p,{...c,chaos:50,lightning:25})
+  close(resisted.minions[0].dps,m.dps/2)
+  close(resisted.minions[1].dps,z.dps*0.75)
+  close(full.total-battle(fire,p,{...c,includeMinions:false}).total,m.dps+z.dps)
+  const combo=simulateCombo(p,c,{enabled:true,steps:[makeStep(plan.skills.groups,fire)]},'cycles')
+  close(combo.minionDamage,full.minionDps*combo.seconds)
+  zealot.count=2
+  assert.equal(character(lib).spirit.used,78)
+  close(battle(fire,character(lib),c).minions[1].dps,z.dps*2)
+  plan.skills.spirit=39
+  assert.equal(battle(fire,character(lib),c).minions[1].dps,0)
+  zealot.count=0
+  assert.equal(character(lib).spirit.used,0)
+  plan.route.ids.pop()
+  assert.equal(battle(fire,character(lib),c).minions[0].dps,0)
+  input.tree.hashes.push(51539)
+  assert.equal(convert(input).plans[0].campaign.venom,1)
+})
 function setup(){
   const wand=item('法杖','物品等级: 20','--------','{ 显式词缀 }','施法速度提高 9%')
   const sceptre=item('权杖','精魂: 100','物品等级: 28','--------','{ 显式词缀 }','所有召唤生物技能等级 +2')

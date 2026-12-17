@@ -31,11 +31,11 @@ export function OutputModes(){
 }
 
 export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet[]}){
-  const {combo,setCombo,c,change,comboSaved}=useContext(Scenario)
+  const {combo,setCombo,c,comboSaved}=useContext(Scenario)
   const {steps}=combo
   const write=(steps:ComboStep[])=>setCombo({enabled:true,steps})
   const available=groups.filter(g=>selectable(g)&&(!c.simple||!utility(g.id)))
-  const has=(id:string)=>steps.some(s=>s.enabled&&s.skill?.id===id)
+  const has=(id:string)=>steps.some(s=>s.enabled&&s.skill?.id===id&&!resolveStep(groups,s).error)
   function pick(value:string){
     return makeStep(groups,effects.find(e=>e===value)??groups[Number(value)])
   }
@@ -55,9 +55,6 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
       {!c.simple&&has(ids.banner)&&<NumberField k="glory" title="初始荣耀" min={0} max={100}/>}
       {has(ids.charged)&&<NumberField k="projectiles" title="主目标投射物" min={0} max={100}/>}
       {has(dagger.knives)&&<NumberField k="hits:EtherealKnivesPlayer" title="每次命中主目标的匕首数" min={1} max={100} step={0.1}/>}
-      {(!has(dagger.shroud)||[ids.sand,ids.blood,ids.charged,ids.earth].some(has))&&
-        <label>起始姿态<select value={c.stance} onChange={e=>change({...c,stance:+e.target.value})}>
-          {['普通','就绪','血','沙'].map((s,i)=><option value={i} key={s}>{s}</option>)}</select></label>}
     </div>
     {visible.map((i,n)=>{
       const s=steps[i],position=n+1
@@ -125,7 +122,7 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
     </select><button onClick={()=>write(preset.steps)}>恢复默认顺序</button></div>
     <small>按顺序执行一遍启用的步骤算一轮，连续次数在轮内完成。每 2 轮使用表示第 1、3、5 轮尝试施放。同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
     <small>限定武器组的技能会自动切组，优先于步骤设置。未限定的技能默认沿用上一步实际使用的武器组，可在「面板」选择起手组。切换耗时默认 0，可按实测填写。</small>
-    <small>顺序按方案保存。{c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。'}</small>
+    <small>顺序按方案保存。{groups.some(g=>g.enabled&&utility(g.id))&&(c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。')}</small>
     {!comboSaved&&<em>本机保存失败，这次修改只在当前页面有效。</em>}
   </div>
 }

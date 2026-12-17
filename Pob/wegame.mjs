@@ -9,6 +9,30 @@ import {emptyRoute,roles,node,prune,readRoute,resolve as resolvePassive} from '.
 import {emptyLoadout,skills,supports,link as makeLink,conflict} from './src/gems.ts'
 import {fileURLToPath} from 'node:url'
 import {resolve} from 'node:path'
+import {rewards} from './src/campaign.ts'
+
+// PassiveSkills.datc64 (CN 1.0), QuestFlagRewardPassive* rows. A parent
+// hash alone confirms a choice quest, but does not identify the chosen buff.
+const questRows=[
+  ['beira',34570],['mist',46213],['candle',17386],['relic',22820,59392,53229],
+  ['garukhan',49308],['venom',52660,51539,1322,23584],['blackjaw',49123],['bog',14354],
+  ['karui',61963,53541,28333],['eye',9654],['tawhoa',30762,27836,24890],
+  ['tasalio',61559,29191,37405],['ngamahu',7855,28411,47471],['justice',64768,37114,57480],
+  ['vial',48343],['crypt',55625],['vorana',44745],['uhtred',7753],['medved',57906]
+]
+function splitQuests(tree,warnings){
+  if(!Array.isArray(tree?.hashes))return {tree}
+  const remaining=new Set(tree.hashes),campaign={}
+  for(const [id,parent,...choices] of questRows){
+    const present=remaining.delete(parent)
+    const selected=choices.filter(hash=>remaining.delete(hash))
+    if(!present&&!selected.length)continue
+    if(!choices.length)campaign[id]=1
+    else if(selected.length===1)campaign[id]=choices.indexOf(selected[0])+1
+    else warnings.push('「'+rewards.find(r=>r.id===id).name+'」未提供唯一选项，请在剧情页核对')
+  }
+  return {tree:{...tree,hashes:[...remaining]},campaign:Object.keys(campaign).length?campaign:undefined}
+}
 
 // The live API lists shared hashes separately from each set's specialisations.
 // Combine before checking connectivity. A free mastery belongs to its set.
@@ -81,13 +105,14 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   const slots={Weapon:'主手',Offhand:'副手',Helm:'头盔',BodyArmour:'胸甲',Gloves:'手套',
     Boots:'鞋子',Amulet:'项链',Ring:'左戒',Ring2:'右戒',Belt:'腰带'}
   const clean=s=>s.replace(/\[(?:[^\]|]+\|)?([^\]]+)\]/g,'$1')
+  const value=(gem,key)=>parseInt(gem.properties?.find(p=>p.name===key)?.values?.[0]?.[0],10)
   const samples=['batch','gloves'].flatMap(file=>parseItems(readFileSync(new URL('./src/'+file+'.txt',import.meta.url),'utf8')))
   const normalize=s=>s.replace(/\([\d.]+-[\d.]+\)/g,'').replace(/\s/g,'')
   const signature=lines=>JSON.stringify(lines.map(normalize).sort())
   const gear={},weapon2={},weapon3={},items=[]
   for(const e of equipments){
     const props=e.properties??[]
-    const category=e.inventoryId==='Flask'&&e.baseType.endsWith('咒符')?'咒符':e.inventoryId==='Flask'?e.baseType.match(/(生命|魔力)药剂$/)?.[0]:clean(props.find(p=>p.type===109)?.name??'').replace(/^艾兹麦\s+单手剑$/,'单手剑')
+    const category=e.inventoryId==='Flask'&&e.baseType.endsWith('咒符')?'咒符':e.inventoryId==='Flask'?e.baseType.match(/(生命|魔力)药剂$/)?.[0]:clean(props.find(p=>p.type===109)?.name??'').replace(/^艾兹麦\s+/,'')
     const second={Weapon2:'主手',Offhand2:'副手'}[e.inventoryId]
     const third={Weapon3:'主手',Offhand3:'副手'}[e.inventoryId]
     const target=third?weapon3:second?weapon2:gear
@@ -99,6 +124,12 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
       const key=clean(p.name)
       if(p.displayMode===3) lines.push(key.replace(/\{(\d+)\}/g,(_,i)=>p.values[i][0]))
       else lines.push(key+': '+p.values.map(v=>v[0]).join(', ')+(key==='物理伤害'&&p.values[0]?.[1]===1?' (augmented)':''))
+    }
+    for(const grant of e.grantedSkills??[])for(const [text] of grant.values??[]){
+      const skill=clean(text).replace(/魔侍武士召唤生物$/,'魔侍武士')
+      const matching=groups?.filter(g=>g.inventoryId==null&&g.x==null&&g.baseType===skill)
+      const level=matching?.length===1&&value(matching[0],'等级')
+      lines.push('获得技能: '+(level>0&&level<=40?'等级 '+level+' ':'')+skill)
     }
     for(const r of e.requirements??[]) lines.push('需求: '+clean(r.name)+' '+r.values[0][0])
     lines.push('物品等级: '+e.ilvl,'--------')
@@ -130,18 +161,28 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   const sheet={...emptyLoadout(),level:Number(role.level),spirit:Number(spirit??0)}
   if(!read.spirit) warnings.push('精魂总量待填写')
   if(!groups) warnings.push('未读取技能组')
-  const value=(gem,key)=>parseInt(gem.properties?.find(p=>p.name===key)?.values?.[0]?.[0],10)
   function match(map,gem){
     const matches=[...map.values()].filter(s=>s.name===clean(gem.baseType||gem.typeLine)||s.en===gem.baseType)
     return matches.length===1?matches[0]:null
   }
-  const trees=readTrees(role,tree,warnings,read)
+  const split=splitQuests(tree,warnings)
+  const trees=readTrees(role,split.tree,warnings,read)
   if(!read.weapon2)Object.assign(weapon2,weaponPair(gear))
   const third=weaponSets(trees).includes(3)
   if(third&&!read.weapon3)Object.assign(weapon3,weaponPair(gear))
-  const plan={name,gear,weapon2,...(third||read.weapon3?{weapon3}:{}),...trees,skills:sheet,wegame}
+  const plan={name,gear,weapon2,...(third||read.weapon3?{weapon3}:{}),...trees,skills:sheet,wegame,campaign:split.campaign}
   const rows=weaponSkills(plan,items,n=>gearFor(plan,n))
   const ordinary=[],readLinks=[]
+  function record(gem,source){
+    const name=clean(gem.baseType||gem.typeLine)
+    const sockets=(gem.socketedItems??[]).map(s=>clean(s.typeLine||s.baseType))
+    const levels=(gem.socketedItems??[]).map(s=>value(s,'等级')||0)
+    const reserve=parseInt(gem.properties?.find(p=>p.name==='保留')?.values?.[0]?.[0],10)
+    ;(sheet.references??=[]).push({source,name,level:value(gem,'等级')||0,sockets,levels,
+      ...(Number.isInteger(reserve)?{reserve}:{})})
+    if(source==='技能槽')warnings.push(name+' 请在技能页核对变体和数量')
+    else if(name!=='恶魔术士')warnings.push(name+' 已记录，未参与计算')
+  }
   function connect(gem,group,skill,limit){
     const before=warnings.length
     for(const socket of gem.socketedItems??[]){
@@ -153,8 +194,9 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   }
   for(const gem of [...groups??[]].sort((a,b)=>(a.x??0)-(b.x??0))){
     const name=clean(gem.baseType||gem.typeLine||'')
-    if(gem.inventoryId==='DefaultAttackSkills'){
-      const matches=rows.filter(row=>row.mode===gem.x+1&&row.skill.name===name)
+    const implicit=gem.inventoryId==null&&gem.x==null&&rows.some(row=>row.skill.name===name)
+    if(gem.inventoryId==='DefaultAttackSkills'||implicit){
+      const matches=rows.filter(row=>(implicit?(row.mode===1||read['weapon'+row.mode]):row.mode===gem.x+1)&&row.skill.name===name)
       const row=matches[0]
       if(matches.length!==1||readLinks.includes(row.key)){
         warnings.push('未匹配武器技能 '+name+'（位置 '+gem.x+'）')
@@ -168,8 +210,12 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
         if(group.supports.length)(sheet.weaponLinks??=[]).push(group)
       }
     }else if(gem.inventoryId==='AscendancySkills'){
-      const granted=trees.route?.ids.some(id=>tree?.skill_overrides?.[id]?.stats?.some(s=>s.includes('{'+name+'}')))
-      if(!granted||gem.socketedItems?.length)warnings.push('未导入升华技能或辅助 '+name)
+      const granted=trees.route?.ids.some(id=>tree?.skill_overrides?.[id]?.stats?.some(s=>s.includes('{'+name+'}'))||
+        resolvePassive(trees.route,id).stats.some(s=>s.replace(/^获得技能[:：]\s*/,'')===name))
+      if(!granted)warnings.push('未导入升华技能或辅助 '+name)
+      else if(gem.socketedItems?.length)record(gem,'升华')
+    }else if(/^灵体[：:].+/.test(name)){
+      record(gem,'技能槽')
     }else ordinary.push(gem)
   }
   if(readLinks.length)read.weaponLinks=readLinks

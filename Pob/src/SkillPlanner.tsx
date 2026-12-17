@@ -10,7 +10,7 @@ import {SkillConditions} from './SkillConditions'
 import {areaChange,areaText,outputGain,percent} from './output'
 import {useRating} from './GlobalRating'
 import {canReserve,conflict,detach,countLimit,isMulti,link,skillRequirements,skills,socketed,supports,
-  type Skill,type Support,type Link,type Loadout} from './gems'
+  isMagus,isZealot,type SkillReference,type Skill,type Support,type Link,type Loadout} from './gems'
 import {character,displayMovement,round} from './character'
 import {HitCard} from './SkillData'
 import {unmodelled} from './totals'
@@ -328,6 +328,9 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
     scenario.select(next,g===scenario.group?scenario.choice:0,updated)
     update({...plan,groups:updated})
   }
+  function editReference(index:number,patch:Partial<SkillReference>){
+    update({...plan,references:plan.references?.map((row,i)=>i===index?{...row,...patch}:row)})
+  }
   function remove(){
     if(!confirm('移除「'+skills.get(g.id)!.name+'」和其辅助宝石？'))return
     const updated=groups.filter((_,i)=>i!==index)
@@ -350,6 +353,31 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
       </small>
     </section>
     <SupportMeter profile={profile}/>
+    {!!plan.references?.length&&<section>
+      <strong>WeGame 召唤物</strong>
+      {plan.references.map((row,i)=><div key={i}>
+        <div className="line"><b>第 {groups.length+i+1} 组 · {row.name} Lv.{row.level}</b>
+          {isMagus(row)?<label><input type="checkbox" checked={row.count!==0}
+            onChange={e=>editReference(i,{count:e.target.checked?1:0})}/>启用 · 升华赠予，保留 0 精魂</label>:
+            row.source==='技能槽'&&<>
+              <NumberBox label="在场数量" value={row.count??1} max={99} change={count=>editReference(i,{count})}/>
+              <NumberBox label="每只实际保留" value={row.reserve} max={99999} change={reserve=>editReference(i,{reserve})}/>
+              {row.reserve!==undefined&&<span>合计 {(row.count??1)*row.reserve} 精魂</span>}
+            </>}
+        </div>
+        <div className="line">{row.sockets.map((name,j)=>isMagus(row)?
+          <NumberBox key={j} label={name+'等级'} min={1} max={40} value={row.levels?.[j]||undefined}
+            change={n=>editReference(i,{levels:row.sockets.map((_,k)=>j===k?n:row.levels?.[k]??0)})}/>:
+          <span key={j}>{name}</span>)}
+          {isZealot(row)&&<>
+            <label><input type="checkbox" checked={!!row.spark} onChange={e=>editReference(i,{spark:e.target.checked})}/>混沌试炼 · 电火花型</label>
+            {row.spark&&<NumberBox label="每次施法单体命中" value={row.hits??1} min={1} max={20} change={hits=>editReference(i,{hits})}/>}
+          </>}
+        </div>
+        {isMagus(row)?<small>按瘟疫、精华吸取轮流施放估算。缺少法术等级时请补填。</small>:
+          <small>{row.spark?'额外投射物不自动折算为同一目标的命中数。':'未确认支持的灵体变体，仅记录保留。'}</small>}
+      </div>)}
+    </section>}
     {panel?<Panel library={library} profile={profile}/>:<div className="skillGrid">
       <section className="groupList">
         {(!!weapons.length||profile.sets.length===3)&&<>

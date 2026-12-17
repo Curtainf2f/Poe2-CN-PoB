@@ -184,7 +184,7 @@ function weaponMaster(){
     ]}
 }
 
-test('WeGame 按组拼接专属天赋，缺装备沿用第一组，基础攻击 1+1+3 与普通技能合计十绿',()=>{
+test('WeGame 按组拼接专属天赋，缺装备沿用第一组，基础攻击分组计入 1、1、3 颗绿辅助',()=>{
   const input=weaponMaster(),read={},warnings=[]
   const lib=convert(input,warnings,read),p=lib.plans[0]
   assert.deepEqual(warnings,[])
@@ -196,7 +196,7 @@ test('WeGame 按组拼接专属天赋，缺装备沿用第一组，基础攻击 
   assert.equal(lib.items.length,1)
   for(const mode of [1,2,3]){
     assert.deepEqual(gearFor(p,mode),{主手:0})
-    assert.deepEqual(character(lib,0,mode).colors,{red:5,green:10,blue:4})
+    assert.deepEqual(character(lib,0,mode).colors,{red:5,green:mode===3?8:6,blue:4})
   }
   assert.deepEqual(p.skills.groups.map(g=>skills.get(g.id).name),['燃烧射击','黏油榴弹','快速射击','废料回收','凋零姿态','永冻弩箭','电能弹药'])
   assert.deepEqual(socketed(p.skills.groups[5]).map(s=>s.name),['范围扩大 II','快速攻击 I'])
@@ -259,7 +259,7 @@ test('WeGame 威吓的两颗辅助可完整导入、更新旧方案并保存重�
   assert.equal(sheet.groups[7].id,'IntimidatePlayer')
   assert.equal(sheet.groups[7].level,9)
   assert.deepEqual(socketed(sheet.groups[7]).map(s=>s.name),['野性残暴 I','狂怒 I'])
-  assert.deepEqual(character(updated).colors,{red:7,green:10,blue:4})
+  assert.deepEqual(character(updated).colors,{red:7,green:6,blue:4})
   assert.equal(encode(syncRole(updated,fresh,read).library),encode(updated))
 })
 

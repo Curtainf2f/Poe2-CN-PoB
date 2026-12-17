@@ -165,7 +165,7 @@ function SupportMeter({profile}:{profile:Profile}){
   const active=route.ids.includes(32976)&&(!route.weapons[32976]||route.weapons[32976]===profile.loadout.mode)
   const entries=[['红','red','生命上限'],['绿','green','移动速度'],['蓝','blue','魔力上限']] as const
   return <section className="supportMeter" aria-label="辅助宝石统计" aria-live="polite">
-    <div><b>宝石爱好者</b><small>{active?'已点亮':'当前组未点亮'} · 各组镶嵌合计</small></div>
+    <div><b>宝石爱好者</b><small>{active?'已点亮':'当前组未点亮'} · 当前武器组镶嵌合计</small></div>
     {entries.map(([label,key,stat],i)=>{
       const count=colors[key]
       return <div key={key} className={'meterColor c'+(i+1)}>

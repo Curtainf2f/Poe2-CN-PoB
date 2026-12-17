@@ -32,9 +32,28 @@ function sample(){
   return {plan,items,library,rows,c,group}
 }
 
+function addSixGreen(plan){
+  plan.skills.groups.push(...['OilGrenadePlayer','RapidShotAmmoPlayer'].map(id=>({...link(skills.get(id)),supports:[green[0],'SupportHeightenedAccuracyPlayer','SupportAddedLightningDamagePlayer']})))
+}
+
+test('跨组三把战弩合计十绿不触发宝石爱好者，25% 鞋和 4% 胸甲显示 +20%',()=>{
+  const {library,plan,items,c}=sample()
+  plan.skills=setWeaponLinks(plan.skills,c,green)
+  plan.gear.胸甲=items.push(parseItem('物品类别: 护甲\n稀有度: 普通\n披风锁甲\n--------\n护甲: 167\n闪避值: 148'))-1
+  plan.gear.鞋子=items.push(parseItem('物品类别: 鞋子\n稀有度: 普通\n钢缘便鞋\n--------\n{ 显式词缀 }\n移动速度提高 25%'))-1
+  const p=character(library)
+  for(const mode of p.sets){
+    assert.equal(p.alternate(mode).colors.green,4)
+    assert.equal(row(p.alternate(mode),'移动速度修正'),20)
+  }
+})
+
 test('47 级三组战弩各有 3 孔，9 → 10 → 9 只在点出宝石爱好者的树上改变移速',()=>{
   const {plan,library,rows,c,group}=sample()
+  addSixGreen(plan)
+  plan.skills.mode=3
   const before=character(library)
+  assert.equal(before.alternate(1).colors.green,10)
   assert.deepEqual(before.colors,{red:0,green:9,blue:0})
   assert.deepEqual(rows().map(w=>[w.mode,w.skill.name,w.level,w.limit,w.supports.length]),
     [[1,'战弩射击',12,3,3],[2,'战弩射击',12,3,3],[3,'战弩射击',12,3,2]])
@@ -60,13 +79,13 @@ test('47 级三组战弩各有 3 孔，9 → 10 → 9 只在点出宝石爱好�
 test('武器换类、装备需求、退升华和降级都不会让已失效的辅助凑数，恢复时保留连接',()=>{
   const {plan,library,items,rows,c}=sample()
   plan.skills=setWeaponLinks(plan.skills,c,green)
-  const check=()=>character(library).colors.green
+  const check=()=>character(library,0,weaponSets(plan).includes(3)?3:1).colors.green
   items[2]=item('战弩','需求: 等级 80')
-  assert.equal(check(),7)
+  assert.equal(check(),1)
   assert.equal(rows()[2].enabled,false)
   items[2]=item('单手剑')
   assert.equal(rows()[2].skill.name,'剑挥砍')
-  assert.equal(check(),7)
+  assert.equal(check(),1)
   items[2]=item('法杖','获得技能: 等级 12 火焰弹')
   assert.equal(rows()[2].skill.name,'火焰弹')
   assert.equal(rows()[2].limit,3)
@@ -74,7 +93,7 @@ test('武器换类、装备需求、退升华和降级都不会让已失效的�
   for(const [level,limit] of [[35,2],[36,3],[64,4],[90,5]]){
     plan.skills.level=level
     assert.equal(rows()[2].limit,limit)
-    assert.equal(check(),level===35?7:10)
+    assert.equal(check(),level===35?3:4)
   }
   plan.skills.mode=3
   plan.skills.groups[0].weaponSet=3
@@ -84,11 +103,11 @@ test('武器换类、装备需求、退升华和降级都不会让已失效的�
   assert.equal(plan.skills.mode,1)
   assert.equal(plan.skills.groups[0].weaponSet,undefined)
   assert.equal(switchWeaponSet(library,3),library)
-  assert.equal(check(),7)
+  assert.equal(check(),4)
   const parked=decode(encode(library)).plans[0]
   assert.equal(parked.skills.weaponLinks.length,3)
   Object.assign(plan,editTree(parked,1,allocate(parked.route,50042)))
-  assert.equal(check(),10)
+  assert.equal(check(),4)
 })
 
 test('原存档未配置第三组时默认沿用第一组，独立武器、专精、技能绑定和辅助通过第 9 版读写与删库',()=>{
@@ -110,11 +129,11 @@ test('原存档未配置第三组时默认沿用第一组，独立武器、专�
   assert.equal(withGear(plan,{}).gear.主手,0)
   const remapped=removeItems(restored,new Set([0]))
   assert.equal(remapped.plans[0].weapon3.主手,1)
-  assert.equal(character(remapped).colors.green,6)
+  assert.equal(character(remapped).colors.green,3)
   const report=describeBuild(selectPlan({mode:3},restored,{file:'测试',modified:''},''))
   assert.equal(report.weaponSets[2].主手,3)
   assert.equal(report.weaponSkills[2].counted,2)
-  assert.equal(report.supportCounts.green,9)
+  assert.equal(report.supportCounts.green,3)
   for(const patch of [{mode:4},{id:'Melee1HSword'},{id:'invalid'},{supports:[green[0],green[0]]}]){
     const entry=plan.skills.weaponLinks[0]
     assert.throws(()=>readLoadout({...plan.skills,weaponLinks:[{...entry,...patch}]},true))
@@ -135,9 +154,10 @@ test('各色插槽同时驱动对应的抗性上限，普通技能跨组只计�
   assert.equal(infusion.totals.get('冰霜抗性上限%'),3)
   group.enabled=false
   group.weaponSet=3
-  assert.equal(character(library).colors.green,9)
+  assert.equal(character(library).colors.green,3)
+  assert.equal(character(library).alternate(3).colors.green,3)
   group.supports=[]
-  assert.equal(character(library).colors.green,8)
+  assert.equal(character(library,0,3).colors.green,2)
 })
 
 test('连招每步使用独立武器，限定 Ⅲ 组的技能从 Ⅱ 组起手也用 Ⅲ 组面板',()=>{
@@ -159,6 +179,7 @@ test('连招每步使用独立武器，限定 Ⅲ 组的技能从 Ⅱ 组起手�
 
 test('离线成品从武器组 Ⅲ 的基础攻击补齐十绿，辅助筛选、满孔、移除和面板一致',async t=>{
   const {library,plan}=sample()
+  addSixGreen(plan)
   plan.weapon3={} // Explicitly unequip to exercise the manual copy action.
   const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://test.local/',runScripts:'outside-only'})
   t.after(()=>w.close())

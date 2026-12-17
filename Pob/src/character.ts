@@ -68,18 +68,13 @@ type Character=ReturnType<typeof computeCharacter>&{sets:readonly WeaponSet[],al
 export function character(library:Library,index=library.active,mode=library.plans[index].skills?.mode??1):Character{
   const plan=library.plans[index],sets=weaponSets(plan)
   const profiles=new Map<WeaponSet,Character>()
-  const raw=new Map<WeaponSet,ReturnType<typeof computeCharacter>>()
-  function worn(n:WeaponSet){
-    if(!raw.has(n))raw.set(n,computeCharacter(library,index,n))
-    return raw.get(n)!
-  }
-  const linked=plan.skills?.weaponLinks
-  const rows=linked?.length?weaponSkills(plan,library.items,n=>linked.some(w=>w.mode===n)?worn(n).activeGear:{}):[]
-  const colors=rows.some(w=>w.enabled&&w.supports.length)?supportCounts(plan.skills!,rows):undefined
   function profile(n:WeaponSet):Character{
     if(!sets.includes(n))throw Error('武器组 Ⅲ 需要武器大师点出多面大师')
     if(!profiles.has(n)){
-      const base=worn(n)
+      const base=computeCharacter(library,index,n)
+      const rows=plan.skills?.weaponLinks?.some(w=>w.mode===n)
+        ?weaponSkills(plan,library.items,m=>m===n?base.activeGear:{}) : []
+      const colors=rows.length?supportCounts(base.loadout,rows):undefined
       const values=colors?calculate(library,index,n,base.activeGear,colors):base
       profiles.set(n,{...base,...values,sets,alternate:(target=n===1?2:1)=>profile(target)})
     }
@@ -150,9 +145,10 @@ export function deflectionBase(rows:Row[],stats:Map<string,number>){
   return (from('闪避值','闪避获得偏转%')+from('护甲','护甲获得偏转%'))/100
 }
 
-function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors=supportCounts(library.plans[index].skills??emptyLoadout(),[])){
+function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?:ReturnType<typeof supportCounts>){
   const plan=library.plans[index],skills=plan.skills??emptyLoadout(),route=treeFor(plan,mode)
   const loadout=skills.mode===mode?skills:{...skills,mode}
+  colors??=supportCounts(loadout,[])
   const {role,asc}=profession(route)
   const hands=weapons(library.items,worn)
   const {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors)

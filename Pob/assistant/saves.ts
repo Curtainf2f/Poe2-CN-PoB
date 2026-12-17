@@ -108,7 +108,7 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
     independentTrees:!!plan.route2,
     weaponSkills:weaponSkills(plan,library.items,n=>p.alternate(n).activeGear).map(w=>({
       key:w.key,mode:w.mode,slot:w.slot,name:w.skill.name,level:w.level,sockets:w.limit,enabled:w.enabled,
-      supports:socketed(w).map(s=>s.name),counted:w.enabled?Math.min(w.limit,w.supports.length):0})),
+      supports:socketed(w).map(s=>s.name),counted:w.enabled&&w.mode===p.loadout.mode?Math.min(w.limit,w.supports.length):0})),
     weaponSets:p.sets.map(mode=>{
       const gear=gearFor(plan,mode)
       return {mode,legacyShared:mode!==3&&!plan.weapon2,...Object.fromEntries(weaponSlots.map(slot=>[slot,gear[slot]==null?null:gear[slot]+1]))}

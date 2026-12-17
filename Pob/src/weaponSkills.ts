@@ -62,9 +62,15 @@ export function setWeaponLinks(loadout:Loadout,row:WeaponSkill,supports:string[]
 
 export function supportCounts(loadout:Loadout,rows:WeaponSkill[]):SupportCounts{
   const counts=[0,0,0,0]
-  // The passive checks sockets, not casts. Count each group once even if
-  // usable in several sets, and each copy of a support separately.
-  for(const group of loadout.groups)for(const s of socketed(group))counts[s.color]++
-  for(const row of rows)if(row.enabled)for(const s of socketed(row).slice(0,row.limit))counts[s.color]++
+  // Disabling a rotation step leaves its sockets in place. Switching sets
+  // excludes both skills bound to another set and that set's native skills.
+  for(const group of loadout.groups){
+    if(group.weaponSet&&group.weaponSet!==loadout.mode)continue
+    for(const s of socketed(group))counts[s.color]++
+  }
+  for(const row of rows){
+    if(!row.enabled||row.mode!==loadout.mode)continue
+    for(const s of socketed(row).slice(0,row.limit))counts[s.color]++
+  }
   return {red:counts[1],green:counts[2],blue:counts[3]}
 }

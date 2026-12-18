@@ -95,7 +95,7 @@ function Finder({current,native,addSkill,connect,pick,toggle}:{current?:Link,nat
 }
 function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,connect:()=>void}){
   const scenario=useContext(Scenario)
-  const profile=skillProfile(g,origin,scenario.c)
+  const profile=skillProfile(g,origin)
   const active=g===scenario.group&&!scenario.combo.enabled
   const [preview,view]=useState(0)
   const choice=active?scenario.choice:preview
@@ -328,7 +328,8 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
 
 export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
   const scenario=useContext(Scenario)
-  const profile=withPassives(character(library),scenario.c),plan=profile.loadout,groups=plan.groups
+  // Skill previews use the unconditioned character. BattlePanel applies its own scenario.
+  const profile=character(library),plan=profile.loadout,groups=plan.groups
   const weapons=panel?[]:weaponSkills(library.plans[library.active],library.items,n=>profile.alternate(n).activeGear)
   const [index,select]=useState(groups[initialGroup]?initialGroup:0),[pick,toggle]=useState(!groups.length&&!weapons.length)
   const [selected,chooseWeapon]=useState<string|undefined>(groups.length?undefined:weapons[0]?.key)
@@ -397,7 +398,7 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
           <small>{row.spark?'额外投射物不自动折算为同一目标的命中数。':'未确认支持的灵体变体，仅记录保留。'}</small>}
       </div>)}
     </section>}
-    {panel?<Panel library={library} profile={profile}/>:<div className="skillGrid">
+    {panel?<Panel library={library} profile={withPassives(profile,scenario.c)}/>:<div className="skillGrid">
       <section className="groupList">
         <nav><h2>技能组 · {groups.length}</h2><button onClick={()=>toggle(true)}>＋ 添加</button></nav>
         {(!!weapons.length||profile.sets.length===3)&&<details className="weaponFold" open={!!native}>
@@ -418,7 +419,7 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
         {groups.map((entry,i)=>{
           const s=skills.get(entry.id)!
           const choice=entry===scenario.group?scenario.choice:0
-          const cast=skillProfile(entry,profile,scenario.c)
+          const cast=skillProfile(entry,profile)
           const r=cast.reservations.get(entry)!
           const hit=previewHit(entry,cast,choice)
           const level=hit?.level??effectiveLevel(entry,cast.skillStats)

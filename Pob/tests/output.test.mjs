@@ -10,7 +10,9 @@ import {simulateCombo} from '../src/combo.ts'
 import {defaultCombo,makeStep} from '../src/comboSteps.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
 import {parseItem} from '../src/parser.ts'
-import {link,skills} from '../src/gems.ts'
+import {emptyLoadout,link,skills} from '../src/gems.ts'
+import {allocate,emptyRoute} from '../src/passives.ts'
+import {previewHit} from '../src/damage.ts'
 import {baseline,assessSwap} from '../src/assessment.ts'
 import {equipmentGains} from '../src/monsterGains.ts'
 import {planTree,previewStep} from '../src/treePlanning.ts'
@@ -148,6 +150,29 @@ test('助手可指定范围权重和连招，拒绝无效手填，停用后额�
   near(battle(spell,extra,c).base.attempts,2*battle(spell,extra).base.attempts)
   spell.enabled=false
   near(battle(sand,extra,c).area,1)
+})
+
+test('技能列表和详情只取常驻属性，移动、用药和怒火仍计入实战',async t=>{
+  const bow=parseItem(['物品类别: 战弩','稀有度: 稀有','样本','穿刺战弩','--------','物理伤害: 29-104',
+    '火焰伤害: 30-50','暴击率: 8.50%','每秒攻击次数: 1.55','装填时间: 0.85'].join('\n'))
+  const g={...link(skills.get('IncendiaryShotAmmoPlayer')),level:16}
+  const route=[17077,38895,32932].reduce((r,id)=>allocate(r,id),emptyRoute())
+  const plan={name:'面板',gear:{主手:0},route,
+    skills:{...emptyLoadout(),level:68,groups:[g]}}
+  const conditions={...defaults,playerMoving:true,flask8s:true,rageEnabled:true,rage:30}
+  const library={items:[bow],active:0,plans:[plan],conditions}
+  const p=character(library),average=previewHit(g,p).average.toFixed(2)
+  const sim=battle(g,p,conditions)
+  assert.ok(sim.total>battle(g,p,defaults).total)
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://local.test/#skills',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  w.localStorage.setItem(storageKey,encode(library))
+  const find=s=>w.document.querySelector(s)
+  w.eval(find('script').textContent)
+  for(let i=0;i<100&&!find('.battleMetrics');i++)await new Promise(resolve=>setTimeout(resolve,25))
+  assert.equal(find('.skillSummary')?.textContent,'平均击中 '+average)
+  assert.ok(find('.hitCard .breakdown')?.textContent.includes('每次击中平均伤害'+average))
+  assert.equal(find('.battleMetrics strong')?.textContent,sim.total.toFixed(2))
 })
 
 test('详细弩连招只显示碎片命中和已有的手动调整',async t=>{

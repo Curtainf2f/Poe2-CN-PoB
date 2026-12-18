@@ -1,11 +1,11 @@
-import {Fragment,useContext,type ReactNode} from 'react'
+import {Fragment,type ReactNode} from 'react'
 import {reservation,skills,socketed,type Link} from './gems'
 import {type character,round} from './character'
 import {at,mechanics,minionAttack,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
 import {previewHit} from './damage'
 import {unmodelled} from './totals'
 import {skillProfile} from './battleRules'
-import {BattlePanel,Scenario} from './BattlePanel'
+import {BattlePanel} from './BattlePanel'
 import {effects,supportValues} from './reference'
 
 type Profile=ReturnType<typeof character>
@@ -122,8 +122,7 @@ function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof p
 }
 
 export function HitCard({g,profile:origin,choice,choose}:{g:Link,profile:Profile,choice:number,choose:(n:number)=>void}){
-  const scenario=useContext(Scenario)
-  const profile=skillProfile(g,origin,scenario.c)
+  const profile=skillProfile(g,origin)
   const s=skills.get(g.id)!,parts=partsOf(g.id)
   const part=parts[choice]
   const level=effectiveLevel(g,profile.skillStats)
@@ -211,7 +210,7 @@ export function HitCard({g,profile:origin,choice,choose}:{g:Link,profile:Profile
       </div>}
       <Parameters g={g} index={choice} level={level}/>
       {!!hit.ignored.length&&<small className="pending">未完整计入的辅助　{hit.ignored.join('、')}</small>}
-      <small>只估算当前形态的直接击中。{showDps?'每秒伤害未扣除敌人防御、命中损失及冷却时间。':''}</small>
+      <small>技能面板只按常驻属性估算直接击中。移动、用药、怒火等条件仅计入实战模拟。{showDps?'每秒伤害未扣除敌人防御、命中损失及冷却时间。':''}</small>
       <details><summary>查看计算过程</summary>
         <small>晕眩积蓄提高 {round(hit.stunInc)}%，技能和辅助倍率 ×{round(hit.stunMore)}。物理伤害与近战伤害各乘 1.5。{hit.hands.filter(h=>h.localStun).map(h=>h.name+'局部提高 '+h.localStun+'%。')}</small>
         {!summon&&profile.equipment.details.filter(x=>x.raw.includes('稀有度')).map((x,i)=><small key={i}>{x.slot} · {x.raw}</small>)}

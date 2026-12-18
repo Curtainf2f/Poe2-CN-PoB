@@ -22,7 +22,7 @@ export function splitTrees(plan:Trees){
 }
 
 export function weaponMastery(id:number){return node(id).parent===50042}
-function sharedAsc(id:number){return node(id).branch&&!weaponMastery(id)}
+export function sharedAsc(id:number){return node(id).branch&&!weaponMastery(id)}
 function ascendancy(r:Route){
   return r.ids.filter(sharedAsc).sort((a,b)=>a-b).map(id=>[id,r.choices[id],r.jewels[id]])
 }

@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {NodeScore} from './NodeScore'
 import {active,attributes,kinds,node,nodeText,resolve,type Mode,type Passive,type Route} from './passives'
 
 type View={x:number,y:number,zoom:number}
@@ -300,7 +301,8 @@ export function TreeMap(scene:Scene){
       bottom:tip.y>frame.h/2?frame.h-tip.y+18:undefined}}>
       <strong>{selected.name}</strong><small>{kinds[selected.kind]} · {scene.preview?.removing?
         (scene.trail.includes(tip.id)?'第 '+(scene.trail.indexOf(tip.id)+1)+' 步退回':route.ids.includes(tip.id)?'已点亮':'未分配'):
-        distance.has(tip.id)?'新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
+        route.ids.includes(tip.id)?'已点亮':distance.has(tip.id)?'新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
+      {selected.kind!=='start'&&<NodeScore id={tip.id}/>}
       {nodeText(selected,choiceFor(scene,selected)).map((l,i)=><div key={i}>{l}</div>)}
     </div>}
   </section>

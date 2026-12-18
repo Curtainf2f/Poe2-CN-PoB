@@ -105,7 +105,8 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
       {!combo.enabled&&id===dagger.assault&&<small>从零幽影开始，按完整攻击循环折算，末击触发所有存活幽影冲刺。双持时每次冲刺两手各击中一次。{c.ambush&&'当前每次都按伏击末击计算，交替潜行请用连招。'}</small>}
       {!combo.enabled&&id===dagger.blade&&<small>{c.ambush?'伏击时两手各击中一次，双持伤害总降 35%。':'普通打击双持时攻击速度总增 30%。'}</small>}
       {custom&&<>
-        {id===rapid&&<small>连招中每发积攒 1 层热度，燃烧射击每次可消耗 5 层。</small>}
+        {id===rapid&&<small>连招中每发积攒 1 层热度，燃烧射击、高爆榴弹和集束榴弹每次可消耗 5 层。</small>}
+        {!!first?.set.stats.consume_X_heat_on_skill_use&&<small>连招按实际消耗热度的次数计算强化和「危险距离」额外火焰伤害。单技能按未消耗热度计算。</small>}
         {pellets?<>
           <NumberField k={`hits:${id}`} title="每发命中主目标的碎片数" min={1} max={pellets} initial={pellets} step={0.1}/>
           <small>默认按近身 {pellets} 枚全中。碎片融合为一次击中，散射落空时请调低。距离只影响命中率。</small>

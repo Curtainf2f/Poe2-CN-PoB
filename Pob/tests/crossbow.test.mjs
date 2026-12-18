@@ -9,6 +9,8 @@ import {defaults,mod,withPassives} from '../src/battleRules.ts'
 import {skillRotation} from '../src/skillRotation.ts'
 import {defaultCombo,makeStep} from '../src/comboSteps.ts'
 import {simulateCombo} from '../src/combo.ts'
+import {nodeScorer} from '../src/treePlanning.ts'
+import {preferences} from '../src/rating.ts'
 import {ignites} from '../src/ignite.ts'
 import {incendiary,rapid,oil} from '../src/crossbow.ts'
 
@@ -25,7 +27,7 @@ function setup({mods=[],nodes=[],reload=true,crit=0,lightning=false}={}){
   const fire=(c={},g=shot)=>battle(g,p,{...settings,...c})
   const combo=(steps,c={},timing='rounds')=>simulateCombo(p,{...settings,...c},
     {enabled:true,steps:steps.map(([g,repeat=1])=>({...makeStep(groups,g),repeat}))},timing)
-  return {p,shot,grenade,fast,fire,combo,groups}
+  return {p,shot,grenade,fast,fire,combo,groups,library:{active:0,items:[main],plans:[plan]}}
 }
 
 test('燃烧射击按融合后的一次击中计算护甲、易燃、点燃强度和时长，保留单碎片面板',()=>{
@@ -235,4 +237,56 @@ test('地炼连招只计一次油面附加，曝露不与常驻来源叠加，�
   assert.equal(play({}).ignite,0)
   assert.equal(play({}).oilDps,0)
   assert.equal(play({}).oilBurn.connectedFirstIgnite.totalRawDps,0)
+})
+
+test('危险距离只对实际消耗热度的一发附加火焰，影响击中和点燃，不改变后续未蓄热的射击',()=>{
+  function play(nodes,repeat){
+    const {p,shot,fast,combo}=setup({nodes})
+    fast.supports=['SupportElementalFocusPlayer']
+    assert.ok(!p.extra.some(e=>e.id===64326))
+    return combo([[fast,repeat],[shot],[shot]],{rounds:1}).rows
+  }
+  const cold=play([],4),low=play([64326],4)
+  near(cold[1].damage,low[1].damage)
+  const base=play([],5),hot=play([64326],5)
+  assert.equal(hot[1].heated,1)
+  assert.equal(hot[2].heated,0)
+  near(hot[0].damage,base[0].damage)
+  assert.ok(hot[1].igniteDamage>base[1].igniteDamage)
+  assert.ok(hot[1].damage-hot[1].igniteDamage>base[1].damage-base[1].igniteDamage)
+  near(hot[2].damage-hot[2].igniteDamage,base[2].damage-base[2].igniteDamage)
+})
+
+test('危险距离加点评分只在连招消耗热度时获得额外火伤，退点以加点后为基准',()=>{
+  const {library,groups,fast,shot}=setup()
+  const opts=preferences({dps:100,area:0,travel:0,defence:0})
+  const score=(n)=>nodeScorer(library,{...settings,rounds:1},opts,undefined,0,
+    {enabled:true,steps:[{...makeStep(groups,fast),repeat:n},makeStep(groups,shot)]})(64326).single.score
+  near(score(4),0)
+  const gain=score(5)
+  assert.ok(gain>0)
+  library.plans[0].route.ids=[64326]
+  near(score(4),0)
+  assert.ok(score(5)<0)
+})
+
+test('高爆和集束榴弹消耗热度，技能自带额外火伤与危险距离加算，下一发不重复消耗',()=>{
+  for(const id of ['ExplosiveGrenadePlayer','ClusterGrenadePlayer']){
+    function play(nodes,n,extra=0){
+      const {p,fast,shot,grenade,combo}=setup({nodes})
+      p.skillStats.set('全部额外火焰%',extra)
+      Object.assign(grenade,link(skills.get(id)),{level:10})
+      for(const g of [fast,shot,grenade])g.supports=['SupportElementalFocusPlayer']
+      const result=combo([[fast,n],[grenade],[shot]],{rounds:1})
+      assert.ok(!result.error,result.error)
+      assert.equal(result.rows[1].heated,n===5?1:0)
+      assert.equal(result.rows[2].heated,0)
+      return result.rows[1].damage
+    }
+    const cold=play([],4),base=play([],5),hot=play([64326],5)
+    assert.ok(base>cold)
+    // Attack range endpoints are rounded after all gains are added.
+    near(base,play([],4,50))
+    near(hot,play([],4,65))
+  }
 })

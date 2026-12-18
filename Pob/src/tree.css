@@ -137,3 +137,7 @@
  .treePage .brand h1{font-size:18px}
  .pointScale{flex:1 0 100%}
 }
+.nodeScore,.treeResults small.nodeScore{color:#edcd96;font-variant-numeric:tabular-nums}
+div.nodeScore{border-top:1px solid #394453;margin:9px 0;padding-top:6px;line-height:1.7}
+.nodeScore>div{display:flex;justify-content:space-between;gap:5px}
+.treeResults small.nodeScore{white-space:normal}

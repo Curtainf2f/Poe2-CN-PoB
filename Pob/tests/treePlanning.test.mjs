@@ -10,7 +10,8 @@ import {parseItem} from '../src/parser.ts'
 import {allocate,appendPath,bonuses,changeAsc,counts,emptyRoute,node,paths,prune,readRoute,refund,resolve} from '../src/passives.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
 import {searchClusters} from '../src/treeClusters.ts'
-import {planTree,previewStep,copyTreePlan} from '../src/treePlanning.ts'
+import {preferences} from '../src/rating.ts'
+import {planTree,previewStep,copyTreePlan,nodeScorer} from '../src/treePlanning.ts'
 
 const sample=file=>decode(readFileSync('examples/'+file+'.json','utf8'))
 const library=(route=emptyRoute())=>({items:[],plans:[{name:'原方案',gear:{},route}],active:0})
@@ -612,4 +613,39 @@ test('离线页面按原名搜索，预算外只能预览，多个目标可切�
   assert.deepEqual(saved.plans[0],l.plans[0])
   assert.equal(saved.active,1)
   assert.deepEqual(saved.plans[1].route.ids,[59779,97,52442,34061])
+})
+
+test('退点评分区分单点和实际断开的整条分支，叶节点两项相同，查看不改存档',async t=>{
+  const l=sample('双持测试'),original=structuredClone(l),r=l.plans[l.active].route
+  const score=nodeScorer(l,defaults,preferences({}))
+  const branch=score(2455)
+  assert.equal(branch.count,r.ids.length-refund(r,2455).ids.length)
+  assert.equal(branch.single.score.toFixed(2),'-1.44')
+  assert.equal(branch.total.score.toFixed(2),'-17.73')
+  assert.equal(score(28370).count,1)
+  assert.deepEqual(score(28370).single,score(28370).total)
+  assert.deepEqual(l,original)
+  const {d,click,read}=await openTree(t,l)
+  await click('已点亮')
+  await click('[data-node="2455"]')
+  assert.match(d.querySelector('[data-node="2455"] .nodeScore').textContent,/单点 -[\d.]+% · 含依赖 -[\d.]+%/)
+  assert.match(d.querySelector('.nodeActions .nodeScore').textContent,/仅本节点 -[\d.]+%.*本节点 \+ 13 个依赖节点 -[\d.]+%/)
+  assert.deepEqual(read(),original)
+})
+
+test('点亮显示单点和未点前置的合计，退掉负收益节点显示正值',async t=>{
+  const l=sample('双持测试'),plan=l.plans[l.active],opts=preferences({})
+  const result=nodeScorer(l,defaults,opts)(64326)
+  assert.equal(result.count,paths(plan.route,0).to(64326).length)
+  assert.ok(result.single.score>0&&result.total.score>result.single.score)
+  plan.route=allocate(plan.route,44017)
+  assert.ok(nodeScorer(l,defaults,opts)(44017).single.score>0)
+  const {d,click,fill}=await openTree(t,l)
+  await fill('搜索天赋','64326')
+  await click('[data-node="64326"]')
+  const detail=()=>d.querySelector('.nodeActions .nodeScore').textContent
+  assert.match(detail(),/点亮后综合评分变化.*仅本节点 \+.*本节点 \+ \d+ 个前置节点/)
+  await fill('搜索天赋','44017')
+  await click('[data-node="44017"]')
+  assert.match(detail(),/退回后综合评分变化.*仅本节点 \+[\d.]+%/)
 })

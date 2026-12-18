@@ -5,9 +5,9 @@ import {round} from './character.ts'
 import type {Combo} from './comboSteps.ts'
 import {readLoadout,skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
-import {appendPath,attributes,bonuses,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,
+import {appendPath,attributes,bonuses,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,refund,
   resolve,tree,type Mode,type Route} from './passives.ts'
-import {editTree,splitTrees,treeFor} from './weaponTrees.ts'
+import {editTree,sharedAsc,splitTrees,treeFor} from './weaponTrees.ts'
 import {normalizeSets,unique,type Library,type Plan} from './plans.ts'
 import {measures,preferences,rate,type Preferences} from './rating.ts'
 import {clusterDefaults,searchClusters,type Cluster,type ClusterSort} from './treeClusters.ts'
@@ -20,6 +20,46 @@ export type TreeRequest={
   points:number,targets?:number[],goal?:keyof typeof treeGoals,
   weights?:Partial<Preferences>,sort?:ClusterSort,combo?:Combo,
   mode?:Mode,ascendancy?:boolean,attr?:0|1|2,choices?:Record<number,number>,limit?:number
+}
+
+// Single-node attribution deliberately keeps disconnected descendants active.
+// A real refund uses the same connectivity and weapon-set rules as the editor.
+export function nodeScorer(library:Library,c:Conditions,weights:Preferences,group?:Link,choice=0,combo?:Combo){
+  const {items}=library,source=library.plans[library.active],trees=splitTrees(source)
+  const plan={...source,...trees},mode=plan.skills?.mode??1,r=treeFor(plan,mode)
+  const start=baseline(items,plan,c,group,choice,mode,combo)
+  const base=measures(start.before,start.before.gear,items,start.target.level,weights)
+  function evaluate(candidate:Plan){
+    const result=assessPlan(start,normalizeSets(candidate))
+    const next=measures(result.after,result.after.gear,items,start.target.level,weights)
+    const {score,missing}=rate(base,next,result,weights)
+    return {score,missing,issues:result.issues}
+  }
+  const maps=new Map<boolean,ReturnType<typeof paths>>()
+  function preview(id:number,attr:number,option?:number){
+    const removing=r.ids.includes(id),branch=!!node(id).branch
+    if(!removing&&!maps.has(branch))maps.set(branch,paths(r,0,branch))
+    const trail=removing?[]:maps.get(branch)!.to(id)
+    const after=removing?refund(r,id):trail.length?appendPath(r,trail,0,attr,option):null
+    const count=after?Math.abs(r.ids.length-after.ids.length):0
+    const total=after?evaluate({...plan,...editTree(plan,mode,after)}):null
+    if(count===1&&total)return {single:total,total,count,removing}
+    // Don't prune or validate this hypothetical tree. Shared ascendancy
+    // effects must still follow the player across weapon swaps.
+    function isolated(route:Route,set:number){
+      if(set!==mode&&!sharedAsc(id))return route
+      return removing?{...route,ids:route.ids.filter(k=>k!==id)}:appendPath(route,[id],0,attr,option)
+    }
+    const single=evaluate({...plan,route:isolated(trees.route,1),route2:isolated(trees.route2,2),
+      route3:trees.route3&&isolated(trees.route3,3)})
+    return {single,total,count,removing}
+  }
+  const cache=new Map<string,ReturnType<typeof preview>>()
+  return (id:number,attr=0,option?:number)=>{
+    const key=[id,attr,option].join('/')
+    if(!cache.has(key))cache.set(key,preview(id,attr,option))
+    return cache.get(key)!
+  }
 }
 
 export function treeBudget(r:Route,mode:Mode,ascendancy:boolean){

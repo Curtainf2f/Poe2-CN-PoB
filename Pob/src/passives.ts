@@ -379,6 +379,8 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
         conditional.push({id,name:n.name,key:line.endsWith('Stealth')?'stealth':'notDeflected',stat:'必定偏转',value:100})
         continue
       }
+      const heat=line.match(/^Skills consuming Heat Gain (\d+)% of Damage as Extra Fire damage$/i)
+      if(heat){add('消耗热度时全部额外火焰%',+heat[1]);continue}
       const gain=line.match(/^Gain Deflection Rating equal to (\d+)% of (Evasion Rating|Armour)$/)
       if(gain){add(gain[2]==='Armour'?'护甲获得偏转%':'闪避获得偏转%',+gain[1]);continue}
       const prevent=line.match(/^Prevent ([+-]\d+)% of Damage from Deflected Hits$/)

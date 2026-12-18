@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react'
+import {NodeScore,NodeScores} from './NodeScore'
 import {campaignBonus} from './campaign'
 import {attributeColors,TreeMap} from './TreeMap'
 import {TreeRoutes} from './TreeRoutes'
@@ -173,12 +174,12 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
           <div className="kindFilter">{filters.filter(f=>!removing||f!=='已点亮').map(f=><button key={f} aria-pressed={filter===f}
             onClick={()=>{setFilter(f);more(40)}}>{f}</button>)}</div>
           {removing?<div className="line"><small>已点亮 · {results.length}</small><small>点击切换保留</small></div>:
-            <div className="line"><small>{!search&&filter==='全部'?'附近核心与基石':'匹配节点'} · {results.length}</small><small>新增点数</small></div>}
+            <div className="line"><small>{!search&&filter==='全部'?'附近核心与基石':'匹配节点'} · {results.length}</small><small>评分变化 · 点数</small></div>}
         </div>
         <div className="treeResults" key={filter+query+start}>
           {results.slice(0,limit).map(n=><button key={n.id} data-node={n.id} aria-pressed={removing?keep.includes(n.id):n.id===focused} onClick={()=>chooseNode(n.id)}>
             <i className={'marker '+n.kind}/>
-            <div>{n.name}{removing&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small>{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small></div>
+            <div>{n.name}{removing&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small>{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small><NodeScore id={n.id} compact/></div>
             <span>{removing?(keep.includes(n.id)?'已保留':'保留'):selected.has(n.id)?'✓':map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>
           </button>)}
           {results.length>limit&&<button className="more" onClick={()=>more(limit+60)}>显示更多</button>}
@@ -197,11 +198,11 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     <button aria-pressed={planning==='cluster'} onClick={()=>switchPlan('cluster')}>大点规划</button>
     <button aria-pressed={removing} onClick={()=>switchPlan('refund')}>退点规划</button>
   </div>
-  if(planning)return <TreeRoutes key={r.role+'-'+r.asc+'-'+start+planning} action={planning} library={library} r={r} mode={ascView?0:mode}
+  if(planning)return <NodeScores library={library} attr={attr} picked={picked} option={option}><TreeRoutes key={r.role+'-'+r.asc+'-'+start+planning} action={planning} library={library} r={r} mode={ascView?0:mode}
     start={start} nodes={nodes} distance={map.distance} hits={hits} finder={finder}
     switcher={switcher} initial={planning==='add'&&trail.length?id:undefined} attr={attr} option={option}
-    save={next=>saveCopy({...next,plans:[...original.plans,next.plans[next.active]]})}/>
-  return <>
+    save={next=>saveCopy({...next,plans:[...original.plans,next.plans[next.active]]})}/></NodeScores>
+  return <NodeScores library={library} attr={attr} picked={picked} option={option}>
     <section className="treeControls">
       {switcher}
       <label>职业<select value={r.role} onChange={e=>changeClass(e.target.value)}>
@@ -283,6 +284,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
               {weaponMastery(id)&&<em>多面大师让每个武器组免费选择一项武器专精，不消耗升华点。</em>}
               {current.specialCost&&<em>此节点的特殊点数规则待核对，暂按 1 点计。</em>}
               {!!intermediate.length&&<small>沿途的多选节点默认采用第一项，点亮后可逐个调整。</small>}
+              <NodeScore id={id} detail/>
               {!lit&&cost===undefined?<em>{locked}</em>:<>
                 {lit&&removed.length>1&&<em>将一并退回 {removed.length-1} 个依赖节点</em>}
                 <button className={lit?'nodeApply loss':'nodeApply primary'} onClick={toggle}>
@@ -313,5 +315,5 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
       <a href="https://poe2db.tw/cn/passive-skill-tree/" target="_blank" rel="noreferrer">天赋数据</a>
       <a href="https://poe2db.tw/cn/Ascendancy_class" target="_blank" rel="noreferrer">升华数据</a>
     </details>
-  </>
+  </NodeScores>
 }

@@ -4,7 +4,7 @@ import {minionOutput} from './battle.ts'
 import {channel,cooldownTargets,dagger,resolveStep,usesShroud,utility,type Combo} from './comboSteps.ts'
 import {comboCooldowns} from './comboCooldowns.ts'
 import {clips,heatPool,oil,rapid,incendiary} from './crossbow.ts'
-import {partsOf} from './mechanics.ts'
+import {partsOf,skillValue} from './mechanics.ts'
 import {daggerCombo} from './daggerCombo.ts'
 import {skills} from './gems.ts'
 import {weaponLabel,type WeaponSet} from './equipment.ts'
@@ -117,7 +117,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   },value=>{mana=Math.min(current.manaMax,mana+value)})
   if(sets.some(({profile:q})=>q.conditional.some(e=>e.stat.endsWith('伏击腐化之血'))))
     notes.add('伏击腐化之血仅由后续批次的生命损失消耗。目标有护盾时暂不折算。')
-  const cache=new Map<string,{profile:Profile,action:Prepared,phase?:DaggerPhase}>()
+  const cache=new Map<string,{profile:Profile,action:Prepared,heatedAction:()=>Prepared,phase?:DaggerPhase}>()
   let measuredFrom=0,priorShock=0,priorBurn=0
   const coverage:{index:number,from:number,to:number}[]=[]
   function cover(index:number,from:number,to:number){
@@ -239,7 +239,20 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     }
     if(g.id===oil)notes.add('主目标按单池最强点燃加一次黏油附伤，按铺油时长估算。另列只踩油假设值，按首火锁定、接火刷新、后续油面相连、榴弹伤害仅影响自身附伤估算，未计减抗等承伤修正，不加入总秒伤。')
     if(step.frenzy)notes.add('假设每次勾选消耗狂怒球的动作均有球可用。')
-    const result={profile,action,phase}
+    // Heat is spent per use. Rebuild the base damage pool only for a paid shot,
+    // before conversion, fire modifiers, mitigation and ignite are applied.
+    let hot:Prepared|undefined
+    const heatedAction=()=>{
+      if(hot)return hot
+      const gain=mod(profile,'消耗热度时全部额外火焰%')+
+        skillValue(g,partsOf(g.id)[0].set,action.hit.level,'active_skill_all_damage_%_as_fire_if_heat_is_consumed')
+      if(!gain)return action
+      const skillStats=new Map(profile.skillStats)
+      skillStats.set('全部额外火焰%',mod(profile,'全部额外火焰%')+gain)
+      hot=skillRotation(g,{...profile,skillStats},settings,0,true)
+      return hot??action
+    }
+    const result={profile,action,phase,heatedAction}
     cache.set(key,result)
     return result
   }
@@ -372,9 +385,9 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
             label+=ready?' · 就绪回旋':' · 基本'
           }
           const disks=action.streams.filter(s=>action.sand&&s.index===1)
-          const heated=!!(ammo&&g&&heat[base.loadout.mode-1](g,partsOf(g.id)[0].set,action.hit.level,start))
+          const heated=!!(g&&heat[base.loadout.mode-1](g,partsOf(g.id)[0].set,action.hit.level,start))
           if(heated){r.heated++;label+=' · 消耗热度'}
-          const direct=action.streams.filter(s=>!disks.includes(s))
+          const direct=(heated?move.heatedAction():action).streams.filter(s=>!disks.includes(s))
           const streams=heated?direct.map(s=>({...s,heated:true})):direct
           const attack=(batch:Stream[])=>strike(i,batch,profile)
           let connected:number

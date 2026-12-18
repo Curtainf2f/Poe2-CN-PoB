@@ -185,4 +185,13 @@ summary{margin-bottom:10px}
 .quest [aria-pressed=true]{background:#383128;color:#f1cc92;border-color:#b48b50}
 .campaign section>button{margin:12px}
 .campaign p{padding:0 16px}
+.questPoints{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:6px;padding:4px 16px}
+.questPoints label{display:flex;align-items:center;gap:8px;cursor:pointer;background:#141d26;border:1px solid #34424e;border-radius:6px;padding:9px;font-size:13px}
+.questPoints label:hover{border-color:#8b7959}
+.questPoints input{accent-color:#e8c17e;width:16px;height:16px;flex-shrink:0;margin:0}
+.questPoints label.claimed{color:#f1cc92;background:#332e25;border-color:#806c49}
+.questPoints small,.questPoints span{white-space:nowrap}
+.questPoints span{margin-left:auto;color:#83d9ea;font-size:12px}
+.questPoints b{padding:0;background:none;color:inherit;font-size:13px;font-weight:500}
+.campaign section:last-child{max-height:calc(100dvh - 24px);overflow:auto}
 @media(max-width:800px){.campaign{grid-template-columns:1fr}.quest{flex-direction:column;align-items:start}.quest b{flex:auto}.campaign section:last-child{position:static}}

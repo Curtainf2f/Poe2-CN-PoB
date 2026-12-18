@@ -5,6 +5,8 @@ import {attributes,node,profession,resolve,type Mode,type Passive,type Route} fr
 import type {Library} from './plans'
 import {RatingSummary,SceneGains,useRating} from './GlobalRating'
 import {TreeMap} from './TreeMap'
+import {editShared,editTree,passiveBudget,pointWarnings,type CombinedTree} from './weaponTrees'
+import {weaponLabel} from './equipment'
 import {inRefundScope,maxCombinations} from './treeRefund'
 import {useTreeCalculation} from './useGearCalculation'
 import {routeLimit,maxRouteLimit,copyTreePlan,treeBudget,previewStep,treeGoals,type TreeCandidate,type TreeRequest,type TreeResult} from './treePlanning'
@@ -145,12 +147,13 @@ function Compare({result,active,choose,remove,offset,total,limit,ranks}:{
   </section>
 }
 type Props={
+  combined:CombinedTree,shared:boolean,
   action:NonNullable<TreeRequest['action']>,
   library:Library,r:Route,mode:Mode,start:number,nodes:Passive[],
   distance:Map<number,number>,hits:Set<number>,initial?:number,attr:number,option?:number,
   finder:(focused:number,chooseNode:(id:number)=>void,keep?:number[])=>ReactNode,switcher:ReactNode,save:(next:Library)=>void
 }
-export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,initial,attr,option,finder,switcher,save}:Props){
+export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,initial,attr,option,finder,switcher,save,combined,shared}:Props){
   const scenario=useContext(Scenario)
   const {c,group,choice,combo,dpsLabel}=scenario
   const {opts:weights}=useRating()
@@ -161,7 +164,10 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   const [state,setState]=useState('all')
   const [metric,setMetric]=useState<RankMetric>('branch')
   const [overlay,setOverlay]=useState<RankMetric>()
-  const [budget,edit]=useState(removing?'1':ascendancy?'2':'5')
+  const source=library.plans[library.active],selected=source.skills?.mode??1
+  const baseBudget=useMemo(()=>treeBudget(source,shared?0:selected,ascendancy),[source,shared,selected,ascendancy])
+  const [override,edit]=useState<string>()
+  const budget=override??(removing?'1':!source.skills&&!ascendancy&&!baseBudget.story.total?'5':String(baseBudget.left))
   const [core,setCore]=useState<number>()
   const [pickCore,setPickCore]=useState(false)
   const [preferCore,setPreferCore]=useState(false)
@@ -181,10 +187,10 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   // Changing this stage's allowance only moves the cut along the ranked paths.
   const points=ranking?999:valid?+budget:min
   const request=useMemo(()=>({library,c,group,choice,options:{
-    action,points,core:allowCore?core:undefined,preferCore,goal:goal==='manual'?undefined:goal,mode,ascendancy,weights,combo,
+    action,points,core:allowCore?core:undefined,preferCore,goal:goal==='manual'?undefined:goal,mode,ascendancy,shared,weights,combo,
     limit:removing?maxCombinations:routeLimit,
     ...(removing?{keep}:{targets:goal==='manual'?targets:undefined,attr:attribute,choices,sort})
-  }}),[library,c,combo,action,points,removing,keep,targets,goal,mode,ascendancy,attribute,choices,group,choice,weights,sort,allowCore,core,preferCore])
+  }}),[library,c,combo,action,points,removing,keep,targets,goal,mode,ascendancy,shared,attribute,choices,group,choice,weights,sort,allowCore,core,preferCore])
   const job=useTreeCalculation(request,valid)
   const outcome=useMemo(()=>{
     const all=job.value
@@ -216,9 +222,9 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
     return {...outcome,available,routes}
   },[outcome,offset,limit,budget,library,c,mode,group,choice])
   const routes=result?.routes??[],skill=result?.skill,target=result?.target
-  const allocation=result?.budget??treeBudget(r,mode,ascendancy)
+  const allocation=result?.budget??baseBudget
   const used=allocation.used
-  const allocated=ascendancy?used.asc:[used.shared,used.first,used.second][mode]
+  const allocated=ascendancy?used.asc:shared?used.shared:allocation.sets[selected-1].total
   const pointLabel=removing?'退回点数':'新增点数'
   const current=ranking&&!picked?undefined:(removing||ranking?routes[(picked??1)-1-offset]:routes.find(x=>x.id===picked))??routes[0]
   const mark=current&&ranks?.get(current.id)
@@ -227,6 +233,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   const step=current?Math.min(position??(ranking?current.steps.length:current.availableSteps),current.steps.length):0
   const cursor=current?.steps[step-1]
   const view=current&&previewStep(library,c,current,step,mode,group,choice)
+  const projected=view?passiveBudget({...source,...(shared?editShared(combined,view.route):editTree(source,selected,view.route))}):allocation
   const focus=useMemo(()=>({id:current?.id??0,fitTrail:true}),[current?.id,mode,display])
   const messages=[warning,scenario.notice,...result?.notes??[]].filter(Boolean)
   if(total>0&&total<routeLimit){
@@ -293,7 +300,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
     if(!valid||!current||!cursor||!view||step>current.availableSteps||removing&&!view.cost)return
     const title=removing?'退回 '+view.cost+' 点 · '+stepName(cursor):
       current.name+(step<current.steps.length?' · 第 '+step+' 步':'')
-    save(copyTreePlan(library,view.route,mode,title))
+    save(copyTreePlan(library,view.route,mode,title,shared))
   }
   return <>
     <section className="treeControls routeControls">
@@ -326,7 +333,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
       <label>规划目标<select aria-label="规划目标" value={goal} onChange={e=>{setGoal(e.target.value as keyof typeof goals);choose()}}>
         {Object.entries(removing||ranking?treeGoals:goals).filter(([key])=>!ranking||key!=='requirements').map(([key,title])=><option key={key} value={key}>{title}</option>)}
       </select></label>
-      <strong>{ascendancy?'共享升华':groups[result?.mode??library.plans[library.active].skills?.mode??1]+' 天赋树'}</strong>
+      <strong>{ascendancy?'共享升华':shared?'共享天赋':groups[selected]+' 天赋'}</strong>
       {removing?<button disabled={!keep.length} onClick={()=>{setKeep([]);choose()}}>清除保留 · {keep.length}</button>:
       <label>沿途属性<select value={attribute??'auto'} onChange={e=>{
         setAttr(e.target.value==='auto'?undefined:+e.target.value as TreeRequest['attr'])
@@ -335,7 +342,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
         <option value="auto">{goal==='requirements'?'优先补缺':'默认力量'}</option>
         {attributes.map((k,i)=><option key={k} value={i}>{k}</option>)}
       </select></label>}
-      {!ranking&&<small>{ascendancy?asc?.name:role.name} · {removing?'已分配':ascendancy?'升华剩余':'按新增点数规划'} {(removing||ascendancy)&&<strong>{removing?allocated:allocation.left} 点</strong>}</small>}
+      <small>{ascendancy?asc?.name:role.name} · {removing?'已分配':'当前可用'} <strong>{removing?allocated:allocation.left} 点</strong></small>
       {(!removing||goal==='weighted')&&<div className="routeScoring">
         {goal==='weighted'&&<RatingSummary/>}
         {ranking&&<small>{metric==='branch'?'从最近的属性主干到目标，按沿途总收益 ÷ 支路点数排名。':
@@ -354,7 +361,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
     </section>:<div className={'planner routePlanner'+(removing?' refundPlanner':ranking?' rankPlanner':'')}>
       {finder(current?.id??start,add,keep)}
       <div className="routeCenter">
-        <TreeMap ranks={ranks} metric={metric} segment={local} route={r} mode={mode} nodes={nodes} start={start} selected={local?current!.id:cursor?.id??current?.id??start}
+        <TreeMap combined={combined} ranks={ranks} metric={metric} segment={local} route={r} mode={mode} nodes={nodes} start={start} selected={local?current!.id:cursor?.id??current?.id??start}
           hits={hits} trail={local?[]:current?.steps.map(s=>s.id)??[]} distance={distance} focus={focus}
           preview={!local&&(current||removing)?{step,available:current?.availableSteps??0,choices:current?.full.route.choices??r.choices,
             removing}:undefined}
@@ -436,10 +443,9 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
             </select></label>}
           </div>}
           <div className="stepSave">
-            <small>共享 {view.counts.shared} · Ⅰ {view.counts.first} · Ⅱ {view.counts.second} · 普通 {view.counts.total}/{r.budget+view.counts.granted} · 升华 {view.counts.asc}/8</small>
-            {!removing&&view.counts.total>used.total&&view.counts.total>r.budget+view.counts.granted&&
-              <small>另存时新方案的普通预算将提高到 {view.counts.total-view.counts.granted} 点。</small>}
-            {removing&&<small>已退回 {view.cost} 点 · {ascendancy?'额外普通点数减少 '+(used.granted-view.counts.granted):'普通总占用减少 '+(used.total-view.counts.total)} 点</small>}
+            <small>共享 {projected.shared} · {projected.sets.map(s=>weaponLabel(s.mode)+' '+s.used).join(' · ')} · 普通 {projected.total}/{projected.ordinary} · 升华 {projected.asc}/8</small>
+            {projected.over&&<em>{pointWarnings(projected).join('，')}。另存保留当前等级与剧情。</em>}
+            {removing&&<small>已退回 {view.cost} 点 · {ascendancy?'额外普通点数减少 '+(used.granted-projected.granted):'普通总占用减少 '+(used.total-projected.total)} 点</small>}
             {step>current.availableSteps&&<em>超出本阶段预算，仅供预览</em>}
             <div className="line">
               {step!==current.availableSteps&&<button onClick={()=>previewRoute(current.availableSteps)}>{removing?'回到最后一步':'回到本阶段'}</button>}

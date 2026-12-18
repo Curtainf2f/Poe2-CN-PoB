@@ -2,6 +2,7 @@ import {localService,staticLabel} from './runtime'
 import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
 import {copyPlan,newPlanId,decode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
 import {equippedIds} from './equipment'
+import {passiveBudget} from './weaponTrees'
 import {NumberBox} from './NumberBox'
 import {emptyLoadout} from './gems'
 import {renamePlan} from './saveFiles'
@@ -102,7 +103,10 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     {!mode ? <div className="line">
       <label htmlFor="plan">配装方案</label>
       <select disabled={loading} id="plan" value={active} onChange={e=>{bindCurrent(false);notify('');set({...state,active:Number(e.target.value)})}}>
-        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {equippedIds(p).size} 件{p.route?' · 天赋 '+p.route.ids.length+(p.route2?' / '+p.route2.ids.length:'')+(p.route3?' / '+p.route3.ids.length:'')+' 项':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>)}
+        {plans.map((p,i)=>{
+          const points=p.route&&passiveBudget(p)
+          return <option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {equippedIds(p).size} 件{points?' · 天赋 '+points.total+'/'+points.ordinary+' 点':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>
+        })}
       </select>
       <NumberBox key={active} label="角色等级" min={1} max={100} value={current.skills?.level}
         change={level=>set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,skills:{...(p.skills??emptyLoadout()),level}}:p)}))}/>

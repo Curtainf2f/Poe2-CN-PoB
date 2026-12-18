@@ -20,16 +20,16 @@ function flush(){
   if(pending.size)setTimeout(flush,0)
 }
 
-export function NodeScores({library,attr,picked,option,children}:{
-  library:Library,attr:number,picked?:number,option?:number,children:ReactNode
+export function NodeScores({library,attr,picked,option,children,shared}:{
+  library:Library,attr:number,picked?:number,option?:number,children:ReactNode,shared:boolean
 }){
   const {c,group,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
   const score=useMemo(()=>{
     let calculate:Scorer|undefined
     return (id:number,attr?:number,option?:number)=>
-      (calculate??=nodeScorer(library,c,opts,group,choice,combo))(id,attr,option)
-  },[library,c,opts,group,choice,combo])
+      (calculate??=nodeScorer(library,c,opts,group,choice,combo,shared))(id,attr,option)
+  },[library,c,opts,group,choice,combo,shared])
   return <Scores.Provider value={{score,attr,picked,option}}>{children}</Scores.Provider>
 }
 

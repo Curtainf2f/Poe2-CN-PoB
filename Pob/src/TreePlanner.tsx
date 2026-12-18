@@ -1,7 +1,7 @@
 import {useMemo,useState} from 'react'
 import {NodeScore,NodeScores} from './NodeScore'
 import {campaignBonus} from './campaign'
-import {attributeColors,TreeMap} from './TreeMap'
+import {attributeColors,NodeOwners,TreeMap,treeColors} from './TreeMap'
 import {TreeRoutes} from './TreeRoutes'
 import {passiveLabels} from './passiveConditions'
 import {inRefundScope} from './treeRefund'
@@ -9,14 +9,43 @@ import {active,allocate,attributes,bonuses,changeAsc,changeRole,chooseEffect,cou
   node,nodeText,paths,profession,prune,readRoute,refund,resolve,roles,tree,treeVersion,
   type Mode,type Passive,type Route} from './passives'
 import type {Library} from './plans'
-import {weaponSets,type WeaponSet} from './equipment'
-import {weaponMastery,editTree,splitTrees,treeFor,type Trees} from './weaponTrees'
+import {weaponLabel,type WeaponSet} from './equipment'
+import {combinedTree,editShared,ownerLabel,passiveBudget,pointWarnings,weaponMastery,editTree,treeFor,type Trees,type PassiveBudget} from './weaponTrees'
 import {character} from './character'
 import './tree.css'
 
 const modes=['共享','武器组 Ⅰ','武器组 Ⅱ','武器组 Ⅲ']
 const filters=['全部','核心','基石','珠宝','已点亮']
 const normalize=(s:string)=>s.toLowerCase().replace(/\s+/g,'')
+
+function PointPanel({points:b,scope,ascView,canAscend,select}:{
+  points:PassiveBudget,scope:Mode,ascView:boolean,canAscend:boolean,select:(scope:Mode,asc:boolean)=>void
+}){
+  function rows(asc:boolean){
+    return b.sets.map(s=>{
+      const n=s.mode,remaining=asc?b.mastery-s.mastery:s.remaining
+      return <button key={n} aria-pressed={ascView===asc&&scope===n} style={{color:treeColors[n]}}
+        aria-label={modes[n]+(asc?' 武器专精':' 天赋树')} onClick={()=>select(n,asc)}
+        title={asc?'每组免费选择一项武器专精':modes[n]+' 当前可加 '+s.left+' 点，受总点数和武器组额度共同限制'}>
+        <b>{weaponLabel(n)}</b>武器组
+        <small>已用 {asc?s.mastery:s.used} 点</small>
+        <strong>{remaining} <span>({asc?b.mastery:b.weapon})</span></strong>
+      </button>
+    })
+  }
+  return <div className="treePoints" aria-label="天赋点分配">
+    <button className="pointHeader" aria-pressed={!ascView&&!scope} onClick={()=>select(0,false)}>
+      天赋点数 <small>共享 {b.shared} · 已用 {b.total}/{b.ordinary}</small>
+      <strong className={b.excess?'loss':''}>{b.ordinary-b.total}</strong>
+    </button>
+    {rows(false)}
+    <button className="pointHeader" disabled={!canAscend} title={canAscend?'查看升华天赋':'请先在顶部选择升华'}
+      aria-pressed={ascView&&(!scope||!b.mastery)} onClick={()=>select(0,true)}>
+      升华点数 <small>已用 {b.asc}/8</small><strong className={b.asc>8?'loss':''}>{8-b.asc}</strong>
+    </button>
+    {!!b.mastery&&rows(true)}
+  </div>
+}
 
 function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Library,locate:(id:number)=>void}){
   const profile=character(library,library.active,mode||undefined)
@@ -59,13 +88,17 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   library:Library,update:(trees:Trees)=>void,initialNode?:number,saveCopy:(next:Library)=>void,switchSet:(mode:WeaponSet)=>void
 }){
   const source=original.plans[original.active],selectedSet=source.skills?.mode??1
-  const sets=weaponSets(source)
-  const trees=useMemo(()=>splitTrees(source),[source])
+  const combined=useMemo(()=>combinedTree(source),[source])
+  const {trees,sets}=combined
+  const points=passiveBudget(source,combined)
+  const [shared,setShared]=useState(true)
   const library=useMemo(()=>({...original,plans:original.plans.map((p,i)=>i===original.active?{...p,...trees}:p)}),[original,trees])
-  const r=treeFor(trees,selectedSet)
-  const {role,asc}=profession(r)
+  const currentSet=treeFor(trees,selectedSet)
+  const {role,asc}=profession(currentSet)
   const [branch,setBranch]=useState(!!(initialNode&&node(initialNode).branch===asc?.branch&&asc))
   const ascView=branch&&!!asc
+  const common=shared&&!ascView
+  const r=common?combined.shared:currentSet
   const start=ascView?asc.start:role.start
   const mode:Mode=0
   const [filter,setFilter]=useState('全部')
@@ -79,7 +112,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   const [panel,tab]=useState<'detail'|'summary'>('detail')
   const [planning,planRoutes]=useState<''|'add'|'rank'|'refund'>('')
   const removing=planning==='refund'
-  const amount=counts(r)
+  const amount=counts(currentSet)
   const selected=new Set(r.ids)
   const map=useMemo(()=>paths(r,mode,ascView),[r,mode,ascView])
   const nodes=useMemo(()=>[...tree.values()].filter(n=>
@@ -90,7 +123,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     const list=nodes.filter(n=>{
       if(n.kind==='start') return false
       if(removing&&(!r.ids.includes(n.id)||!inRefundScope(r,n.id,ascView?0:mode,ascView)))return false
-      if(filter==='已点亮'&&!r.ids.includes(n.id)) return false
+      if(filter==='已点亮'&&!combined.owners.has(n.id)) return false
       if(filter!=='全部'&&filter!=='已点亮'&&filter!==kinds[n.kind])return false
       if(!search) return removing||filter!=='全部'||n.kind==='notable'||n.kind==='key'
       return normalize([n.name,n.en,node(n.id).name,node(n.id).en,...n.stats,...n.englishStats??[],kinds[n.kind],r.jewels[n.id]??'',
@@ -98,7 +131,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     })
     const rank=(n:Passive)=>search?([n.name,n.en,node(n.id).name,node(n.id).en].some(s=>normalize(s)===search)?0:normalize(n.name).includes(search)?1:2):0
     return list.sort((a,b)=>rank(a)-rank(b)||(map.distance.get(a.id)??9999)-(map.distance.get(b.id)??9999)||a.id-b.id)
-  },[nodes,filter,search,map,r,removing,mode,ascView])
+  },[nodes,filter,search,map,r,removing,mode,ascView,combined])
   const hits=useMemo(()=>new Set(search||filter!=='全部'&&filter!=='已点亮'?results.map(n=>n.id):[]),[results,filter,search])
   const current=nodes.find(n=>n.id===picked)??resolve(r,start)
   const id=current.id,lit=selected.has(id),trail=map.to(id)
@@ -109,7 +142,13 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   const listed=trail.length?trail:lit?removed:r.ids.filter(k=>!!node(k).branch===ascView)
   const intermediate=trail.filter(i=>resolve(r,i).options&&i!==id)
   const attributeCount=trail.filter(i=>node(i).kind==='attribute').length
-  const over=amount.total>r.budget+amount.granted
+  function scope(value:Mode,toAsc:boolean){
+    if(toAsc&&!asc)return
+    setShared(!value)
+    if(value)switchSet(value)
+    setOption(undefined)
+    if(ascView!==toAsc)resetUI(toAsc)
+  }
   function select(id:number,move=false){
     pick(id);setOption(undefined);tab('detail')
     if(move)center({id})
@@ -122,8 +161,14 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     pick(undefined);center({id:0});setQuery('');setFilter('全部');setOption(undefined)
     more(40);setBranch(asc);tab('detail')
   }
-  function commit(next:Route){
-    undo([...past.slice(-49),trees]);redo([]);update(editTree(trees,selectedSet,next))
+  function commit(next:Route,global=false){
+    const result=common&&!global?editShared(combined,next):editTree(trees,selectedSet,next)
+    if(common&&!global&&next.ids.length<r.ids.length){
+      const dropped=sets.reduce((sum,n)=>sum+treeFor(trees,n).ids.filter(k=>
+        combined.owners.get(k)?.[0]!==0&&!treeFor(result,n).ids.includes(k)).length,0)
+      if(dropped&&!window.confirm('退回共享路线还会使各组共 '+dropped+' 个专属节点断开并退回，继续吗？'))return
+    }
+    undo([...past.slice(-49),trees]);redo([]);update(result)
   }
   function history(back:boolean){
     const from=back?past:future
@@ -131,16 +176,17 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     const next=from.at(-1)!
     undo(back?past.slice(0,-1):[...past,trees])
     redo(back?[...future,trees]:future.slice(0,-1))
-    update(next);resetUI(ascView&&!!next.route?.asc)
+    // Plan updates merge fields. Explicitly clear a tree created by the undone edit.
+    update({...next,route3:next.route3});resetUI(ascView&&!!next.route?.asc)
   }
   function changeClass(value:string){
     if(sets.some(n=>treeFor(trees,n).ids.length)&&!window.confirm('切换职业会清空各组天赋树，保留装备。可撤销。'))return
-    commit(changeRole(r,value));resetUI()
+    commit(changeRole(currentSet,value),true);resetUI()
   }
   function ascend(value:string){
-    const next=changeAsc(r,value)
-    if(next.ids.length<r.ids.length&&!window.confirm('切换升华将移除 '+(r.ids.length-next.ids.length)+' 个相关节点。可撤销。'))return
-    commit(next);resetUI(!!value)
+    const next=changeAsc(currentSet,value)
+    if(next.ids.length<currentSet.ids.length&&!window.confirm('切换升华将移除 '+(currentSet.ids.length-next.ids.length)+' 个相关节点。可撤销。'))return
+    commit(next,true);resetUI(!!value)
   }
   function choose(value:number){
     if(!lit){setOption(value);return}
@@ -153,8 +199,8 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     else if(trail.length)commit(allocate(r,id,mode,attr,option))
   }
   function clear(){
-    const kept=prune({...r,ids:r.ids.filter(k=>!!node(k).branch!==ascView)})
-    if(window.confirm('清空'+(ascView?'各组共用的升华':modes[selectedSet]+' 的普通天赋')+'路线？将移除 '+(r.ids.length-kept.ids.length)+' 个节点，可撤销。')){
+    const kept=prune({...r,ids:r.ids.filter(k=>!!node(k).branch!==ascView||!ascView&&!common&&combined.owners.get(k)?.[0]===0)})
+    if(window.confirm('清空'+(ascView?'各组共用的升华':common?'共享天赋':modes[selectedSet]+' 的专属天赋')+'路线？将移除 '+(r.ids.length-kept.ids.length)+' 个节点，可撤销。')){
       commit(kept);resetUI(ascView)
     }
   }
@@ -180,7 +226,9 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
           {results.slice(0,limit).map(n=><button key={n.id} data-node={n.id} aria-pressed={removing?keep.includes(n.id):n.id===focused} onClick={()=>chooseNode(n.id)}>
             <i className={'marker '+n.kind}/>
             <div>{n.name}{removing&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small>{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small><NodeScore id={n.id} compact/></div>
-            <span>{removing?(keep.includes(n.id)?'已保留':'保留'):selected.has(n.id)?'✓':map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>
+            {combined.owners.has(n.id)&&!removing?<span title={ownerLabel(combined,n.id)}>{combined.owners.get(n.id)!.map(m=>
+              <b key={m} style={{color:treeColors[m]}}>{m?weaponLabel(m):'✓'}</b>)}</span>:
+              <span>{removing?(keep.includes(n.id)?'已保留':'保留'):map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>}
           </button>)}
           {results.length>limit&&<button className="more" onClick={()=>more(limit+60)}>显示更多</button>}
           {!results.length&&<div className="quiet">当前树与筛选条件下没有匹配节点</div>}
@@ -198,11 +246,11 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     <button aria-pressed={planning==='rank'} onClick={()=>switchPlan('rank')}>核心点规划</button>
     <button aria-pressed={removing} onClick={()=>switchPlan('refund')}>退点规划</button>
   </div>
-  if(planning)return <NodeScores library={library} attr={attr} picked={picked} option={option}><TreeRoutes key={r.role+'-'+r.asc+'-'+start+planning} action={planning} library={library} r={r} mode={ascView?0:mode}
+  if(planning)return <NodeScores library={library} shared={common} attr={attr} picked={picked} option={option}><TreeRoutes key={r.role+'-'+r.asc+'-'+start+planning} action={planning} library={library} r={r} mode={ascView?0:mode} combined={combined} shared={common}
     start={start} nodes={nodes} distance={map.distance} hits={hits} finder={finder}
     switcher={switcher} initial={planning==='add'&&trail.length?id:undefined} attr={attr} option={option}
     save={next=>saveCopy({...next,plans:[...original.plans,next.plans[next.active]]})}/></NodeScores>
-  return <NodeScores library={library} attr={attr} picked={picked} option={option}>
+  return <NodeScores library={library} shared={common} attr={attr} picked={picked} option={option}>
     <section className="treeControls">
       {switcher}
       <label>职业<select value={r.role} onChange={e=>changeClass(e.target.value)}>
@@ -213,50 +261,44 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         {role.asc.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
       </select></label>
       <div className="pointScale">
-        <label title="仅用于规划，不代表当前等级和剧情实际可用点数">普通已用 <strong className={over?'loss':''}>{amount.total}</strong> · 规划预算（手动）
-          <input type="number" aria-label="普通天赋预算" min="1" max="999" key={r.budget} defaultValue={r.budget}
-            onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
-            onBlur={e=>{
-              const n=e.target.valueAsNumber
-              if(Number.isInteger(n)&&n>=1&&n<=999&&n!==r.budget)commit({...r,budget:n})
-              else e.target.value=String(r.budget)
-            }}/>
-        </label>
-        {!!amount.granted&&<small>+{amount.granted}</small>}
-        <label>升华 <strong className={amount.asc>8?'loss':''}>{amount.asc}</strong> / 8</label>
+        <label>普通已用 <strong className={points.excess?'loss':''}>{points.total} / {points.ordinary}</strong></label>
+        <small>{source.skills?'升级 '+points.levelPoints:'等级未设'} + <a href="#campaign">剧情奖励 {points.story.total}</a> + 升华 {points.granted}</small>
         <label>珠宝孔 <strong>{amount.sockets}</strong></label>
       </div>
       <div className="history">
         <button disabled={!past.length} onClick={()=>history(true)}>撤销</button>
         <button disabled={!future.length} onClick={()=>history(false)}>重做</button>
-        <button disabled={!r.ids.some(i=>!!node(i).branch===ascView)} onClick={clear}>清空{ascView?'升华':'路线'}</button>
+        <button disabled={!r.ids.some(i=>!!node(i).branch===ascView&&(ascView||common||combined.owners.get(i)?.[0]!==0))} onClick={clear}>清空{ascView?'升华':common?'共享':'专属'}</button>
       </div>
     </section>
     <div className="planner">
       {finder(id,locate)}
-      <TreeMap route={r} mode={mode} nodes={nodes} start={start} selected={id} hits={hits} trail={trail}
+      <TreeMap combined={combined} route={r} mode={mode} nodes={nodes} start={start} selected={id} hits={hits} trail={trail}
         focus={focus} distance={map.distance} trailAttribute={attr} select={i=>select(i)}/>
       <section className="inspector">
         <div className="allocation">
-          <div className="segments" aria-label="切换天赋树">{sets.map(i=><button key={i}
-            aria-label={modes[i]+' 天赋树'} aria-pressed={i===selectedSet} onClick={()=>switchSet(i)}>
-            {modes[i]}{sets.length===3?<br/>:' '}<span>{counts(treeFor(trees,i)).total} 点</span></button>)}</div>
-          <small>{ascView&&asc.id==='Duelist1'?'升华共用，武器专精按组选择':ascView?'各组共用升华':'正在编辑'+modes[selectedSet]+'，各组普通天赋树随方案分别保存。'}</small>
-          {!ascView&&sets.filter(n=>n!==selectedSet).map(otherSet=><button key={otherSet} onClick={()=>{
+          <PointPanel points={points} scope={shared?0:selectedSet} ascView={ascView} canAscend={!!asc} select={scope}/>
+          <small>{ascView?'升华共用'+(points.mastery?' · '+modes[selectedSet]+' 专精':''):common?'正在分配共享天赋':('正在为'+modes[selectedSet]+' 加点')} · 剩余（上限）</small>
+          {points.over&&<em>{pointWarnings(points).join('，')} · <a href="#campaign">核对剧情奖励</a></em>}
+          {sets.length===3&&source.route2&&!source.route3&&<small>Ⅲ 组未单独保存，沿用 Ⅰ 组。</small>}
+          <input className="mapSearch" type="search" aria-label="展开地图搜索天赋" value={query}
+            placeholder="搜索天赋，按回车定位" onChange={e=>{setFilter('全部');setQuery(e.target.value)}}
+            onKeyDown={e=>{if(e.key==='Enter'&&results.length)locate(results[0].id)}}/>
+          {!ascView&&!common&&sets.filter(n=>n!==selectedSet).map(otherSet=><button key={otherSet} onClick={()=>{
             const other=treeFor(trees,otherSet)
             if(amount.total&&!window.confirm('用'+modes[otherSet]+' 的普通天赋覆盖'+modes[selectedSet]+'？可撤销。'))return
             const ids=[...other.ids.filter(k=>!weaponMastery(k)),...r.ids.filter(weaponMastery)]
             commit(readRoute({...other,ids}));resetUI()
           }}>从{modes[otherSet]}复制天赋</button>)}
-          {(over||amount.asc>8)&&<em>已超出规划预算</em>}
         </div>
         <div className="inspectorTabs">
           <button aria-pressed={panel==='detail'} onClick={()=>tab('detail')}>节点详情</button>
           <button aria-pressed={panel==='summary'} onClick={()=>tab('summary')}>属性汇总</button>
         </div>
-        {panel==='summary'?<Results route={r} mode={selectedSet} library={library} locate={locate}/>:<>
+        {panel==='summary'?<Results route={currentSet} mode={selectedSet} library={library} locate={locate}/>:<>
           <div className="nodeTitle">
-            <small>{kinds[current.kind]}{lit?' · '+(current.branch?'升华':modes[selectedSet]):''}　#{id}</small>
+            <small>{kinds[current.kind]}　#{id}</small>
+            <NodeOwners map={combined} id={id}/>
             <h3>{current.name}</h3><small>{current.en}</small>
           </div>
           <div className="nodeActions">
@@ -310,8 +352,9 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
       </section>
     </div>
     <details className="treeNotes"><summary>数据范围与点数说明 · 天赋树 {treeVersion} · {tree.size.toLocaleString()} 个节点（含起点）</summary>
-      <div>节点与职业差异取自社区 PoB 和 PoE2DB 的 1.0 数据。部分译名由繁中转换，国服版本待核对。点数预算可改，超额只提示。起点与升华互斥子选项不重复计点。</div>
-      <div>分组天赋随对应主副手生效，装备可在「装备」页切换武器组后设置。暂未校验角色任务、特殊点数转换、额外武器组或分组资格。珠宝只记录插槽备注。属性汇总只计算已识别加成，未应用条件、转化、特殊倍率和珠宝效果。</div>
+      <div>普通点数为角色等级减一，加剧情已领点数和升华赠点。武器组上限含升华转换的 {points.converted} 点。总占用为共享点加专属点最多的一组。超额只提示，未设等级按 1 级估算。</div>
+      <div>点击「天赋点数」编辑金色共享路线。选择武器组只改该组，各组都点了相同选项且从共享路线可达时会自动合并。括号前为该组剩余额度，实际加点还受普通点数限制。升华按 8 点上限规划，免费专精独立计算。</div>
+      <div>节点与职业差异取自社区 PoB 和 PoE2DB 的 1.0 数据。分组资格与特殊费用以国服为准。珠宝只记录备注。汇总按当前武器组显示。</div>
       <a href="https://poe2db.tw/cn/passive-skill-tree/" target="_blank" rel="noreferrer">天赋数据</a>
       <a href="https://poe2db.tw/cn/Ascendancy_class" target="_blank" rel="noreferrer">升华数据</a>
     </details>

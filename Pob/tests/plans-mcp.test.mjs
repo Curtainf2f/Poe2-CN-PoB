@@ -326,7 +326,9 @@ test('整套替换、保存验证与保留旧方案，拒绝过期、超限和�
   assert.deepEqual(saved.plans[0],decode(raw).plans[0])
   assert.equal(saved.plans[1].wegame,undefined)
   assert.equal(saved.plans[1].skills.groups[0].supports.length,1)
-  assert.equal(run(context,{file,plan:2}).points.budget,26)
+  const fresh=run(context,{file,plan:2})
+  assert.equal(fresh.route.budget,26) // Preserve the old field for saved file compatibility.
+  assert.equal(fresh.points.budget,49) // Level 50, no quest rewards.
   assert.throws(()=>run(save_plan,request))
   assert.equal(decode(readFileSync(disk,'utf8')).plans.length,2)
 })

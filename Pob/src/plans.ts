@@ -1,9 +1,9 @@
-import {checkTrees,editTree,splitTrees,treeFor} from './weaponTrees.ts'
+import {checkTrees,editTree,passiveBudget,pointWarnings,splitTrees} from './weaponTrees.ts'
 import {readCampaign,type Campaign} from './campaign.ts'
 import {parseItem} from './parser.ts'
 import {restore,slots,weaponSlots,weaponSets,weaponLabel,weaponPair,type WeaponSet,type WeaponPair,type Gear,type Item} from './equipment.ts'
 import {findBase,mods,preview,sourceVersion,validate,type Simulation} from './craft.ts'
-import {counts,readRoute,treeVersion,type Route} from './passives.ts'
+import {readRoute,treeVersion,type Route} from './passives.ts'
 
 import {canReserve,emptyLoadout,readLoadout,weaponKey,type Loadout} from './gems.ts'
 
@@ -410,12 +410,6 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
         }
       }
     }else plan.route=restore(r,old.route)
-    const over=weaponSets(plan).flatMap(mode=>{
-      const used=counts(treeFor(plan,mode))
-      const extra=used.total-budget-used.granted
-      return extra>0?[weaponLabel(mode)+' 组超出 '+extra+' 点']:[]
-    })
-    if(over.length)notes.push('已保留普通天赋预算 '+budget+'，'+over.join('、'))
   }else if(old.route)notes.push('天赋读取不完整，保留原路线')
   if(read.gear){
     for(const mode of [2,3] as const){
@@ -474,6 +468,8 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     plan.campaign={...old.campaign,...fresh.campaign}
     notes.push('已更新可确认的剧情奖励'+(plan.campaign.stage?'，保留主线进度':'，请核对主线进度'))
   }else notes.push(old.campaign?'已保留剧情设置':'请在「剧情」中设置主线进度和奖励')
+  const over=pointWarnings(passiveBudget(plan))
+  if(over.length)notes.push(over.join('，')+'，请在剧情页核对天赋点奖励')
   const plans=state.plans.map((p,i)=>i===target?normalizeSets(plan):p)
   if(w&&configuration(old)!==configuration(plan)){
     const previous=plans.findIndex(p=>p.previousFor===w.id)

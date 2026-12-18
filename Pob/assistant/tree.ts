@@ -74,7 +74,7 @@ export const planning=tool('比较天赋路线、推荐近期加点，用 rank �
   const options=treeOptions(treeFor(plan,selected),args)
   const weights=checkedWeights(scenePreferences({...library.weights,attackSkill:plan.attackSkill},scene,args.weights),plan.skills)
   const combo=args.combo?context({...args,mode:options.mode||args.mode}).start.combo:saved?.combo?.enabled?saved.combo:undefined
-  const result=planTree(library,c,{...options,weights,combo},g,choice)
+  const result=planTree(library,c,{...options,weights,combo,shared:!options.mode&&!options.ascendancy},g,choice)
   const {mode,target,skill,budget,available,notes}=result
   const offset=args.offset??0,routes=result.routes.slice(offset,options.targets?undefined:options.limit)
   const total=result.action==='refund'?result.search.compared:result.action==='rank'?result.routes.length:undefined

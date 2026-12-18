@@ -136,7 +136,7 @@ function App(){
           choose(id)
         }} quotes={quotes} setQuotes={setQuotes}/>
       case 'monster':return <MonsterPage key={scenario.scene} library={state} showSkill={group=>navigate('skills',{group})}/>
-      case 'campaign':return <CampaignPage selected={plan.campaign} update={campaign=>update({campaign})}/>
+      case 'campaign':return <CampaignPage plan={plan} update={campaign=>update({campaign})}/>
       case 'catalogue':return <ReferencePage q={lookup} set={browse} actions={{
         plan,work:draft=>{start({draft});document.documentElement.scrollTop=0},
         locate:node=>navigate('tree',{node}),
@@ -150,7 +150,7 @@ function App(){
         initialGroup={destination.group??plan.skills?.groups.findIndex(g=>g===scenario.group)}
         equip={n=>{set(s=>switchWeaponSet(s,n));navigate('equipment')}}
         update={skills=>update({skills})}/>
-      case 'tree':return <TreePlanner key={key+'-'+(plan.skills?.mode??1)} initialNode={destination.node} query={treeQuery} setQuery={searchTree} library={state} update={update}
+      case 'tree':return <TreePlanner key={key} initialNode={destination.node} query={treeQuery} setQuery={searchTree} library={state} update={update}
         switchSet={mode=>set(s=>switchWeaponSet(s,mode))}
         saveCopy={next=>{
           focus({})

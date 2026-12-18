@@ -123,6 +123,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 ```
 
 - `mode` 默认取存档武器组，可传 1、2，点出多面大师后可传 3，同时切换主副手及分组天赋。`build` 和 `context` 的 `weaponSets` 列出已解锁各组的主副手编号，`legacyShared` 表示仍沿用旧方案的同一对主副手。`gear` 列出当前组全部装备。`swap` 和 `upgrades` 试穿武器时只替换选中组，其他部位共用。
+- `build` 和 `context` 的 `points.budget` 为按等级、剧情和升华计算的总点数。`points.shared` 为共享点，`points.total` 为共享加最多的一组专属点。`points.sets` 分组列出已用专属点 `used`、界面显示的剩余额度 `remaining` 和受总点数限制后可新增的 `left`。节点的 `owners` 用 0 表示共享，用 1、2、3 表示对应组。旧存档的 `route.budget` 仅用于兼容。`simulate` 仍接受显式规划上限 `budget`，核对实际可用点请看返回的 `budget` 和 `pointNotes`。
 - `build` 和 `context` 返回 `weaponSkills`（武器自带技能、独立孔数、辅助、实际计数）及 `supportCounts`（red、green、blue）。在 `simulate` 中按 `key` 指定连接，例如 `"weaponLinks":{"3/主手/MeleeCrossbow":["快速攻击 I","多重射击 I"]}`，空数组清空该技能。第三组可用 `"weapon3":{"主手":7}` 试装库内 7 号武器，省略的副手留空。普通技能组的 `links` 编号不变。
 - `context` 的 `route` 对应当前组，`trees` 返回分开的普通天赋树。在 `simulate` 中只传 `route` 时用 `treeSet` 选组，默认当前组。同时替换时传 `route`（Ⅰ组）和 `route2`（Ⅱ组），省略 `treeSet`，各传完整 ids、choices、jewels，职业和升华须一致，预算只在顶层传 budget。有第三组时可同时传 `route3`，或用 `treeSet:3` 单独修改。结果 `treeBudgets` 按武器组顺序排列。原样传 trial 与 validation 给 `save_plan` 可追加一个独立方案。
 - 仅在用户要求保存共享评分权重时，先调用 `context` 指定 file 获取 diskWeights 与 diskRevision，再调用 `save_weights` 传同一 file、diskRevision 和要改的 weights，例如 `{"area":60}`。词条权重按键合并。此操作只更新磁盘，打开的页面若有旧草稿需避免覆盖存档。版本变化后重新读取再比较。

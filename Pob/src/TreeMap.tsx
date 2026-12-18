@@ -4,10 +4,13 @@ import {NodeScore} from './NodeScore'
 import {round} from './character'
 import {rankLabels,type RankMark,type RankMetric,type BranchValue,type CrossingValue} from './treeRanks'
 import {active,attributes,kinds,node,nodeText,resolve,type Mode,type Passive,type Route} from './passives'
+import {treeFor,type CombinedTree} from './weaponTrees'
+import {weaponLabel} from './equipment'
 
 type View={x:number,y:number,zoom:number}
 type Frame={w:number,h:number}
 type Scene={
+  combined:CombinedTree,
   route:Route,mode:Mode,nodes:Passive[],start:number,selected:number,trail:number[],
   hits:Set<number>,distance:Map<number,number>,focus:{id:number,fitTrail?:boolean},select:(id:number)=>void,
   ranks?:Map<number,RankMark>,metric?:RankMetric,segment?:BranchValue|CrossingValue
@@ -16,13 +19,29 @@ type Scene={
 export const attributeColors=['#fc9f92','#9ae4c3','#9fc5fa']
 function choiceFor(scene:Scene,n:Passive){
   return scene.route.choices[n.id]??scene.preview?.choices[n.id]??
-    (n.kind==='attribute'&&scene.trailAttribute!=null&&scene.trail.includes(n.id)?scene.trailAttribute:undefined)
+    (n.kind==='attribute'&&scene.trailAttribute!=null&&scene.trail.includes(n.id)?scene.trailAttribute:commonChoice(scene.combined,n.id))
+}
+function commonChoice(map:CombinedTree,id:number){
+  const owners=map.owners.get(id)
+  if(!owners)return
+  const choices=owners.map(m=>treeFor(map.trees,m||1).choices[id])
+  return choices.every(c=>c===choices[0])?choices[0]:undefined
+}
+export function NodeOwners({map,id}:{map:CombinedTree,id:number}){
+  const list=map.owners.get(id)
+  if(!list)return null
+  return <small className="nodeOwners">{list.map(m=>{
+    const route=treeFor(map.trees,m||1)
+    const choice=route.choices[id]
+    return <b key={m} style={{color:treeColors[m]}}>{m?'武器组 '+weaponLabel(m):'共享'}
+      {choice!=null&&node(id).kind==='attribute'?' · '+attributes[choice]:''}</b>
+  })}</small>
 }
 function attributeColor(scene:Scene,n:Passive){
   const choice=n.kind==='attribute'?choiceFor(scene,n):undefined
   return choice==null?undefined:attributeColors[choice]
 }
-const modes=['#f4ca80','#68d5ed','#ce9efc']
+export const treeColors=['#f6cf8b','#ff6954','#b3df41','#56afff']
 const pct=(v:number|null)=>v==null?'无法评分':(v>0?'+':'')+round(v)+'%'
 const sectionPath=(s:BranchValue|CrossingValue)=>'path' in s?s.path:[s.entry,...s.ids]
 const icons=[
@@ -67,7 +86,7 @@ function origin(start:number,frame:Frame):View{
   return {x:n.x*1.59,y:n.y*1.59,zoom:Math.min(.21,frame.h/1480*.48)}
 }
 function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:number){
-  const {nodes,selected,start,route,mode,trail,distance,hits,preview}=scene
+  const {nodes,selected,start,route,trail,distance,hits,preview}=scene
   const ctx=canvas.getContext('2d')
   if(!ctx) return
   const {w,h}=frame,scale=Math.min(2,window.devicePixelRatio||1),z=view.zoom
@@ -93,6 +112,8 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
     ctx.stroke()
   }
   const on=new Set([start,...route.ids]),next=new Set(trail),index=new Set(nodes.map(n=>n.id))
+  const owners=new Map(scene.combined.owners)
+  owners.set(start,[0])
   const order=new Map(trail.map((id,i)=>[id,i+1]))
   const tint=(step:number)=>!preview?'#85f2cb':preview.removing?(step<=preview.step?'#ff988d':'#8dc3ef'):
     step>preview.available?'#e59e86':step<=preview.step?'#85f2cb':'#8dc3ef'
@@ -119,19 +140,21 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
       const b=node(id)
       const x=sx(n.x),y=sy(n.y),u=sx(b.x),v=sy(b.y)
       if(Math.max(x,u)<0||Math.max(y,v)<0||Math.min(x,u)>w||Math.min(y,v)>h) continue
-      let color='#34475a'
-      if(on.has(n.id)&&on.has(id)){
-        const a=route.weapons[n.id],c=route.weapons[id]
-        if(!(a&&c&&a!==c)){
-          const lostAt=Math.min(order.get(n.id)??Infinity,order.get(id)??Infinity)
-          color=preview?.removing&&lostAt<=preview.step?'#91534f':modes[a||c||0]
-        }
-      }else if((next.has(n.id)||on.has(n.id)&&active(route,n.id,mode))&&(next.has(id)||on.has(id)&&active(route,id,mode))){
-        color=tint(Math.max(order.get(n.id)??0,order.get(id)??0))
+      const a=owners.get(n.id),bSets=owners.get(id)
+      const connected=!a||!bSets?[]:a[0]===0?bSets:bSets[0]===0?a:a.filter(m=>bSets.includes(m))
+      const lostAt=Math.min(order.get(n.id)??Infinity,order.get(id)??Infinity)
+      const previewEdge=!connected.length&&!preview?.removing&&(!on.has(n.id)||!on.has(id))&&
+        (next.has(n.id)||on.has(n.id))&&(next.has(id)||on.has(id))
+      const colors=previewEdge?[tint(Math.max(order.get(n.id)??0,order.get(id)??0))]:
+        preview?.removing&&lostAt<=preview.step&&on.has(n.id)&&on.has(id)?['#91534f']:
+        connected.length?connected.map(m=>treeColors[m]):['#34475a']
+      for(const [i,color] of colors.entries()){
+        if(!lines.has(color)) lines.set(color,new Path2D())
+        const path=lines.get(color)!
+        const shift=(i-(colors.length-1)/2)*Math.max(1.8,Math.min(4,z*18))/(Math.hypot(u-x,v-y)||1)
+        const dx=(y-v)*shift,dy=(u-x)*shift
+        path.moveTo(x+dx,y+dy);path.lineTo(u+dx,v+dy)
       }
-      if(!lines.has(color)) lines.set(color,new Path2D())
-      const path=lines.get(color)!
-      path.moveTo(x,y);path.lineTo(u,v)
     }
   }
   for(const [color,path] of lines){
@@ -166,11 +189,12 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
   const labels:{x:number,y:number,title:string,ink:string,priority:number}[]=[]
   for(const n of visible){
     const x=sx(n.x),y=sy(n.y),r=radius(n,z),id=n.id
-    const lit=on.has(id),pending=next.has(id),hit=hits.has(id),focus=selected===id||hover===id
+    const membership=owners.get(id)
+    const lit=!!membership,pending=next.has(id),hit=hits.has(id),focus=selected===id||hover===id
     const major=n.kind==='notable'||n.kind==='key'||n.kind==='start'
     const normal=n.kind==='socket'?'#b190d7':n.kind==='key'?'#e0ac65':major?'#ad9164':n.kind==='attribute'?'#738ba4':'#5e738a'
     const segmentColor=segmentColors.get(id)
-    const color=segmentColor??(lit&&!(preview?.removing&&pending)?modes[route.weapons[id]||0]:pending?tint(order.get(id)!):normal)
+    const color=segmentColor??(lit&&!(preview?.removing&&pending)?treeColors[membership[0]]:pending?tint(order.get(id)!):normal)
     const blocked=!lit&&!distance.has(id)
     const mark=scene.ranks?.get(id)
     if(!segmentColor&&!focus&&!hit&&!lit&&!pending&&scene.ranks&&(!mark||!mark.heat&&z<.045))
@@ -187,9 +211,16 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
       ring(x,y,r+(focus||hit?10:z<.045?1.7:3),mark.color,width)
       ctx.setLineDash([])
     }
-    const fill=preview?.removing&&pending?'#2d2024':lit?'#49351b':pending?'#103a35':major?'#272b32':'#172632'
+    const fill=preview?.removing&&pending?'#2d2024':lit?['#49351b','#4c1c16','#304215','#132f50'][membership[0]]:pending?'#103a35':major?'#272b32':'#172632'
     const attrColor=attributeColor(scene,n)
     ring(x,y,r,color,segmentColor?2.5:r>9?1.8:1,attrColor??(r<4&&(lit||segmentColor)?color:fill))
+    if(membership&&membership.length>1&&!segmentColor&&!(preview?.removing&&pending)){
+      const arc=2*Math.PI/membership.length
+      for(const [i,m] of membership.entries()){
+        ctx.beginPath();ctx.arc(x,y,r+1,arc*i-Math.PI/2,arc*(i+1)-Math.PI/2)
+        ctx.strokeStyle=treeColors[m];ctx.lineWidth=3;ctx.stroke()
+      }
+    }
     if(r>=8&&major) ring(x,y,r-3,color+'88',1)
     if(n.kind==='key'||n.kind==='start'){
       ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4)
@@ -291,7 +322,7 @@ export function TreeMap(scene:Scene){
   },[tip])
   const [expanded,expand]=useState(false)
   const drag=useRef<{x:number,y:number,view:View,moved:boolean}|null>(null)
-  const allocated=nodes.filter(n=>route.ids.includes(n.id)||n.id===start)
+  const allocated=nodes.filter(n=>scene.combined.owners.has(n.id)||n.id===start)
   const selected=tip?resolve(route,tip.id):null
   const mark=tip&&scene.ranks?.get(tip.id)
   useEffect(()=>{
@@ -406,28 +437,30 @@ export function TreeMap(scene:Scene){
       <button onClick={()=>move(origin(start,frame))}>起点</button>
       <button onClick={()=>move(fit(nodes,frame,.32))}>全图</button>
       <button onClick={()=>move(fit([...allocated,...scene.trail.map(node)],frame))}>路线</button>
-      {scene.ranks&&<button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起地图':'展开地图'}</button>}
+      {(scene.ranks||!scene.preview)&&<button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起地图':'展开地图'}</button>}
     </div>
     <div className="mapZoom">
       <button aria-label="放大天赋图" onClick={()=>zoom(1.35)}>＋</button>
       <button aria-label="缩小天赋图" onClick={()=>zoom(1/1.35)}>−</button>
     </div>
     <div className={scene.preview?'legend previewLegend':'legend'}>
+      <div className="setLegend">{([0,...scene.combined.sets] as Mode[]).map(m=>
+        <b key={m} style={{color:treeColors[m]}}>{m?'武器组 '+weaponLabel(m):'共享'}</b>)}</div>
       {scene.segment?<div className="segmentKey">青色 · {('spur' in scene.segment)?'连通路径　橙色 · 顺取　紫虚线 · 纯属性':'支路'}</div>:
-        scene.ranks&&!scene.trail.length?<span>已点亮</span>:
-        scene.preview?.removing?<><span>保留</span><span>已退回</span><span>待退回</span></>:
-        scene.preview?<><span>已点亮</span><span>预览至此</span><span>下一步</span>
+        scene.ranks&&!scene.trail.length?null:
+        scene.preview?.removing?<><span>已退回</span><span>待退回</span></>:
+        scene.preview?<><span>预览至此</span><span>下一步</span>
         {scene.trail.length>scene.preview.available&&<span>预算外</span>}</>:
-        <><span>已点亮</span><span>预览路线</span><span>搜索命中</span></>}
+        <><span>预览路线</span><span>搜索命中</span></>}
       {scene.ranks&&<div className="rankScale">高<i/>低 <b>零</b> <b>负</b> · 点线未评分{scene.metric!=='perPoint'&&' · 虚线未解锁'}</div>}
       {!scene.ranks&&!node(start).branch&&<div className="attributeLegend">{attributes.map((key,i)=>
         <b key={key} style={{color:attributeColors[i]}}>{key}</b>)}</div>}
     </div>
     {tip&&selected&&createPortal(<div key={tip.id} ref={popup} role="tooltip" className="treeTip"
       onPointerEnter={keepTip} onPointerLeave={()=>show(undefined)}>
-      <strong>{selected.name}</strong><small>{kinds[selected.kind]} · {scene.preview?.removing?
+      <strong>{selected.name}</strong><NodeOwners map={scene.combined} id={tip.id}/><small>{kinds[selected.kind]} · {scene.preview?.removing?
         (scene.trail.includes(tip.id)?'第 '+(scene.trail.indexOf(tip.id)+1)+' 步退回':route.ids.includes(tip.id)?'已点亮':'未分配'):
-        route.ids.includes(tip.id)?'已点亮':distance.has(tip.id)?'新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
+        route.ids.includes(tip.id)?'已点亮':distance.has(tip.id)?'当前范围新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
       {mark?<div>第 {mark.rank} 名 · {rankLabels[scene.metric!]} {pct(mark.value)}
         {mark.branch&&<div>支路 {mark.branch.ids.length} 点 · 总收益 {pct(mark.branch.score)}</div>}
         {mark.crossing&&<div>↔ 连通 {mark.crossing.path.length-2} 点 · 顺取 +{mark.crossing.spur.length-1} 点</div>}

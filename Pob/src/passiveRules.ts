@@ -1,4 +1,5 @@
-// Planning defaults are independent of the character's quest progress.
+// Older save files and explicit CLI planning limits use this field.
+// Character points are derived by passiveBudget, never from this placeholder.
 export const defaultTreeBudget=123
 export const weaponMasterNode=50042
 export const supportMilestones={

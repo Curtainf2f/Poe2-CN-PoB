@@ -201,13 +201,16 @@ test('从决斗者第一点规划两条路线，三点停在前一格，四点�
 
 test('普通预算含额外点，武器组补齐不重复扣共享点，不能沿另一组继续加点',()=>{
   const start=allocate(emptyRoute(),59779)
-  const both={...allocate(start,61438,2,2),budget:3}
+  const both=allocate(start,61438,2,2)
+  const build=library(both)
+  build.plans[0].skills={...emptyLoadout(),level:2}
+  build.plans[0].campaign={lute:1}
   assert.equal(counts(both).total,3)
-  const shared=compare(library(both),5,[97])
+  const shared=compare(build,5,[97])
   assert.equal(shared.budget.left,0)
   assert.equal(shared.available,5)
   assert.equal(shared.routes[0].shortfall,0)
-  const first=compare(library(both),3,[14254,42350],{mode:1})
+  const first=compare(build,3,[14254,42350],{mode:1})
   assert.equal(first.routes.length,1)
   assert.equal(first.budget.left,2)
   assert.equal(first.available,3)
@@ -221,7 +224,9 @@ test('普通预算含额外点，武器组补齐不重复扣共享点，不能�
   assert.equal(second.mode,2)
   assert.deepEqual(second.routes[0].stage.bonuses,{智慧:5,敏捷:5})
   const grant=allocate(allocate(changeAsc(emptyRoute(),'Duelist1'),37),34463)
-  const extra=compare(library({...grant,budget:2}),9,[61438])
+  const gifted=library(grant)
+  gifted.plans[0].skills={...emptyLoadout(),level:3}
+  const extra=compare(gifted,9,[61438])
   assert.equal(extra.budget.left,3)
   assert.equal(extra.available,9)
 })
@@ -504,6 +509,36 @@ async function openTree(t,l){
   return {d,button,click,fill,read}
 }
 
+test('解锁第三组只继承共享路线，切组和撤销重做后存档仍能重读',async t=>{
+  const base=allocate(changeAsc(emptyRoute(),'Duelist1'),59779)
+  const l=library(allocate(base,97))
+  l.plans[0].route2=allocate(base,11311)
+  l.plans[0].skills={...emptyLoadout(),level:36}
+  const {d,button,click,fill,read}=await openTree(t,l)
+  await click('升华天赋')
+  await fill('搜索天赋','多面大师')
+  await click('[data-node="50042"]')
+  await click('点亮路线 · +2 点')
+  const third='[aria-label="武器组 Ⅲ 武器专精"]'
+  assert.ok(button(third))
+  assert.deepEqual(read().plans[0].route3.ids,[59779,34463,50042])
+  await click(third)
+  assert.equal(read().plans[0].skills.mode,3)
+  await click('撤销')
+  assert.equal(button(third),null)
+  assert.equal(read().plans[0].route3,undefined)
+  assert.equal(read().plans[0].skills.mode,1)
+  await click('重做')
+  assert.deepEqual(read().plans[0].route3.ids,[59779,34463,50042])
+  await click('普通天赋')
+  await click('展开地图')
+  assert.ok(d.querySelector('.mapExpanded'))
+  await fill('展开地图搜索天赋','59779')
+  d.querySelector('.mapSearch').dispatchEvent(new d.defaultView.KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
+  await click('收起地图')
+  assert.match(d.querySelector('.nodeTitle').textContent,/#59779/)
+})
+
 test('离线核心点规划可翻页、筛选基石、预览终点并另存预算内步骤',async t=>{
   const l=sample('双持测试'),r=l.plans[l.active].route
   const {d,button,click,fill,read}=await openTree(t,l)
@@ -620,23 +655,28 @@ test('路线对比可查看第 20 条推荐，手动指定可超过 5 条',async
   assert.equal(d.querySelectorAll('[data-route]').length,6)
 })
 
-test('普通预算用完仍推荐路线，另存仅按预览步补足副本预算',async t=>{
+test('普通点数用完仍可规划未来路线，另存不虚增角色等级、剧情和可用点数',async t=>{
   const l=library({...firstPoint(sample('天赋对比示例').plans[0].route),budget:1})
+  l.plans[0].skills={...emptyLoadout(),level:2}
   const {d,click,fill,read}=await openTree(t,l)
   await click('路线规划')
-  assert.ok(d.querySelector('[data-route]'))
+  assert.equal(d.querySelector('[aria-label="新增点数"]').value,'0')
   await fill('新增点数','3')
+  assert.ok(d.querySelector('[data-route]'))
   await fill('搜索天赋','固守战场')
   await click('[data-node="56910"]')
   assert.match(d.querySelector('[data-route="56910"]').textContent,/3\/4/)
   await click('上一步')
-  assert.match(d.querySelector('.stepSave').textContent,/提高到 3 点/)
+  assert.match(d.querySelector('.stepSave').textContent,/普通 3\/1.*超出 2 点/)
   await click('另存为新方案')
   const saved=read()
   assert.deepEqual(saved.plans[0],l.plans[0])
-  assert.equal(saved.plans[saved.active].route.budget,3)
-  const over=library({...saved.plans[saved.active].route,budget:1})
-  assert.ok(compare(over,5).routes.length)
+  assert.equal(saved.plans[saved.active].route.budget,1)
+  assert.equal(saved.plans[saved.active].skills.level,2)
+  assert.equal(saved.plans[saved.active].campaign,undefined)
+  const over=compare(saved,5)
+  assert.ok(over.routes.length)
+  assert.equal(over.budget.excess,2)
 })
 
 test('离线页面按原名搜索，预算外只能预览，多个目标可切换，另存后原方案不变',async t=>{

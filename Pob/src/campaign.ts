@@ -13,6 +13,35 @@ function resist(element:string,value:number){
   return effect(element+'抗性 +'+value+'%',{[element+'抗性%']:value})
 }
 function reward(act:string,id:string,name:string,...options:Option[]):Reward{return {act,id,name,options}}
+// A book raises the total and the part of that total usable per weapon set.
+// Chapter progress alone never confirms that the player used the reward.
+export const pointQuests=[
+  ['第一章','crowbell','猎场 · 悬铃巨鸦'],
+  ['第一章','lute','欧甘农地 · 乌娜的鲁特琴'],
+  ['第二章','kabala','克斯 · 狂蟒女王卡芭菈'],
+  ['第二章','letter','德莎尔 · 最后的书信'],
+  ['第三章','silverfist','丛林废墟 · 威猛银拳'],
+  ['第三章','sacrifice','阿戈拉特 · 奉献之核'],
+  ['第四章','hinekora','命运试炼 · 辛格拉的文身'],
+  ['第四章','mists','旅途终点 · 迷雾之书'],
+  ['第五章','veronica','大竞技场 · 亲爱的薇若妮卡'],
+  ['第五章','showman','极乐之巢 · 阿曼多'],
+  ['第六章','oriana','奥莉安娜之梦 · 破碎之人'],
+  ['第六章','doryani','梦魇枢纽 · 击败邪兽后领奖']
+].map(([act,id,name])=>({act,id,name,points:2,weapon:true}))
+export const pointRewards=[...pointQuests,
+  {act:'探险',id:'olroth',name:'欧罗什的恩典',points:1,weapon:true},
+  {act:'赛季',id:'martyr',name:'殉道者奖励（按实际领取）',points:1,weapon:false}
+]
+export function campaignPoints(selected:Campaign={}){
+  let quests=0,weapon=0,ordinary=0
+  for(const r of pointRewards)if(selected[r.id]===1){
+    if(r.weapon)weapon+=r.points
+    else ordinary+=r.points
+    if(pointQuests.includes(r))quests+=r.points
+  }
+  return {quests,weapon,ordinary,total:weapon+ordinary}
+}
 // PoE2DB /cn/Quest, Quest Choice Passive. Persist stable reward IDs and 1-based options.
 export const rewards=[
   reward('第一章','beira','冬狼之首',resist('冰霜',10)),
@@ -40,6 +69,7 @@ export function readCampaign(data:unknown):Campaign{
   if(!data||typeof data!=='object'||Array.isArray(data))throw Error('剧情设置无效')
   for(const [id,n] of Object.entries(data)){
     if(id==='stage'&&Number.isInteger(n)&&n>=1&&n<stages.length)continue
+    if(n===1&&pointRewards.some(r=>r.id===id))continue
     const reward=rewards.find(r=>r.id===id)
     if(!reward||!Number.isInteger(n)||!reward.options[n-1])throw Error('未知剧情奖励或选项')
   }

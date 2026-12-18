@@ -7,7 +7,8 @@ import {hash} from './snapshot.ts'
 import {isMulti,skills,socketed,type Link} from '../src/gems.ts'
 import {effectiveLevel,partsOf} from '../src/mechanics.ts'
 import {movementSkills} from '../src/rating.ts'
-import {active,counts,nodeText,resolve as passive} from '../src/passives.ts'
+import {active,nodeText,resolve as passive} from '../src/passives.ts'
+import {combinedTree,passiveBudget} from '../src/weaponTrees.ts'
 import {weaponSkills} from '../src/weaponSkills.ts'
 import {gearFor,slots,targets,weaponSlots,weaponSets,type Item,type WeaponSet} from '../src/equipment.ts'
 import {skillProfile} from '../src/battleRules.ts'
@@ -102,6 +103,7 @@ export const build=tool('读取磁盘方案的角色、属性、装备编号、�
 })
 export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,passives=false){
   const p=character(library),r=p.route
+  const map=combinedTree(plan),points=passiveBudget(plan,map)
   const movement=movementSkills(p.loadout)
   const requirements=gearRequirements(library.items,plan,p)
   return {source,role:p.role.name,ascendancy:p.asc?.name,...stats(p),lifeRegen:round(p.regen),
@@ -119,11 +121,14 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
       const item=library.items[i]
       return [{slot,item:i+1,name:item.name,base:item.base}]
     }),skills:p.loadout.groups.map((g,i)=>({...groupInfo(g,i,p),effectiveLevel:effectiveLevel(g,skillProfile(g,p).skillStats),
-      movementKey:movement.find(s=>s.index===i)?.key})),points:{...counts(r),budget:r.budget},
+      movementKey:movement.find(s=>s.index===i)?.key})),points:{...points,budget:points.ordinary,
+        first:points.sets[0].used,second:points.sets[1].used,third:points.sets[2]?.used??0,
+        sockets:r.ids.filter(id=>passive(r,id).kind==='socket'&&active(r,id,p.loadout.mode)).length},
     gearIssues:requirements.issues,attributeGaps:plan.skills?requirements.gaps:null,
     passives:passives?r.ids.map(id=>{
       const n=passive(r,id)
-      return {id,name:n.name,stats:nodeText(n,r.choices[id]),mode:plan.route2&&!n.branch?p.loadout.mode:r.weapons[id]??0,active:active(r,id,p.loadout.mode)}
+      const owners=map.owners.get(id)
+      return {id,name:n.name,stats:nodeText(n,r.choices[id]),mode:owners?.[0]===0?0:r.weapons[id]??p.loadout.mode,owners,active:active(r,id,p.loadout.mode)}
     }):undefined,omitted:omissions(p),notes:[...requirements.notes,!plan.skills?'按 1 级估算':'',!plan.route?'无天赋，按默认职业估算':''].filter(Boolean)}
 }
 

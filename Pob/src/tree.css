@@ -17,7 +17,7 @@
 .treeControls strong{font:600 18px Consolas,monospace}
 .pointScale{gap:18px;margin-left:4px;padding-left:20px;border-left:1px solid #3a424b}
 .history{margin-left:auto}
-.planner{display:grid;grid-template-columns:clamp(248px,20vw,325px) minmax(0,1fr) clamp(274px,22vw,365px);gap:12px;height:clamp(555px,calc(100dvh - 248px),1250px)}
+.planner{display:grid;grid-template-columns:clamp(248px,20vw,325px) minmax(0,1fr) clamp(274px,22vw,365px);gap:12px;height:clamp(555px,calc(100dvh - 282px),1250px)}
 .planner>section{min-height:0}
 .planner .segments button{padding:4px;white-space:nowrap}
 .finderTop{padding:14px 13px 9px;border-bottom:1px solid #34404a;background:#19232d}
@@ -40,6 +40,13 @@
 .marker.key{transform:rotate(45deg);border-radius:0}
 .marker.socket{border-color:#ccb0fa;background:#44345d}
 .planner .treeMap{position:relative;isolation:isolate;background:radial-gradient(ellipse at 48% 40%,#1e3041b3,#0c131b 74%),#0d141b;overflow:hidden;border-color:#435264}
+.planner:not(.routePlanner):has(>.mapExpanded){position:fixed;inset:0;z-index:100;background:#090d12;height:100dvh;padding:8px;grid-template-columns:minmax(0,1fr) clamp(266px,19vw,320px);gap:8px}
+.planner:has(>.mapExpanded)>.finder{display:none}
+.mapSearch{display:none}
+.planner:has(>.mapExpanded) .mapSearch{display:block;width:100%;margin-top:9px}
+.planner:has(>.mapExpanded)>.inspector{grid-column:auto;max-height:none}
+.planner>.treeMap.mapExpanded{height:auto;flex:1;background:radial-gradient(ellipse,#141b23,#080c11)}
+body:has(.treeMap.mapExpanded){overflow:hidden}
 .treeMap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .mapTop,.mapZoom,.legend{position:absolute;display:flex;gap:4px;align-items:center;padding:4px;border-radius:8px;background:#0c131bea;border:1px solid #394959}
 .mapTop{left:12px;top:12px}
@@ -59,11 +66,33 @@
 .inspector>div{flex-shrink:0}
 .allocation{background:#19232d;padding:14px 14px 10px}
 .allocation button{font-size:12px}
-.allocation .segments span{font-family:Consolas,monospace}
 .allocation>button{margin-top:8px;width:100%}
-.allocation button:first-child span{color:#68d5ed}
-.allocation button:last-child span{color:#ce9efc}
-.allocation small,.allocation em{display:block;margin-top:8px;text-align:center}
+.allocation>small,.allocation em{display:block;margin-top:8px;text-align:center}
+.allocation em{font-size:12px}
+.allocation a,.pointScale a{padding:0;background:none;border:none;color:#ecc889;text-decoration:underline;text-underline-offset:3px}
+.treePoints{display:grid;gap:3px;font-variant-numeric:tabular-nums}
+.treePoints button{display:flex;align-items:center;gap:6px;background:#10161c;border:1px solid #3a4246;padding:4px 9px;border-radius:4px;min-height:30px;font-size:13px}
+.treePoints button.pointHeader{color:#f4ce8c;background:linear-gradient(100deg,#342c21,#151616);border-color:#635440;font-weight:600}
+.treePoints button[aria-pressed=true]{box-shadow:inset 3px 0 currentColor;border-color:currentColor;background:linear-gradient(100deg,color-mix(in srgb,currentColor 15%,#10161c),#13181b)}
+.treePoints strong{min-width:54px;margin-left:auto;text-align:right;color:inherit;font:600 16px Consolas,monospace}
+.treePoints strong span{font-size:14px;opacity:.82}
+.treePoints .pointHeader:disabled{cursor:default;opacity:.65}
+.treePoints strong.loss{color:#ff9387}
+.treePoints small{font-size:11px;font-weight:400;color:#adc0cc;white-space:nowrap}
+.treePoints b,.treeResults span b,.setLegend b,.nodeOwners b{color:inherit;background:none;padding:0}
+.treePoints b{font:700 17px Georgia,serif;min-width:19px}
+.setLegend,.nodeOwners{display:inline-flex;flex-wrap:wrap;gap:5px 12px}
+.setLegend b:before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;background:currentColor;vertical-align:middle;margin-right:5px}
+.treeTip .nodeOwners{display:flex}
+.treeResults span b{font-size:15px}
+@media(max-width:1050px){
+ .mapTop button{padding-inline:6px}
+}
+@media(max-width:650px){
+ .planner:has(>.mapExpanded)>.treeMap{min-height:52dvh}
+ .planner:has(>.mapExpanded)>.inspector{flex:1}
+ .mapZoom{top:58px}
+}
 .inspectorTabs{display:flex;border-block:1px solid #36414b}
 .inspectorTabs button{flex:1;border:0;border-radius:0;border-bottom:2px solid transparent;background:#111a22;padding:9px 0;font-weight:600}
 .inspectorTabs button[aria-pressed=true]{border-bottom-color:#e9c48a;color:#f2ce98;background:#232a31}

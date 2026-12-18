@@ -11,8 +11,8 @@ export const maxCombinations=512
 // Every edge refunds exactly one paid node. The only companions allowed are
 // its free child choices. Removing those first makes every preview prefix legal.
 export function searchRefunds<T extends Rating>(r:Route,points:number,mode:Mode,ascendancy:boolean,
-  keep:number[],evaluate:(route:Route,cost:number)=>T,limit:number,notes:string[]){
-  const used=counts(r)
+  keep:number[],evaluate:(route:Route,cost:number)=>T,limit:number,notes:string[],minGrant:number,
+  preservesSets?:(after:Route)=>boolean){
   const scope=r.ids.filter(id=>inRefundScope(r,id,mode,ascendancy))
   const locked=new Set(keep)
   for(const id of locked)if(!scope.includes(id))throw Error('保留节点 #'+id+' 未点亮或不属于退点范围')
@@ -20,7 +20,6 @@ export function searchRefunds<T extends Rating>(r:Route,points:number,mode:Mode,
   if(scope.some(id=>node(id).specialCost))notes.push('特殊费用节点暂不参与退点。')
   if(mode)notes.push('按本武器组退回的点数计算，普通总占用取两组较大值，可能不变。')
   // Losing an ascendancy grant must not force an extra ordinary refund.
-  const minGrant=Math.min(used.granted,Math.max(0,used.total-r.budget))
   const moves=new Map<number,{needs:number[],children:number[]}>()
   for(const id of paid){
     const after=refund(r,id)
@@ -29,6 +28,7 @@ export function searchRefunds<T extends Rating>(r:Route,points:number,mode:Mode,
     // Removing other nodes can never restore a path that is already broken.
     if(lost.some(k=>!scope.includes(k)||locked.has(k)||node(k).specialCost))continue
     if(node(id).grants&&counts(after).granted<minGrant)continue
+    if(preservesSets&&!preservesSets(after))continue
     moves.set(id,{needs:lost.filter(k=>price(node(k))),children:lost.filter(k=>node(k).parent===id)})
   }
   let available=Math.min(points,moves.size)
@@ -55,6 +55,7 @@ export function searchRefunds<T extends Rating>(r:Route,points:number,mode:Mode,
         // different branch is removed. Recheck the whole tree, including both sets.
         const after=refund(route,id)
         if(after.ids.length!==r.ids.length-order.length||counts(after).granted<minGrant)continue
+        if(preservesSets&&!preservesSets(after))continue
         next.set(key,{route:after,removed:order})
         if(next.size>cap)return [...next.values()]
       }

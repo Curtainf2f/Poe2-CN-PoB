@@ -12,8 +12,8 @@ import {character,round} from '../src/character.ts'
 import {emptyLoadout,isMulti,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
 import {restore,weaponSets,type WeaponPair} from '../src/equipment.ts'
 import {setWeaponLinks,weaponSkills} from '../src/weaponSkills.ts'
-import {checkTrees,editTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
-import {readRoute} from '../src/passives.ts'
+import {checkTrees,editTree,pointWarnings,splitTrees,treeFor} from '../src/weaponTrees.ts'
+import {counts,readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
 import {measures,movementKey,movementSkills,preferences,scenePreferences,rate} from '../src/rating.ts'
 import {name,numberOrName,select,tool} from './common.ts'
@@ -45,7 +45,7 @@ const simulation={...input,target:rotationScenario.target,conditions:rotationSce
   weapon3:z.strictObject({主手:z.int().positive().optional(),副手:z.int().positive().optional()}).optional()
     .describe('完整替换第 Ⅲ 组主副手，传入装备库编号（从 1 开始），空对象表示卸空'),
   weaponLinks:z.record(z.string(),z.array(name).max(5)).optional().describe('按 context 或 build 返回的 weaponSkills.key 替换武器自带技能的辅助，空数组移除'),
-  budget:z.int().min(1).max(999).optional(),level:z.int().min(1).max(100).optional(),spirit:integer.max(99999).optional(),
+  budget:z.int().min(1).max(999).optional().describe('可选的规划上限，实际点数始终按等级与已领剧情计算'),level:z.int().min(1).max(100).optional(),spirit:integer.max(99999).optional(),
   groups:z.array(group).max(100).optional().describe('完整替换技能组，含精魂。省略等级取最低阶，省略辅助视为空'),
   links:z.record(z.string(),z.array(name).max(5)).optional().describe('按从 1 开始的组号替换辅助，可与 groups 合用'),
   limits:z.strictObject({sockets:integer.max(5).optional(),maxTier:integer.optional(),tier2:integer.optional()}).optional()
@@ -201,10 +201,13 @@ function simulate(args:Args,root:string,path:string){
   }
   const issues=b.summary.issues
   const mode=args.treeSet??next.plan.skills?.mode??1
-  const budget=treeBudget(treeFor(next.plan,mode),0,false)
+  const budget=treeBudget(next.plan,mode,false)
   const sets=weaponSets(next.plan)
-  const treeBudgets=next.plan.route2?sets.map(n=>treeBudget(treeFor(next.plan,n),0,false)):undefined
-  if((treeBudgets??[budget]).some(b=>b.over||b.used.asc>8))issues.push('天赋点数超出预算')
+  const treeBudgets=next.plan.route2?budget.sets.map(s=>({
+    ...s,ordinary:budget.ordinary,weapon:budget.weapon,used:counts(treeFor(next.plan,s.mode)),
+    over:!!s.over||s.total>budget.ordinary})):undefined
+  const pointNotes=pointWarnings(budget)
+  if(budget.total>(args.budget==null?budget.ordinary:args.budget+budget.granted)||budget.asc>8)issues.push('天赋点数超出预算')
   if((args.route2||args.weapon3||args.weaponLinks||args.treeSet===3)&&next.plan.skills){
     const library={...next.library,plans:[...next.library.plans]}
     library.plans[library.active]={...next.plan}
@@ -229,7 +232,7 @@ function simulate(args:Args,root:string,path:string){
     inventory(disk)!==inventory(next)?'草稿装备库与磁盘不一致':issues.join('；')
   const validation=blocked?null:hash(JSON.stringify([file,original,opened.revision,opened.source.plan,next.plan,
     info.scene,info.conditions,info.weights,info.focus,info.combo,args.before,args.after,args.limits,from,to,rating]))
-  const result={...info,before:a.summary,after:b.summary,budget,treeBudgets,rating,validation,blocked:blocked||undefined}
+  const result={...info,before:a.summary,after:b.summary,budget,treeBudgets,pointNotes,rating,validation,blocked:blocked||undefined}
   return {result,disk,plan:next.plan}
 }
 

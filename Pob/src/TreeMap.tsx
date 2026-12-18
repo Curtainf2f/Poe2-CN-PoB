@@ -1,5 +1,8 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {createPortal} from 'react-dom'
 import {NodeScore} from './NodeScore'
+import {round} from './character'
+import {rankLabels,type RankMark,type RankMetric,type BranchValue,type CrossingValue} from './treeRanks'
 import {active,attributes,kinds,node,nodeText,resolve,type Mode,type Passive,type Route} from './passives'
 
 type View={x:number,y:number,zoom:number}
@@ -7,7 +10,8 @@ type Frame={w:number,h:number}
 type Scene={
   route:Route,mode:Mode,nodes:Passive[],start:number,selected:number,trail:number[],
   hits:Set<number>,distance:Map<number,number>,focus:{id:number,fitTrail?:boolean},select:(id:number)=>void,
-  trailAttribute?:number,preview?:{step:number,available:number,choices:Route['choices'],removing?:boolean,milestones?:number[]}
+  ranks?:Map<number,RankMark>,metric?:RankMetric,segment?:BranchValue|CrossingValue
+  trailAttribute?:number,preview?:{step:number,available:number,choices:Route['choices'],removing?:boolean}
 }
 export const attributeColors=['#fc9f92','#9ae4c3','#9fc5fa']
 function choiceFor(scene:Scene,n:Passive){
@@ -19,6 +23,8 @@ function attributeColor(scene:Scene,n:Passive){
   return choice==null?undefined:attributeColors[choice]
 }
 const modes=['#f4ca80','#68d5ed','#ce9efc']
+const pct=(v:number|null)=>v==null?'无法评分':(v>0?'+':'')+round(v)+'%'
+const sectionPath=(s:BranchValue|CrossingValue)=>'path' in s?s.path:[s.entry,...s.ids]
 const icons=[
   [/火焰|点燃|燃烧/,'#ff9269','M0 -8 Q9 0 4 5 Q0 9 -5 4 Q-8 0 -4 -4 L-3 0 Q1 -2 0 -8Z'],
   [/闪电|感电/,'#92cffe','M2 -8 L-6 1 H0 L-2 8 L6 -1 H1Z'],
@@ -91,6 +97,21 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
   const tint=(step:number)=>!preview?'#85f2cb':preview.removing?(step<=preview.step?'#ff988d':'#8dc3ef'):
     step>preview.available?'#e59e86':step<=preview.step?'#85f2cb':'#8dc3ef'
   const visible=nodes.filter(n=>Math.abs(n.x-view.x)*z<w/2+100&&Math.abs(n.y-view.y)*z<h/2+80)
+  // Keep the radius tied to tree distance so adjacent strong nodes form
+  // a region without making distant branches glow together when zoomed out.
+  if(scene.ranks){
+    const size=Math.min(96,740*z)
+    for(const n of visible){
+      const mark=scene.ranks.get(n.id)
+      if(!mark?.heat)continue
+      const x=sx(n.x),y=sy(n.y)
+      const glow=ctx.createRadialGradient(x,y,0,x,y,size)
+      glow.addColorStop(0,'rgba(245,42,65,'+(.22+.44*mark.heat)+')')
+      glow.addColorStop(1,'rgba(245,42,65,0)')
+      ctx.fillStyle=glow
+      ctx.fillRect(x-size,y-size,2*size,2*size)
+    }
+  }
   const lines=new Map<string,Path2D>()
   for(const n of nodes){
     for(const id of n.links){
@@ -119,23 +140,56 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
     if((color==='#85f2cb'&&!preview)||color==='#e59e86'||color==='#8dc3ef'||color==='#91534f') ctx.setLineDash([6,3])
     ctx.stroke(path);ctx.setLineDash([])
   }
+  const part=scene.segment
+  const segmentColors=new Map<number,string>()
+  if(part){
+    function trace(ids:number[],color:string,dashed=false){
+      const path=new Path2D()
+      for(const [i,id] of ids.entries()){
+        const n=node(id)
+        if(!segmentColors.has(id))segmentColors.set(id,color)
+        if(i)path.lineTo(sx(n.x),sy(n.y))
+        else path.moveTo(sx(n.x),sy(n.y))
+      }
+      ctx!.lineWidth=dashed?2.5:4
+      ctx!.strokeStyle=color
+      if(dashed)ctx!.setLineDash([5,4])
+      ctx!.stroke(path)
+      ctx!.setLineDash([])
+    }
+    trace(sectionPath(part),'#59e1da')
+    if('spur' in part){
+      trace(part.spur,'#ffbe68')
+      if(part.bypass)trace(part.bypass,'#b5a7f5',true)
+    }
+  }
   const labels:{x:number,y:number,title:string,ink:string,priority:number}[]=[]
   for(const n of visible){
     const x=sx(n.x),y=sy(n.y),r=radius(n,z),id=n.id
     const lit=on.has(id),pending=next.has(id),hit=hits.has(id),focus=selected===id||hover===id
     const major=n.kind==='notable'||n.kind==='key'||n.kind==='start'
     const normal=n.kind==='socket'?'#b190d7':n.kind==='key'?'#e0ac65':major?'#ad9164':n.kind==='attribute'?'#738ba4':'#5e738a'
-    const color=lit&&!(preview?.removing&&pending)?modes[route.weapons[id]||0]:pending?tint(order.get(id)!):normal
+    const segmentColor=segmentColors.get(id)
+    const color=segmentColor??(lit&&!(preview?.removing&&pending)?modes[route.weapons[id]||0]:pending?tint(order.get(id)!):normal)
     const blocked=!lit&&!distance.has(id)
-    if(blocked&&!focus&&!hit) ctx.globalAlpha=.38
+    const mark=scene.ranks?.get(id)
+    if(!segmentColor&&!focus&&!hit&&!lit&&!pending&&scene.ranks&&(!mark||!mark.heat&&z<.045))
+      ctx.globalAlpha=(mark?.value??0)>0 ? .65 : .36
+    else if(blocked&&!focus&&!hit&&!mark)ctx.globalAlpha=.38
     if(lit||pending||hit||focus){
-      const halo=hit?'#64dfff':focus?'#f7e9ba':color
+      const halo=segmentColor??(hit?'#64dfff':focus?'#f7e9ba':color)
       ring(x,y,r+3,halo+'50',5)
       if(hit||focus) ring(x,y,r+6,halo,focus?2:1.5)
     }
+    if(mark){
+      if(mark.locked||mark.value==null)ctx.setLineDash(mark.locked?[4,3]:[1,3])
+      const width=mark.heat?3.5:z<.07?1.5:3
+      ring(x,y,r+(focus||hit?10:z<.045?1.7:3),mark.color,width)
+      ctx.setLineDash([])
+    }
     const fill=preview?.removing&&pending?'#2d2024':lit?'#49351b':pending?'#103a35':major?'#272b32':'#172632'
     const attrColor=attributeColor(scene,n)
-    ring(x,y,r,color,r>9?1.8:1,attrColor??(r<4&&lit?color:fill))
+    ring(x,y,r,color,segmentColor?2.5:r>9?1.8:1,attrColor??(r<4&&(lit||segmentColor)?color:fill))
     if(r>=8&&major) ring(x,y,r-3,color+'88',1)
     if(n.kind==='key'||n.kind==='start'){
       ctx.save();ctx.translate(x,y);ctx.rotate(Math.PI/4)
@@ -146,9 +200,17 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
     if((major&&z>=(n.kind==='key'?.065:.135))||id===start||focus||(z>.36&&n.kind!=='attribute')||preview&&pending&&z>.14){
       const choice=choiceFor(scene,n)
       const title=n.kind==='attribute'&&choice!=null?attributes[choice]+' +5':n.name
-      labels.push({x,y:n.kind==='start'&&n.y>0&&!n.branch?y-r-16:y+r+15,title,ink:attrColor??(focus||lit?'#ffdf9d':pending?'#8ae9d7':major?'#dbc597':'#c2d0dc'),priority:focus?4:lit?3:major?2:1})
+      const above=n.kind==='start'&&n.y>0&&!n.branch||segmentColor&&n.links.some(k=>segmentColors.has(k)&&node(k).y>n.y)
+      labels.push({x,y:above?y-r-20:y+r+17,title,ink:attrColor??(focus||lit?'#ffdf9d':pending?'#8ae9d7':major?'#dbc597':'#c2d0dc'),priority:focus?4:lit?3:major?2:1})
     }
     ctx.globalAlpha=1
+  }
+  if(part){
+    const path=sectionPath(part)
+    for(const id of 'spur' in part?[path[0],path.at(-1)!]:[part.entry]){
+      const n=node(id)
+      ring(sx(n.x),sy(n.y),radius(n,z)+4,'#59e1da',3)
+    }
   }
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='12px "Microsoft YaHei",sans-serif'
   const boxes:{x:number,y:number,d:number}[]=[]
@@ -160,19 +222,19 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
     ctx.fillStyle=ink;ctx.fillText(title,x,y)
   }
   if(preview){
-    const compact=preview.milestones&&z<.13
+    const compact=scene.ranks&&z<.13
     for(const [id,step] of order){
       const n=node(id),x=sx(n.x),y=sy(n.y)
       const color=tint(step),current=step===preview.step
       const attrColor=attributeColor(scene,n)
-      const target=preview.milestones?.includes(id)
+      const target=scene.ranks&&step===trail.length
       if(compact&&!target&&!current){
         ring(x,y,4,color,1.5,attrColor??color)
         continue
       }
       const size=Math.max(target?10:8,Math.min(13,Math.round(z*96)))
       ctx.font='bold '+size+'px Consolas,monospace'
-      if(target)ring(x,y,size+2,'#ffdc8a',1.5,'#362919')
+      if(target)ring(x,y,size+3,scene.ranks!.get(id)!.color,3)
       ring(x,y,size*(step>9?1:.86),current?'#fff3cc':attrColor?color:'#0f1d25',current?2.5:1.5,attrColor??color)
       ctx.fillStyle='#0c1921';ctx.fillText(String(step),x,y+.5)
     }
@@ -185,9 +247,59 @@ export function TreeMap(scene:Scene){
   const [frame,resize]=useState({w:0,h:0})
   const [view,move]=useState(()=>origin(start,frame))
   const [tip,show]=useState<{id:number,x:number,y:number}>()
+  const popup=useRef<HTMLDivElement>(null)
+  const hideTimer=useRef<number|undefined>(undefined)
+  function keepTip(){window.clearTimeout(hideTimer.current)}
+  function leaveTip(){
+    keepTip()
+    const el=popup.current
+    // Give the pointer time to cross the gap to a scrollable tooltip.
+    if(el&&el.scrollHeight>el.clientHeight)hideTimer.current=window.setTimeout(()=>show(undefined),180)
+    else show(undefined)
+  }
+  useLayoutEffect(()=>{
+    const el=popup.current
+    if(!tip||!el)return
+    const {x,y}=tip
+    const place=()=>{
+      const box=ref.current!.getBoundingClientRect()
+      const px=box.left+x,py=box.top+y
+      const w=document.documentElement.clientWidth,h=window.innerHeight
+      const {offsetWidth:width,offsetHeight:height}=el
+      const scrollable=el.scrollHeight>el.clientHeight
+      const gap=scrollable?6:20
+      const right=px+gap+width<=w-8,left=px-gap-width>=8
+      const targetX=right?px+gap:left?px-gap-width:px-width/2
+      const targetY=right||left?py-height/2:py<h/2?py+gap:py-gap-height
+      el.style.left=Math.max(8,Math.min(w-width-8,targetX))+'px'
+      el.style.top=Math.max(8,Math.min(h-height-8,targetY))+'px'
+      el.style.pointerEvents=scrollable?'auto':'none'
+    }
+    place()
+    // Scores load after hover and can change the height of an open tooltip.
+    const observer=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(place)
+    observer?.observe(el)
+    const close=()=>show(undefined)
+    window.addEventListener('resize',place)
+    window.addEventListener('scroll',close)
+    return ()=>{
+      keepTip()
+      observer?.disconnect()
+      window.removeEventListener('resize',place)
+      window.removeEventListener('scroll',close)
+    }
+  },[tip])
+  const [expanded,expand]=useState(false)
   const drag=useRef<{x:number,y:number,view:View,moved:boolean}|null>(null)
   const allocated=nodes.filter(n=>route.ids.includes(n.id)||n.id===start)
   const selected=tip?resolve(route,tip.id):null
+  const mark=tip&&scene.ranks?.get(tip.id)
+  useEffect(()=>{
+    if(!expanded)return
+    function escape(e:KeyboardEvent){if(e.key==='Escape')expand(false)}
+    window.addEventListener('keydown',escape)
+    return ()=>window.removeEventListener('keydown',escape)
+  },[expanded])
   const ready=frame.w>0&&frame.h>0
   useLayoutEffect(()=>{
     const canvas=ref.current!
@@ -201,7 +313,13 @@ export function TreeMap(scene:Scene){
   useLayoutEffect(()=>{
     if(!ready)return
     show(undefined)
-    if(focus.fitTrail&&scene.trail.length){
+    if(scene.segment){
+      const s=scene.segment
+      const ids='spur' in s?[...s.path,...s.spur,...s.bypass??[]]:sectionPath(s)
+      move(fit(ids.map(node),frame,.24))
+    }else if(scene.ranks&&!focus.id){
+      move(fit(allocated,frame,.064))
+    }else if(focus.fitTrail&&scene.trail.length){
       const first=node(scene.trail[0])
       const anchor=first.links.find(k=>k===start||route.ids.includes(k)&&active(route,k,scene.mode))
       move(fit([...(anchor!=null?[node(anchor)]:[]),...scene.trail.map(node)],frame,.29))
@@ -245,7 +363,7 @@ export function TreeMap(scene:Scene){
     }
     return id?{x,y,id}:undefined
   }
-  return <section className="treeMap">
+  return <section className={'treeMap'+(expanded?' mapExpanded':'')}>
     <canvas ref={ref} aria-label="天赋图，可拖动、滚轮缩放或从左侧搜索定位" tabIndex={0}
       style={{cursor:tip?'pointer':'grab'}}
       onKeyDown={e=>{
@@ -265,12 +383,17 @@ export function TreeMap(scene:Scene){
       }}
       onPointerMove={e=>{
         const d=drag.current
-        if(!d){const target=hit(e.clientX,e.clientY);if(target?.id!==tip?.id) show(target);return}
+        if(!d){
+          const target=hit(e.clientX,e.clientY)
+          if(target){keepTip();if(target.id!==tip?.id)show(target)}
+          else if(tip)leaveTip()
+          return
+        }
         const dx=e.clientX-d.x,dy=e.clientY-d.y
         if(Math.abs(dx)+Math.abs(dy)>4)d.moved=true
         if(d.moved) move({x:d.view.x-dx/d.view.zoom,y:d.view.y-dy/d.view.zoom,zoom:d.view.zoom})
       }}
-      onPointerLeave={()=>show(undefined)}
+      onPointerLeave={leaveTip}
       onPointerCancel={()=>{drag.current=null}}
       onPointerUp={e=>{
         const d=drag.current
@@ -283,27 +406,35 @@ export function TreeMap(scene:Scene){
       <button onClick={()=>move(origin(start,frame))}>起点</button>
       <button onClick={()=>move(fit(nodes,frame,.32))}>全图</button>
       <button onClick={()=>move(fit([...allocated,...scene.trail.map(node)],frame))}>路线</button>
+      {scene.ranks&&<button aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起地图':'展开地图'}</button>}
     </div>
     <div className="mapZoom">
       <button aria-label="放大天赋图" onClick={()=>zoom(1.35)}>＋</button>
       <button aria-label="缩小天赋图" onClick={()=>zoom(1/1.35)}>−</button>
     </div>
     <div className={scene.preview?'legend previewLegend':'legend'}>
-      {scene.preview?.removing?<><span>保留</span><span>已退回</span><span>待退回</span></>:
+      {scene.segment?<div className="segmentKey">青色 · {('spur' in scene.segment)?'连通路径　橙色 · 顺取　紫虚线 · 纯属性':'支路'}</div>:
+        scene.ranks&&!scene.trail.length?<span>已点亮</span>:
+        scene.preview?.removing?<><span>保留</span><span>已退回</span><span>待退回</span></>:
         scene.preview?<><span>已点亮</span><span>预览至此</span><span>下一步</span>
         {scene.trail.length>scene.preview.available&&<span>预算外</span>}</>:
         <><span>已点亮</span><span>预览路线</span><span>搜索命中</span></>}
-      {!node(start).branch&&<div className="attributeLegend">{attributes.map((key,i)=>
+      {scene.ranks&&<div className="rankScale">高<i/>低 <b>零</b> <b>负</b> · 点线未评分{scene.metric!=='perPoint'&&' · 虚线未解锁'}</div>}
+      {!scene.ranks&&!node(start).branch&&<div className="attributeLegend">{attributes.map((key,i)=>
         <b key={key} style={{color:attributeColors[i]}}>{key}</b>)}</div>}
     </div>
-    {tip&&selected&&<div className="treeTip" style={{
-      left:Math.max(6,Math.min(frame.w-258,tip.x+18)),top:tip.y>frame.h/2?undefined:tip.y+18,
-      bottom:tip.y>frame.h/2?frame.h-tip.y+18:undefined}}>
+    {tip&&selected&&createPortal(<div key={tip.id} ref={popup} role="tooltip" className="treeTip"
+      onPointerEnter={keepTip} onPointerLeave={()=>show(undefined)}>
       <strong>{selected.name}</strong><small>{kinds[selected.kind]} · {scene.preview?.removing?
         (scene.trail.includes(tip.id)?'第 '+(scene.trail.indexOf(tip.id)+1)+' 步退回':route.ids.includes(tip.id)?'已点亮':'未分配'):
         route.ids.includes(tip.id)?'已点亮':distance.has(tip.id)?'新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
-      {selected.kind!=='start'&&<NodeScore id={tip.id}/>}
+      {mark?<div>第 {mark.rank} 名 · {rankLabels[scene.metric!]} {pct(mark.value)}
+        {mark.branch&&<div>支路 {mark.branch.ids.length} 点 · 总收益 {pct(mark.branch.score)}</div>}
+        {mark.crossing&&<div>↔ 连通 {mark.crossing.path.length-2} 点 · 顺取 +{mark.crossing.spur.length-1} 点</div>}
+        {scene.metric!=='perPoint'&&mark.efficiency!=null&&<div>全程每点 {pct(mark.efficiency)}</div>}
+        {mark.omitted&&<small>部分效果未计入</small>}
+      </div>:selected.kind!=='start'&&<NodeScore id={tip.id}/>}
       {nodeText(selected,choiceFor(scene,selected)).map((l,i)=><div key={i}>{l}</div>)}
-    </div>}
+    </div>,document.body)}
   </section>
 }

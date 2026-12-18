@@ -9,22 +9,19 @@ import {scenePreferences} from '../src/rating.ts'
 import {checkedWeights,weightInput} from './weights.ts'
 
 const treeInput={
-  ...rotationScenario,action:z.enum(['add','cluster','refund']).optional().describe('默认 add 近期加点，cluster 规划成片的强力大点，refund 寻找退点损失最少的组合'),
+  ...rotationScenario,action:z.enum(['add','rank','refund']).optional().describe('默认 add 近期加点，rank 比较核心和基石，refund 寻找退点损失最少的组合'),
   points:z.int().min(0).max(999).describe('本阶段可追加的点数，或退点时要恰好退回的点数（至少 1 点）'),
-  horizon:z.int().min(1).max(999).optional().describe('仅 cluster，完整路线的新增点数上限，含本阶段，默认 30'),
-  spacing:z.int().min(1).max(10).optional().describe('仅 cluster，接入组内其他目标大点的连线步数上限，默认 7'),
-  core:numberOrName.optional().describe('自动加点或大点组合必须包含的普通大点，名称或编号'),
+  core:numberOrName.optional().describe('自动加点必须包含的普通大点，名称或编号'),
   preferCore:z.boolean().optional().describe('核心大点仅优先考虑，允许其他路线'),
   keep:z.array(numberOrName).max(999).optional().describe('退点时必须保留的已分配节点，限所选范围，建议填节点 ID'),
   nodes:z.array(numberOrName).min(1).max(10).optional().describe('独立比较的目标节点。填 ID、passive:ID 或中英文全名，省略时自动推荐'),
   goal:z.enum(['weighted','damage','defence','travel','requirements']).optional().describe('默认按输出、生存、跑图综合评分，也可选单项或穿戴需求'),
   weights:weightInput,
-  sort:z.enum(['perPoint','total','notables']).optional().describe('自动推荐按每点收益或总收益排序。默认每点收益，穿戴需求默认总收益。cluster 默认 notables 按大点贡献除以完整点数排序'),
+  sort:z.enum(['perPoint','total','branch','crossing','single']).optional().describe('rank 默认 branch 支路每点，crossing 两侧连通，single 单点价值，perPoint 从当前方案出发。add 默认 perPoint，穿戴需求默认 total'),
   allocation:z.enum(['shared','weapon1','weapon2','weapon3','ascendancy']).optional().describe('加点或退点范围，默认共享。武器组专用点按该组试算'),
   attribute:z.enum(['力量','敏捷','智慧']).optional().describe('沿途新增属性节点的选择'),
   choices:z.record(z.string().regex(/^[1-9]\d*$/),z.int().nonnegative()).optional().describe('节点 ID 对应的选项 ID'),
-  disjoint:z.boolean().optional().describe('仅 cluster，勾选后不同组合不能共用目标大点'),
-  offset:z.int().nonnegative().optional().describe('仅 cluster 或 refund，跳过前几条结果，默认 0'),
+  offset:z.int().nonnegative().optional().describe('仅 rank 或 refund，跳过前几条结果，默认 0'),
   limit:z.int().min(1).max(maxRouteLimit).optional().describe('自动推荐条数，默认 '+routeLimit)
 }
 
@@ -50,8 +47,7 @@ function nodeId(route:Route,value:number|string){
 
 function treeOptions(route:Route,args:z.infer<z.ZodObject<typeof treeInput>>){
   const {points,allocation,nodes,attribute,choices,goal,limit=routeLimit,offset=0}=args
-  if(offset&&args.action!=='cluster'&&args.action!=='refund')throw Error('仅大点和退点规划可指定 offset')
-  if(args.disjoint!=null&&args.action!=='cluster')throw Error('仅大点规划可指定 disjoint')
+  if(offset&&args.action!=='rank'&&args.action!=='refund')throw Error('仅核心点和退点规划可指定 offset')
   const mode=allocation==='weapon1'?1:allocation==='weapon2'?2:allocation==='weapon3'?3:0
   const ascendancy=allocation==='ascendancy'
   if(mode&&args.mode&&mode!==args.mode)throw Error('武器组专用点需在相同武器组下试算')
@@ -69,10 +65,10 @@ function treeOptions(route:Route,args:z.infer<z.ZodObject<typeof treeInput>>){
       throw Error('天赋 #'+key+' 的选项无效')
   }
   const attr=attribute==='力量'?0:attribute==='敏捷'?1:attribute==='智慧'?2:undefined
-  return {action:args.action,core:args.core==null?undefined:nodeId(route,args.core),preferCore:args.preferCore,keep,points,targets,goal,mode,ascendancy,attr,choices,limit:offset+limit,sort:args.sort,disjoint:args.disjoint,horizon:args.horizon,spacing:args.spacing} as const
+  return {action:args.action,core:args.core==null?undefined:nodeId(route,args.core),preferCore:args.preferCore,keep,points,targets,goal,mode,ascendancy,attr,choices,limit:offset+limit,sort:args.sort} as const
 }
 
-export const planning=tool('比较天赋路线、推荐近期加点，用 cluster 规划长期大点组合，或寻找损失最少的退点组合。返回输出、生存、跑图、点数和未计入效果。',treeInput,args=>{
+export const planning=tool('比较天赋路线、推荐近期加点，用 rank 排列核心和基石，或寻找损失最少的退点组合。返回输出、生存、跑图、点数和未计入效果。',treeInput,args=>{
   const {library,plan,source,g,choice,c,settings,scene,saved}=selection(args)
   const selected=args.allocation==='weapon3'?3:args.allocation==='weapon2'?2:args.allocation==='weapon1'?1:plan.skills?.mode??1
   const options=treeOptions(treeFor(plan,selected),args)
@@ -80,14 +76,13 @@ export const planning=tool('比较天赋路线、推荐近期加点，用 cluste
   const combo=args.combo?context({...args,mode:options.mode||args.mode}).start.combo:saved?.combo?.enabled?saved.combo:undefined
   const result=planTree(library,c,{...options,weights,combo},g,choice)
   const {mode,target,skill,budget,available,notes}=result
-  const offset=args.offset??0,routes=result.routes.slice(offset)
-  const total=result.action==='refund'?result.search.compared:result.action==='cluster'?result.search?.eligible??0:undefined
+  const offset=args.offset??0,routes=result.routes.slice(offset,options.targets?undefined:options.limit)
+  const total=result.action==='refund'?result.search.compared:result.action==='rank'?result.routes.length:undefined
   if(g&&(!skill||skill.index!==plan.skills!.groups.indexOf(g)||skill.part!==partsOf(g.id)[choice]?.name))
     throw Error('选定技能或形态在该武器组无法计算，请检查 pob_build')
   if(!g&&!combo&&skill)notes.push('采用第一个可计算的技能组，指定 skill 可切换。')
   const removing=result.action==='refund'
   if(result.action==='add'&&!options.targets)notes.push('只比较附近可达的候选路线，跳过基石和特殊费用路线。')
-  if(result.action==='cluster')notes.push('在远期上限内筛选有效核心，跳过基石和特殊费用路线。每组 2 至 5 个目标，平均每个最多 8 点，非指定核心的贡献至少达组内最高值的 10%。有限搜索，不保证全局最优。')
   function gains({route,damage,gaps,filled,...rest}:TreeCandidate['stage']){
     return {...rest,damage:damage?{from:damage.from,to:damage.to,percent:damage.percent,area:damage.area}:null,
       attributeGaps:plan.skills?gaps:null,filled:plan.skills?filled:null}
@@ -100,6 +95,9 @@ export const planning=tool('比较天赋路线、推荐近期加点，用 cluste
     budget,available,attributeGaps:plan.skills?result.gaps:null,notes,
     routes:routes.map(({action,stage,full,scoring,...r})=>({...r,stage:gains(stage),full:r.shortfall?gains(full):undefined})),
     note:removing?'各组合独立退回指定点数，按原方案到退点后的 score 从高到低排序，负值表示损失。steps 为退点顺序，免费子选项不计点。请核对穿戴需求和未计入效果。':
-      result.action==='cluster'?'每组独立试算，按完整路线排名。cluster.milestones 列出目标和到达步骤，gain 为该步相对上一步的评分增量（百分点），efficiency 为各目标增量之和除以全程点数。stage 仅计本阶段，超出时另列 full。全程收益已包含过路点，组间不可相加。':
+      result.action==='rank'&&result.sort==='branch'?'按 branch.perPoint 排名。最近属性主干不计费，沿途节点和目标都计入。已点亮也计入。只有 single.state 为 available 才有实际新增路线。':
+      result.action==='rank'&&result.sort==='crossing'?'按 crossing.perPoint 排名。path 连接两端，spur 从路径顺取目标，bypass 为纯属性绕行。两端均不计费，非实际加点路线。':
+      result.action==='rank'&&result.sort==='single'?'按 single.score 排名。allocated 为仅移除此点的损失，available 和 locked 为单独加入的收益。locked 未解锁。仅 available 有实际加点路径。':
+      result.action==='rank'?'核心和基石按完整路线每点收益降序排列，含过路点。超出预算时见 full，请核对未计入效果。':
       '各路线独立试算。普通路线按 points 规划，budget.left 仅供参考。升华共 8 点。cost 为完整点数，stage 为本阶段结果，超出本阶段另列 full。每段 perPoint 为该段 score 除以实际投入点数，免费或无法评分时为空。'}
 })

@@ -90,7 +90,7 @@ node Pob/pob.mjs help swap
 | `supports` | 指定 `skill`，试加一个辅助或用 `replace` 指定要替换的辅助序号。支持 `maxTier`。传入 `query` 还会列出匹配但被排除的辅助及原因 |
 | `swap` | 传 `item` 或一件装备的完整 `raw` 原文，逐槽比较。对已穿戴物品执行移位会腾空原槽 |
 | `upgrades` | 逐槽扫描未穿戴的库存，按综合分列出单件正收益候选。过滤需求不满足、评分缺项和新增一击风险，保留有取舍的选项 |
-| `tree` | 传入点数 `points`，默认推荐加点或比较指定路线。用 `action: "cluster"` 规划长期大点组合，或用 `action: "refund"` 比较退点损失。只预览，不写入方案 |
+| `tree` | 传入点数 `points`，默认推荐加点或比较指定路线。用 `action: "rank"` 比较核心和基石，或用 `action: "refund"` 比较退点损失。只预览，不写入方案 |
 
 符文与传奇均可用 `first` 指定部位（如单手剑、手套或胸甲），`maxLevel` 过滤明确超出角色等级的记录。未标等级时 `level` 为空。符文的 `second` 可选符文、灵核、雕像、遗产或其他增幅器，`tag` 可选镶嵌效果或羁绊效果。搜索只列筛选范围内的效果，详情返回所有部位。传奇的 `second` 可选武器、防具、副手、首饰、药剂、咒符或珠宝。详情将原版词条、隐藏字段和独立变体分列。估算试穿仍需使用装备库实物或完整原文。
 
@@ -144,19 +144,21 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 
 ## 预览接下来几步天赋
 
-`tree` 自动推荐默认返回 20 条，可用 `limit` 指定每次 1 到 80 条。大点规划和退点规划支持 `offset` 跳过前面若干条。`total` 为本次搜索有效组合数，`hasMore` 表示后面还有结果。保持其他条件不变，将 `offset` 增加本次返回条数即可继续。
+`tree` 自动推荐默认返回 20 条，可用 `limit` 指定每次 1 到 80 条。核心点规划和退点规划支持 `offset` 跳过前面若干条。`total` 为本次搜索有效组合数，`hasMore` 表示后面还有结果。保持其他条件不变，将 `offset` 增加本次返回条数即可继续。
 
-### 大点规划
+### 核心点规划
 
-~~~powershell
-node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"cluster","points":3,"horizon":30,"spacing":7,"limit":3}'
-~~~
+```sh
+node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"rank","points":3,"limit":3}'
+```
 
-普通共享或武器组天赋可用 `cluster`。每种目标集合只展示一次，允许不同组合共用部分大点。设置 `disjoint: true` 可限制每个目标最多出现在一个组合中。支持综合、输出、生存和跑图目标，不能与 `nodes`、`keep`、`requirements` 或升华一起使用。`horizon` 是全程的新增点数上限（默认 30），包含本阶段 `points`。`spacing` 是每个后续目标到组内任一已有目标的连线步数上限（1–10，默认 7）。不经过已点亮的节点判定邻近关系。
+`rank` 默认用 `sort: "branch"`，按 `branch.perPoint` 比较从最近属性主干到目标的整条支路，入口不计费，已点节点也算在支路成本中。等长时取收益最高的一条。可改用以下排序。
 
-先筛查远期上限内可达的普通核心。只有对当前目标有可量化提升的核心才能成组。每组 2–5 个大点，平均每个最多花 8 点，每个大点实际贡献至少达到组内最高值的 10%。跳过基石和特殊费用路线。`search.scanned` 记录筛查数，`positive` 是单独生效的核心数，`linked` 是有有效邻点的核心数，`compared` 为进入逐步复核的组合数。每轮每个起点保留两条延伸路线，最多复核 128 组，不保证全局最优。
+- `crossing` 按 `crossing.perPoint` 比较接通两侧并顺取目标的每点收益。`path` 包含两端属性点，`spur` 首点是穿行路径上的分叉口，`ids` 是去掉两端且不重复计费的实际比较节点。`bypass` 和 `bypassScore` 给出纯属性绕行及收益。
+- `single` 按 `single.score` 比较单点价值，已点亮看仅移除该点的损失，其他节点保留。未点亮看仅加入该点的收益。`single.state` 取值为 `allocated`、`available` 或 `locked`。
+- `perPoint` 仅比较可新增的核心和基石，按从当前方案出发的完整路线每点收益降序排列，含过路点。
 
-每条路线的 `cluster.milestones` 给出目标 `id`、到达的 `step` 和该步相对上一步的评分增量 `gain`（百分点）。按 `steps[step-1]` 查实际名称和效果。默认 `sort: "notables"` 按 `cluster.efficiency` 排序，即这些增量之和除以完整点数。也可按完整路线的 `perPoint` 或 `total` 排序。顶层 `score` 和 `perPoint` 与 `stage` 一致，超出本阶段时完整收益见 `full`。不同组从原方案分别试算，不可叠加。
+只有可新增的目标有实际步骤。超出 `points` 时完整结果见 `full`，顶层评分及 `stage` 只计预算内步骤。不可指定目标、升华、核心需求或总收益排序。请核对未计入效果。
 
 ### 退点规划
 
@@ -169,7 +171,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"cluste
 ### 加点规划
 
 - `nodes` 可传节点 ID、`passive:ID`、中英文全名或职业替换名。每个目标独立从原方案出发。决斗者的「固守战场」和「无法触及」指向同一个节点 #56910，按当前职业实际效果计算。重名时用编号。
-- 普通树自动加点和大点组合支持 `core`（单个大点编号或名称），默认完整路线必须包含该点。传 `preferCore: true` 改为优先排列。
+- 普通树自动加点支持 `core`（单个大点编号或名称），默认完整路线必须包含该点。传 `preferCore: true` 改为优先排列。
 - 省略 `nodes` 按 `goal` 推荐。默认 `weighted` 综合考虑输出、生存和跑图。通过 `weights` 设置 `dps`、`defence`、`travel`，默认 50、35、15。各项为 0 到 100 的整数，按有效权重归一。承伤条件和跑图方式与 `swap` 共用参数，跑图默认按步行，可指定 `walk`、`dash`、`blink` 的配比。助手不读取浏览器设置。
 - 单项目标可选 `damage` 综合输出（`weights.area:0` 只看秒伤）、`defence` 生存、`travel` 跑图，或用 `requirements` 补齐已穿装备的三维缺口 `attributeGaps`。自动推荐只比较附近有限数量的可达节点，跳过经过基石或特殊费用的路线。可以手动指定更远的目标。
 - `sort` 可选 `perPoint` 每点收益优先或 `total` 总收益优先，默认每点收益优先，装备补缺默认总收益优先。指定目标按输入顺序返回。路线的 `cost` 为全程新增点数，包含过路点。`stage` 和 `full` 各自列出投入 `cost`、总收益 `score` 和每点收益 `perPoint`。收益用百分比表示，装备补缺用属性点表示。投入为零或无法评分时，每点收益为空。

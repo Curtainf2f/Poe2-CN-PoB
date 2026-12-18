@@ -6,10 +6,6 @@
 .treeControls.routeControls>small{margin-left:auto}
 .treeControls input[aria-invalid=true]{border-color:#e79378}
 .treeControls.routeControls{row-gap:8px}
-.treeControls.clusterControls{column-gap:10px}
-.treeControls.clusterControls label{gap:5px}
-.treeControls.clusterControls input{width:56px}
-.treeControls.clusterControls select{min-width:76px;padding-inline:5px}
 .routeScoring{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
 .routeScoring{width:100%;border-top:1px solid #34404b;padding-top:8px}
 .routeScoring>label{margin-left:auto}
@@ -67,16 +63,6 @@
 .routeHeading h2{color:#edca93;font-size:17px}
 .routeHeading .line{margin-bottom:4px}
 .routeHeading .gain,.routeHeading em{display:block;margin-top:3px}
-.clusterTargets{margin:5px 0 9px;font-variant-numeric:tabular-nums}
-.clusterTargets .clusterRow{display:grid;grid-template-columns:46px 1fr auto;gap:4px;text-align:left;align-items:center;
-  width:100%;padding:4px 7px;border:none;background:#161e24;color:#e2decf;border-radius:0}
-.clusterTargets .clusterRow span:last-child{text-align:right}
-.clusterTargets div.clusterRow{font-size:12px;color:#abc0d1;background:none;padding-bottom:2px}
-.clusterTargets .clusterRow .gain{margin:0}
-.clusterTargets .future{color:#efad90}
-.clusterTargets button.clusterRow+button{border-top:1px solid #303a40}
-.clusterTargets button.clusterRow:hover,.clusterTargets button.clusterRow[aria-pressed=true]{background:#443929;color:#ffdc9e}
-.clusterTargets button.clusterRow[aria-pressed=true]{box-shadow:inset 3px 0 #e6c386}
 .stepper{display:flex;gap:4px;align-items:center;justify-content:space-between;padding:10px 13px}
 .stepper button{padding:3px 10px}
 .routeSteps{max-height:180px;overflow:auto;background:#121a22}
@@ -119,7 +105,6 @@
  .routeCenter{height:auto;grid-template-rows:390px auto}
  .pathComparison>.line{gap:4px}
  .pathTable{max-height:clamp(340px,51dvh,500px)}
- .treeControls.clusterControls input[type=checkbox]{flex:none}
  .pathComparison>.line small,.pathRow small{display:none}
  .routeControls label{flex:auto}
  .routeControls select,.routeControls input{flex:1;max-width:120px}
@@ -130,7 +115,6 @@
 
 .planningState{display:flex;gap:20px;align-items:center;justify-content:center;min-height:180px;color:#b8cbd6}
 
-.treeControls.clusterControls input[type=checkbox]{width:auto}
 .pathComparison .expandRoutes{font-size:12px;padding:3px 9px}
 .routeCenter:has(.pathComparison.expanded){grid-template-rows:minmax(185px,1fr) max-content;overflow:auto}
 .pathComparison.expanded .pathTable{max-height:max(420px,65dvh)}
@@ -142,3 +126,22 @@
  .pathComparison.expanded .pathRow span[data-axis]{grid-column:auto;grid-row:3;text-align:right}
  .pathComparison.expanded .pathRow span[data-axis="输出"],.pathComparison.expanded .pathRow span:nth-child(2){text-align:left}
 }
+
+.treeSwitch{flex-wrap:wrap}
+.planner .routeCenter .treeMap.mapExpanded{position:fixed;inset:8px;z-index:100;height:auto;box-shadow:0 0 0 10px #080e14de}
+.rankScale{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rankScale b:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;border:2px solid #83909c;margin-right:3px}
+.rankScale b+b:before{border-color:#73b9f4}
+.rankScale i{width:72px;height:8px;border-radius:4px;background:linear-gradient(90deg,#dc2846,#ffe7eb)}
+.rankDot{display:inline-block;width:10px;height:10px;border:3px solid;border-radius:50%;margin-right:5px}
+.branchInfo,.crossingInfo{padding:7px 9px;line-height:1.6;background:#16232c;border-left:2px solid #59e1da;margin:7px 0}
+.crossingInfo{border-color:#ffbe68}
+.segmentKey{color:#82e6e1}
+.routeHeading .localPreview{margin:4px 0 7px}
+.routeHeading .localPreview button{padding:5px 8px}
+.actualRoute{font-size:12px;padding:8px 15px 0;color:#9bb0c7}
+@media(min-width:981px){
+ .rankPlanner .pathComparison:not(.expanded) .pathTable{max-height:clamp(170px,23dvh,340px)}
+}
+.rankPlanner .pathTable .pathRow{padding-right:12px}
+.rankPlanner .rankScale b{padding:0;background:none;color:#bac7d6}

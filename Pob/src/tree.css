@@ -52,7 +52,7 @@
 .legend span:before{content:"";display:inline-block;width:8px;height:8px;border:1px solid #ecca88;background:#584426;border-radius:50%;margin-right:6px}
 .legend span:nth-child(2):before{border-color:#8ef3cd;background:#164d40}
 .legend span:nth-child(3):before{border-color:#62dcf9;background:#124053}
-.treeTip{position:absolute;pointer-events:none;width:min(248px,92%);padding:12px 14px;border-radius:7px;background:#10171ef7;box-shadow:0 8px 20px #0009;border:1px solid #8b7959;color:#c4d2df;font-size:13px;line-height:1.7;max-height:48%;overflow:hidden}
+.treeTip{position:fixed;z-index:110;pointer-events:none;width:min(304px,calc(100vw - 32px));padding:12px 14px;border-radius:7px;background:#10171ef7;box-shadow:0 8px 20px #0009;border:1px solid #8b7959;color:#c4d2df;font-size:13px;line-height:1.7;max-height:calc(100dvh - 16px);overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
 .treeTip strong{font-size:15px;display:block}
 .treeTip small,.guide small{display:block;margin:4px 0}
 .inspector{display:flex;flex-direction:column;overflow:auto}

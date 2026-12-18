@@ -9,9 +9,9 @@ import {emptyLoadout} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
 import {allocate,appendPath,bonuses,changeAsc,counts,emptyRoute,node,paths,prune,readRoute,refund,resolve} from '../src/passives.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
-import {searchClusters} from '../src/treeClusters.ts'
 import {preferences} from '../src/rating.ts'
 import {planTree,previewStep,copyTreePlan,nodeScorer} from '../src/treePlanning.ts'
+import {rankMarks} from '../src/treeRanks.ts'
 
 const sample=file=>decode(readFileSync('examples/'+file+'.json','utf8'))
 const library=(route=emptyRoute())=>({items:[],plans:[{name:'原方案',gear:{},route}],active:0})
@@ -363,105 +363,119 @@ test('同预算能切换每点和总收益优先，跑图权重改变推荐，�
 
 test('核心可保留零分大点，必选受预算限制，优先允许回退',()=>{
   const l=sample('双持测试'),r=l.plans[l.active].route
-  const map=paths(r,0,false,n=>n.kind!=='key'&&!n.specialCost)
   const core=5710
-  const {best}=searchClusters(map,{sort:'notables',limit:10,spacing:2,horizon:13,core},
-    id=>id===59767?3:0,path=>path.includes(59767)?3:0)
-  assert.equal(best.length,1)
-  assert.equal(best[0].cluster.milestones.find(m=>m.id===core).gain,0)
   assert.deepEqual(compare(l,5,undefined,{core}).routes,[])
   assert.ok(compare(l,5,undefined,{core,preferCore:true}).routes.length)
   const routes=compare(l,12,undefined,{core}).routes
   assert.ok(routes.length&&routes.every(t=>t.stage.route.ids.includes(core)))
 })
 
-test('大点密度按连线距离与实际总成本筛选，远端孤点、微弱邻点和过路收益不能凑数',()=>{
-  const l=sample('双持测试'),r=l.plans[l.active].route
-  const map=paths(r,0,false,n=>n.kind!=='key'&&!n.specialCost)
-  // 残忍和回响冲击相隔两步，各自最短 11 点，走同一条线只需 13 点。
-  // 另有收益极高的孤点，以及相距很近但赶路需 23 点的远端二人组。
-  const values={5710:2,59767:3,53150:9999,39911:500,25361:600}
-  function search(spacing=7,horizon=30,actual=values){
-    return searchClusters(map,{sort:'notables',limit:10,spacing,horizon},id=>values[id]??0,
-      path=>path.reduce((n,id)=>n+(actual[id]??1),0))
+test('单点价值包括已点核心和基石，保留断开的后续天赋，未解锁的目标不能形成路线',()=>{
+  const l=sample('双持测试'),plan=l.plans[l.active]
+  plan.route=allocate(plan.route,44017)
+  const original=structuredClone(l),weights=preferences({})
+  const {routes,sort}=compare(l,999,undefined,{action:'rank',sort:'single',weights})
+  assert.equal(sort,'single')
+  const entry=id=>routes.find(v=>v.id===id)
+  const score=nodeScorer(l,defaults,weights)
+  for(const id of [41210,44605,44017]){
+    const c=entry(id)
+    assert.equal(c.single.state,'allocated')
+    assert.equal(c.single.score,-score(id).single.score)
+    assert.equal(c.cost,0)
+    assert.deepEqual(c.steps,[])
+    assert.deepEqual(c.full.route,plan.route)
   }
-  assert.equal(map.distance.get(53150),18)
-  const {best,search:stats}=search()
-  assert.equal(stats.positive,5)
-  assert.equal(stats.linked,4)
-  assert.equal(best.length,1)
-  assert.deepEqual(new Set(best[0].cluster.milestones.map(m=>m.id)),new Set([5710,59767]))
-  assert.equal(best[0].path.length,13)
-  assert.equal(best[0].cluster.efficiency,5/13)
-  assert.equal(search(2,13).best.length,1)
-  assert.deepEqual(search(1).best,[])
-  assert.deepEqual(search(2,12).best,[])
-  for(const value of [0,-1,.01])assert.deepEqual(search(7,30,{...values,5710:value}).best,[])
-})
-
-test('大点规划按整条路线重算，目标不重复，每一步合法，改变本阶段点数不影响远期排名',()=>{
-  const l=sample('双持测试'),original=structuredClone(l)
-  const p=l.plans[l.active],r=p.route,g=p.skills.groups.find(g=>g.id==='ChargedSlashPlayer')
-  const opts={action:'cluster',points:1,mode:2,attr:1,disjoint:true,limit:4}
-  const result=planTree(l,defaults,opts,g,2)
-  assert.equal(result.sort,'notables')
-  assert.equal(result.skill.part,'投射物')
-  assert.ok(result.search.scanned>256&&result.search.linked>0)
-  assert.ok(result.routes.length>1)
-  const seen=new Set()
-  for(const [i,path] of result.routes.entries()){
-    const {cluster,steps,cost,full,stage}=path
-    assert.ok(!i||cluster.efficiency<=result.routes[i-1].cluster.efficiency)
-    assert.ok(cluster.milestones.length>=2&&cost<=cluster.milestones.length*8&&cost<=30)
-    assert.equal(path.shortfall,cost-1)
-    assert.equal(stage.cost,1)
-    assert.equal(full.perPoint,full.score/cost)
-    assert.deepEqual(stage.route.ids,full.route.ids.slice(0,r.ids.length+1))
-    let next=r
-    for(const s of steps){
-      assert.ok(!node(s.id).specialCost&&node(s.id).kind!=='key')
-      assert.equal(s.name,resolve(r,s.id).name)
-      assert.equal(paths(next,2).distance.get(s.id),1)
-      next=allocate(next,s.id,2,1)
-    }
-    assert.deepEqual(next,full.route)
-    const trial=copyTreePlan(l,full.route,2,'模拟')
-    assert.equal(battle(g,character(trial),defaults,2).total,full.damage.to)
-    for(const m of cluster.milestones){
-      assert.ok(!seen.has(m.id))
-      seen.add(m.id)
-      assert.equal(node(m.id).kind,'notable')
-      assert.equal(steps[m.step-1].id,m.id)
-      const scoreAt=n=>previewStep(l,defaults,path,n,2,g,2).score
-      assert.equal(m.gain,scoreAt(m.step)-scoreAt(m.step-1))
-      assert.ok(m.gain>0)
+  assert.ok(score(44605).count>1)
+  assert.notEqual(entry(44605).single.score,-score(44605).total.score)
+  assert.ok(entry(44017).single.score<0)
+  assert.equal(entry(64326).single.state,'available')
+  assert.equal(entry(64326).single.score,score(64326).single.score)
+  assert.equal(entry(64326).full.score,score(64326).total.score)
+  assert.equal(entry(17894).single.state,'locked')
+  assert.deepEqual(entry(17894).steps,[])
+  assert.deepEqual(entry(17894).full.route,plan.route)
+  const marks=rankMarks(routes,'single')
+  assert.ok([...marks.values()].some(m=>m.heat>0))
+  assert.equal(marks.get(17894).heat,0)
+  assert.equal(marks.get(44017).heat,0)
+  for(const [i,c] of routes.entries()){
+    const mark=marks.get(c.id)
+    assert.equal(mark.position,i+1)
+    if(!i)continue
+    const prev=marks.get(routes[i-1].id)
+    assert.ok((prev.value??-Infinity)>=(mark.value??-Infinity))
+    if(mark.value===prev.value){
+      assert.equal(mark.rank,prev.rank)
+      assert.equal(mark.color,prev.color)
     }
   }
-  const all=planTree(l,defaults,{...opts,points:30},g,2)
-  assert.deepEqual(all.routes.map(c=>c.stage),result.routes.map(c=>c.full))
   assert.deepEqual(l,original)
 })
 
-test('远期排序与空结果遵守目标和预算，不回退到孤立节点',()=>{
+test('支路从最近的属性入口算起，已点与未点均计入，火力倾泻能在穿行时顺取',()=>{
   const l=sample('双持测试')
-  const plan=opts=>planTree(l,defaults,{action:'cluster',goal:'defence',points:0,horizon:18,...opts})
-  for(const sort of ['perPoint','total']){
-    const {routes}=plan({sort})
-    const value=c=>sort==='perPoint'?c.full.perPoint:c.full.score
-    assert.ok(routes.length>1)
-    for(const [i,c] of routes.entries()){
-      assert.equal(c.stage.cost,0)
-      assert.equal(c.full.score,c.full.defence.gain)
-      assert.ok(!i||value(routes[i-1])>=value(c))
-    }
+  const {routes,sort}=compare(l,999,undefined,{action:'rank'})
+  assert.equal(sort,'branch')
+  const entry=id=>routes.find(c=>c.id===id)
+  const allocated=entry(41210)
+  assert.deepEqual(allocated.branch.ids,[43578,41210])
+  assert.equal(allocated.cost,0)
+  const far=entry(64326)
+  assert.deepEqual(far.branch.ids,[24367,4525,28876,64326])
+  assert.equal(far.cost,8)
+  for(const [i,c] of routes.entries()){
+    const {ids,entry,score,perPoint}=c.branch
+    assert.equal(node(entry).kind,'attribute')
+    assert.equal(ids.at(-1),c.id)
+    assert.ok(ids.every((id,j)=>node(j?ids[j-1]:entry).links.includes(id)&&node(id).kind!=='attribute'))
+    assert.equal(perPoint,score==null?null:score/ids.length)
+    if(i)assert.ok((routes[i-1].branch.perPoint??-Infinity)>=(perPoint??-Infinity))
+    if(!c.crossing)continue
+    const {path,spur,bypass,ids:joined}=c.crossing
+    assert.equal(node(path[0]).kind,'attribute')
+    assert.equal(node(path.at(-1)).kind,'attribute')
+    assert.notEqual(path[0],path.at(-1))
+    assert.ok(path.includes(spur[0]))
+    assert.equal(spur.at(-1),c.id)
+    assert.equal(new Set(joined).size,joined.length)
+    for(const line of [path,spur,bypass].filter(Boolean))
+      assert.ok(line.every((id,j)=>!j||node(id).links.includes(line[j-1])))
   }
-  assert.deepEqual(plan({horizon:1,points:10}).routes,[])
-  assert.throws(()=>plan({targets:[5710]}),/普通天赋/)
-  assert.throws(()=>plan({goal:'requirements'}),/普通天赋/)
-  assert.throws(()=>plan({ascendancy:true}),/普通天赋/)
-  assert.throws(()=>plan({spacing:11}),/间距/)
-  assert.throws(()=>plan({horizon:0}),/上限/)
-  assert.throws(()=>compare(l,1,undefined,{sort:'notables'}),/大点规划/)
+  const {branch,crossing}=entry(20008)
+  assert.equal(branch.ids.length,4)
+  assert.deepEqual(crossing.path,[21755,11410,61487,63679,64345,22976,42250])
+  assert.deepEqual(crossing.spur,[63679,20008])
+  assert.equal(crossing.ids.length,6)
+  assert.equal(crossing.bypass.length-2,6)
+  assert.equal(crossing.perPoint,crossing.score/6)
+  assert.equal(crossing.vsBypass,crossing.score-crossing.bypassScore)
+  // The sample uses neither a two-handed melee weapon nor the heavy stun
+  // condition. No part of this shortcut adds a rated bonus in that scenario.
+  assert.equal(crossing.pickupScore,0)
+  assert.ok(crossing.vsBypass<0)
+  assert.ok(crossing.omitted.some(s=>s.includes('重度晕眩')))
+})
+
+test('核心和基石逐个按最短路线全程每点收益排序，包含零收益和预算外目标',()=>{
+  const l=sample('双持测试'),r=l.plans[l.active].route
+  const map=paths(r,0,false,n=>!n.specialCost&&!n.branch&&!n.parent)
+  const expected=[...map.distance].filter(([id,cost])=>cost&&['notable','key'].includes(node(id).kind))
+  const {routes,sort}=compare(l,1,undefined,{action:'rank',sort:'perPoint',goal:'defence'})
+  assert.equal(sort,'perPoint')
+  assert.equal(routes.length,expected.length)
+  assert.deepEqual(new Set(routes.map(v=>v.id)),new Set(expected.map(([id])=>id)))
+  assert.ok(routes.some(v=>node(v.id).kind==='key'))
+  assert.ok(routes.some(v=>v.full.score===0))
+  for(const [i,v] of routes.entries()){
+    assert.equal(v.stage.cost,1)
+    assert.equal(v.cost,map.distance.get(v.id))
+    assert.equal(v.full.perPoint,v.full.score/v.cost)
+    assert.ok(!i||routes[i-1].full.perPoint>=v.full.perPoint)
+  }
+  const key=routes.find(v=>node(v.id).kind==='key')
+  assert.deepEqual(key.full,compare(l,1,[key.id],{goal:'defence'}).routes[0].full)
+  assert.throws(()=>compare(l,1,undefined,{action:'rank',sort:'total'}),/核心点规划/)
 })
 
 async function openTree(t,l){
@@ -490,39 +504,73 @@ async function openTree(t,l){
   return {d,button,click,fill,read}
 }
 
-test('离线大点规划展示完整排名，可跳到目标，另存仅包含本阶段可用的步骤',async t=>{
+test('离线核心点规划可翻页、筛选基石、预览终点并另存预算内步骤',async t=>{
   const l=sample('双持测试'),r=l.plans[l.active].route
   const {d,button,click,fill,read}=await openTree(t,l)
-  await click('大点规划')
-  assert.equal(d.querySelector('[aria-label="推荐排序"]').value,'notables')
-  assert.equal(d.querySelector('[aria-label="大点间距"]').value,'7')
-  assert.equal(d.querySelector('[aria-label="远期上限"]').value,'30')
-  assert.equal(button('完整路线').getAttribute('aria-pressed'),'true')
-  assert.equal(d.querySelector('[aria-label="每页显示"]').value,'20')
+  assert.ok(!button('大点规划'))
+  const w=d.defaultView,strokes=new Set()
+  w.Path2D=class {moveTo(){} lineTo(){}}
+  let draw,glows=0
+  w.requestAnimationFrame=fn=>{draw=fn;return 1}
+  w.cancelAnimationFrame=()=>{draw=undefined}
+  w.HTMLCanvasElement.prototype.getContext=()=>new Proxy({
+    measureText:()=>({width:50}),
+    createRadialGradient(){glows++;return {addColorStop(){}}},
+    stroke(){if(this.strokeStyle.startsWith('rgb('))strokes.add(this.strokeStyle.replaceAll(' ',''))}
+  },{get:(obj,key)=>obj[key]??(()=>{})})
+  await click('核心点规划')
+  assert.equal(button('支路每点').getAttribute('aria-pressed'),'true')
+  await click('展开地图')
+  await click('全图')
+  draw()
+  assert.ok(glows>0)
+  await click('收起地图')
+  await fill('搜索天赋','火力倾泻')
+  await click('[data-node="20008"]')
+  assert.match(d.querySelector('.crossingInfo').textContent,/穿行 5 点.*顺取本点 \+1 点.*同成本/)
+  await click('看连通')
+  draw()
+  assert.match(d.querySelector('.segmentKey').textContent,/连通路径/)
+  await click('两侧连通')
+  assert.ok([...d.querySelectorAll('[data-route]')].every(b=>b.textContent.includes('↔')))
+  await fill('搜索天赋','')
+  await click('单点价值')
+  await click('[data-node="44605"]')
+  assert.match(d.querySelector('.routeHeading').textContent,/已点亮.*单点价值/)
+  assert.equal(button('另存为新方案'),undefined)
+  const state=d.querySelector('[aria-label="节点状态"]')
+  state.value='allocated'
+  state.dispatchEvent(new w.Event('change',{bubbles:true}))
+  await new Promise(resolve=>setTimeout(resolve,65))
+  assert.equal(d.querySelectorAll('[data-route]').length,2)
+  await click('铺路效率')
   assert.equal(d.querySelectorAll('[data-route]').length,20)
+  const color=()=>d.querySelector('.rankDot').style.borderColor
+  const first=color()
+  await click('[data-route="1"]')
+  draw()
+  assert.ok(strokes.has(first.replaceAll(' ','')))
+  strokes.clear()
   await click('下一页')
   assert.equal(button('[data-route="21"]').getAttribute('aria-pressed'),'true')
-  assert.ok(!button('[data-route="1"]'))
-  await click('上一页')
-  assert.equal(button('[data-route="1"]').getAttribute('aria-pressed'),'true')
-  assert.match(d.querySelector('.clusterTargets').textContent,/贡献（百分点）/)
-  const names=()=>[...d.querySelectorAll('[data-milestone]')].map(b=>b.dataset.milestone)
-  const ids=names()
-  assert.ok(ids.length>=2)
+  draw()
+  assert.ok(strokes.has(color().replaceAll(' ','')))
+  const green=rgb=>Number(rgb.match(/\d+/g)[1])
+  assert.ok(green(first)<green(color()))
+  const filter=d.querySelector('[aria-label="节点类型"]')
+  filter.value='key'
+  filter.dispatchEvent(new d.defaultView.Event('change',{bubbles:true}))
   await fill('新增点数','1')
-  assert.deepEqual(names(),ids)
-  await click('本阶段')
-  assert.match(d.querySelector('[data-route]').textContent,/1\//)
-  await click('[data-milestone="'+ids.at(-1)+'"]')
+  assert.equal(color(),first)
+  assert.ok([...d.querySelectorAll('[data-route]')].every(b=>b.textContent.includes('基石')))
+  await click('[data-route="12"]')
   assert.equal(button('另存为新方案').disabled,true)
-  assert.match(d.querySelector('.stepEffects').textContent,new RegExp('#'+ids.at(-1)))
   await click('回到本阶段')
-  const next=Number(d.querySelector('.stepEffects strong').textContent.split('#').at(-1))
   assert.deepEqual(read(),l)
   await click('另存为新方案')
   const saved=read()
-  assert.deepEqual(saved.plans.slice(0,-1),l.plans)
-  assert.deepEqual(saved.plans[saved.active].route.ids,[...r.ids,next])
+  assert.deepEqual(saved.plans[l.active],l.plans[l.active])
+  assert.equal(saved.plans[saved.active].route.ids.length,r.ids.length+1)
 })
 
 test('离线退点模式按组合切换，保护节点后重排，另存到当前步骤且不覆盖原方案',async t=>{

@@ -77,7 +77,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   const [past,undo]=useState<Trees[]>([])
   const [future,redo]=useState<Trees[]>([])
   const [panel,tab]=useState<'detail'|'summary'>('detail')
-  const [planning,planRoutes]=useState<''|'add'|'cluster'|'refund'>('')
+  const [planning,planRoutes]=useState<''|'add'|'rank'|'refund'>('')
   const removing=planning==='refund'
   const amount=counts(r)
   const selected=new Set(r.ids)
@@ -166,7 +166,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         <div className="finderTop">
           <div className="segments">
             <button aria-pressed={!ascView} onClick={()=>resetUI()}>普通天赋</button>
-            <button disabled={!asc||planning==='cluster'} title={planning==='cluster'?'大点规划仅比较普通天赋':asc?'查看当前升华':'先在顶部选择升华'} aria-pressed={ascView} onClick={()=>resetUI(true)}>升华天赋</button>
+            <button disabled={!asc||planning==='rank'} title={planning==='rank'?'核心点规划仅比较普通天赋':asc?'查看当前升华':'先在顶部选择升华'} aria-pressed={ascView} onClick={()=>resetUI(true)}>升华天赋</button>
           </div>
           <input type="search" aria-label="搜索天赋" placeholder="名称、效果、英文或编号" value={query}
             onChange={e=>{setQuery(e.target.value);more(40)}}
@@ -189,13 +189,13 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   )
   function switchPlan(next:typeof planning){
     if(next==='refund'||removing){setQuery('');setFilter('全部');more(40)}
-    if(next==='cluster'&&ascView)resetUI()
+    if(next==='rank'&&ascView)resetUI()
     planRoutes(next)
   }
   const switcher=<div className="segments treeSwitch">
     <button aria-pressed={!planning} onClick={()=>switchPlan('')}>手动加点</button>
     <button aria-pressed={planning==='add'} onClick={()=>switchPlan('add')}>路线规划</button>
-    <button aria-pressed={planning==='cluster'} onClick={()=>switchPlan('cluster')}>大点规划</button>
+    <button aria-pressed={planning==='rank'} onClick={()=>switchPlan('rank')}>核心点规划</button>
     <button aria-pressed={removing} onClick={()=>switchPlan('refund')}>退点规划</button>
   </div>
   if(planning)return <NodeScores library={library} attr={attr} picked={picked} option={option}><TreeRoutes key={r.role+'-'+r.asc+'-'+start+planning} action={planning} library={library} r={r} mode={ascView?0:mode}

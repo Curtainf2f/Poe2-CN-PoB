@@ -5,22 +5,22 @@ import {round} from './character.ts'
 import type {Combo} from './comboSteps.ts'
 import {skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
-import {appendPath,attributes,bonuses,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,refund,
+import {active,appendPath,attributes,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,refund,
   resolve,tree,type Mode,type Route} from './passives.ts'
 import {editTree,sharedAsc,splitTrees,treeFor} from './weaponTrees.ts'
 import {copyPlan,normalizeSets,unique,type Library,type Plan} from './plans.ts'
 import {measures,preferences,rate,type Preferences} from './rating.ts'
-import {clusterDefaults,searchClusters,type Cluster,type ClusterSort} from './treeClusters.ts'
 import {searchRefunds} from './treeRefund.ts'
+import {branchPaths,compareRanks,type SingleValue,type BranchValue,type CrossingValue,type RankMetric} from './treeRanks.ts'
 
 export const treeGoals={weighted:'综合收益',damage:'输出收益',defence:'生存',travel:'跑图',requirements:'装备属性需求'}
 type Scoring={goal:keyof typeof treeGoals,weights:Preferences,combo?:Combo}
 export const routeLimit=20, maxRouteLimit=80
 export type TreeRequest={
-  core?:number,preferCore?:boolean,disjoint?:boolean,
-  action?:'add'|'refund'|'cluster',keep?:number[],horizon?:number,spacing?:number,
+  core?:number,preferCore?:boolean,
+  action?:'add'|'refund'|'rank',keep?:number[],
   points:number,targets?:number[],goal?:keyof typeof treeGoals,
-  weights?:Partial<Preferences>,sort?:ClusterSort,combo?:Combo,
+  weights?:Partial<Preferences>,sort?:'total'|RankMetric,combo?:Combo,
   mode?:Mode,ascendancy?:boolean,attr?:0|1|2,choices?:Record<number,number>,limit?:number
 }
 
@@ -154,23 +154,19 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
 
 export function planTree(library:Library,c:Conditions,options:TreeRequest,group?:Link,choice=0){
   const {action='add',points,targets,goal='weighted',mode:requested=0,ascendancy=false,attr,choices={},limit=routeLimit}=options
-  const removing=action==='refund',clustering=action==='cluster'
+  const removing=action==='refund',ranking=action==='rank'
   if(options.core!=null&&(removing||targets||ascendancy||!tree.has(options.core)||node(options.core).kind!=='notable'||node(options.core).branch))
     throw Error('核心需求仅支持自动推荐的普通天赋大点')
-  const {horizon=clusterDefaults.horizon,spacing=clusterDefaults.spacing}=options
-  const sort=removing?'total':options.sort??(clustering?'notables':goal==='requirements'?'total':'perPoint')
+  const sort=removing?'total':options.sort??(ranking?'branch':goal==='requirements'?'total':'perPoint')
   const weights=preferences(options.weights)
   const scoring={goal,weights,combo:options.combo}
   if(!Number.isInteger(points)||points<(removing?1:0)||points>999)
     throw Error(removing?'退回点数应为 1 到 999 的整数':'新增点数应为 0 到 999 的整数')
   if(removing&&(targets||attr!=null||options.choices||options.sort))throw Error('退点不支持指定加点目标、属性、选项或排序')
   if(!removing&&options.keep)throw Error('仅退点规划可指定保留节点')
-  if(!clustering&&(options.horizon!=null||options.spacing!=null||sort==='notables'))throw Error('仅大点规划可设置远期上限、大点间距或按大点效率排序')
-  if(clustering){
-    if(ascendancy||targets||goal==='requirements')throw Error('大点规划仅支持普通天赋自动推荐，请勿指定节点、升华或装备属性需求')
-    if(!Number.isInteger(horizon)||horizon<1||horizon>999)throw Error('远期上限应为 1 到 999 的整数')
-    if(!Number.isInteger(spacing)||spacing<1||spacing>10)throw Error('大点间距应为 1 到 10 的整数')
-  }
+  if(!ranking&&sort!=='total'&&sort!=='perPoint')throw Error('支路、两侧连通与单点排名仅适用于核心点规划')
+  if(ranking&&(ascendancy||targets||options.core!=null||options.preferCore))
+    throw Error('核心点规划仅比较普通树的核心和基石，不支持总收益排序')
   let source=library.plans[library.active]
   if((requested||source.skills?.mode)===3&&!source.route2){
     source={...source,...splitTrees(source)}
@@ -217,17 +213,19 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
       const change=goal==='requirements'?(stage.filled?'属性缺口'+(stage.filled<0?'增加 ':'减少 ')+Math.abs(stage.filled)+' 点':'属性缺口不变'):
         treeGoals[goal]+' '+(score!>0?'+':'')+round(score!)+'%'
       const reason=(i?'':bounded?'已比较方案中损失最少 · ':'损失最少 · ')+change
-      return {action,id,name,steps,cost,shortfall:0,availableSteps:steps.length,stage,full:stage,reason,score,perPoint,scoring,cluster:undefined}
+      return {action,id,name,steps,cost,shortfall:0,availableSteps:steps.length,stage,full:stage,reason,score,perPoint,scoring,
+        single:undefined,branch:undefined,crossing:undefined}
     })
     return {...common,action,available,routes,search:{bounded,compared}}
   }
   const available=ascendancy?Math.min(points,budget.left):points
-  const map=paths(r,mode,ascendancy,clustering||options.core!=null?n=>n.kind!=='key'&&!n.specialCost&&!n.branch&&!n.parent:undefined)
+  const map=paths(r,mode,ascendancy,ranking||options.core!=null?
+    n=>(ranking||n.kind!=='key')&&!n.specialCost&&!n.branch&&!n.parent:undefined)
   if(points>available)notes.push('升华预算仅余 '+available+' 点。')
   const manual=targets!=null
   const core=options.core!=null&&map.distance.get(options.core)!==0?options.core:undefined
   const required=core!=null&&!options.preferCore
-  const unreachable=core!=null&&(map.distance.get(core)??Infinity)>(clustering?horizon:available)
+  const unreachable=core!=null&&(map.distance.get(core)??Infinity)>available
   if(unreachable){
     notes.push('核心大点「'+resolve(r,core).name+'」超出点数预算或不可达。')
   }
@@ -249,8 +247,31 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     }
     return route
   }
-  function build(id:number,path=map.to(id),cluster?:Cluster){
-    if(!path.length){
+  let unchanged:ReturnType<typeof evaluate>|undefined
+  const local=ranking&&(sort==='branch'||sort==='crossing')?branchPaths(r,mode):undefined
+  const allocatedIds=new Set(r.ids)
+  const cache=new Map<string,BranchValue>()
+  // Compare the two endpoints of the same change against the original build.
+  // Adding missing nodes and removing owned ones separately keeps all other
+  // effects active, even on a partially allocated or disconnected branch.
+  function segment(entry:number,ids:number[]):BranchValue{
+    const key=ids.join(',')
+    const saved=cache.get(key)
+    if(saved)return {...saved,entry}
+    const add=ids.filter(k=>!allocatedIds.has(k)),remove=ids.filter(k=>allocatedIds.has(k))
+    const plus=add.length?evaluate(extend(add),add.length):undefined
+    const minus=remove.length?evaluate({...r,ids:r.ids.filter(k=>!remove.includes(k))},remove.length):undefined
+    const diff=(a:number|null=0,b:number|null=0)=>a==null||b==null?null:a-b
+    const score=diff(plus?.score,minus?.score)
+    const result={entry,ids,score,perPoint:score==null?null:score/ids.length,
+      output:diff(plus?.output,minus?.output),defence:diff(plus?.defence.gain,minus?.defence.gain),
+      travel:diff(plus?.travel.gain,minus?.travel.gain),
+      omitted:[...plus?.omitted??[],...minus?.omitted??[]],issues:[...plus?.issues??[],...minus?.issues??[]]}
+    cache.set(key,result)
+    return result
+  }
+  function build(id:number,path=map.to(id)){
+    if(!path.length&&!ranking){
       notes.push('#'+id+(r.ids.includes(id)?' 已点亮':!tree.has(id)?' 节点不存在':' 无法到达，请检查树、武器组和前置天赋。'))
       return
     }
@@ -264,39 +285,54 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     })
     const availableSteps=steps.filter(s=>s.spent<=available).length
     const cost=spent,shortfall=Math.max(0,cost-available)
-    const full=evaluate(route,cost)
+    // Already allocated and locked targets have no route to add. Their
+    // isolated trials must never become a savable tree.
+    const full=path.length?evaluate(route,cost):(unchanged??=evaluate(r,0))
     const stage=availableSteps===steps.length?full:
       evaluate(prefix(route,r.ids.length+availableSteps),steps[availableSteps-1]?.spent??0)
     const {score,perPoint}=stage
     const unit=goal==='requirements'?' 属性':'%'
-    const reason=cluster?cluster.milestones.length+' 个有效大点 · 平均每个 '+round(cost/cluster.milestones.length)+' 点':
+    const reason=ranking?(cost?'完整路线需要 '+cost+' 点':r.ids.includes(id)?'已点亮':'未解锁，仅试算单点效果'):
       manual?(shortfall?'本阶段可走 '+availableSteps+' 步，还差 '+shortfall+' 点':'可在本阶段到达'):
       (goal==='requirements'?'装备缺口减少 '+stage.filled+' 点':treeGoals[goal]+' '+((score??0)>0?'+':'')+round(score??0)+'%')+
       (perPoint==null?' · 无需新增点数':' · 每点 '+(perPoint>0?'+':'')+round(perPoint)+unit)
-    return {action,id,name:resolve(r,id).name,steps,cost,shortfall,availableSteps,stage,full,reason,score,perPoint,scoring,cluster}
+    let single:SingleValue|undefined,branch:BranchValue|undefined,crossing:CrossingValue|undefined
+    if(ranking&&sort!=='perPoint'){
+      const allocated=r.ids.includes(id)
+      const {score,output,defence,travel,omitted,issues}=segment(id,[id])
+      const choice=allocated?r.choices[id]:choices[id]??resolve(r,id).options?.[0].id
+      single={state:allocated?'allocated':cost?'available':'locked',score,output,defence,travel,omitted,issues,
+        effects:nodeText(resolve(r,id),choice)}
+      for(const [entry,...ids] of local?.paths.get(id)??[]){
+        const trial=segment(entry,ids)
+        if(!branch||(trial.score??-Infinity)>(branch.score??-Infinity))branch=trial
+      }
+      const link=local?.crossings.get(id)
+      if(link){
+        const {path,spur,bypass}=link
+        const through=segment(path[0],path.slice(1,-1))
+        const trial=spur.length===1?through:segment(path[0],[...through.ids,...spur.slice(1)])
+        const bypassScore=!bypass?null:bypass.length===2?0:segment(path[0],bypass.slice(1,-1)).score
+        const vsBypass=trial.score==null||bypassScore==null?null:trial.score-bypassScore
+        const pickupScore=spur.length===1||trial.score==null||through.score==null?null:trial.score-through.score
+        crossing={...trial,...link,bypassScore,vsBypass,pickupScore}
+      }
+    }
+    return {action,id,name:resolve(r,id).name,steps,cost,shortfall,availableSteps,stage,full,reason,score,perPoint,scoring,single,branch,crossing}
   }
   type Candidate=NonNullable<ReturnType<typeof build>>
   let routes:Candidate[]=[]
-  if(clustering){
-    if(required&&unreachable||noWeights||noDamage&&goal==='damage')return {...common,action,available,routes,search:undefined}
-    // Isolate a notable's own effect for screening. Equivalent stat lines
-    // share one simulation only within this build, target and skill context.
-    const cache=new Map<string,number|null>()
-    function benefit(id:number){
-      const route=extend([id])
-      const {totals,conditional,scaling,extra,ignoreArmourPenalty}=bonuses({...route,ids:[id]},effective,start.before.hands)
-      const applied=conditional.filter(e=>passiveValue(e,c)).map(e=>[e.stat,passiveValue(e,c)])
-      const manual=extra.length&&c[passiveAdjustment(route,id)]
-      if(manual)applied.push(['手填',manual])
-      if(!totals.size&&!applied.length&&!scaling.length&&!ignoreArmourPenalty)return null
-      const key=JSON.stringify([[...totals].sort(),applied,scaling,ignoreArmourPenalty])
-      if(!cache.has(key))cache.set(key,evaluate(route,1).score)
-      return cache.get(key)!
+  if(ranking){
+    if(sort==='total')throw Error('核心点规划不支持总收益排序')
+    for(const {id,kind,branch,variant} of tree.values()){
+      if(branch||(kind!=='notable'&&kind!=='key')||variant&&r.choices[variant[0]]!==variant[1])continue
+      if(sort==='perPoint'&&!map.distance.get(id))continue
+      if(sort==='crossing'&&!local?.crossings.has(id))continue
+      if(!active(r,id,mode))continue
+      routes.push(build(id)!)
     }
-    const {best,search}=searchClusters(map,{horizon,spacing,limit,sort,core,preferCore:options.preferCore,disjoint:options.disjoint},benefit,path=>evaluate(extend(path),path.length).score)
-    routes=best.map(({path,cluster})=>build(path.at(-1)!,path,cluster)!)
-    if(!routes.length)notes.push('未找到符合密度的有效大点组合。可增加远期上限、放宽大点间距或调整规划目标。')
-    return {...common,action,available,routes,search}
+    routes.sort((a,b)=>compareRanks(a,b,sort))
+    return {...common,action,available,routes,search:undefined}
   }
   if(required&&unreachable)return {...common,action,available,routes,search:undefined}
   if(manual){

@@ -1,6 +1,6 @@
 import {useContext,useState} from 'react'
 import {Scenario,NumberField} from './BattlePanel'
-import {flagStats,ids,rageBonus,rageCap,skillProfile,type Conditions,type Profile} from './battleRules'
+import {flagStats,ids,mod,rageStats,skillProfile,type Conditions,type Profile} from './battleRules'
 import {canReserve,skills,type Link} from './gems'
 import {round} from './character'
 import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
@@ -195,6 +195,7 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
   const {available:groups,has,acts,attacks,melee,ready,minions,offering,pellets,manual,sandFrenzy}=combatSelection(p,c,combo,active,choice)
   const single=!combo.enabled
   const banner=has(ids.banner)&&attacks
+  const rage=rageStats(p,c)
   const cry=has(ids.cry)
   const linked=cry&&(acts(ids.cry)||(single||c.simple)&&c.intimidate)
   const earth=acts(ids.earth),charged=acts(ids.charged)
@@ -220,12 +221,14 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
         <small>{c.manaLimited?'按消耗和回复计算':'假定魔力充足'}</small>
       </div>
     </div>
-    {attacks&&<div className="skillCondition">
+    {(attacks||rage.delaySeconds>0||!!mod(p,'每点怒火火焰伤害%'))&&<div className="skillCondition">
       <div className="skillOption">
         <Switch label="怒火" on={c.rageEnabled} toggle={rageEnabled=>change({...c,rageEnabled})}/>
         {c.rageEnabled?<NumberField k="rage" title="怒火值" min={0} max={100}/>:<small>关闭</small>}
       </div>
-      {c.rageEnabled&&<small>攻击伤害总增 {round(rageBonus(p,c))}%。按固定值估算，本组怒火上限 {rageCap(p)}。</small>}
+      {c.rageEnabled&&<small>本组按 {rage.stacks} 点怒火计算，上限 {rage.cap}。攻击伤害总增 {round(rage.attackMore)}%。
+        {!!rage.fireIncreased&&<>狱火使火焰伤害提高 {round(rage.fireIncreased)}%。</>}</small>}
+      {rage.delaySeconds>0&&<small>防御流派使怒火效果总降 {-mod(p,'怒火效果总增%')}%。击中造成的生命损失有 {rage.delayedLifePercent}% 在随后 {rage.delaySeconds} 秒内扣除。</small>}
     </div>}
     <PassiveControls p={p}/>
     <div className="combatOptions">

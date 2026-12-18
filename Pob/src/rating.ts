@@ -2,7 +2,7 @@ import {assessSwap,baseline,currentRequirements,type Assessment} from './assessm
 import {elements,type Element} from './affixes.ts'
 import {mitigatedPhysical} from './battle.ts'
 import {resistanceCap} from './character.ts'
-import {clamp,cooldownRecovery,equipped,factor,mod,row,skillProfile,type Profile} from './battleRules.ts'
+import {clamp,cooldownRecovery,equipped,factor,lifeDelaySeconds,mod,row,skillProfile,type Profile} from './battleRules.ts'
 import {previewHit} from './damage.ts'
 import {skills,type Loadout} from './gems.ts'
 import {slots,targets,tryEquip,type Gear,type Item,type Slot} from './equipment.ts'
@@ -69,6 +69,7 @@ export function deflectChance(rating:number,accuracy:number){
 }
 export function survival(p:Profile,offhand:Item|undefined,level:number,o:Preferences){
   const life=row(p,'生命上限'),shield=row(p,'能量护盾上限')
+  const delayedLifePercent=mod(p,'击中生命损失延后%'),delay=delayedLifePercent/100
   const armour=Math.max(0,row(p,'护甲')),evasion=Math.max(0,row(p,'闪避值'))
   const accuracy=combat.monsterAccuracy[level-1],hit=o.hit||combat.monsterDamage[level-1]
   const chance=mod(p,'无法闪避')?0:Math.min(p.skillStats.get('固定闪避上限%')??95,100-Math.round(100*(1-0.95*evasion/(evasion+4*accuracy))))
@@ -82,7 +83,7 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
   const deflectReduction=deflect*prevented/100
   const through=o.avoid?(1-evade/100)*(1-block/100)*(1-deflectReduction/100):1
   const lines=elements.map(type=>{
-    const pool=life+shield*(type==='混沌'?0.5:1)
+    const shieldPool=shield*(type==='混沌'?0.5:1),pool=life+shieldPool
     const elemental=type!=='物理'&&type!=='混沌'
     const maxRes=resistanceCap(p,type)
     const resist=type==='物理'?null:Math.min(maxRes,row(p,type+'抗性'))
@@ -90,15 +91,18 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
     const applied=type==='物理'?armour:armour*(mod(p,'护甲作用于'+type+'%')+(elemental?elementalArmour:0))/100
     const extra=type==='物理'?mod(p,'额外物理减免%'):0
     const cap=(type==='物理'?p.skillStats.get('固定物理减免上限%')??combat.playerPhysicalCap:combat.playerPhysicalCap)/100
-    const limit=physicalThreshold(pool,applied,extra,cap)/fraction
+    // Only the life portion can be deferred. The full loss still enters the mean.
+    const limit=physicalThreshold(life/(1-delay)+shieldPool,applied,extra,cap)/fraction
     const taken=mitigatedPhysical(hit*fraction,applied,extra,cap)
-    return {type,limit,taken,resist,maxRes,pool,included:o.element==='全部'||o.element===type}
+    const lifeLoss=Math.max(0,taken-shieldPool),delayedLife=lifeLoss*delay
+    return {type,limit,taken,resist,maxRes,pool,instantLife:lifeLoss-delayedLife,delayedLife,
+      delayedPerSecond:delayedLife/lifeDelaySeconds,included:o.element==='全部'||o.element===type}
   })
   const used=lines.filter(r=>r.included)
   const weakest=used.reduce((a,b)=>a.limit<=b.limit?a:b)
   // Model independent equal-probability pure hits, not five fragments of one hit.
   const meanLoss=through*used.reduce((total,line)=>total+line.taken/line.pool,0)/used.length
-  return {life,shield,armour,accuracy,hit,evade,block,deflection,deflect,prevented,deflectReduction,lines,weakest,mean:hit/meanLoss}
+  return {life,shield,armour,accuracy,hit,evade,block,deflection,deflect,prevented,deflectReduction,delayedLifePercent,lines,weakest,mean:hit/meanLoss}
 }
 
 export function movementSkills(loadout:Loadout){

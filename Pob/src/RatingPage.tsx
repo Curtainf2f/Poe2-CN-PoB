@@ -4,6 +4,7 @@ import {targets,weaponLabel,type Gear,type Item,type Slot} from './equipment'
 import {Scenario} from './BattlePanel'
 import {ComboPanel} from './ComboPanel'
 import {baseline,type Assessment} from './assessment'
+import {lifeDelaySeconds} from './battleRules'
 import {skills} from './gems'
 import {partsOf} from './mechanics'
 import {resistanceCap,round} from './character'
@@ -57,7 +58,9 @@ function Defence({before,after,rating,opts}:{before:Stats,after?:Stats,rating?:R
     </div>
     <div className="defNotes">
       {rating?.lost.length?<em>一击线下降 · {rating.lost.map(l=>l.type).join('、')}</em>:null}
-      <small>一击线为满血满盾下可致命的原始单击伤害，不计闪避、格挡和偏转。{b&&'白线标记试穿前数值。'}</small>
+      <small>一击线为满血满盾下可立即致命的原始单击伤害，不计闪避、格挡和偏转。{b&&'白线标记试穿前数值。'}</small>
+      {(a.delayedLifePercent>0||!!b?.delayedLifePercent)&&<small>防御流派使击中造成的生命损失有 <Pair a={a.delayedLifePercent} b={b?.delayedLifePercent} unit="%"/> 在随后 {lifeDelaySeconds} 秒内扣除。平均承伤仍计全额。
+        {b?'试穿后':'当前'}满盾承受一次{weak.type}测试击中，立即失去 {fmt(weak.instantLife)} 生命，随后每秒失去 {fmt(weak.delayedPerSecond)} 生命。</small>}
       <small>平均承伤{opts.avoid?<>按命中值 {a.accuracy} 估算，闪避 <Pair a={a.evade} b={b?.evade} unit="%"/>，格挡 <Pair a={a.block} b={b?.block} unit="%"/>。</>:'按必定命中且未格挡、未偏转估算。'}</small>
       {opts.avoid&&<small>偏转几率 <Pair a={a.deflect} b={b?.deflect} unit="%"/>，成功时阻挡 <Pair a={a.prevented} b={b?.prevented} unit="%"/>，平均减伤 <Pair a={a.deflectReduction} b={b?.deflectReduction} unit="%"/>。</small>}
     </div>

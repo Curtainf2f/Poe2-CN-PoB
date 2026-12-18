@@ -138,6 +138,21 @@ test('简化模式选中战旗或威吓设置时，助手沿用页面的默认�
   }
 })
 
+test('助手试算将防御流派的攻击代价和一击线收益分开，切换怒火不影响平均承伤',t=>{
+  const {simulate}=fixture(t)
+  const route={asc:'Duelist1',role:'Duelist',ids:[45394,30726,1276,57008],choices:{30726:19496,57008:60964}}
+  const trial=rageEnabled=>run(simulate,{route,conditions:{rageEnabled,rage:44}})
+  const on=trial(true),off=trial(false)
+  assert.equal(on.after.rage.stacks,30)
+  assert.equal(on.after.rageMore,21)
+  assert.equal(on.after.rage.delaySeconds,4)
+  assert.equal(on.after.survival.delayedLifePercent,15)
+  assert.equal(on.after.survival.mean,off.after.survival.mean)
+  assert.ok(on.after.survival.weakest.limit>off.after.survival.weakest.limit)
+  assert.ok(on.rating.limit>off.rating.limit)
+  assert.ok(!on.after.omitted.passives.some(p=>p.id===57008))
+})
+
 test('重复技能保留实际选中组',t=>{
   const {path,snapshot,simulate}=fixture(t)
   const library=decode(snapshot.library)

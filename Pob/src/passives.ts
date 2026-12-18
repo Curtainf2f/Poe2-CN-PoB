@@ -260,6 +260,7 @@ const increases:Record<string,string>={
   'Flask Charges gained':'获得的药剂充能','Life Flask Charges gained':'获得的生命药剂充能','Mana Flask Charges gained':'获得的魔力药剂充能',
   'Duration of Damaging Ailments on Enemies':'伤害型异常持续时间','Bleeding Duration':'流血持续时间',
   'Ignite Duration on Enemies':'点燃持续时间','Magnitude of Damaging Ailments you inflict':'伤害型异常强度',
+  'Magnitude of Ailments you inflict':'异常状态强度',
   'Magnitude of Bleeding you inflict':'流血强度','Flammability Magnitude':'易燃强度',
   'Ignite Magnitude':'点燃强度','Magnitude of Shock you inflict':'感电强度',
   'Critical Damage Bonus':'暴击伤害加成','Mana Regeneration Rate':'魔力再生率',
@@ -341,6 +342,12 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
     if(!active(r,id,mode)) continue
     const n=resolve(r,id)
     if(n.kind==='attribute'){add(attributes[r.choices[id]],5);continue}
+    // Restraint's life loss clause spans two lines in the tree snapshot.
+    if(id===57008&&r.choices[id]===60964){
+      add('每点怒火延后生命损失%',0.5)
+      add('怒火效果总增%',-30)
+      continue
+    }
     if(colors&&id===32976){
       if(colors.red>=10)add('生命上限%',5)
       if(colors.green>=10)add('移动速度%',5)
@@ -401,6 +408,7 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
         continue
       }
       if(line==='No Rage effect'){add('无怒火效果',1);continue}
+      if(line==='Every Rage also grants 1% increased Fire Damage'){add('每点怒火火焰伤害%',1);continue}
       const maxRage=line.match(/^\+(\d+) to Maximum Rage$/i)
       if(maxRage){add('怒火上限',+maxRage[1]);continue}
       if(line==='100% more Maximum Rage'){add('怒火上限总增%',100);continue}
@@ -459,8 +467,10 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
       const fixed=line.match(/^([+-]\d+)(%?) to (.+)$/)
       const inc=line.match(/^(\d+)% (increased|reduced) (.+)$/)
       const burn=line.match(/^Ignites you inflict deal Damage (\d+)% faster$/)
+      const faster=line.match(/^Damaging Ailments deal damage (\d+)% faster$/i)
       const igniteDuration=line.match(/^(\d+)% more Ignite duration$/i)
       if(burn)add('点燃加速%',+burn[1])
+      else if(faster)add('伤害型异常加速%',+faster[1])
       else if(igniteDuration)add('点燃持续时间总增%',+igniteDuration[1])
       else if(line==='30% chance when you Reload a Crossbow to be immediate')add('立即装填几率%',30)
       else if(line==='Grenade Skills have +1 Cooldown Use')add('榴弹冷却使用次数',1)

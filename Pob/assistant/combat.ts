@@ -1,6 +1,6 @@
 import {z} from 'zod'
 import {assessSwap,baseline} from '../src/assessment.ts'
-import {conditionRanges as ranges,normalizeNumber,defaults,isSkillOption,rageBonus,skillProfile,type Conditions} from '../src/battleRules.ts'
+import {conditionRanges as ranges,normalizeNumber,defaults,isSkillOption,rageStats,skillProfile,type Conditions} from '../src/battleRules.ts'
 import {incompatible,normalizePassiveOptions,passiveLabels,passiveValue} from '../src/passiveConditions.ts'
 import {passiveAdjustment,validAdjustment} from '../src/passives.ts'
 import {defaultCombo,effects,makeStep,maxSteps,shroudConditions,usesShroud,type Combo} from '../src/comboSteps.ts'
@@ -121,7 +121,8 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'=false,
   if(combo&&!args.combo&&!savedCombo)notes.push('未指定 skill 或 combo，按装备评估页的默认连招计算。')
   const automatic=combo?.enabled&&usesShroud(combo.steps)
   const cast=active?skillProfile(active.g,before,c):before
-  const summary={source,...stats(cast),area:start.area,rageMore:rageBonus(cast,c),
+  const rage=rageStats(cast,c)
+  const summary={source,...stats(cast),area:start.area,rageMore:rage.attackMore,rage,
     passiveConditions:cast.conditional.map(e=>({...e,label:passiveLabels[e.key],
       ...(automatic&&shroudConditions.includes(e.key)?{byStep:true}:{applied:passiveValue(e,c)})})),
     manualPassives:cast.extra.flatMap(({id})=>{

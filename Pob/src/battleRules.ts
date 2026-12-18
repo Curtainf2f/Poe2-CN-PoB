@@ -65,17 +65,26 @@ export function skillProfile(g:Link,p:Profile,c=p.passiveState?.c){
   const base=g.weaponSet&&g.weaponSet!==p.loadout.mode?p.alternate(g.weaponSet):p
   return c?withPassives(base,c):base
 }
+export const rageCap=(p:Profile)=>Math.max(0,Math.floor((30+mod(p,'怒火上限'))*factor(mod(p,'怒火上限总增%'))))
+const rageStacks=(c:Conditions,cap:number)=>c.rageEnabled?clamp(Math.round(c.rage),0,cap):0
+export const lifeDelaySeconds=4
+// Restraint counts actual Rage, independently of modifiers to its effects.
+const delayedLife=(stacks:number,perRage:number)=>Math.min(50,stacks*perRage)
 // Combat, travel and survival must use the same conditional values. The original
 // character stays available for the unbuffed in-game single-hit comparison.
 export function withPassives(p:Profile,c:Conditions):Profile{
-  if(!p.conditional.length)return p
+  if(p.passiveState?.c===c)return p
+  const perRage=mod(p,'每点怒火延后生命损失%')
+  if(!p.conditional.length&&!perRage)return p
+  const delay=perRage?delayedLife(rageStacks(c,rageCap(p)),perRage):0
   if(p.passiveState){
     const previous=p.passiveState.c
-    if(previous===c||previous.grade===c.grade&&p.conditional.every(e=>
+    if(previous.grade===c.grade&&delay===mod(p,'击中生命损失延后%')&&p.conditional.every(e=>
       passiveValue(e,previous)===passiveValue(e,c)))return p
     p=p.passiveState.base
   }
   const delta=new Map<string,number>()
+  if(delay)delta.set('击中生命损失延后',delay)
   for(const e of p.conditional){
     const value=passiveValue(e,c)
     if(!value)continue
@@ -110,13 +119,19 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   return {...p,passiveState:{base:p,c},skillStats,rows,movement,...recovery}
 }
 
-export const rageCap=(p:Profile)=>Math.max(0,Math.floor((30+mod(p,'怒火上限'))*factor(mod(p,'怒火上限总增%'))))
-export function rageBonus(p:Profile,c:Conditions){
-  if(!c.rageEnabled||mod(p,'无怒火效果'))return 0
+function effectiveRage(p:Profile,c:Conditions,stacks:number){
+  if(!stacks||mod(p,'无怒火效果'))return 0
   const buff=c.berserk&&p.spirit.left>=0&&equipped(p,ids.berserk)
   const effect=buff?skillValue(buff,mechanics[buff.id].sets[0],effectiveLevel(buff,p.skillStats),'skill_base_rage_effect_+%_to_apply'):0
-  return clamp(Math.round(c.rage),0,rageCap(p))*factor(effect+mod(withPassives(p,c),'怒火效果%'))
+  return stacks*factor(effect+mod(withPassives(p,c),'怒火效果%'))*Math.max(0,100+mod(p,'怒火效果总增%'))/100
 }
+export function rageStats(p:Profile,c:Conditions){
+  const cap=rageCap(p),stacks=rageStacks(c,cap),effective=effectiveRage(p,c,stacks)
+  const perRage=mod(p,'每点怒火延后生命损失%')
+  return {stacks,cap,attackMore:effective,fireIncreased:effective*mod(p,'每点怒火火焰伤害%'),
+    delayedLifePercent:delayedLife(stacks,perRage),delaySeconds:perRage?lifeDelaySeconds:0}
+}
+export const rageBonus=(p:Profile,c:Conditions)=>rageStats(p,c).attackMore
 export const duration=(p:Profile)=>factor(mod(p,'技能效果持续时间%'))
 export function enemy(p:Profile,c:Conditions){
   return resolveMonster(p.loadout.level,c)
@@ -265,8 +280,11 @@ export function buffed(p:Profile,c:Conditions,aura?:ReturnType<typeof flagStats>
   else if(c.enemyBlinded&&p.conditional.some(e=>e.key==='enemyBlinded'))skillStats.set('手动致盲',1)
   const add=(key:string,n:number)=>skillStats.set(key,(skillStats.get(key)??0)+n)
   const multiply=(key:string,n:number)=>skillStats.set(key,(factor(skillStats.get(key)??0)*factor(n)-1)*100)
-  const rage=rageBonus(p,c)
-  if(rage)multiply('攻击伤害总增%',rage)
+  if(c.rageEnabled){
+    const {attackMore,fireIncreased}=rageStats(p,c)
+    if(attackMore)multiply('攻击伤害总增%',attackMore)
+    if(fireIncreased)add('火焰伤害%',fireIncreased)
+  }
   for(const {id} of p.extra){
     const more=c[passiveAdjustment(p.route,id)]
     if(more)multiply('伤害总增%',more)

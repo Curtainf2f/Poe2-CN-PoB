@@ -5,7 +5,7 @@ import {character} from '../src/character.ts'
 import {link,skills,emptyLoadout} from '../src/gems.ts'
 import {emptyRoute} from '../src/passives.ts'
 import {battle,armourAndAilments,mitigatedPhysical} from '../src/battle.ts'
-import {defaults} from '../src/battleRules.ts'
+import {defaults,mod,withPassives} from '../src/battleRules.ts'
 import {skillRotation} from '../src/skillRotation.ts'
 import {defaultCombo,makeStep} from '../src/comboSteps.ts'
 import {simulateCombo} from '../src/combo.ts'
@@ -183,6 +183,36 @@ test('先点燃再铺油，暴击与普通点燃互斥，未点燃的概率分�
   f.strike(1.1,2,{...h,accuracy:1,crit:0,criticalMean:1})
   f.tick(1.1,2.1,1,()=>{})
   near(f.relay.result(1).totalRawDps,135)
+})
+
+test('速效毒素加快点燃，损耗分支增加幅度和持续时间，已有异常才提高击中伤害',()=>{
+  const strike=nodes=>{
+    const {p,shot}=setup({nodes})
+    const r=skillRotation(shot,p,settings,0,true)
+    assert.deepEqual(p.extra,[])
+    return {p,hit:armourAndAilments(r.streams[0],p,settings,r.target,0)}
+  }
+  const base=strike([]).hit
+  const fast=[36298,8510,13030,55]
+  const first=strike(fast).hit
+  near(first.ignite/base.ignite,1.1*1.22)
+  near(first.igniteSeconds/base.igniteSeconds,1/1.22)
+  const {p,hit}=strike([...fast,40918,1773,51213])
+  near(hit.ignite/base.ignite,1.2*1.22)
+  near(hit.igniteSeconds/base.igniteSeconds,1.25/1.22)
+  assert.equal(mod(withPassives(p,settings),'击中伤害%'),0)
+  assert.equal(mod(withPassives(p,{...settings,enemyAilment:true}),'击中伤害%'),30)
+})
+
+test('狱火与已有火伤加算，怒火的攻击总增对火种和油面附伤各生效一次',()=>{
+  // Run the explicit modifiers through the same per-hit rounding and ignition rolls.
+  const actual=setup({nodes:[32932]}),expected=setup()
+  actual.p.skillStats.set('火焰伤害%',200)
+  expected.p.skillStats.set('火焰伤害%',230).set('攻击伤害总增%',30)
+  const burn=({grenade,shot,combo},c)=>combo([[grenade],[shot]],c).oilBurn.connectedFirstIgnite
+  const full=burn(actual,{rageEnabled:true,rage:30})
+  assert.ok(full.sourceRawDps>0&&full.bonusRawDps>0)
+  assert.deepEqual(full,burn(expected,{}))
 })
 
 test('地炼连招只计一次油面附加，曝露不与常驻来源叠加，禁止点燃时不凭空起火',()=>{

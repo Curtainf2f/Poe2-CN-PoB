@@ -172,7 +172,9 @@ function evaluate(current:Opened,which:Args['before'],info:ReturnType<typeof loa
   if(info.weights.attackSkill&&!movementSkills(before.loadout).some(s=>s.key===info.weights.attackSkill))
     summary.notes.push('所选位移技能已失效，按通用攻速计算。')
   const metrics=measures(before,before.gear,current.library.items,target.level,info.weights)
-  return {summary:{...summary,dps,mana:rotation?{left:rotation.mana,wait:rotation.wait}:active?.sim.base?.use},metrics}
+  const {mean,weakest,hit,delayedLifePercent}=metrics.survival
+  const survival={mode:before.loadout.mode,mean,hit,delayedLifePercent,weakest}
+  return {summary:{...summary,dps,survival,mana:rotation?{left:rotation.mana,wait:rotation.wait}:active?.sim.base?.use},metrics}
 }
 
 function simulate(args:Args,root:string,path:string){

@@ -104,7 +104,7 @@ test('限定组优先于起手组和步骤设定，同装备时只计施放组�
   group.weaponSet=2
   assert.equal(battle(group,one).total,b.total)
   assert.equal(previewHit(group,one).dps,previewHit(group,two).dps)
-  const c={...defaults,swapSeconds:0.25}
+  const c={...defaults,rounds:2,swapSeconds:0.25}
   const cast=battle(group,one,c)
   const shorter=battle(group,two,{...c,seconds:c.seconds-0.25})
   near(cast.total,shorter.total*(c.seconds-0.25)/c.seconds)
@@ -140,7 +140,7 @@ test('每个技能组分别自动切换武器和树，停用步骤不切组，�
   const first={...group,weaponSet:1},aura={...link(skills.get(ids.banner)),weaponSet:2,override:20}
   const groups=plan.skills.groups=[group,first,aura]
   const steps=[group,first].map(g=>({...makeStep(groups,g),hold:false}))
-  const c={...defaults,swapSeconds:0.1}
+  const c={...defaults,rounds:2,swapSeconds:0.1}
   const p=character(library)
   assert.equal(p.spirit.used,0)
   assert.equal(p.alternate().spirit.used,20)
@@ -208,7 +208,7 @@ test('新步骤沿用实际武器组，跨轮切换按组取面板，旧步骤�
 test('连招按动作分别取攻速和伤害，共用时间，计入换组延迟并报告无效组',()=>{
   const {library,plan,group,combo,items}=sample()
   const p=character(library)
-  const result=simulateCombo(p,defaults,combo)
+  const result=simulateCombo(p,{...defaults,rounds:2},combo)
   assert.deepEqual(result.timeline.slice(0,3).map(e=>e.mode),[1,2,1])
   assert.equal(result.swapTime,0)
   for(const r of result.rows){

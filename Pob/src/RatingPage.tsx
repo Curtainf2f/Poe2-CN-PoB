@@ -1,4 +1,4 @@
-import {useContext,useMemo,useState} from 'react'
+import {useContext,useMemo} from 'react'
 import type {Library} from './plans'
 import {targets,weaponLabel,type Gear,type Item,type Slot} from './equipment'
 import {Scenario} from './BattlePanel'
@@ -14,7 +14,7 @@ import {measures,percent,rateSwap,trials,unidentified,type Preferences} from './
 import {Icon} from './Icon'
 import {Card} from './Card'
 import {ItemInput,titleOf,type Candidate,type Inspect} from './RatingInputs'
-import {RatingSummary,useRating} from './GlobalRating'
+import {RatingSummary,SceneGains,useRating} from './GlobalRating'
 import {PricePanel,useValuation,type Prices} from './PricePanel'
 import './rating.css'
 
@@ -113,32 +113,31 @@ type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,equip:(i
 export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Props){
   const {items,plans,active}=library,plan=plans[active]
   const scenario=useContext(Scenario)
-  const {c,group,choice,combo}=scenario
+  const {c,group,choice,combo,dpsLabel}=scenario
   const {opts:o}=useRating()
-  const [pick,choose]=useState<{item:Candidate,slot:Slot}|undefined>(()=>candidate?.slot?{item:candidate,slot:candidate.slot}:undefined)
   const idx=candidate?items.indexOf(candidate.item):-1
   const item=candidate?.source==='装备库'&&idx<0?undefined:candidate?.item
   const pool=useMemo(()=>item&&idx<0?[...items,item]:items,[item,items,idx])
-  const start=useMemo(()=>baseline(pool,plan,c,group,choice,undefined,combo,'cycles'),[pool,plan,c,group,choice,combo])
+  const start=useMemo(()=>baseline(pool,plan,c,group,choice,undefined,combo,'cycles',library),[library,pool,plan,c,group,choice,combo])
   const itemId=idx<0?items.length:idx
   const options=useMemo(()=>item?trials(start,itemId):[],[start,item,itemId])
   const {target,before:p,active:skill}=start
-  const before=measures(p,p.gear,pool,target.level,o)
+  const before=measures(p,p.gear,pool,start,o)
   const evaluated=options.map(t=>{
     if(!t.result)return {...t,after:undefined,rating:undefined}
-    const after=measures(t.result.after,t.next,pool,target.level,o)
+    const after=measures(t.result.after,t.next,pool,start,o)
     return {...t,after,rating:rateSwap(start,t.next,before,after,t.result,o)}
   })
-  const eligible=evaluated.filter(v=>v.rating&&v.rating.score!=null&&!v.result?.issues.length&&v.result?.damage?.to!==null)
+  const eligible=evaluated.filter(v=>v.rating&&v.rating.score!=null&&!v.result?.issues.length&&!v.rating.unavailable.length)
   const best=eligible.sort((a,b)=>b.rating!.score!-a.rating!.score!)[0]
-  const selected=evaluated.find(v=>pick&&pick.item===candidate&&v.slot===pick.slot)??best??evaluated.find(v=>v.result)??evaluated[0]
+  const selected=evaluated.find(v=>v.slot===candidate?.slot)??best??evaluated.find(v=>v.result)??evaluated[0]
   const result=selected?.result,rating=selected?.rating,after=selected?.after
   const rotation=result?.reference??start.rotation
   const worn=selected&&!selected.affected.length&&!selected.blocked
   const equipButton=candidate&&selected&&<button className="primary" disabled={!result||worn}
     title={selected.blocked||(idx<0?'加入装备库并装备到当前方案':'装备到当前方案')}
     onClick={()=>{
-      choose({item:candidate,slot:selected.slot})
+      inspect({...candidate,slot:selected.slot})
       equip(pool,selected.next,itemId)
     }}>{worn?'已装备':result?.issues.length?'规划装备':'装备'} · {selected.slot}</button>
   const notice=rotation?start.notice:scenario.notice||start.notice
@@ -174,17 +173,18 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           {item&&<button onClick={()=>inspect()}>清空</button>}
         </div>
         {evaluated.length>1&&<div className="ratingTabs">
-          {evaluated.map(t=><button key={t.slot} aria-pressed={t.slot===selected.slot} onClick={()=>choose({slot:t.slot,item:candidate!})}>
-            {t.slot} {t.blocked?'冲突':t.result?.issues.length?'暂不可用':t.rating?.verdict==='资料不足'?'资料不足':<Delta value={t.rating?.score}/>}
+          {evaluated.map(t=><button key={t.slot} aria-pressed={t.slot===selected.slot} onClick={()=>inspect({...candidate!,slot:t.slot})}>
+            {t.slot} {best===t&&best!==selected&&<small>推荐部位 </small>}{t.blocked?'冲突':t.result?.issues.length?'暂不可用':t.rating?.verdict==='资料不足'?'资料不足':<Delta value={t.rating?.score}/>}
           </button>)}
         </div>}
         {rating&&result?<div className="scoreLine" aria-live="polite">
           <div className="totalScore"><small>综合评分 · {scoreLabel}</small><Delta value={rating.score}/></div>
           {cols.map(([title,value,weight])=><div key={title}><small>{title} <span>权重 {weight}</span></small><Delta value={value}/></div>)}
         </div>:item?<div className="ratingAlert">{selected?.blocked||(unidentified(item)?'未鉴定，仅可查看可见信息。':'暂未适配此装备类别。')}</div>:
-        <div className="baseLine"><div><small>首领秒伤</small>{fmt(start.dps)}</div><div><small>平均承伤量</small>{fmt(before.survival.mean)}</div>
+        <div className="baseLine"><div><small>{dpsLabel}</small>{fmt(start.dps)}</div><div><small>平均承伤量</small>{fmt(before.survival.mean)}</div>
           <div><small>最低一击线</small>{fmt(before.survival.weakest.limit)}</div><div><small>移速倍率</small>{before.travel.walk}%</div></div>}
         <div className="reportBody">
+          <SceneGains values={rating?.scenes}/>
           {!!rating?.affixAdjustment&&<small>词条修正 · 综合评分调整 {signed(rating.affixAdjustment)} 个百分点</small>}
           {result&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(p.gear[slot])+' → '+
             (selected.next[slot]==null?'空位':item?.base||item?.name)).join('　·　'):'当前已穿戴在此槽位'}</small>}
@@ -194,6 +194,8 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           {notice&&<em>{notice}</em>}
           {rating?.missing&&<em>部分指标缺少基准或无法计算，已按其余有效权重重算。</em>}
           {rating?.score==null&&result&&<em>没有可加权的指标，请核对权重和技能。</em>}
+          {!!rating?.unavailable.length&&<em role="alert">{rating.unavailable.join('、')} · 换装后输出技能不可用，请检查武器和连招。</em>}
+          {!!rating?.losses.length&&<em>{rating.losses.join('、')} · 秒伤或范围下降</em>}
           {result?.damage?.to===null&&<em>{result.rotation?.error?'试穿后 · '+result.rotation.error:'试穿后主技能无法计算，请核对武器和技能要求。'}</em>}
           {result?.notes.filter(s=>s.includes('精魂')||s.includes('角色等级')).map(s=><em key={s}>{s}</em>)}
           <div className="ratingContext">
@@ -202,8 +204,8 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
               {rating&&<>　<Delta value={rating.dps}/></>}
               {!!skill?.sim.minions.length&&<small>其中召唤物秒伤 <Pair a={skill.sim.minionDps} b={result?.damage?.minions?.to}/></small>}
               <small>技能范围 {areaText(start.area)}{result?.damage&&<> → {areaText(result.damage.area.to)}　<Delta value={rating?.area}/></>}</small>
-              <small>{start.area==null?o.area===100?'无范围数据，输出不计分':'无范围数据，仅按首领秒伤计分':
-                '范围 '+o.area+'% · 首领秒伤 '+(100-o.area)+'%'}　武器组 {weaponLabel(p.loadout.mode)} · {target.name} Lv.{target.level} · {rotation?'完整循环均值':c.seconds+' 秒'}</small></div>
+              <small>{start.area==null?o.area===100?'当前场景无范围数据，本项不计分':'无范围数据，仅按'+dpsLabel+'计分':
+                '范围 '+o.area+'% · '+dpsLabel+' '+(100-o.area)+'%'}　武器组 {weaponLabel(p.loadout.mode)} · {target.name} Lv.{target.level} · {rotation?'完整循环均值':c.seconds+' 秒'}</small></div>
             <button onClick={scenario.open}>战斗设置 →</button>
           </div>
         </div>
@@ -219,7 +221,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
       </section>}
       <PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>
       <section><details><summary>计算方法与限制</summary>
-        <small>综合变化按输出、防御、跑图的相对变化加权。输出看技能范围与首领秒伤。防御按平均承伤量和所选类型中最低的一击线加权。</small>
+        <small>综合变化按输出、防御、跑图的相对变化加权。刷图与首领战各自计算范围和秒伤提升，再加权合并。防御使用首领战条件，跑图使用刷图条件。防御按平均承伤量和所选类型中最低的一击线加权。</small>
         <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，护甲按击中大小计算。计入已识别的抗性上限、闪避与格挡限制，未计回复和特殊承伤转移。</small>
         <small>跑图基于移速、攻击频率和冷却回复的相对变化。双持取平均攻击间隔，没有武器面板时仅比较全局攻速。设置按本机方案保存。</small>
       </details></section>

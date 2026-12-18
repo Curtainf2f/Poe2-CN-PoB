@@ -4,7 +4,7 @@ import {ids} from './battleRules'
 import {weaponLabel,type WeaponSet} from './equipment'
 import {round} from './character'
 import {skills,type Link} from './gems'
-import {channel,cooldownTargets,dagger,defaultCombo,effects,makeStep,maxSteps,resolveStep,selectable,utility,type ComboStep} from './comboSteps'
+import {availablePresets,channel,cooldownTargets,dagger,defaultCombo,effects,makeStep,maxSteps,resolveStep,selectable,utility,type ComboStep} from './comboSteps'
 import type {simulateCombo} from './combo'
 import './combo.css'
 
@@ -23,15 +23,17 @@ function Amount({label,value,change,min,max,step=1}:{label:string,value:number,c
 }
 
 export function OutputModes(){
-  const {combo,setCombo}=useContext(Scenario)
+  const {combo,setCombo,automatic}=useContext(Scenario)
   return <div className="ratingModes">
     <button aria-pressed={!combo.enabled} onClick={()=>setCombo({...combo,enabled:false})}>单技能</button>
     <button aria-pressed={combo.enabled} onClick={()=>setCombo({...combo,enabled:true})}>技能连招</button>
+    <small>{automatic?combo.enabled?'自动预设':'自动选择':'手动设置'}</small>
+    {!automatic&&<button title="根据当前启用的技能重新匹配预设" onClick={()=>setCombo()}>恢复自动</button>}
   </div>
 }
 
 export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet[]}){
-  const {combo,setCombo,c,comboSaved}=useContext(Scenario)
+  const {combo,setCombo,c,change,scene,automatic}=useContext(Scenario)
   const {steps}=combo
   const write=(steps:ComboStep[])=>setCombo({enabled:true,steps})
   const available=groups.filter(g=>selectable(g)&&(!c.simple||!utility(g.id)))
@@ -46,21 +48,32 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
       <optgroup label="自定义增减益">{effects.map(e=><option key={e} value={e}>{e}</option>)}</optgroup>
     </>
   }
+  const presets=availablePresets(groups)
   const preset=defaultCombo(groups)
   const visible=steps.flatMap((s,i)=>c.simple&&utility(s.skill?.id)?[]:[i])
   return <div className="comboEdit">
+    {!!presets.length&&<div className="line presetOptions">
+      <small>{automatic?'已自动匹配 '+presets[0].name+'，每个必需技能均只启用一组。':'套用预设会替换当前步骤。'}</small>
+      {presets.map(p=><button key={p.name} onClick={()=>write(p.steps)}>套用 {p.name}</button>)}
+    </div>}
     <div className="comboOptions">
-      <NumberField k="rounds" title="循环次数" min={1} max={300}/>
+      <div className="gainTabs" role="group" aria-label="连招统计方式">
+        <button aria-pressed={c.rounds===1} onClick={()=>change({...c,rounds:1})}>单轮</button>
+        <button aria-pressed={c.rounds>1} onClick={()=>change({...c,rounds:c.rounds===1?10:c.rounds})}>多轮</button>
+      </div>
+      {c.rounds>1&&<NumberField key="rounds" k="rounds" title="循环次数" min={2} max={300} initial={10}/>}
       {visible.some(i=>steps[i].enabled&&resolveStep(groups,steps[i]).mode)&&<NumberField k="swapSeconds" title="每次切换武器组（秒）" min={0} max={10} step={0.01}/>}
       {!c.simple&&has(ids.banner)&&<NumberField k="glory" title="初始荣耀" min={0} max={100}/>}
       {has(ids.charged)&&<NumberField k="projectiles" title="主目标投射物" min={0} max={100}/>}
       {has(dagger.knives)&&<NumberField k="hits:EtherealKnivesPlayer" title="每次命中主目标的匕首数" min={1} max={100} step={0.1}/>}
     </div>
+    <small>{c.rounds===1?'完整施放一次，不预热。收招后自动结算延迟击中、点燃、流血和中毒，余伤时间计入总用时。':
+      '连续施放，跨轮保留冷却、魔力与持续伤害。换装和市集另预热 2 轮。'}</small>
     {visible.map((i,n)=>{
       const s=steps[i],position=n+1
       const {group,error}=resolveStep(groups,s)
       const id=s.skill?.id
-      const targets=cooldownTargets(steps,i,c.simple)
+      const targets=cooldownTargets(steps,i,c.simple,c.rounds===1)
       const patch=(v:Partial<ComboStep>)=>write(steps.map((x,j)=>j===i?{...x,...v}:x))
       function move(to:number){
         write(steps.map((x,j)=>j===i?steps[to]:j===to?s:x))
@@ -94,7 +107,7 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
             </select>
           </label>}
           {id&&!utility(id)&&!s.untilReady&&<Amount label="连续次数" value={s.repeat} change={repeat=>patch({repeat})} min={1} max={20}/>}
-          <Amount label="每几轮使用" value={s.every} change={every=>patch({every})} min={1} max={20}/>
+          {c.rounds>1&&<Amount label="每几轮使用" value={s.every} change={every=>patch({every})} min={1} max={20}/>}
           {id===dagger.shroud&&<label><input type="checkbox" checked={!!s.resetOnKill}
             onChange={e=>patch({resetOnKill:e.target.checked})}/>脱离潜行后击杀重置冷却</label>}
           {id===dagger.assault&&<Amount label="冲刺命中上限（0 为全部）" value={s.shadeHits??0}
@@ -120,10 +133,9 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
       <option value="" disabled>{steps.length>=maxSteps?'已达 16 步上限':'＋ 添加技能或增减益'}</option>
       {choices()}
     </select><button onClick={()=>write(preset.steps)}>恢复默认顺序</button></div>
-    <small>按顺序执行一遍启用的步骤算一轮，连续次数在轮内完成。每 2 轮使用表示第 1、3、5 轮尝试施放。同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
+    <small>按顺序执行一遍启用的步骤算一轮，连续次数在轮内完成。{c.rounds>1&&'每 2 轮使用表示第 1、3、5 轮尝试施放。'}同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
     <small>限定武器组的技能会自动切组，优先于步骤设置。未限定的技能默认沿用上一步实际使用的武器组，可在「面板」选择起手组。切换耗时默认 0，可按实测填写。</small>
-    <small>顺序按方案保存。{groups.some(g=>g.enabled&&utility(g.id))&&(c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。')}</small>
-    {!comboSaved&&<em>本机保存失败，这次修改只在当前页面有效。</em>}
+    <small>{scene==='mapping'?'刷图':'首领战'}顺序随方案独立保存。{groups.some(g=>g.enabled&&utility(g.id))&&(c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。')}</small>
   </div>
 }
 
@@ -145,7 +157,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
   const notes=[...(before?.notes??[]).map(s=>after&&!after.notes.includes(s)?'当前 · '+s:s),
     ...(after?.notes??[]).filter(s=>!before?.notes.includes(s)).map(s=>'试穿后 · '+s)]
   return <section className="comboPanel">
-    {!compact&&<nav><h2>输出循环</h2><small>{before?.cycle?'预热 '+before.cycle.warmup+' 轮 · 统计 '+before.cycle.rounds+' 个完整循环':
+    {!compact&&<nav><h2>输出循环</h2><small>{before?.cycle?.rounds===1?'单轮 · 不预热':before?.cycle?'预热 '+before.cycle.warmup+' 轮 · 统计 '+before.cycle.rounds+' 个完整循环':
       combo.enabled?'技能连招 · '+c.rounds+' 轮':'单技能 · '+c.seconds+' 秒'}</small></nav>}
     {before&&<>
       {!compact&&<div className="comboStrip">
@@ -159,12 +171,14 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
             <small>{support?'覆盖 '+display(percent(before,i),usable&&percent(usable,i),'%'):
               s.skill?.id===ids.charged?'回旋 '+display(r.spins,next?.spins,' 次'):
               '用时 '+display(r.elapsed,next?.elapsed,' 秒')}</small>
+            {r.cooldown>0&&<small>冷却 {display(r.cooldown,next?.cooldown,' 秒')} · 共等 {display(r.cooldownWait,next?.cooldownWait,' 秒')}</small>}
             {r.reloadSeconds>0&&<small>含装填 {display(r.reloads,next?.reloads,' 次')} · {display(r.reloadSeconds,next?.reloadSeconds,' 秒')}</small>}
             {r.heated>0&&<small>消耗热度 {display(r.heated,next?.heated,' 次')}</small>}
           </div>
         })}
       </div>}
       {!before.error&&<div className="comboFoot">
+        {before.rage&&<small>攻击起手平均怒火 {display(before.rage.average,usable?.rage?.average)}　结束时 {display(before.rage.end,usable?.rage?.end)}　预计回怒 {display(before.rage.gains,usable?.rage?.gains)} 次</small>}
         {before.ignite>0&&<small>点燃秒伤 {display(before.ignite,usable?.ignite)}　覆盖 {display(before.igniteUptime*100,usable&&usable.igniteUptime*100,'%')}
           {before.oilDps>0&&<>　其中油面附加 {display(before.oilDps,usable?.oilDps)} 秒伤</>}</small>}
         {before.oilBurn.connectedFirstIgnite.uptime>0&&<small>只踩相连油面（首火锁定假设，抗性前，不计入总伤）　
@@ -173,6 +187,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
           合计 {display(before.oilBurn.connectedFirstIgnite.totalRawDps,usable?.oilBurn.connectedFirstIgnite.totalRawDps)} 秒伤</small>}
         {before.cycle&&<>
           <small>每轮平均伤害 {display(before.cycle.averageDamage,usable?.cycle?.averageDamage)}　平均耗时 {display(before.cycle.averageSeconds,usable?.cycle?.averageSeconds,' 秒')}</small>
+          {before.cycle.afterSeconds!=null&&<small>其中收招后自动结算 {display(before.cycle.afterSeconds,usable?.cycle?.afterSeconds,' 秒')}</small>}
           <small>循环秒伤按总伤害 ÷ 总耗时计算。总耗时 {display(before.seconds,usable?.seconds,' 秒')}，包含冷却、回蓝等待和切换武器组。</small>
         </>}
         <small>总伤害 {display(before.damage,usable?.damage)}　{c.manaLimited?'剩余魔力':'魔力充足模式 · 模拟余量'} {display(before.mana,usable?.mana)}　等待 {display(before.wait,usable?.wait,' 秒')}</small>
@@ -195,7 +210,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
         {usable&&<div className="ratingModes"><button aria-pressed={!trial} onClick={()=>showTrial(false)}>当前顺序</button>
           <button aria-pressed={trial} onClick={()=>showTrial(true)}>试穿后顺序</button></div>}
         <Timeline result={trial&&usable?usable:before}/>
-        <small>按动作开始时的攻速和增益估算，完成时结算击中。{c.simple?'战旗和威吓在「战斗设置」中设置。':'荣耀按期望值计算。'}沙盘按间隔结算。{before.cycle?.warmup?'时间从预热结束起算，保留预热积累的状态。':'统计到最后一轮动作结束，之后的持续伤害不计入。'}</small>
+        <small>按动作开始时的攻速和增益估算，完成时结算击中。{c.simple?'战旗和威吓在「战斗设置」中设置。':'荣耀按期望值计算。'}沙盘按间隔结算。{before.cycle?.warmup?'时间从预热结束起算，保留预热积累的状态。':before.cycle?.rounds===1?'收招后自动结算余伤。':'统计到最后一轮动作结束，之后的持续伤害不计入。'}</small>
       </details>
     </>}
   </section>

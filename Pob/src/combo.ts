@@ -1,4 +1,5 @@
 import {buffed,clamp,enemy,equipped,factor,flagStats,ids,mod,row,supplies,warcry,withPassives,type Conditions,type Profile} from './battleRules.ts'
+import {comboRage} from './comboRage.ts'
 import {comboHits} from './comboHits.ts'
 import {minionOutput} from './battle.ts'
 import {channel,cooldownTargets,dagger,resolveStep,usesShroud,utility,type Combo} from './comboSteps.ts'
@@ -53,11 +54,13 @@ export function tryCadence(p:Profile,c:Conditions,combo:Combo,full:Rotation,othe
 }
 
 function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,pace?:Cadence){
-  const cadence=timing==='cycles'?new Map<string,number>():undefined
+  const cadence=timing==='cycles'&&conditions.rounds>1?new Map<string,number>():undefined
   p=withPassives(p,conditions)
   const fixed=conditions.simple
   const c={...conditions,intimidate:fixed&&conditions.intimidate,charged:0,skipCooldown:false}
-  const cycles=timing!=='window',warmup=timing==='cycles'?2:0,rounds=c.rounds??10
+  const cycles=timing!=='window',warmup=cadence?2:0,rounds=c.rounds??1
+  const rage=c.rageEnabled&&c.dynamicRage?comboRage(c.rage,p):undefined
+  const single=cycles&&rounds===1
   const seconds=cycles?Infinity:c.seconds,groups=p.loadout.groups
   // Preserve the saved sequence and its indices, including stale utility
   // references. Fixed effects never consume an action, mana or ready stance.
@@ -73,8 +76,8 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   })
   const rows=steps.map(({name,group,step,base})=>({name,group:group?groups.indexOf(group)+1:null,
     mode:step.skill?base.loadout.mode:undefined,mixed:false,
-    enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,elapsed:0,uptime:0,skipped:0,
-    reloads:0,reloadSeconds:0,heated:0,igniteDamage:0,oilDamage:0,sourceIgniteOnOil:0}))
+    enabled:step.enabled,casts:0,spins:0,empowered:0,damage:0,mainDamage:0,elapsed:0,uptime:0,skipped:0,
+    cooldown:0,cooldownWait:0,reloads:0,reloadSeconds:0,heated:0,igniteDamage:0,oilDamage:0,sourceIgniteOnOil:0}))
   const notes=new Set<string>(),timeline:Event[]=[]
   const uses=(id:string)=>steps.some(s=>s.step.enabled&&s.group?.id===id)
   const oilIgnite=uses(oil)&&uses(incendiary)
@@ -82,7 +85,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   const shadow=automatic||steps.some(s=>s.step.enabled&&s.group&&[dagger.assault,dagger.viper,dagger.knives].includes(s.group.id))
     ?daggerCombo(c,automatic,notes):undefined
   const cooldown=comboCooldowns()
-  const magazines=clips(),heat=p.sets.map(()=>heatPool())
+  const magazines=clips(),heat=heatPool()
   // Buffs, resource recovery and damage use wall time. Only cooldown pools
   // freeze while the automatic Shroud sequence keeps the character in stealth.
   let cooldownTime=0
@@ -96,8 +99,10 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   function resources(profile:Profile){
     const banner=fixed?(c.banner===2?equipped(profile,ids.banner):undefined):planted
     const supply=supplies(profile,c)
-    const minions=minionOutput(profile,c,enemy(profile,c))
-    return {profile,minions,elapsed:0,manaMax:row(profile,'魔力上限'),regen:supply.regen+supply.mana,
+    const effects=buffed(profile,c)
+    const intimidate=c.intimidate&&equipped(profile,ids.cry)?c.intimidateEffect/10:0
+    const minions=minionOutput(profile,c,enemy(profile,c),undefined,undefined,[],factor(mod(effects,'手填敌人承伤%')+intimidate))
+    return {profile,effects,minions,elapsed:0,manaMax:row(profile,'魔力上限'),regen:supply.regen+supply.mana,
       flag:banner?flagStats(banner,profile,c,1):undefined}
   }
   const sets=[...profiles.values()].map(resources)
@@ -109,7 +114,10 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   let shoutBase=p
   let ready=c.stance!==0,charges=0,shout=-1,cryUntil=0,error='',weaponBlocked=false
   const pending:Pending[]=[]
-  const hits=comboHits(p,c,(index,value,ignite,ground,onOil)=>{
+  // Secondary direct hits come from each stream. For ongoing damage assume
+  // identical application and uptime across the configured targets.
+  const hits=comboHits(p,c,(index,primary,ignite,ground,onOil,value=primary*c.targets)=>{
+    rows[index].mainDamage+=primary
     rows[index].damage+=value
     if(ignite)rows[index].igniteDamage+=value
     if(ground)rows[index].oilDamage+=value
@@ -118,13 +126,14 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   if(sets.some(({profile:q})=>q.conditional.some(e=>e.stat.endsWith('伏击腐化之血'))))
     notes.add('伏击腐化之血仅由后续批次的生命损失消耗。目标有护盾时暂不折算。')
   const cache=new Map<string,{profile:Profile,action:Prepared,heatedAction:()=>Prepared,phase?:DaggerPhase}>()
-  let measuredFrom=0,priorShock=0,priorBurn=0
+  let afterSeconds=0,measuredFrom=0,priorShock=0,priorBurn=0
   const coverage:{index:number,from:number,to:number}[]=[]
   function cover(index:number,from:number,to:number){
     if(cycles)coverage.push({index,from,to})
     else rows[index].uptime+=Math.max(0,Math.min(seconds,to)-from)
   }
   function startMeasurement(){
+    rage?.resetSamples()
     // Keep the simulation clock, pending hits, resources, cooldowns and buffs
     // alive. Reset just the counters credited to the measured rounds.
     measuredFrom=now
@@ -132,7 +141,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     priorShock=hits.electrocutedSeconds
     priorBurn=hits.igniteSeconds
     hits.relay.reset()
-    for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.elapsed=r.skipped=r.reloads=r.reloadSeconds=r.heated=r.igniteDamage=r.oilDamage=r.sourceIgniteOnOil=0
+    for(const r of rows)r.casts=r.spins=r.empowered=r.damage=r.mainDamage=r.elapsed=r.skipped=r.cooldownWait=r.reloads=r.reloadSeconds=r.heated=r.igniteDamage=r.oilDamage=r.sourceIgniteOnOil=0
     area=casts=actions=wait=swaps=swapTime=0
     timeline.length=0
   }
@@ -151,15 +160,16 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
       ...s,mode:set.profile.loadout.mode,damage:s.dps*set.elapsed,dps:elapsed?s.dps*set.elapsed/elapsed:0
     })))
     const minionDamage=minions.reduce((n,s)=>n+s.damage,0)
+    const mainDamage=rows.reduce((n,r)=>n+r.mainDamage,minionDamage)
     const damage=rows.reduce((n,r)=>n+r.damage,minionDamage)
     const ignite=elapsed?rows.reduce((n,r)=>n+r.igniteDamage,0)/elapsed:0
     const oilDps=elapsed?rows.reduce((n,r)=>n+r.oilDamage,0)/elapsed:0
     const sourceDps=elapsed?rows.reduce((n,r)=>n+r.sourceIgniteOnOil,0)/elapsed:0
     const oilBurn={sourceDps,bonusDps:oilDps,totalDps:sourceDps+oilDps,connectedFirstIgnite:hits.relay.result(elapsed)}
     const igniteUptime=elapsed?(hits.igniteSeconds-priorBurn)/elapsed:0
-    const cycle=cycles&&!reason?{warmup,rounds,averageDamage:damage/rounds,averageSeconds:elapsed/rounds}:undefined
-    const result={error:reason,weaponBlocked,notes:[...notes],rows,minions,minionDamage,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
-      ignite,oilDps,oilBurn,igniteUptime,dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
+    const cycle=cycles&&!reason?{warmup,rounds,averageDamage:damage/rounds,averageSeconds:elapsed/rounds,...(single?{afterSeconds}:{})}:undefined
+    const result={rage:rage?.summary(now),error:reason,weaponBlocked,notes:[...notes],rows,minions,minionDamage,timeline,actions,wait,swaps,swapTime,mana,glory,damage,unfinished,
+      mainDamage,mainDps:reason?null:mainDamage/elapsed,ignite,oilDps,oilBurn,igniteUptime,dps:reason?null:damage/elapsed,area:!reason&&casts?area/casts:null,duration:now,seconds:elapsed,cycle}
     if(cadence)cadences.set(result,cadence)
     return result
   }
@@ -169,12 +179,12 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     position++
     if(step.enabled&&error)return finish('第 '+position+' 步「'+name+'」'+error)
     if(!step.enabled)continue
-    if(step.untilReady&&!cooldownTargets(combo.steps,index,fixed).has(step.untilReady))
+    if(step.untilReady&&!cooldownTargets(combo.steps,index,fixed,single).has(step.untilReady))
       return finish('第 '+position+' 步请在前面启用同轮使用的「'+(skills.get(step.untilReady)?.name??'冷却技能')+'」，或更改重复方式。')
     if(step.resetOnKill&&group?.id!==dagger.shroud)return finish('击杀重置只能用于幽影。')
     if(step.shadeHits&&group?.id!==dagger.assault)return finish('幽影冲刺命中上限只能用于暗影突袭。')
   }
-  if(!steps.some(({step,group})=>step.enabled&&group&&!utility(group.id)&&step.every===1))
+  if(!steps.some(({step,group})=>step.enabled&&group&&!utility(group.id)&&(single||step.every===1)))
     return finish('请至少设置一个每轮使用的输出技能。')
   if(conditions.charged)notes.add('连招暂未计入埋藏之刃的持续电击。')
   if(automatic)notes.add('幽影进入潜行，冷却暂停至破潜动作完成。假设中途未被发现。')
@@ -183,8 +193,9 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
   if(steps.some(s=>s.step.enabled&&s.group?.id===dagger.assault))
     notes.add('末击按在场幽影数和冲刺命中上限估算，不计幽影提前死亡和走位。')
   if(steps.some(s=>s.step.enabled&&s.step.resetOnKill))notes.add('假设每次脱离潜行后击杀敌人，幽影次数用尽时重置冷却。')
-  function strike(index:number,streams:Stream[],profile:Profile){
+  function strike(index:number,streams:Stream[],profile:Profile,time=now){
     const result=hits.strike(index,streams,profile)
+    rage?.hit(time,profile,result.connected,result.ignited)
     if(!fixed&&flag)glory=Math.min(flag.cost,glory+flag.hitGain*result.hits)
     return result
   }
@@ -192,10 +203,10 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     current.elapsed+=end-now
     while(pending.length&&pending[0].time<=end){
       const tick=pending.shift()!
-      hits.advance(tick.time,current.profile)
-      strike(tick.index,tick.streams,tick.profile)
+      hits.advance(tick.time,current.effects)
+      strike(tick.index,tick.streams,tick.profile,tick.time)
     }
-    hits.advance(end,current.profile)
+    hits.advance(end,current.effects)
     if(!fixed&&flag?.killGain)glory=Math.min(flag.cost,glory+flag.killGain*(end-now))
     if(!paused())cooldownTime+=end-now
     mana=clamp(mana+current.regen*(end-now),0,current.manaMax)
@@ -207,10 +218,12 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     const aura=fixed?(base.spirit.left>=0?using(base).flag:undefined):hits.has('战旗')?flag:undefined
     const more=hits.strongest('伤害总增'),speed=hits.strongest('攻击速度提高')
     const phase=shadow?.phase(g,now)
-    const key=[index,base.loadout.mode,ready,aura?.damage,aura?.speed,aura?.accuracy,more,speed,phase?.key].join('/')
+    const stacks=rage?.value(now)
+    const key=[index,base.loadout.mode,stacks,ready,aura?.damage,aura?.speed,aura?.accuracy,more,speed,phase?.key].join('/')
     const cached=cache.get(key)
     if(cached)return cached
-    const profile=buffed(base,phase?.settings??c,aura)
+    const config=phase?.settings??c
+    const profile=buffed(base,stacks==null?config:{...config,rage:stacks},aura)
     phase?.adjust(profile)
     if(speed)profile.skillStats.set('攻击速度%',mod(profile,'攻击速度%')+speed)
     if(more)profile.skillStats.set('伤害总增%',(factor(mod(profile,'伤害总增%'))*factor(more)-1)*100)
@@ -286,6 +299,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
         if(cd===Infinity)return finish('潜行期间冷却暂停，请在「'+name+'」前安排破潜攻击。')
         if(cd>epsilon){
           const delay=Math.min(stop-now,cd)
+          r.cooldownWait+=delay
           wait+=delay
           advance(now+delay)
           if(now>=seconds-epsilon)break loop
@@ -300,6 +314,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
           advance(now+delay)
           if(now>=seconds-epsilon){unfinished='切换武器组';break loop}
           current=using(base)
+          rage?.swap(now,base)
           mana=Math.min(mana,current.manaMax)
         }
         const {manaMax,regen}=current
@@ -344,6 +359,8 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
         const start=now,end=start+cast()
         if(!Number.isFinite(end))return finish(name+' 无法计算动作时间。')
         mana=Math.max(0,mana-expense())
+        if(move?.action.hit.attack)rage?.sample(now)
+        if(move)r.cooldown=move.action.use.cooldown
         if(g&&move)cooldown.spend(g,move.action.hit.level,cooldownTime,move.action.use.cooldown,move.profile.skillStats)
         if(id===dagger.shroud)resetOnKill=!!step.resetOnKill
         advance(Math.min(end,seconds))
@@ -385,7 +402,7 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
             label+=ready?' · 就绪回旋':' · 基本'
           }
           const disks=action.streams.filter(s=>action.sand&&s.index===1)
-          const heated=!!(g&&heat[base.loadout.mode-1](g,partsOf(g.id)[0].set,action.hit.level,start))
+          const heated=!!(g&&heat(g,partsOf(g.id)[0].set,action.hit.level,start))
           if(heated){r.heated++;label+=' · 消耗热度'}
           const direct=(heated?move.heatedAction():action).streams.filter(s=>!disks.includes(s))
           const streams=heated?direct.map(s=>({...s,heated:true})):direct
@@ -436,6 +453,15 @@ function replay(p:Profile,conditions:Conditions,combo:Combo,timing:ComboTiming,p
     }
   }
   if(!cycles)advance(seconds)
+  else if(single){
+    const actionEnd=now
+    // Delayed hits can apply fresh ailments or ignite an existing oil pool.
+    if(pending.length)advance(pending[pending.length-1].time)
+    const end=hits.damageUntil
+    if(!Number.isFinite(end))return finish('无法计算余伤持续时间。')
+    if(end>now)advance(end)
+    afterSeconds=now-actionEnd
+  }
   if(!fixed&&flag&&!hits.has('战旗')&&rows.every((r,i)=>steps[i].group!==planted||!r.casts)&&glory<flag.cost)
     notes.add('循环内荣耀未满 '+flag.cost+'，战旗未放置。可调整初始荣耀或增加循环次数。')
   if(!rows.some((r,i)=>r.casts&&steps[i].group&&!utility(steps[i].group?.id)))

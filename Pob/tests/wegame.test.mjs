@@ -112,8 +112,10 @@ test('存档关联按角色 ID 匹配，重新打开后更新原方案，保留�
   const lib=decode(encode(result.library))
   assert.equal(lib.active,0)
   assert.equal(lib.plans.length,3)
-  const {name,previousFor,...saved}=lib.plans[2]
-  const {name:oldName,wegame,...before}=reopened.plans[0]
+  const {name,previousFor,uid,...saved}=lib.plans[2]
+  const {name:oldName,wegame,uid:originalId,...before}=reopened.plans[0]
+  assert.ok(uid&&uid!==originalId)
+  assert.equal(lib.plans[0].uid,originalId)
   assert.equal(name,oldName+' · 上一版')
   assert.equal(previousFor,wegame.id)
   assert.deepEqual(saved,before)

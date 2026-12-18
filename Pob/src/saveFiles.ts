@@ -1,4 +1,4 @@
-import {decode,encode,storageKey,readWeights,type Library,type Plan} from './plans.ts'
+import {decode,encode,newPlanId,planStorageKey,storageKey,readWeights,readChoice,type Library,type Plan} from './plans.ts'
 import {readConditions} from './battleRules.ts'
 import {monsterKey} from './monster.ts'
 
@@ -9,9 +9,9 @@ function read(k:string){
   }catch{}
 }
 export function withSettings(library:Library,token='local'):Library{
-  if(library.weights&&library.conditions)return library
+  const focus=read(focusKey),combos=read(comboKey)
   const key='pob.cn.rating.2',legacy='pob.cn.rating.1.'
-  const id=(plan:Plan)=>JSON.stringify([token,plan.wegame?.id??plan.name])
+  const id=(plan:Plan)=>planStorageKey(token,plan)
   const planKey=id(library.plans[library.active])
   const saved=read(key)
   let old
@@ -25,12 +25,66 @@ export function withSettings(library:Library,token='local'):Library{
       }
     }catch{}
   }
-  const plans=library.weights?library.plans:library.plans.map(plan=>{
-    const attackSkill=plan.attackSkill??saved?.attackSkills?.[id(plan)]??read(legacy+id(plan))?.attackSkill
-    return typeof attackSkill==='string'&&attackSkill?{...plan,attackSkill}:plan
+  const plans=library.plans.map(plan=>{
+    if(!plan.uid&&!library.weights){
+      const attackSkill=plan.attackSkill??saved?.attackSkills?.[id(plan)]??read(legacy+id(plan))?.attackSkill
+      if(typeof attackSkill==='string'&&attackSkill)plan={...plan,attackSkill}
+    }
+    // Before scenes, the browser kept the boss rotation outside the file.
+    if(!plan.uid&&!plan.combat){
+      const key=id(plan)
+      const boss=readChoice({focus:focus?.[key],combo:combos?.[key]},plan)
+      if(boss.focus||boss.combo)plan={...plan,combat:{boss}}
+    }
+    return plan
   })
   return {...library,plans,weights:library.weights??readWeights(saved??old),
     conditions:library.conditions??readConditions(read('pob.cn.battle.1'),read(monsterKey))}
+}
+
+const focusKey='pob.cn.skillFocus.1',comboKey='pob.cn.combos.1'
+// Keep the unnamed home library compatible with its separate browser keys.
+// Full exports, named files and recovery drafts always carry both rotations.
+export function rememberHome(library:Library,text:string){
+  // Stable IDs mark snapshots that no longer need name-based keys.
+  if(library.plans.every(p=>p.uid))return remember(undefined,text)
+  const focus=read(focusKey)??{},combos=read(comboKey)??{}
+  const plans=library.plans.map(original=>{
+    if(original.uid)return original
+    const {combat,...plan}=original
+    const id=planStorageKey('local',plan)
+    if(combat?.boss){
+      focus[id]=combat.boss.focus
+      combos[id]=combat.boss.combo
+    }
+    return combat?.mapping?{...plan,combat}:plan
+  })
+  localStorage.setItem(focusKey,JSON.stringify(focus))
+  localStorage.setItem(comboKey,JSON.stringify(combos))
+  remember(undefined,encode({...library,plans,weights:undefined,conditions:undefined}))
+}
+
+// Assign a durable identity before changing a legacy name. Never delete the
+// original keys: the user may still have an older copy of that document.
+export function renamePlan(plan:Plan,name:string,token='local'):Plan{
+  if(plan.name===name)return plan
+  if(plan.uid)return {...plan,name}
+  const next={...plan,name,uid:newPlanId()}
+  const before=planStorageKey(token,plan),after=planStorageKey(token,next)
+  const filter='pob.cn.filter.1.',trade='pob.cn.trade.zero.1.'
+  try{
+    for(const k of Object.keys(localStorage)){
+      let target
+      if(k===filter+before)target=filter+after
+      if(k.startsWith(trade)){
+        let parts
+        try{parts=JSON.parse(k.slice(trade.length))}catch{continue}
+        if(Array.isArray(parts)&&parts[0]===before)target=trade+JSON.stringify([after,...parts.slice(1)])
+      }
+      if(target)localStorage.setItem(target,localStorage.getItem(k)!)
+    }
+  }catch{} // Browser preferences are optional. The plan retains its settings.
+  return next
 }
 
 export const resumeKey='pob.cn.lastFile.1'

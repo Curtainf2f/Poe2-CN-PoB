@@ -1,6 +1,6 @@
 import {useContext,useState} from 'react'
 import {Scenario,NumberField} from './BattlePanel'
-import {flagStats,ids,mod,rageStats,skillProfile,type Conditions,type Profile} from './battleRules'
+import {effectScale,equipped,flagStats,ids,mod,rageStats,skillProfile,type Conditions,type Profile} from './battleRules'
 import {canReserve,skills,type Link} from './gems'
 import {round} from './character'
 import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
@@ -41,7 +41,8 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
     <Switch label="苦痛奉献光环" on={c.painOffering} toggle={painOffering=>patch({painOffering})}/>
     {c.painOffering&&g.supports.includes('SupportDanseMacabrePlayer')&&<Switch label="死亡之舞已额外消耗魔侍"
       on={c.danseMacabre} toggle={danseMacabre=>patch({danseMacabre})}/>}
-    <small>开启后按全程覆盖估算。请将参战数量设为献祭后实际攻击的数量。</small>
+    {c.painOffering&&<NumberField k="offeringEffect" title="苦痛奉献生效比例 %" min={0} max={100}/>}
+    <small>请将参战数量设为献祭后实际攻击的数量。</small>
   </div>
   const flag=id===ids.banner?flagStats(g,p,c,0):null
   const attack=partsOf(id).some(part=>part.attack)
@@ -54,10 +55,10 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
     <Switch label={(steps.length>1?'第 '+(steps.indexOf(i)+1)+' 次 · ':'')+label} on={combo.steps[i][k]}
       toggle={on=>setCombo({...combo,steps:combo.steps.map((s,j)=>i===j?{...s,[k]:on}:s)})}/>
   const custom=!Object.values(ids).includes(id)
-  const manual=!!(c[`more:${id}`]||c[`area:${id}`])
-  const status=flag?c.banner===2?'全程光环':c.banner===1?'满荣耀放置':'关闭':
-    id===ids.cry?c.intimidate?'已威吓':'关闭':id===ids.berserk?c.berserk?'开启':'关闭':
-    manual?'手填增益':outside?'未编入连招':steps.length?'连招中':'单技能'
+  const manual=!!(c[`more:${id}`]||c[`area:${id}`]||c[`speed:${id}`]||c[`taken:${id}`])
+  const status=flag?c.banner===2?(c.simple?c.bannerEffect+'% 光环':'全程光环'):c.banner===1?'满荣耀放置':'关闭':
+    id===ids.cry?c.intimidate?(c.simple?c.intimidateEffect+'% 威吓':'已威吓'):'关闭':id===ids.berserk?c.berserk?'开启':'关闭':
+    manual?'手填增益 '+round(effectScale(c,id)*100)+'%':outside?'未编入连招':steps.length?'连招中':'单技能'
   return <div className="skillCondition">
     <div className="skillOption">
       {c.simple&&flag?<Switch label="战旗效果" on={c.banner===2} toggle={on=>patch({banner:on?2:0})}/>:
@@ -70,6 +71,7 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
     {open&&<div className="skillFields">
       {flag&&<>
         <small>战旗持续 {round(flag.seconds)} 秒，攻击伤害总增 {flag.damage}%，攻速提高 {flag.speed}%，命中值提高 {flag.accuracy}%。</small>
+        {c.simple&&c.banner===2&&field('bannerEffect','战旗生效比例 %',0,100)}
         {!c.simple&&<>
           {!combo.enabled&&<label>放置方式<select value={c.banner} onChange={e=>patch({banner:+e.target.value})}>
             <option value="0">不放置</option><option value="1">满荣耀放置</option><option value="2">已在光环内</option>
@@ -77,10 +79,11 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
           {field('glory','起始荣耀',0,100)}
         </>}
       </>}
-      {id===ids.cry&&(c.simple?<><small>开启时首领全程受到的伤害提高 10%。震波按强化过的近战动作占比估算，填 0 只计减益。</small>
-        {field('empowered','震波强化占比 %',0,100)}</>:combo.enabled?<small>按连招步骤和冷却触发震波，战吼保留就绪。</small>:
+      {id===ids.cry&&(c.simple?<><small>满效果时目标受到的伤害提高 10%。震波按强化过的近战动作占比估算，填 0 只计减益。</small>
+        {field('intimidateEffect','威吓生效比例 %',0,100)}{field('empowered','震波强化占比 %',0,100)}</>:combo.enabled?<small>按连招步骤和冷却触发震波，战吼保留就绪。</small>:
         <><Switch label="联动威吓" on={c.intimidate} toggle={intimidate=>patch({intimidate})}/>
           {field('driver','每秒后续近战次数',0,1000,0.1)}</>)}
+      {id===ids.berserk&&c.berserk&&field('berserkEffect','盛怒生效比例 %',0,100)}
       {id===ids.berserk&&<small>按宝石等级与品质提高怒火效果。需要开启怒火且精魂充足，不计算生命流失。</small>}
       {channel(id)&&(combo.enabled?steps.map(i=><div key={i}>
         {stepFlag(i,'hold','长按进入就绪')}{stepFlag(i,'frenzy','消耗狂怒球')}
@@ -105,14 +108,14 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
       {!combo.enabled&&id===dagger.assault&&<small>从零幽影开始，按完整攻击循环折算，末击触发所有存活幽影冲刺。双持时每次冲刺两手各击中一次。{c.ambush&&'当前每次都按伏击末击计算，交替潜行请用连招。'}</small>}
       {!combo.enabled&&id===dagger.blade&&<small>{c.ambush?'伏击时两手各击中一次，双持伤害总降 35%。':'普通打击双持时攻击速度总增 30%。'}</small>}
       {custom&&<>
-        {id===rapid&&<small>连招中每发积攒 1 层热度，燃烧射击、高爆榴弹和集束榴弹每次可消耗 5 层。</small>}
+        {id===rapid&&<small>连招中每发积攒 1 层热度，所有武器组共享。燃烧射击、高爆榴弹和集束榴弹每次可消耗 5 层。</small>}
         {!!first?.set.stats.consume_X_heat_on_skill_use&&<small>连招按实际消耗热度的次数计算强化和「危险距离」额外火焰伤害。单技能按未消耗热度计算。</small>}
         {pellets?<>
           <NumberField k={`hits:${id}`} title="每发命中主目标的碎片数" min={1} max={pellets} initial={pellets} step={0.1}/>
           <small>默认按近身 {pellets} 枚全中。碎片融合为一次击中，散射落空时请调低。距离只影响命中率。</small>
         </>:id===dagger.knives&&steps.length?<small>在连招编辑区设置每次命中主目标的匕首数。</small>:partsOf(id).length>0&&<>{field(`hits:${id}`,attack?'攻击命中段数倍率':'施法命中段数倍率',0.1,100,0.1)}
           <small>填 1 保留原有段数，填 2 按两倍段数估算。仅作用于可计算的技能形态。</small></>}
-        <small>其他增益可按实测手填，默认 0。应用于所有输出技能，同名技能只计一次。</small>
+        <small>手填满效果数值。可在「战斗设置 → 技能增益」切换开关和调整比例，同名技能只计一次。</small>
         {field(`more:${id}`,'额外伤害总增 %',-99,500)}
         {field(`area:${id}`,'额外效果区域提高 %',-99,500)}
       </>}
@@ -155,7 +158,7 @@ function PassiveControls({p}:{p:Profile}){
       const sources=[...new Set(effects.map(e=>e.name))]
       return <div key={key} className="skillCondition" data-condition={key}>
         <div className="skillOption">
-          {byStep?<span>{label}</span>:automaticKey(key)?<span>{label} · 随首领设置</span>:
+          {byStep?<span>{label}</span>:automaticKey(key)?<span>{label} · 随目标设置</span>:
             typeof c[key]==='number'?<NumberField k={key} title={label} min={0} max={1000}/>:
             <Switch label={label} on={!!c[key]} toggle={v=>change(normalizePassiveOptions({...c,[key]:v},{[key]:v}))}/>}
           <small className={byStep||on?'effectActive':''}>{byStep?'随连招判断':on?current||'合计 0%':'未生效'}</small>
@@ -191,11 +194,51 @@ function PassiveControls({p}:{p:Profile}){
   </div>
 }
 
+// Manual bonuses are keyed by the granting skill, independent of the attack
+// being previewed. A switch preserves the full values for quick comparisons.
+function ManualBuffs({groups}:{groups:Link[]}){
+  const {c,change}=useContext(Scenario)
+  const options=[...new Set(groups.map(g=>g.id))].filter(id=>!Object.values(ids).includes(id))
+  const fields=[['more','额外伤害总增 %'],['area','额外效果区域提高 %'],['speed','攻击速度提高 %'],['taken','敌人承伤提高 %']] as const
+  const configured=options.filter(id=>c[`enabled:${id}`]!=null||fields.some(([k])=>c[`${k}:${id}`]))
+  const remaining=options.filter(id=>!configured.includes(id))
+  const enable=(id:string,on:boolean)=>change({...c,[`enabled:${id}`]:on?1:0})
+  function remove(id:string){
+    const next={...c}
+    for(const [k] of fields)delete next[`${k}:${id}`]
+    delete next[`enabled:${id}`]
+    delete next[`effect:${id}`]
+    change(next)
+  }
+  return <>
+    {configured.map(id=>{
+      const name=skills.get(id)!.name,on=c[`enabled:${id}`]!==0
+      return <details key={id} className="skillCondition" open={c[`enabled:${id}`]!=null||undefined}>
+        <summary>{name} · 已手动调整 · {on?(c[`effect:${id}`]??100)+'%':'关闭'}</summary>
+        <div className="skillFields">
+          <Switch label={name+'增益'} on={on} toggle={v=>enable(id,v)}/>
+          <NumberField k={`effect:${id}`} title={name+'生效比例 %'} min={0} max={100} initial={100}/>
+          {fields.map(([k,label])=><NumberField key={k} k={`${k}:${id}`} title={label} min={-99} max={500}/>)}
+          <small>填满效果数值，作用于该武器组的输出。同名只计一次，请避开已计入的效果。</small>
+          <button onClick={()=>remove(id)}>移除手填增益</button>
+        </div>
+      </details>
+    })}
+    {!!remaining.length&&<select className="buffPicker" aria-label="添加技能增益" value="" onChange={e=>enable(e.target.value,true)}>
+      <option value="" disabled>＋ 为其他技能手填增益</option>
+      {remaining.map(id=><option key={id} value={id}>{skills.get(id)!.name}</option>)}
+    </select>}
+  </>
+}
+
 export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choice?:number}){
   const {c,change,combo}=useContext(Scenario)
   const {available:groups,has,acts,attacks,melee,ready,minions,offering,pellets,manual,sandFrenzy}=combatSelection(p,c,combo,active,choice)
   const single=!combo.enabled
   const banner=has(ids.banner)&&attacks
+  const aura=banner&&c.simple&&c.banner===2&&equipped(p,ids.banner)
+  const flag=aura&&flagStats(aura,p,c,0)
+  const scaled=(value:number)=>round(value*c.bannerEffect/100)+'%'
   const rage=rageStats(p,c)
   const cry=has(ids.cry)
   const linked=cry&&(acts(ids.cry)||(single||c.simple)&&c.intimidate)
@@ -207,11 +250,41 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
   const toggle=(key:keyof Conditions,label:string)=>
     <Switch label={label} on={!!c[key]} toggle={v=>change({...c,[key]:v})}/>
   return <div className="combatControls">
-    <div className="monsterSub"><h4>实战效果</h4>
+    <div className="skillBuffs" role="group" aria-label="技能增益">
+    <div className="monsterSub"><h4>技能增益</h4>
       {(cry||has(ids.banner))&&<div className="gainTabs">{[true,false].map(simple=><button key={String(simple)} aria-pressed={c.simple===simple}
         onClick={()=>change({...c,simple,banner:simple&&c.banner===1?2:c.banner})}>{simple?'简化':'详细'}</button>)}</div>}
     </div>
-    {(cry||banner)&&<small>{[banner&&'战旗',cry&&'威吓'].filter(Boolean).join('和')}{c.simple?'开启后全程生效，不占出招时间。':single?'按下方条件计算。':'在连招步骤中设置。'}</small>}
+    <small>生效比例按满效果的百分比折算，不占出招时间。{(cry||banner)&&(c.simple?'战旗和威吓跳过连招步骤。':single?'战旗和威吓按施放条件计算。':'战旗和威吓按连招步骤施放。')}</small>
+    <div className="combatOptions">
+      {banner&&c.simple&&<Switch label="战旗效果" on={c.banner===2} toggle={on=>change({...c,banner:on?2:0})}/>}
+      {banner&&c.simple&&c.banner===2&&field('bannerEffect','战旗生效比例 %')}
+      {flag&&(p.spirit.left<0?<small className="loss">当前武器组精魂不足，战旗未生效。</small>:
+        <small>本组攻击伤害总增 {scaled(flag.damage)}，攻速提高 {scaled(flag.speed)}，命中值提高 {scaled(flag.accuracy)}。</small>)}
+      {banner&&!c.simple&&single&&<>
+        <label>战旗放置方式<select value={c.banner} onChange={e=>change({...c,banner:+e.target.value})}>
+          <option value="0">不放置</option><option value="1">满荣耀放置</option><option value="2">已在光环内</option>
+        </select></label>
+        {c.banner===1&&field('glory','起始荣耀')}
+      </>}
+      {cry&&(c.simple||single&&!acts(ids.cry))&&toggle('intimidate',c.simple?'威吓效果':'联动威吓')}
+      {linked&&c.simple&&field('intimidateEffect','威吓生效比例 %')}
+      {linked&&c.simple&&<small>目标受到的伤害提高 {c.intimidateEffect/10}%。{melee&&'震波按强化的近战动作占比另算。'}</small>}
+      {linked&&c.simple&&melee&&field('empowered','震波强化占比 %')}
+      {linked&&!c.simple&&single&&<>
+        {toggle('skipCooldown','消耗耐力球跳过冷却')}
+        {(melee||acts(ids.cry))&&field('driver','每秒后续近战次数',0,1000,0.1)}
+      </>}
+      {attacks&&has(ids.berserk)&&<>
+        {toggle('berserk','盛怒')}
+        {c.berserk&&field('berserkEffect','盛怒生效比例 %')}
+        {c.berserk&&(!c.rageEnabled||!c.dynamicRage&&!c.rage)&&<small>需开启怒火并设置层数。</small>}
+      </>}
+    </div>
+    {offering&&<SkillConditions g={offering} p={p} combat/>}
+    <ManualBuffs groups={groups}/>
+    </div>
+    <div className="monsterSub"><h4>实战效果</h4></div>
     {(groups.some(g=>minionAttack(g.id))||!!p.loadout.references?.length)&&<div className="skillCondition">
       <Switch label="合计在场召唤物秒伤" on={c.includeMinions} toggle={includeMinions=>change({...c,includeMinions})}/>
       <small>开启后把已启用的魔卫、焚焰使、恶魔术士和电火花灵体计入单技能或连招。可在「技能」页设置数量和变体。</small>
@@ -225,32 +298,20 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
     {(attacks||rage.delaySeconds>0||!!mod(p,'每点怒火火焰伤害%'))&&<div className="skillCondition">
       <div className="skillOption">
         <Switch label="怒火" on={c.rageEnabled} toggle={rageEnabled=>change({...c,rageEnabled})}/>
-        {c.rageEnabled?<NumberField k="rage" title="怒火值" min={0} max={100}/>:<small>关闭</small>}
+        {c.rageEnabled?<NumberField k="rage" title={c.dynamicRage?"初始怒火":"怒火值"} min={0} max={100}/>:<small>关闭</small>}
       </div>
-      {c.rageEnabled&&<small>本组按 {rage.stacks} 点怒火计算，上限 {rage.cap}。攻击伤害总增 {round(rage.attackMore)}%。
+      {c.rageEnabled&&<Switch label="连招动态回怒" on={c.dynamicRage} toggle={dynamicRage=>change({...c,dynamicRage})}/>}
+      {c.rageEnabled&&c.dynamicRage&&<small>按主目标的击中点燃、近战击中回怒及满怒概率逐次估算。未模拟受击、药剂、战吼回怒和怒火消耗。单技能和防御沿用初始值。</small>}
+      {c.rageEnabled&&<small>{c.dynamicRage?'起手':'本组'}按 {rage.stacks} 点怒火计算，上限 {rage.cap}。攻击伤害总增 {round(rage.attackMore)}%。
         {!!rage.fireIncreased&&<>狱火使火焰伤害提高 {round(rage.fireIncreased)}%。</>}</small>}
       {rage.delaySeconds>0&&<small>防御流派使怒火效果总降 {-mod(p,'怒火效果总增%')}%。击中造成的生命损失有 {rage.delayedLifePercent}% 在随后 {rage.delaySeconds} 秒内扣除。</small>}
     </div>}
     <PassiveControls p={p}/>
     <div className="combatOptions">
-      {attacks&&c.rageEnabled&&c.rage>0&&has(ids.berserk)&&toggle('berserk','盛怒')}
       {ready&&<Switch label="开场已就绪" on={c.stance!==0} toggle={v=>change({...c,stance:v?1:0})}/>}
-      {attacks&&toggle('parry','首领已被招架')}
+      {attacks&&toggle('parry','主目标已被招架')}
       {!auto&&!passive('ambush')&&(acts(dagger.assault)||acts(dagger.blade))&&toggle('ambush','从潜行发动伏击')}
       {!auto&&!passive('stealth')&&!single&&acts(dagger.knives)&&toggle('stealth','潜行施放虚空匕首')}
-      {banner&&c.simple&&<Switch label="战旗效果" on={c.banner===2} toggle={on=>change({...c,banner:on?2:0})}/>}
-      {banner&&!c.simple&&single&&<>
-        <label>战旗放置方式<select value={c.banner} onChange={e=>change({...c,banner:+e.target.value})}>
-          <option value="0">不放置</option><option value="1">满荣耀放置</option><option value="2">已在光环内</option>
-        </select></label>
-        {c.banner===1&&field('glory','起始荣耀')}
-      </>}
-      {cry&&(c.simple||single&&!acts(ids.cry))&&toggle('intimidate',c.simple?'威吓效果':'联动威吓')}
-      {linked&&c.simple&&melee&&field('empowered','震波强化占比 %')}
-      {linked&&!c.simple&&single&&<>
-        {toggle('skipCooldown','消耗耐力球跳过冷却')}
-        {(melee||acts(ids.cry))&&field('driver','每秒后续近战次数',0,1000,0.1)}
-      </>}
       {single&&(acts(ids.sand)||acts(ids.blood))&&<>
         {toggle('hold','结束后长按')}{toggle('frenzy','每次消耗狂怒球')}
         {acts(ids.sand)&&toggle('primed','目标可被重度晕眩')}
@@ -264,20 +325,13 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
       {acts(ids.dash)&&field('dashInterval','撕裂冲刺间隔（秒，0 按冷却）',0,300,0.1)}
       {single&&acts(dagger.knives)&&field('hits:EtherealKnivesPlayer','每次命中主目标的匕首数',1,100,0.1)}
     </div>
-    {offering&&<SkillConditions g={offering} p={p} combat/>}
     {minions.map((g,i)=><SkillConditions key={g.id+i} g={g} p={p} combat/>)}
     {[...pellets].map(([id,n])=><div key={id} className="skillCondition skillOption">
       <NumberField k={`hits:${id}`} title={skills.get(id)!.name+' · 每发命中主目标的碎片数'} min={1} max={n} initial={n} step={0.1}/>
       <small>最多 {n} 枚，默认全中</small>
     </div>)}
-    {manual.map(({id,multiplier,more,area})=><details key={id} className="skillCondition">
-      <summary>{skills.get(id)!.name} · 已手动调整</summary>
-      <div className="skillFields">
-        {multiplier&&field(`hits:${id}`,'命中段数倍率',0.1,100,0.1)}
-        {(more||area)&&<small>以下增益作用于所有输出技能。</small>}
-        {more&&field(`more:${id}`,'额外伤害总增 %',-99,500)}
-        {area&&field(`area:${id}`,'额外效果区域提高 %',-99,500)}
-      </div>
-    </details>)}
+    {manual.filter(m=>m.multiplier).map(({id})=><div key={id} className="skillCondition skillOption">
+      {field(`hits:${id}`,skills.get(id)!.name+' · 命中段数倍率',0.1,100,0.1)}
+    </div>)}
   </div>
 }

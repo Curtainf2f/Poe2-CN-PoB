@@ -126,6 +126,7 @@ test('全局评分优先继承当前方案，切换存档和重开后沿用，�
   assert.equal(field(first,'输出'),'24')
   assert.doesNotMatch(first.d.querySelector('dialog').textContent,/原位移组已变更/)
   await first.click('冷却传送')
+  assert.doesNotMatch(first.d.querySelector('dialog').textContent,/手感|掷弹冷却/)
   await first.click('应用设置')
   await first.click('打开存档')
   await first.click('评分权重')

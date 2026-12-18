@@ -3,15 +3,15 @@ import {Scenario} from './BattlePanel'
 import {round} from './character'
 import {attributes,node,profession,resolve,type Mode,type Passive,type Route} from './passives'
 import type {Library} from './plans'
-import {RatingSummary,useRating} from './GlobalRating'
+import {RatingSummary,SceneGains,useRating} from './GlobalRating'
 import {TreeMap} from './TreeMap'
-import {clusterDefaults} from './treeClusters'
-import {inRefundScope} from './treeRefund'
-import {copyTreePlan,planTree,previewStep,treeGoals,type TreeCandidate,type TreeRequest,type TreeResult} from './treePlanning'
+import {clusterDefaults,maxTrials} from './treeClusters'
+import {inRefundScope,maxCombinations} from './treeRefund'
+import {useTreeCalculation} from './useGearCalculation'
+import {routeLimit,maxRouteLimit,copyTreePlan,treeBudget,previewStep,treeGoals,type TreeCandidate,type TreeRequest,type TreeResult} from './treePlanning'
 import './treeRoutes.css'
 
 const goals={...treeGoals,manual:'指定节点'}
-const routeLimit=20
 const groups=['共享','武器组 Ⅰ','武器组 Ⅱ','武器组 Ⅲ']
 const signed=(n:number)=> (n>0?'+':'')+round(n)
 const pct=(n?:number|null)=>n==null?'—':signed(n)+'%'
@@ -24,6 +24,7 @@ const clusterNames=(c:TreeCandidate)=>c.cluster!.milestones.map(m=>c.steps[m.ste
 
 function Gains({result,view}:{result:TreeResult,view:Outcome}){
   const {rows,damage,defence,travel,bonuses,omitted,issues,notes}=view
+  const {dpsLabel}=useContext(Scenario)
   const {goal,weights:w}=result
   const removing=result.action==='refund'
   const movement=[['步行',w.walk,travel.walk],['攻击位移',w.dash,travel.dash],['传送',w.blink,travel.blink]] as const
@@ -31,9 +32,10 @@ function Gains({result,view}:{result:TreeResult,view:Outcome}){
     <h4>{removing?'累计变化':'累计收益'} <small>{removing?'已退回':'已投入'} {view.cost} 点 · 相对原方案</small></h4>
     <div className="bonus">{goal==='requirements'?'属性缺口缩减':goals[goal]}
       <span className={tone(view.score)}>{gain(view.score,goal)}　每点 {gain(view.perPoint,goal)}</span></div>
-    {damage&&<div className="bonus">输出收益<span className={tone(view.output)}>{pct(view.output)}</span></div>}
+    <SceneGains values={view.scenes}/>
+    {view.output!=null&&<div className="bonus">综合输出收益<span className={tone(view.output)}>{pct(view.output)}</span></div>}
     {damage&&<div className="bonus">技能范围 · {w.area}%<span className={tone(damage.area.percent)}>{pct(damage.area.percent)}</span></div>}
-    {damage&&<div className="bonus">首领秒伤 · {100-w.area}%<span>{round(damage.from)} → {damage.to==null?'—':round(damage.to)}
+    {damage&&<div className="bonus">{dpsLabel} · {100-w.area}%<span>{round(damage.from)} → {damage.to==null?'—':round(damage.to)}
       <span className={tone(damage.percent)}>　{pct(damage.percent)}</span></span></div>}
     <div className="bonus" title={'平均承伤 '+(100-w.oneShot)+'%，最弱一击线 '+w.oneShot+'%'}>综合生存
       <span className={tone(defence.gain)}>{pct(defence.gain)}</span></div>
@@ -56,13 +58,17 @@ function Gains({result,view}:{result:TreeResult,view:Outcome}){
   </div>
 }
 
-function Compare({result,active,choose,remove}:{
+function Compare({result,active,choose,remove,offset,total,limit}:{
+  offset:number,total:number,limit:number,
   result:TreeResult,active?:TreeCandidate,choose:(id:number,step?:number)=>void,remove?:(id:number)=>void
 }){
   const clustering=result.action==='cluster'
   const [complete,show]=useState(clustering)
   const rankByNotables=clustering&&complete&&result.sort==='notables'
   const removing=result.action==='refund'
+  const [expanded,expand]=useState(false)
+  const count=result.routes.length
+  const paged=total>limit
   const table=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
     const el=table.current
@@ -73,8 +79,12 @@ function Compare({result,active,choose,remove}:{
     if(top<header)el.scrollTop+=top-header
     else if(top+row.offsetHeight>el.clientHeight)el.scrollTop+=top+row.offsetHeight-el.clientHeight
   },[active])
-  return <section className="pathComparison">
-    <div className="line"><h2>{removing?'退点对比':clustering?'大点组合':'路线对比'}{!removing&&result.routes.length>0&&` · ${result.routes.length} 条`}</h2><small>{clustering?'按完整路线排名':'相对原方案'}</small>
+  return <section className={'pathComparison'+(expanded?' expanded':'')}>
+    <div className="line"><h2>{removing?'退点对比':clustering?'大点组合':'路线对比'}{count>0&&` · ${paged?`${offset+1}–${offset+count} / `:''}${total} 条`}</h2>
+      {paged&&<div className="segments">
+        <button disabled={!offset} onClick={()=>choose(offset-limit+1)}>上一页</button>
+        <button disabled={offset+count>=total} onClick={()=>choose(offset+count+1)}>下一页</button>
+      </div>}{count>5&&<button className="expandRoutes" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?'收起列表':'展开列表'}</button>}
       {removing?result.routes.length>0&&result.search&&result.search.compared>0&&<small>已比较 {result.search.compared} 种组合 · {result.search.bounded?'有限搜索':'全部组合'}</small>:<div className="segments">
         <button aria-pressed={!complete} onClick={()=>show(false)}>本阶段</button>
         <button aria-pressed={complete} onClick={()=>show(true)}>完整路线</button>
@@ -92,12 +102,12 @@ function Compare({result,active,choose,remove}:{
         const life=data.rows.find(r=>r.name==='生命上限')?.delta??0
         const output=data.output,def=data.defence.gain
         const perPoint=rankByNotables?cluster!.efficiency:data.perPoint
-        const key=removing?index+1:id
+        const key=removing||clustering?offset+index+1:id
         const names=cluster?clusterNames(candidate).join(' → '):removing?steps.map(s=>stepName(s)+' #'+s.id).join(' → '):name+' #'+id
         return <div className="pathEntry" key={key}>
           <button className="pathRow" data-route={key} aria-pressed={active===candidate} onClick={()=>choose(key,complete?steps.length:undefined)}
             title={names+' · '+candidate.reason}>
-            <span>{cluster?<>{cluster.milestones.length} 个 · {names}</>:removing?<>{index+1} · {steps.map(stepName).join('、')}</>:<>{name} <small>#{id}</small></>}</span>
+            <span>{cluster?<>{key} · {names}</>:removing?<>{key} · {steps.map(stepName).join('、')}</>:<>{name} <small>#{id}</small></>}</span>
             <span>{!complete&&shortfall?<em>{stage.cost}/{cost}</em>:cost||'免费'}</span>
             <span className={tone(data.score)}>{gain(data.score,result.goal)}</span>
             <span className={tone(perPoint)}>{gain(perPoint,result.goal)}</span>
@@ -124,13 +134,18 @@ type Props={
 }
 export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,initial,attr,option,finder,switcher,save}:Props){
   const scenario=useContext(Scenario)
-  const {c,group,choice,combo}=scenario
+  const {c,group,choice,combo,dpsLabel}=scenario
   const {opts:weights}=useRating()
   const {role,asc}=profession(r),ascendancy=!!node(start).branch
   const removing=action==='refund',clustering=action==='cluster'
+  const [limit,setLimit]=useState(routeLimit)
+  const [disjoint,restrict]=useState(false)
   const [budget,edit]=useState(removing?'1':ascendancy?'2':'5')
   const [horizon,setHorizon]=useState(String(clusterDefaults.horizon))
   const [spacing,setSpacing]=useState(clusterDefaults.spacing)
+  const [core,setCore]=useState<number>()
+  const [pickCore,setPickCore]=useState(false)
+  const [preferCore,setPreferCore]=useState(false)
   const [keep,setKeep]=useState<number[]>([])
   const [goal,setGoal]=useState<keyof typeof goals>(initial?'manual':'weighted')
   const [sort,setSort]=useState<TreeRequest['sort']>()
@@ -141,39 +156,56 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   const [position,seek]=useState<number>()
   const [warning,warn]=useState('')
   const manual=goal==='manual'
+  const allowCore=!manual&&!removing&&!ascendancy
   const min=removing?1:0
   const validHorizon=!clustering||Number.isInteger(+horizon)&&+horizon>=1&&+horizon<=999
   const validBudget=budget!==''&&Number.isInteger(+budget)&&+budget>=min&&+budget<=999
   const valid=validBudget&&validHorizon
   // Changing this stage's allowance only moves the cut along the ranked paths.
   const points=clustering?(validHorizon?+horizon:1):valid?+budget:min
-  const outcome=useMemo(()=>planTree(library,c,{
-    action,points,goal:goal==='manual'?undefined:goal,mode,ascendancy,weights,combo,
-    ...(clustering?{horizon:points,spacing}:{}),
-    ...(removing?{keep}:{targets:goal==='manual'?targets:undefined,attr:attribute,choices,sort,limit:routeLimit})
-  },group,choice),[library,c,combo,action,points,removing,clustering,spacing,keep,targets,goal,mode,ascendancy,attribute,choices,group,choice,weights,sort])
-  const result=useMemo<TreeResult>(()=>{
-    if(!valid)return {...outcome,routes:[],notes:[]}
-    if(outcome.action!=='cluster')return outcome
+  const request=useMemo(()=>({library,c,group,choice,options:{
+    action,points,core:allowCore?core:undefined,preferCore,goal:goal==='manual'?undefined:goal,mode,ascendancy,weights,combo,
+    limit:removing?maxCombinations:clustering?maxTrials:routeLimit,...(clustering?{horizon:points,spacing,disjoint}:{}),
+    ...(removing?{keep}:{targets:goal==='manual'?targets:undefined,attr:attribute,choices,sort})
+  }}),[library,c,combo,action,points,removing,clustering,spacing,keep,targets,goal,mode,ascendancy,attribute,choices,group,choice,weights,sort,disjoint,allowCore,core,preferCore])
+  const job=useTreeCalculation(request,valid)
+  const outcome=job.value
+  const total=outcome?.routes.length??0
+  const offset=(removing||clustering)&&picked&&picked<=total?Math.floor((picked-1)/limit)*limit:0
+  const result=useMemo(()=>{
+    if(!outcome)return
+    if(outcome.action==='add')return outcome
+    if(outcome.action==='refund')return {...outcome,routes:outcome.routes.slice(offset,offset+limit)}
+    const page=outcome.routes.slice(offset,offset+limit)
     const available=+budget
-    const routes=outcome.routes.map(candidate=>{
+    // Many clusters have the same first few steps. Score each distinct
+    // prefix once and only for the displayed page.
+    const previews=new Map<string,Outcome>()
+    const routes=page.map(candidate=>{
       if(candidate.cost<=available)return candidate
-      const stage=previewStep(library,c,candidate,available,mode,group,choice)
+      const prefix=candidate.steps.slice(0,available).map(s=>s.id).join(',')
+      if(!previews.has(prefix))previews.set(prefix,previewStep(library,c,candidate,available,mode,group,choice))
+      const stage=previews.get(prefix)!
       return {...candidate,stage,availableSteps:available,shortfall:candidate.cost-available,score:stage.score,perPoint:stage.perPoint}
     })
     return {...outcome,available,routes}
-  },[valid,outcome,budget,library,c,mode,group,choice])
-  const {skill,routes,target}=result
-  const scan=valid&&result.action==='cluster'?result.search:undefined
-  const used=result.budget.used
+  },[outcome,offset,limit,budget,library,c,mode,group,choice])
+  const routes=result?.routes??[],skill=result?.skill,target=result?.target
+  const scan=result?.action==='cluster'?result.search:undefined
+  const allocation=result?.budget??treeBudget(r,mode,ascendancy)
+  const used=allocation.used
   const allocated=ascendancy?used.asc:[used.shared,used.first,used.second][mode]
   const pointLabel=removing?'退回点数':'新增点数'
-  const current=(removing?routes[(picked??1)-1]:routes.find(x=>x.id===picked))??routes[0]
+  const current=(removing||clustering?routes[(picked??1)-1-offset]:routes.find(x=>x.id===picked))??routes[0]
   const step=current?Math.min(position??current.availableSteps,current.steps.length):0
   const cursor=current?.steps[step-1]
   const view=current&&previewStep(library,c,current,step,mode,group,choice)
   const focus=useMemo(()=>({id:current?.id??0,fitTrail:true}),[current,mode])
-  const messages=[warning,scenario.notice,...result.notes].filter(Boolean)
+  const messages=[warning,scenario.notice,...result?.notes??[]].filter(Boolean)
+  if(total>0&&total<routeLimit){
+    if(removing)messages.push('当前找到 '+routes.length+' 种可退组合。可调整退回点数或减少保留节点。')
+    if(clustering)messages.push('当前找到 '+routes.length+' 组。可'+(disjoint?'取消目标不重复、':'')+'放宽间距或提高远期上限。')
+  }
   const list=useRef<HTMLDivElement>(null)
   const inspector=useRef<HTMLElement>(null)
   useLayoutEffect(()=>{
@@ -190,9 +222,15 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
     pick(id);seek(step);warn('')
   }
   function add(id:number){
+    if(allowCore&&pickCore){
+      if(node(id).kind!=='notable'||node(id).branch||r.ids.includes(id)){warn('请选择尚未点亮的普通大点。');return}
+      setCore(id);setPickCore(false);choose()
+      return
+    }
     if(clustering){
-      const route=routes.find(v=>v.cluster?.milestones.some(m=>m.id===id))??routes.find(v=>v.steps.some(s=>s.id===id))
-      if(route)choose(route.id,route.steps.findIndex(s=>s.id===id)+1)
+      const all=outcome?.routes??[]
+      const route=all.find(v=>v.cluster?.milestones.some(m=>m.id===id))??all.find(v=>v.steps.some(s=>s.id===id))
+      if(route)choose(all.indexOf(route)+1,route.steps.findIndex(s=>s.id===id)+1)
       else warn('当前推荐未经过该节点。可切换到「路线规划」指定目标。')
       return
     }
@@ -234,6 +272,15 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   return <>
     <section className={'treeControls routeControls'+(clustering?' clusterControls':'')}>
       {switcher}
+      {allowCore&&<>
+        <button aria-pressed={pickCore} onClick={()=>{setPickCore(!pickCore);warn('')}}>{pickCore?'点选大点 · 取消':core==null?'设置核心需求':resolve(r,core).name}</button>
+        {core!=null&&<>
+          <select aria-label="核心需求" value={preferCore?'prefer':'require'} onChange={e=>{setPreferCore(e.target.value==='prefer');choose()}}>
+            <option value="require">必须拥有</option><option value="prefer">优先考虑</option>
+          </select>
+          <button onClick={()=>{setCore(undefined);setPickCore(false);choose()}}>清除核心</button>
+        </>}
+      </>}
       <label>{pointLabel}<input type="number" aria-label={pointLabel} min={min} max="999" value={budget} aria-invalid={!validBudget}
         onChange={e=>{edit(e.target.value);if(removing)choose();else seek(undefined)}}/></label>
       {clustering&&<>
@@ -244,10 +291,14 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
           {Array.from({length:10},(_,i)=><option key={i} value={i+1}>≤ {i+1} 步</option>)}
         </select></label>
       </>}
+      {clustering&&<label title="开启后，每个目标大点只保留排名最高的入选组合"><input type="checkbox" checked={disjoint} onChange={e=>{restrict(e.target.checked);choose()}}/>目标不重复</label>}
+      {(clustering||removing)&&<label>每页显示<select aria-label="每页显示" value={limit} onChange={e=>setLimit(+e.target.value)}>
+        {[routeLimit,routeLimit*2,maxRouteLimit].map(n=><option key={n} value={n}>{n} 条</option>)}
+      </select></label>}
       <label>规划目标<select aria-label="规划目标" value={goal} onChange={e=>{setGoal(e.target.value as keyof typeof goals);choose()}}>
         {Object.entries(removing||clustering?treeGoals:goals).filter(([key])=>!clustering||key!=='requirements').map(([key,title])=><option key={key} value={key}>{title}</option>)}
       </select></label>
-      <strong>{ascendancy?'共享升华':groups[result.mode]+' 天赋树'}</strong>
+      <strong>{ascendancy?'共享升华':groups[result?.mode??library.plans[library.active].skills?.mode??1]+' 天赋树'}</strong>
       {removing?<button disabled={!keep.length} onClick={()=>{setKeep([]);choose()}}>清除保留 · {keep.length}</button>:
       <label>沿途属性<select value={attribute??'auto'} onChange={e=>{
         setAttr(e.target.value==='auto'?undefined:+e.target.value as TreeRequest['attr'])
@@ -256,18 +307,22 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
         <option value="auto">{goal==='requirements'?'优先补缺':'默认力量'}</option>
         {attributes.map((k,i)=><option key={k} value={i}>{k}</option>)}
       </select></label>}
-      {!clustering&&<small>{ascendancy?asc?.name:role.name} · {removing?'已分配':ascendancy?'升华剩余':'按新增点数规划'} {(removing||ascendancy)&&<strong>{removing?allocated:result.budget.left} 点</strong>}</small>}
-      {(!removing||result.goal==='weighted')&&<div className="routeScoring">
-        {result.goal==='weighted'&&<RatingSummary/>}
+      {!clustering&&<small>{ascendancy?asc?.name:role.name} · {removing?'已分配':ascendancy?'升华剩余':'按新增点数规划'} {(removing||ascendancy)&&<strong>{removing?allocated:allocation.left} 点</strong>}</small>}
+      {(!removing||goal==='weighted')&&<div className="routeScoring">
+        {goal==='weighted'&&<RatingSummary/>}
         {scan&&<small>筛查 {scan.scanned} 个核心 · {scan.linked} 个可成组 · 试算 {scan.compared} 组</small>}
-        {!manual&&!removing&&<label>推荐排序<select aria-label="推荐排序" value={result.sort}
+        {!manual&&!removing&&<label>推荐排序<select aria-label="推荐排序" value={sort??(clustering?'notables':goal==='requirements'?'total':'perPoint')}
           onChange={e=>{setSort(e.target.value as TreeRequest['sort']);choose()}}>
           {clustering&&<option value="notables">大点效率优先</option>}
           <option value="perPoint">每点收益优先</option><option value="total">总收益优先</option>
         </select></label>}
       </div>}
     </section>
-    <div className={'planner routePlanner'+(removing?' refundPlanner':'')}>
+    {!result?<section className="planningState" role="status">
+      {!valid?<em role="alert">{validHorizon?'请输入 '+min+' 到 999 的整数。':'远期上限应为 1 到 999 的整数。'}</em>:
+        job.cancelled||job.error?<>{job.error||'已取消规划'}<button onClick={job.restart}>重新计算</button></>:
+        <>正在计算{clustering?'大点组合':removing?'退点方案':'可用路线'}…<button onClick={job.cancel}>取消计算</button></>}
+    </section>:<div className={'planner routePlanner'+(removing?' refundPlanner':'')}>
       {finder(current?.id??start,add,keep)}
       <div className="routeCenter">
         <TreeMap route={r} mode={mode} nodes={nodes} start={start} selected={cursor?.id??current?.id??start}
@@ -276,18 +331,17 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
             milestones:current?.cluster?.milestones.map(m=>m.id),removing}:undefined}
           select={id=>{
             const i=current?.steps.findIndex(s=>s.id===id)??-1
-            if(i>=0)seek(i+1)
+            if(i>=0&&!(pickCore&&allowCore))seek(i+1)
             else add(id)
           }}/>
-        <Compare result={result} active={current} choose={choose} remove={manual?remove:undefined}/>
+        <Compare offset={offset} total={total} limit={limit} result={result} active={current} choose={choose} remove={manual?remove:undefined}/>
       </div>
       <section className="inspector routeInspector" ref={inspector}>
         <div className="routeContext">
           <strong>{skill?(skill.index<0?'':'#'+(skill.index+1)+' ')+skill.name+' · '+skill.part:'仅比较属性'}</strong>
-          <small>{groups[result.mode]} · {target.name} Lv.{target.level} · {round(result.seconds)} 秒 · {c.distance} 米</small>
-          <small>沿用「战斗设置」 · 范围 {weights.area}% · 首领秒伤 {100-weights.area}%</small>
+          <small>{groups[result?.mode??library.plans[library.active].skills?.mode??1]} · {result.target.name} Lv.{result.target.level} · {round(result.seconds)} 秒 · {c.distance} 米</small>
+          <small>沿用「战斗设置」 · 范围 {weights.area}% · {dpsLabel} {100-weights.area}%</small>
           {manual&&targets.length>routes.length&&<button onClick={()=>{setTargets(routes.map(r=>r.id));choose()}}>移除不可达目标</button>}
-          {!valid&&<em role="alert">{validHorizon?'请输入 '+min+' 到 999 的整数。':'远期上限应为 1 到 999 的整数。'}</em>}
           {messages.map((s,i)=><small className="planMessage" role="status" key={i}>{s}</small>)}
         </div>
         {current?<div key={current.id} className="routeBody">
@@ -363,13 +417,13 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
           <small>普通路线只按新增点数规划。点数不足时仍可预览完整路线。</small>
         </div>}
       </section>
-    </div>
+    </div>}
     <details className="treeNotes"><summary>推荐依据与限制</summary>
-      {clustering?<div>按远期上限筛查普通树中能单独提高当前评分的核心天赋。跳过基石与特殊费用路径。每组 2 至 5 个目标，沿未点亮的连线逐个接入，间距限制每个新目标到组内任一目标的步数。全程平均每个目标最多花 8 点。采用有限搜索，每个目标只展示一条入选路线。</div>:
+      {clustering?<div>按远期上限筛查普通树中能单独提高当前评分的大点。指定核心可不满足单点收益和贡献占比要求，必须拥有按完整路线判断。跳过基石与特殊费用路径。每组 2 至 5 个目标，沿未点亮的连线逐个接入，间距限制每个新目标到组内任一目标的步数。全程平均每个目标最多花 8 点。采用有限搜索，相同目标组合只显示一次，勾选「目标不重复」可排除共用目标的组合。</div>:
         removing?<div>只退所选范围的天赋，其他分组、指定保留和特殊费用节点不动。每一步都检查连通性，免费子选项先退、不计点。可在左侧点击节点切换保留，切换范围会清空保留。图上数字表示退点顺序。</div>:
         <div>保留已点亮天赋，每个目标只比较一条最短路线。普通路线只按新增点数规划，升华最多共 8 点。自动推荐考察本阶段最近的 256 个候选，跳过基石和特殊费用路径。手动指定可以查看更远的目标。</div>}
-      <div>综合收益按输出、生存、跑图的相对增幅加权，无法计算的指标不参与。输出按技能范围与首领秒伤加权，生存看平均承伤和最弱一击线，跑图默认看移动速度。可在顶部「评分权重」调整配比、承伤条件和跑图方式。</div>
-      {clustering?<div>贡献是点亮目标这一步相对上一步的评分增量，至少达到本组最强大点的 10%。大点效率为这些增量之和除以全程点数。总收益和每点收益计入全部过路点，按整套方案重算。新增点数控制本阶段能走的步数，不改变远期排名。点大点名称可跳到该步。</div>:
+      <div>综合收益按输出、生存和跑图的相对增幅加权，无法计算的指标不参与。输出按刷图与首领战各自的范围和秒伤提升加权，生存看平均承伤和最弱一击线，跑图默认看移动速度。可在顶部「评分权重」调整配比、承伤条件和跑图方式。</div>
+      {clustering?<div>贡献是点亮目标这一步相对上一步的评分增量，非指定核心至少达到本组最强大点的 10%。大点效率为这些增量之和除以全程点数。总收益和每点收益计入全部过路点，按整套方案重算。新增点数控制本阶段能走的步数，不改变远期排名。点大点名称可跳到该步。</div>:
         removing?<div>按退回指定点数后的总变化从高到低排序，负值表示损失。组合较多时仅继续比较部分路线，表头会标明有限搜索。属性需求和未计入效果请另行核对，零变化不保证没有损失。</div>:
         <div>每点收益按所选目标的总收益除以实际新增点数，包含沿途过路点。免费选项不计算比值。指定节点按选择顺序列出，本阶段只算预算内的投入和收益。</div>}
       <div>装备需求比较力量、敏捷和智慧的缺口缩减之和，每项取各槽位最大缺口，扣除装备自身的固定加成。</div>

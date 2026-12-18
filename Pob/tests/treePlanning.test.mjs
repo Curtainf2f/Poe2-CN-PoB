@@ -35,7 +35,7 @@ test('退点穷举独立组合，按整套结果排序，零变化和负收益�
   const plan=l.plans[l.active],r=plan.route
   const g=plan.skills.groups.find(g=>g.id==='ChargedSlashPlayer')
   const c={...defaults,seconds:7,level:18,grade:3}
-  const result=planTree(l,c,{action:'refund',points:2,goal:'damage',weights:{area:0}},g,2)
+  const result=planTree(l,c,{action:'refund',points:2,goal:'damage',weights:{area:0,mappingShare:0}},g,2)
   assert.equal(result.skill.part,'投射物')
   assert.equal(result.sort,'total')
   // Independent exhaustive check: drop every unordered pair, reject disconnects,
@@ -147,8 +147,8 @@ test('大量分支退点标明有限搜索，结果去重且每步只能移除�
   const result=refunds(library(r),6)
   assert.equal(result.search.bounded,true)
   assert.match(result.notes.join(),/全局最优/)
-  assert.equal(result.routes.length,5)
-  assert.equal(new Set(result.routes.map(v=>v.stage.route.ids.join(','))).size,5)
+  assert.equal(result.routes.length,20)
+  assert.equal(new Set(result.routes.map(v=>v.stage.route.ids.join(','))).size,20)
   for(const [i,path] of result.routes.entries()){
     assert.ok(!i||result.routes[i-1].score>=path.score)
     let current=r
@@ -307,7 +307,7 @@ test('推荐和逐步试算沿用形态、武器组与战斗条件，另存独�
 
 test('综合收益按三项配比归一，路线和逐步预览按各自投入计费，未到达的终点不参与本阶段评分',()=>{
   const l=sample('双持测试'),original=structuredClone(l)
-  const weights={dps:1,defence:2,travel:3,walk:30,dash:70,oneShot:75}
+  const weights={dps:1,defence:2,travel:3,walk:30,dash:70,oneShot:75,area:50,mappingShare:0}
   const targets=[41512,2394,45488]
   const result=compare(l,2,targets,{weights})
   assert.equal(result.goal,'weighted')
@@ -361,6 +361,20 @@ test('同预算能切换每点和总收益优先，跑图权重改变推荐，�
   assert.equal(compare(l,2,[2394],{weights}).routes[0].score,null)
 })
 
+test('核心可保留零分大点，必选受预算限制，优先允许回退',()=>{
+  const l=sample('双持测试'),r=l.plans[l.active].route
+  const map=paths(r,0,false,n=>n.kind!=='key'&&!n.specialCost)
+  const core=5710
+  const {best}=searchClusters(map,{sort:'notables',limit:10,spacing:2,horizon:13,core},
+    id=>id===59767?3:0,path=>path.includes(59767)?3:0)
+  assert.equal(best.length,1)
+  assert.equal(best[0].cluster.milestones.find(m=>m.id===core).gain,0)
+  assert.deepEqual(compare(l,5,undefined,{core}).routes,[])
+  assert.ok(compare(l,5,undefined,{core,preferCore:true}).routes.length)
+  const routes=compare(l,12,undefined,{core}).routes
+  assert.ok(routes.length&&routes.every(t=>t.stage.route.ids.includes(core)))
+})
+
 test('大点密度按连线距离与实际总成本筛选，远端孤点、微弱邻点和过路收益不能凑数',()=>{
   const l=sample('双持测试'),r=l.plans[l.active].route
   const map=paths(r,0,false,n=>n.kind!=='key'&&!n.specialCost)
@@ -388,7 +402,7 @@ test('大点密度按连线距离与实际总成本筛选，远端孤点、微�
 test('大点规划按整条路线重算，目标不重复，每一步合法，改变本阶段点数不影响远期排名',()=>{
   const l=sample('双持测试'),original=structuredClone(l)
   const p=l.plans[l.active],r=p.route,g=p.skills.groups.find(g=>g.id==='ChargedSlashPlayer')
-  const opts={action:'cluster',points:1,mode:2,attr:1,limit:4}
+  const opts={action:'cluster',points:1,mode:2,attr:1,disjoint:true,limit:4}
   const result=planTree(l,defaults,opts,g,2)
   assert.equal(result.sort,'notables')
   assert.equal(result.skill.part,'投射物')
@@ -484,6 +498,13 @@ test('离线大点规划展示完整排名，可跳到目标，另存仅包含�
   assert.equal(d.querySelector('[aria-label="大点间距"]').value,'7')
   assert.equal(d.querySelector('[aria-label="远期上限"]').value,'30')
   assert.equal(button('完整路线').getAttribute('aria-pressed'),'true')
+  assert.equal(d.querySelector('[aria-label="每页显示"]').value,'20')
+  assert.equal(d.querySelectorAll('[data-route]').length,20)
+  await click('下一页')
+  assert.equal(button('[data-route="21"]').getAttribute('aria-pressed'),'true')
+  assert.ok(!button('[data-route="1"]'))
+  await click('上一页')
+  assert.equal(button('[data-route="1"]').getAttribute('aria-pressed'),'true')
   assert.match(d.querySelector('.clusterTargets').textContent,/贡献（百分点）/)
   const names=()=>[...d.querySelectorAll('[data-milestone]')].map(b=>b.dataset.milestone)
   const ids=names()
@@ -513,7 +534,7 @@ test('离线退点模式按组合切换，保护节点后重排，另存到当�
   assert.equal(d.querySelector('[aria-label="新增点数"]'),null)
   assert.match(d.querySelector('.previewLegend').textContent,/已退回.*待退回/)
   await fill('退回点数','0')
-  assert.match(d.querySelector('.routeContext').textContent,/请输入 1 到 999/)
+  assert.match(d.querySelector('.planningState [role=alert]').textContent,/请输入 1 到 999/)
   assert.equal(d.querySelector('.routeBody'),null)
   await fill('退回点数','2')
   assert.equal(d.querySelectorAll('[data-route]').length,3)
@@ -617,7 +638,7 @@ test('离线页面按原名搜索，预算外只能预览，多个目标可切�
 
 test('退点评分区分单点和实际断开的整条分支，叶节点两项相同，查看不改存档',async t=>{
   const l=sample('双持测试'),original=structuredClone(l),r=l.plans[l.active].route
-  const score=nodeScorer(l,defaults,preferences({}))
+  const score=nodeScorer(l,defaults,preferences({area:50,mappingShare:0}))
   const branch=score(2455)
   assert.equal(branch.count,r.ids.length-refund(r,2455).ids.length)
   assert.equal(branch.single.score.toFixed(2),'-1.44')

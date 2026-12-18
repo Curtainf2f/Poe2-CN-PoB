@@ -6,7 +6,12 @@ export const Summary=memo(function Summary({items,gear,bonded}:{items:Item[],gea
   const {totals,sources,excluded,bonuses,details}=summarize(items,gear,bonded)
   const pending=excluded.filter(unmodelled)
   return <section className="summary">
-    <nav><h2>装备属性合计</h2><small>仅统计已穿戴装备 · 不含角色基础值、天赋和药剂使用效果</small></nav>
+    <details className="summaryPanel"><summary>装备属性合计
+      <span>{Object.keys(gear).length} 件生效</span>
+      {pending.length>0&&<em>待核对 {pending.length} 条</em>}
+      <span className="summaryValues">{groups.flatMap(([,keys])=>keys).filter(key=>totals[key]!==0&&/抗性|生命上限/.test(labels[key]))
+        .map(key=>labels[key]+' '+display(key,totals[key])).join('　')}</span>
+    </summary><small>仅统计已穿戴装备 · 不含角色基础值、天赋和药剂使用效果</small>
     <div className="totals" aria-live="polite">
       {groups.map(([title,keys])=><div key={title}>
         <h4>{title}</h4>
@@ -27,6 +32,7 @@ export const Summary=memo(function Summary({items,gear,bonded}:{items:Item[],gea
         <small>{slot} · {items[gear[slot]!].base}</small>{labels[key]}<strong>{display(key,value)}</strong>
       </div>)}
       {excluded.map(({slot,raw,reason},i)=><div key={i} className="source"><small>{slot}</small>{raw}<em>{reason}</em></div>)}
+    </details>
     </details>
   </section>
 })

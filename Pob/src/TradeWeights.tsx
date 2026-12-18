@@ -106,7 +106,7 @@ export function TradeWeights({positive,selected,muted,banned,other,rules,rate,up
   if(!preparing&&!positive.length&&!muted.length&&!banned.length&&!other.length&&!attack)return null
   const speedMode=rules.excluded.has(speedId)?'exclude':rules.fixedRate?'fixed':rules.effects.has(speedId)?'affix':'actual'
   return <section className="tradeTable">
-    <details className="guideHelp" open={!localService}>
+    <details className="guideHelp">
       <summary><strong>词条权重与排除</strong> · {slot} · {goals[goal]}　{preparing?'正在试算…':<>{localService?'传统搜索':'市集'}加权 {take} / {cap} 项
         {!!customized&&<em>　自定义 {customized} 项</em>}
         {!!rules.excluded.size&&<em>　已排除 {rules.excluded.size} 项</em>}
@@ -131,6 +131,7 @@ export function TradeWeights({positive,selected,muted,banned,other,rules,rate,up
         </select></label>}
       </div>
       <div className="weightList" key={JSON.stringify([tab,term,ascending])}>
+        <small>取消勾选仅移除此来源的市集权重。「忽略收益」将该属性的所有来源归零。「过滤装备」排除含该词条的装备。</small>
         <div className="tradeRow tradeHead"><span>市集 · 来源</span><span>属性</span>
           <span>{tab!=='value'?'每点价值':<button onClick={()=>sort(!ascending)}>每点{goals[goal]} {ascending?'↑':'↓'}</button>}</span>
           <span>市集权重</span><span>倍率 / 操作</span></div>
@@ -139,7 +140,7 @@ export function TradeWeights({positive,selected,muted,banned,other,rules,rate,up
           const multiplier=rules.multipliers[r.effect]??1
           const gain=off?0:r[goal]==null?null:r[goal]*multiplier
           return <div className={'tradeRow'+(zero||tab==='other'?' tradeOff':'')} key={r.id} title={r.id}>
-            <span><input type="checkbox" checked={!zero&&tab==='value'&&!local} disabled={off||local||tab==='other'}
+            <span><input type="checkbox" title="仅切换此来源的市集加权" checked={!zero&&tab==='value'&&!local} disabled={off||local||tab==='other'}
               onChange={()=>zero?change([r]):skipSource(r.id)} aria-label={'市集加权 '+source(r.id)+' '+r.text}/>
               <b className={'tradeKind'+kinds.indexOf(r.id.split('.')[0])}>{source(r.id)}</b></span>
             <span>{r.text}{zero&&<small>{off?' · 试穿已归零':' · 仅市集'}</small>}</span>
@@ -154,8 +155,8 @@ export function TradeWeights({positive,selected,muted,banned,other,rules,rate,up
                   if(!(n>=0&&n<=10))e.target.value=String(multiplier)
                   else if(n!==multiplier)multiply(r,n)
                 }}/>}
-              <button onClick={()=>change([r])}>{restore?'恢复':'归零'}</button>
-              {!restore&&<button onClick={()=>change([r],true)}>排除</button>}
+              <button title={restore?'恢复此项规则':'忽略同属性所有来源的收益，保留装备'} onClick={()=>change([r])}>{restore?'恢复':'忽略收益'}</button>
+              {!restore&&<button title="过滤含此词条的装备" onClick={()=>change([r],true)}>过滤装备</button>}
             </span>
           </div>
         })}
@@ -164,7 +165,7 @@ export function TradeWeights({positive,selected,muted,banned,other,rules,rate,up
       <div className="tradeNotes">
         <span>倍率 0–10，默认 1。按回车应用到同属性的所有来源。倍率改变搜索权重和候选排序，实际增幅保留原值。排除会隐藏带该词条的装备。</span>
         {localService&&<span>自适应搜索会按倍率调整每轮权重，表中列出传统搜索权重。</span>}
-        <span>取消勾选只影响这一来源的市集权重。「归零」会把同一属性的所有来源从搜索加权和换装评分中一起移除。</span>
+        <span>取消勾选只影响这一来源的市集权重。「忽略收益」会把同一属性的所有来源从搜索加权和换装评分中一起移除。</span>
         {attack&&<span className="guideNote">{speedMode==='exclude'?'过滤带攻速词条的装备，保留武器基础攻速。':speedMode==='actual'?'攻速词条按全局权重计入综合提升。权重为 0% 时，单项排名也忽略攻速词条，保留武器基础攻速。':
           (speedMode==='affix'?'保留基底攻速，扣除已识别的攻速加成。':'当前槽位和候选统一按每秒 '+rate+' 次攻击计分。')+'市集改用词缀补搜，已导入装备会重新排名。'}</span>}
         <span>{tab==='other'?'其他项在当前目标下无提升或无法估算。':'市集权重为每点增幅 × '+scale+'，超出容量的词缀依次递补。'}{attack&&'仅试算项没有唯一市集编号。'}

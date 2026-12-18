@@ -1,10 +1,26 @@
 .appTools{gap:8px}
-.outputWeight{font-size:14px;padding:13px 16px;background:#121c24;font-variant-numeric:tabular-nums}
-.outputWeight>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#82dbce}
-.outputWeight span+span{color:#ffbc95}
+.sceneSwitch{display:flex;padding:3px;border-radius:8px;background:#111921;border:1px solid #3d4b57}
+.sceneSwitch button{border:0;padding:6px 11px;background:none;color:#acbac6;white-space:nowrap}
+.sceneSwitch button[aria-pressed=true]{background:#304644;color:#98ecda;box-shadow:inset 0 0 0 1px #487b72}
+@media(max-width:1380px){header .pageTabs{order:3;flex-basis:100%;margin:0}}
+.outputWeight{--areaColor:#82dbce;--damageColor:#ffbc95;font-size:14px;padding:13px 16px;background:#121c24;font-variant-numeric:tabular-nums}
+.outputWeight>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--areaColor)}
+.outputWeight span+span{color:var(--damageColor)}
 .outputWeight b{color:inherit;background:none;font-size:15px;padding:0}
-.outputWeight input[type=range]{width:100%;display:block;cursor:pointer;margin:9px 0;padding:0;accent-color:#f1c07d}
+.outputWeight input[type=range]{
+  appearance:none;width:100%;height:22px;display:block;cursor:pointer;margin:9px 0;padding:0;border:0;
+  background:transparent center / calc(100% - 16px) 7px no-repeat
+}
+.outputWeight input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid #263642}
+.outputWeight input::-moz-range-thumb{box-sizing:border-box;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid #263642}
 .outputWeight small{color:#a0b3c2;line-height:1.6}
+.sceneMix{border-top:1px solid #33404d;padding-top:12px;display:grid;gap:8px}
+.sceneMix h3{font-size:15px;color:#dbe3eb}
+.sceneMix input[type=range]{accent-color:#85dfcd}
+small.sceneGains{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:baseline;font-size:13px;color:#adbdca;padding:5px 0}
+.sceneGains span{white-space:nowrap}
+.sceneWeights .outputWeight{padding:0;background:transparent}
+.sceneWeights .outputWeight small{display:none}
 header .ratingButton{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;color:#ebcd9d;border-color:#685742;background:#292821}
 header .pageTabs{flex:1;min-width:0}
 header .pageTabs button{flex:1;min-width:max-content;white-space:nowrap;padding-inline:8px}

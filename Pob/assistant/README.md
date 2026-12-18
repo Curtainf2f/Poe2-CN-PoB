@@ -30,7 +30,8 @@ node Pob/pob.mjs trade '{"slot":"鞋子","minTravelGain":0,"noLethal":true,"limi
 
 - 先用 `pob_context` 核对同步时间和选择。搜索沿用同一草稿、技能形态或连招、武器组、目标、条件和全局权重。显式 `file` 读取磁盘。可以用 `skill` 和 `part` 或 `combo` 指定输出。`mode` 仍表示武器组。
 - 所有部位默认按综合提升 `goal:"score"` 排名，包括主、副手。`weights.affixWeights` 按词条标识设置 0–200 的贡献百分比，例如 `{"maximum_life":150,"fire_resistance":0}`。未设置时按 100 计算。攻速沿用独立字段，`weights.attackSpeedAffix` 控制攻速词条的综合评分贡献，100 默认，200 加倍。设为 0 时，市集跳过攻速加权和自动 DPS 排序、下限，综合和单项排名均忽略攻速词条。基础攻速保留，其他属性带来提升的装备仍可入榜。单项排名采用调整后的秒伤时，原始秒伤见 `actualDps`。手填 `floors` 仍按市集面板筛选。
-- 使用连招时，`trade`、`swap` 和 `upgrades` 各自预热 2 轮，再按指定轮数的总伤害除以实际总耗时计算换装秒伤。用 `cycle.averageDamage` 和 `cycle.averageSeconds` 核对平均每轮伤害和耗时。`trade` 的当前与候选分别见 `cycle` 和 `rows[].cycle`，试穿见 `combo.cycle` 和 `results[].damage.cycle`。`battle` 从首轮开始统计。`conditions.rounds` 指整套连招的循环次数，默认 10，取 1 至 300 的整数。`conditions.seconds` 用于单技能。
+- 连招设置 rageEnabled=true、dynamicRage=true 时，rage 是初始怒火。combo.rage 返回攻击起手平均层数 average、结束层数 end 和预计回怒次数 gains。每步 cooldown 和 cooldownWait 分别是冷却与累计冷却等待秒数。
+- 首领战默认单轮，刷图默认 10 轮。单轮自动结算延迟击中和余伤，`cycle.afterSeconds` 为收招后额外耗时，已计入总用时。多轮时 `trade`、`swap` 和 `upgrades` 各自预热 2 轮，再按指定轮数的总伤害除以实际总耗时计算换装秒伤。用 `cycle.averageDamage` 和 `cycle.averageSeconds` 核对平均每轮伤害和耗时。`trade` 的当前与候选分别见 `cycle` 和 `rows[].cycle`，试穿见 `combo.cycle` 和 `results[].damage.cycle`。`battle` 从首轮开始统计。`conditions.rounds` 指整套连招的循环次数，取 1 至 300 的整数。`conditions.seconds` 用于单技能。
 - `minDpsGain`、`minDefenceGain`、`minTravelGain`、`noLethal` 及 `minResists` 使用原属性试穿结果。`minGain` 使用自定义目标分。归零词条不会放宽穿戴要求或上述原属性门槛。
 - 网页按部位保存的市集设置不向 MCP 同步。用 `affixWeights` 指定词条倍率，0 为归零，1 为原值，上限 10。返回的 `preference` 为调整排序后的偏好分。用 `excludeAffixes` 排除含任一指定词条的候选。可用「攻速」、词条原名或市集编号，同一属性各来源共用设置。前往藏身处仅可在网页手动点击。
 - `action` 默认 `search`。用 `status` 查看连接、交易区和通货，用 `preview` 离线预览查询和链接。自适应模式只能提前确定第一轮。默认交易区取国服列表第一项，失联回退至标明日期的快照。使用专家区、永久区时请显式传 `league`。
@@ -42,7 +43,7 @@ node Pob/pob.mjs trade '{"slot":"鞋子","minTravelGain":0,"noLethal":true,"limi
 ## 规划整套 BD
 
 1. 调用 `pob_context {}`。先核对 `origin`、`syncedAt`、`boundFile`、当前方案、战斗条件和权重。新版本机服务页面会在设置或方案变化后将完整方案库草稿、文件名与原文摘要、权重、技能形态、连招和战斗条件同步到用户主目录下的 `.poe2-cn-pob/<项目路径摘要>/context.json`。只保留最近一次同步，多个标签页以最近同步的可见页面为准。离线 HTML 不同步。升级时先保留旧页面草稿，重启本机服务并加载新版页面一次，重连 MCP。以后关闭页面仍可使用快照。
-2. 调用 `pob_simulate`。不传文件时优先使用快照，没有快照时按唯一存档规则读取磁盘。显式传 `file` 始终读磁盘，匹配同步文件时沿用战斗条件和权重，匹配原方案时也沿用输出选择。用 `before` 和 `after` 各自指定 `skill` 和 `part` 或 `combo`，覆盖同步选择。用 `{}` 选择首个可计算技能。原方案和候选方案分别计算，固定同一目标等级。留意 `issues`、`omitted`、`notes` 和评分缺项，模拟数值仍需游戏内验证。
+2. 调用 `pob_simulate`。不传文件时优先使用快照，没有快照时按唯一存档规则读取磁盘。显式传 `file` 始终读磁盘，匹配同步文件时沿用战斗条件和权重，匹配原方案时也沿用输出选择。用 `before` 和 `after` 各自指定 `skill` 和 `part` 或 `combo`，覆盖同步选择。用 `{}` 选择首个可计算技能。追加方案会保存候选方案在所选场景使用的连招或单技能，保留另一场景的编排。试算临时覆盖的战斗条件和权重不会写入。原方案和候选方案分别计算，固定同一目标等级。留意 `issues`、`omitted`、`notes` 和评分缺项，模拟数值仍需游戏内验证。
 3. 需要保存时，调用 `pob_save_plan`，传入 `trial`（完整原试算参数）、`validation`（试算返回的校验值）、`destination`（返回的 `boundFile`）和新方案 `name`。仅允许项目根目录或 saves/ 的既有个人存档。会重新试算，检查版本和重名，保留旧方案、当前选中项和原角色绑定。新方案不绑定 WeGame。若校验值为空，先检查 `blocked`。没有关联文件、文件已变化或装备库不同，可指定磁盘文件重新试算。用返回的 `file`、`plan` 直接查新方案。打开的旧页面不会自动切换，写回前先保留草稿并重新读取存档。
 
 以下示例用内置只读方案测试 26 点预算和每组两颗辅助的限制。可用 `route` 替换整条路线，`groups` 替换全部主动与精魂技能，`links` 单独替换指定组的辅助。天赋 ID 和选项可从 `context` 的 `route` 获取。未传的整项沿用原方案，传入空数组会清空对应项目。
@@ -101,7 +102,7 @@ node Pob/pob.mjs help swap
 
 ## 对比时固定条件
 
-魔卫复苏和魔侍焚焰使按在场数量估算直击，`minions` 列出已计入总秒伤的分项。默认 `includeMinions=true`，选角色技能时合计角色和召唤物，选召唤技能时合计召唤物。要单看某组，在 `conditions` 传 `includeMinions:false` 并指定 `skill`。连招不需添加召唤物步骤。可选 `painOffering`、`danseMacabre` 和 `hits:SummonSkeletalArsonistsPlayer` 分别指定奉献全覆盖、额外献祭和每次命中主目标的平均炸弹数。献祭后数量减少时可改用手动模式。
+魔卫复苏和魔侍焚焰使按在场数量估算直击，`minions` 列出已计入总秒伤的分项。默认 `includeMinions=true`，选角色技能时合计角色和召唤物，选召唤技能时合计召唤物。要单看某组，在 `conditions` 传 `includeMinions:false` 并指定 `skill`。连招不需添加召唤物步骤。可选 `painOffering`、`danseMacabre` 和 `hits:SummonSkeletalArsonistsPlayer` 分别指定奉献开启、额外献祭和每次命中主目标的平均炸弹数。献祭后数量减少时可改用手动模式。
 
 多重保留技能的 `skills[].count` 是当前配置的有效数量，另列 `autoCount`、`spiritEach`、`spiritTotal`。原始 `loadout.groups[].count` 保留手动值。试算提供 `count` 时默认固定数量，传 `autoCount:true` 则在扣除固定保留后按技能组顺序分配剩余精魂，不能同时指定整组 `override`。没有指定模式、只有一组启用的多重保留技能且数量为 1 时默认自动计算。
 
@@ -127,20 +128,23 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - 仅在用户要求保存共享评分权重时，先调用 `context` 指定 file 获取 diskWeights 与 diskRevision，再调用 `save_weights` 传同一 file、diskRevision 和要改的 weights，例如 `{"area":60}`。词条权重按键合并。此操作只更新磁盘，打开的页面若有旧草稿需避免覆盖存档。版本变化后重新读取再比较。
 - `groups` 中各技能可带 `weaponSet: 1`、`weaponSet: 2` 或已解锁的 `weaponSet: 3`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在任意组使用。
 - `combo` 的未限定技能步骤可指定 `mode`，省略则沿用当前组，传 followCurrent:false 回到起手组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
-- `swap`、`upgrades` 未指定技能时优先使用可用的沙暴斩或地炼连招预设。其他情况按单技能默认顺序选取第一个可计算的技能组。指定目标优先使用 `list` 返回的唯一 `key`。
+- `scene` 可选 `mapping`（刷图）或 `boss`（首领战）。省略时随指定目标或存档场景。刷图的 `conditions.targets` 含主目标，默认 5，范围 1–100。首领固定 1 个。刷图的 `dps` 为群体合计，`mainDps` 为主目标。可试算 `{"scene":"mapping","conditions":{"targets":6,"rounds":1,"banner":2,"bannerEffect":60}}`。
+- 输出选择优先采用显式参数，其次采用该方案在当前场景保存的选择。旧存档缺少配置时，`swap`、`upgrades` 优先使用可用的沙暴斩或地炼连招预设。指定目标优先使用 `list` 返回的唯一 `key`。
 - 地炼可传 `"combo":["黏油榴弹","燃烧射击"]`，或在燃烧射击前加入 `{"skill":"快速射击","repeat":5}` 攒热。用 `conditions` 下的 `hits:IncendiaryShotAmmoPlayer` 指定主目标每发融合碎片数，默认全中。单技能 `rotation.ammo` 给出装填、持续射速和观察期内的实际发数。连招的 `rotation.ignite` 已包含 `oilDps`，每步 `damage` 已含本步点燃贡献。
 - 输出步骤可用 `untilReady` 代替 `repeat`，值为前面同轮启用的冷却技能组编号、名称或 ID。例如 `"combo":[1,{"skill":2,"untilReady":1}]` 表示第 1 组施放后反复使用第 2 组，直到第 1 组恢复可用。第 2 组至少施放一次。多次使用的技能按剩余次数判断。技能专属条件见[计算说明](../data/README.md#匕首技能联动)。
-- `battle`、`gains`、`swap`、`upgrades`、`tree` 支持 `combo:true` 使用[预设连招](../README.md#编辑技能连招)，也可传最多 16 个有序步骤。与顶层 `skill`、`part` 互斥。技能用组编号、名称或对象，`repeat` 是连续次数，`every` 是间隔轮数，`hold` 指长按，`frenzy` 假定每次有狂怒球。自定义效果支持伤害总增、攻击速度提高、敌人承伤提高、护甲完全粉碎。`amount` 为百分数，`seconds` 和 `cast` 为持续及施放秒数。简化模式会跳过战旗和威吓步骤，详细模式按步骤施放。网页本机保存的编排不会写进存档，查询自定义连招时要提供步骤。
-- 默认按同级首领、0 米、10 秒和简化模式计算。用 `conditions` 覆盖条件。`banner:2` 开启全程战旗，`banner:0` 关闭。`intimidate:true` 让威吓全程生效，`empowered` 指定震波强化占比（0–100，默认 0）。战旗和威吓需要对应技能已启用。`simple:false` 恢复详细模式。单技能指定 `banner:1` 自动转为详细模式并按满荣耀放置。
+- `battle`、`gains`、`swap`、`upgrades`、`tree` 支持 `combo:true` 使用[预设连招](../README.md#编辑技能连招)，也可传最多 16 个有序步骤。与顶层 `skill`、`part` 互斥。技能用组编号、名称或对象，`repeat` 是连续次数，`every` 是间隔轮数，`hold` 指长按，`frenzy` 假定每次有狂怒球。自定义效果支持伤害总增、攻击速度提高、敌人承伤提高、护甲完全粉碎。`amount` 为百分数，`seconds` 和 `cast` 为持续及施放秒数。简化模式会跳过战旗和威吓步骤，详细模式按步骤施放。网页保存的编排随方案写入存档，两个场景独立。
+- 新存档默认同级首领、0 米、简化模式，单技能观察 10 秒。用 `conditions` 覆盖条件。`banner:2` 开启全程战旗，`banner:0` 关闭。`intimidate:true` 让威吓全程生效，`empowered` 指定震波强化占比（0–100，默认 0）。战旗和威吓需要对应技能已启用。`bannerEffect`、`intimidateEffect`、`berserkEffect`、`offeringEffect` 可分别把战旗、威吓、盛怒、苦痛奉献的效果缩放至 0–100%，默认 100%。`simple:false` 恢复详细模式。单技能指定 `banner:1` 自动转为详细模式并按满荣耀放置。
 - `rageEnabled:true` 启用固定怒火值 `rage`（默认 30），`berserk:true` 启用已装备的盛怒。`battle` 和 `simulate` 的 `rage` 摘要给出上限 `cap`、实际层数 `stacks`、攻击伤害总增 `attackMore`（同 `rageMore`）、狱火的火焰伤害提高 `fireIncreased`、延后比例 `delayedLifePercent` 和分摊秒数 `delaySeconds`。连招摘要显示起始组，各步按实际使用的武器组计算。
 - 武器大师「防御架势」节点 `57008` 的选项 `60964` 对应按怒火延后生命损失。`simulate` 的 `before.survival` 和 `after.survival` 按当前组计算平均承伤 `mean` 和最低一击线 `weakest.limit`。按测试原伤 `hit` 和最低一击线的伤害类型，`weakest` 还列出即时生命损失 `instantLife`、延后总量 `delayedLife` 和每秒扣除量 `delayedPerSecond`。
-- `dashInterval` 为撕裂冲刺的最短间隔，单位为秒。其他没有专属条件的技能可按技能 ID 填写 `hits:ArcPlayer` 等命中段数倍率（0.1–100），或用 `more:技能ID` 和 `area:技能ID` 手填额外全局伤害总增与效果区域提高（-99 至 500 的整数百分比）。同名技能只计一次。
-- `weights.area` 为输出内部的范围权重，取 0 到 100 的整数，默认 50。填 0 只看秒伤，填 100 只看范围。`battle` 的 `area` 是相对基础效果区域的倍率，1 表示 100%。换装的 `rating.area` 和 `rating.dps` 是两项百分比变化，`rating.output` 是按上述配比计算的输出收益。缺项时由有权重且有数据的一项计分。
+- `dashInterval` 为撕裂冲刺的最短间隔，单位为秒。其他没有专属条件的技能可按技能 ID 填写 `hits:ArcPlayer` 等命中段数倍率（0.1–100），或用 `more:技能ID`、`area:技能ID`、`speed:技能ID`、`taken:技能ID` 手填满效果的伤害总增、效果区域提高、攻击速度提高、敌人承伤提高（-99 至 500 的整数百分比）。`enabled:技能ID` 设为 0 或 1 关闭或开启，`effect:技能ID` 指定生效比例（0–100）。同名技能只计一次。
+- 试算时 `weights.area` 覆盖当前场景的范围权重，取 0 到 100 的整数。`save_weights` 中 `area` 表示首领战范围权重（默认 10），`mappingArea` 表示刷图范围权重（默认 60）。填 0 只看秒伤，填 100 只看范围。`battle` 的 `area` 是相对基础效果区域的倍率，1 表示 100%。换装的 `rating.area` 和 `rating.dps` 为当前场景的百分比变化。`rating.scenes.mapping`、`rating.scenes.boss` 分别为刷图和首领战输出收益。`weights.mappingShare` 设定刷图在综合输出中的占比（默认 60，取 0–100 的整数），余下为首领战。`rating.output` 仅合并两项输出。缺项时由有权重且有数据的一项计分。
 - `swap` 和 `upgrades` 沿用装备评估模型。默认输出、防御、跑图权重为 50、35、15。`resistGoal` 只影响四抗缺口显示。评分不代表价格。检查 `issues`、`notes`、`omitted` 及连带卸下的物品。旧存档未设置等级时只能做假设试穿。
 - `detail` 的 `requiredAttributes` 列出指定等级的技能三维需求。`simulate` 校验原始宝石等级对应的属性需求，缺口见 `attributeGaps`。`battle` 的单技能结果在 `rotation.poison` 列出蝮蛇打击的中毒秒伤。
 - `supports` 一次只改变一个连接，按原组的范围和循环秒伤计算输出收益。受当前模型覆盖范围限制，未完整计入的候选不参加排名。已有辅助、装备和天赋中未算全的效果仍会影响结论。实际孔位、需求、宝石来源和游戏机制需另行确认。详见[计算范围](../README.md#计算边界)与[数据说明](../data/README.md)。
 
 ## 预览接下来几步天赋
+
+`tree` 自动推荐默认返回 20 条，可用 `limit` 指定每次 1 到 80 条。大点规划和退点规划支持 `offset` 跳过前面若干条。`total` 为本次搜索有效组合数，`hasMore` 表示后面还有结果。保持其他条件不变，将 `offset` 增加本次返回条数即可继续。
 
 ### 大点规划
 
@@ -148,7 +152,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"cluster","points":3,"horizon":30,"spacing":7,"limit":3}'
 ~~~
 
-普通共享或武器组天赋可用 `cluster`。支持综合、输出、生存和跑图目标，不能与 `nodes`、`keep`、`requirements` 或升华一起使用。`horizon` 是全程的新增点数上限（默认 30），包含本阶段 `points`。`spacing` 是每个后续目标到组内任一已有目标的连线步数上限（1–10，默认 7）。不经过已点亮的节点判定邻近关系。
+普通共享或武器组天赋可用 `cluster`。每种目标集合只展示一次，允许不同组合共用部分大点。设置 `disjoint: true` 可限制每个目标最多出现在一个组合中。支持综合、输出、生存和跑图目标，不能与 `nodes`、`keep`、`requirements` 或升华一起使用。`horizon` 是全程的新增点数上限（默认 30），包含本阶段 `points`。`spacing` 是每个后续目标到组内任一已有目标的连线步数上限（1–10，默认 7）。不经过已点亮的节点判定邻近关系。
 
 先筛查远期上限内可达的普通核心。只有对当前目标有可量化提升的核心才能成组。每组 2–5 个大点，平均每个最多花 8 点，每个大点实际贡献至少达到组内最高值的 10%。跳过基石和特殊费用路线。`search.scanned` 记录筛查数，`positive` 是单独生效的核心数，`linked` 是有有效邻点的核心数，`compared` 为进入逐步复核的组合数。每轮每个起点保留两条延伸路线，最多复核 128 组，不保证全局最优。
 
@@ -165,6 +169,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"cluste
 ### 加点规划
 
 - `nodes` 可传节点 ID、`passive:ID`、中英文全名或职业替换名。每个目标独立从原方案出发。决斗者的「固守战场」和「无法触及」指向同一个节点 #56910，按当前职业实际效果计算。重名时用编号。
+- 普通树自动加点和大点组合支持 `core`（单个大点编号或名称），默认完整路线必须包含该点。传 `preferCore: true` 改为优先排列。
 - 省略 `nodes` 按 `goal` 推荐。默认 `weighted` 综合考虑输出、生存和跑图。通过 `weights` 设置 `dps`、`defence`、`travel`，默认 50、35、15。各项为 0 到 100 的整数，按有效权重归一。承伤条件和跑图方式与 `swap` 共用参数，跑图默认按步行，可指定 `walk`、`dash`、`blink` 的配比。助手不读取浏览器设置。
 - 单项目标可选 `damage` 综合输出（`weights.area:0` 只看秒伤）、`defence` 生存、`travel` 跑图，或用 `requirements` 补齐已穿装备的三维缺口 `attributeGaps`。自动推荐只比较附近有限数量的可达节点，跳过经过基石或特殊费用的路线。可以手动指定更远的目标。
 - `sort` 可选 `perPoint` 每点收益优先或 `total` 总收益优先，默认每点收益优先，装备补缺默认总收益优先。指定目标按输入顺序返回。路线的 `cost` 为全程新增点数，包含过路点。`stage` 和 `full` 各自列出投入 `cost`、总收益 `score` 和每点收益 `perPoint`。收益用百分比表示，装备补缺用属性点表示。投入为零或无法评分时，每点收益为空。

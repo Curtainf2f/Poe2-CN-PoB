@@ -1,3 +1,4 @@
+import {defaultTreeBudget,weaponMasterNode,supportMilestones,supportResistance} from './passiveRules.ts'
 import snapshot from '../data/passives.json' with {type:'json'}
 import {passiveEffect,type PassiveEffect} from './passiveConditions.ts'
 
@@ -22,7 +23,7 @@ export const tree=new Map(data.nodes.map(n=>[n.id,n]))
 export const node=(id:number)=>tree.get(id)!
 export const attributes=['力量','敏捷','智慧']
 export function emptyRoute(role='Duelist'):Route{
-  return {version:treeVersion,role,asc:'',ids:[],choices:{},weapons:{},jewels:{},budget:123}
+  return {version:treeVersion,role,asc:'',ids:[],choices:{},weapons:{},jewels:{},budget:defaultTreeBudget}
 }
 export function profession(r:Route){
   const role=roles.find(c=>c.id===r.role)!
@@ -348,10 +349,9 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
       add('怒火效果总增%',-30)
       continue
     }
-    if(colors&&id===32976){
-      if(colors.red>=10)add('生命上限%',5)
-      if(colors.green>=10)add('移动速度%',5)
-      if(colors.blue>=10)add('魔力上限%',5)
+    if(colors&&id===supportMilestones.node){
+      const {entries,threshold,bonus}=supportMilestones
+      for(const [,key,stat] of entries)if(colors[key]>=threshold)add(stat+'%',bonus)
       continue
     }
     if(colors&&id===36728){
@@ -368,13 +368,12 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
     const cn=nodeText(n,r.choices[id])
     for(const [idx,original] of nodeText(n,r.choices[id],true).entries()){
       const line=applicable(original,context)
-      if(colors&&line.endsWith('Support Gems Socketed')&&(id===4547||id===52257||id===4579)){
-        if(id===4547&&colors.red>=5)add('火焰抗性上限%',2)
-        if(id===4579&&colors.blue>=5)add('冰霜抗性上限%',2)
-        if(id===52257&&colors.green>=5)add('闪电抗性上限%',2)
+      const rule=colors&&supportResistance(line)
+      if(colors&&rule){
+        if(colors[rule.color]>=rule.threshold)add(rule.stat,rule.bonus)
         continue
       }
-      if(id===50042&&(line==='Gain an additional Weapon Set'||line==='Select 1 free Weapon Mastery for each Weapon Set'))continue
+      if(id===weaponMasterNode&&(line==='Gain an additional Weapon Set'||line==='Select 1 free Weapon Mastery for each Weapon Set'))continue
       if(line==='Deflect all Hits while in Stealth'||line==="Deflect Hits you take if you haven't Deflected Recently"){
         conditional.push({id,name:n.name,key:line.endsWith('Stealth')?'stealth':'notDeflected',stat:'必定偏转',value:100})
         continue
@@ -409,11 +408,16 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
         if(effect.key==='recent'&&effect.stat==='伤害')recentKillDamage+=effect.value
         continue
       }
+      if(line==='4% chance that if you would gain Rage on Hit, you instead gain up to your maximum Rage'){add('击中回怒时满怒几率%',4);continue}
+      if(line==='Gain 1 Rage when your Hit Ignites a target'){add('击中点燃获得怒火',1);continue}
+      if(line==='Gain 1 Rage on Melee Hit'){add('近战击中获得怒火',1);continue}
       if(line==='No Rage effect'){add('无怒火效果',1);continue}
       if(line==='Every Rage also grants 1% increased Fire Damage'){add('每点怒火火焰伤害%',1);continue}
       const maxRage=line.match(/^\+(\d+) to Maximum Rage$/i)
       if(maxRage){add('怒火上限',+maxRage[1]);continue}
       if(line==='100% more Maximum Rage'){add('怒火上限总增%',100);continue}
+      const groundArea=line.match(/^(\d+)% more Area of Effect of Ground Surfaces you create$/)
+      if(groundArea){add('地面效果区域总增%',+groundArea[1]);continue}
       if(id===42253&&bondedActive(r,mode))continue // applied to the socketed runes in summarize()
       if(Object.hasOwn(fixedPassives,line)){add(fixedPassives[line],1);continue}
       if(line==='Your Hits cannot be Evaded by Heavy Stunned Enemies'){

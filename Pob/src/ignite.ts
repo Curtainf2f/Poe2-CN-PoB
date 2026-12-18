@@ -144,7 +144,8 @@ export function ignites(){
     }
     return covered
   }
-  return {flammability,strike,tick,oil,relay}
+  return {flammability,strike,tick,oil,relay,
+    get damageUntil(){return burns.reduce((end,b)=>Math.max(end,b.until,b.groundUntil),0)}}
 }
 
 export function ignitionWindow(source:Source&{shock:number,shockSeconds:number},times:number[],seconds:number){

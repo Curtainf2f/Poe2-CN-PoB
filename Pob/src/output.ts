@@ -24,8 +24,15 @@ export function skillArea(g:Link,p:Profile,index:number,level:number,ready:boole
     if(s.id.startsWith('SupportMagnifiedAreaPlayer'))inc+=at(stats['base_skill_area_of_effect_+%'],1)
     more*=factor(at(stats['support_concentrated_effect_skill_area_of_effect_+%_final'],1))
   }
-  const scale=factor(inc)*more
-  return {scale,radius:radius>0?areaRadius(radius,scale):null}
+  const hitScale=factor(inc)*more
+  // Score one footprint per cast. The ground stat set is separate from the
+  // hit and may be conditional even on skills tagged CreatesGroundEffect.
+  const ground=mechanics[g.id].sets.find(s=>s.label==='Oil Ground'||
+    s.label==='Ignited Ground'&&(g.id!=='BallLightningPlayer'||part.set.label==='Fire-Infused'))
+  const scale=ground?hitScale*factor(mod(p,'地面效果区域总增%')):hitScale
+  const base=ground?skillValue(g,ground,level,g.id==='BallLightningPlayer'?
+    'active_skill_base_tertiary_area_of_effect_radius':'active_skill_base_area_of_effect_radius'):radius
+  return {scale,hitScale,ground:!!ground,radius:base>0?areaRadius(base,scale):null}
 }
 export const areaRadius=(base:number,scale:number)=>Math.floor(base*Math.sqrt(scale)+1e-8)/10
 export const areaText=(scale:number|null)=>scale==null?'—':Math.round(scale*10000)/100+'%'

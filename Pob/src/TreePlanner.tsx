@@ -54,7 +54,8 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
   </div>
 }
 
-export function TreePlanner({library:original,update,initialNode,saveCopy,switchSet}:{
+export function TreePlanner({library:original,update,initialNode,saveCopy,switchSet,query,setQuery}:{
+  query:string,setQuery:(value:string)=>void,
   library:Library,update:(trees:Trees)=>void,initialNode?:number,saveCopy:(next:Library)=>void,switchSet:(mode:WeaponSet)=>void
 }){
   const source=original.plans[original.active],selectedSet=source.skills?.mode??1
@@ -67,7 +68,6 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   const ascView=branch&&!!asc
   const start=ascView?asc.start:role.start
   const mode:Mode=0
-  const [query,setQuery]=useState('')
   const [filter,setFilter]=useState('全部')
   const [limit,more]=useState(40)
   const [picked,pick]=useState<number|undefined>(initialNode)
@@ -213,7 +213,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         {role.asc.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
       </select></label>
       <div className="pointScale">
-        <label>普通 <strong className={over?'loss':''}>{amount.total}</strong> /
+        <label title="仅用于规划，不代表当前等级和剧情实际可用点数">普通已用 <strong className={over?'loss':''}>{amount.total}</strong> · 规划预算（手动）
           <input type="number" aria-label="普通天赋预算" min="1" max="999" key={r.budget} defaultValue={r.budget}
             onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
             onBlur={e=>{

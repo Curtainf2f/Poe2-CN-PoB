@@ -36,7 +36,7 @@ export function minionOutput(p:Profile,c:Conditions,target:Target,focus?:Link,by
       at(mechanics[dance].sets[0].stats['offering_spells_effect_+%_if_consumed_additional_skeleton'],1):0
     const skillStats=new Map(p.skillStats)
     for(const [key,stat] of [['召唤生物伤害%','pain_offering_damage_+%'],['召唤生物攻击速度%','pain_offering_attack_and_cast_speed_+%'],['召唤生物施法速度%','pain_offering_attack_and_cast_speed_+%']]){
-      skillStats.set(key,mod(p,key)+Math.floor(skillValue(offering,set,level,stat)*factor(bonus)))
+      skillStats.set(key,mod(p,key)+Math.floor(skillValue(offering,set,level,stat)*factor(bonus))*c.offeringEffect/100)
     }
     p={...p,skillStats}
   }
@@ -293,7 +293,7 @@ function evaluateRotation(g:Link,p:Profile,c:Conditions,selection:number,bonusMa
     lines=streams.map(s=>armourAndAilments(s,p,c,target,blind,exposures,electrocuted))
   const shock=window?.shock??1-lines.reduce((n,s)=>n*(1-coverage(s.shock,s.landed*s.shockSeconds)),1)
   const shockEffect=Math.max(0,...lines.filter(s=>s.shock&&s.landed).map(s=>s.shockEffect))
-  const amp=factor(shock*shockEffect+intimidation*10+electrocuted*mod(p,'触电承伤%'))
+  const amp=factor(shock*shockEffect+intimidation*10+mod(p,'手填敌人承伤%')+electrocuted*mod(p,'触电承伤%'))
   const attempts=sum(s=>s.attempts),landed=sum(s=>s.landed),packHits=sum(s=>s.packHits)
   const ignite=(window?(window.dps*amp+(window.shockedBurn-window.dps*shock)*shockEffect/100)*factor(-effectiveResist(target,'火焰',0,exposures)):
     strongest(lines.map(s=>({damage:s.ignite,uptime:coverage(igniteChance,s.landed*s.igniteSeconds)})))*amp)*factor(-c.lessDamage)
@@ -402,18 +402,22 @@ export function battle(g:Link,p:Profile,c:Conditions=defaults,selection=0,contin
   const boosted=base&&flag&&available&&base.hit.attack&&!minionAttack(g.id)?rotation(g,buffed(p,c,flag),c,selection,continuous):undefined
   const phase=boosted??base
   const weighted=(read:(r:NonNullable<typeof base>)=>number)=>base&&phase?(read(base)*(1-active)+read(phase)*active)*uptime:0
-  const total=weighted(r=>r.total)
+  // Apply pack hits only to direct damage. Ailments use the primary target's
+  // uptime per affected unit. Independent minions are already in packDirect.
+  const mainDps=weighted(r=>r.total)
+  const output=(r:NonNullable<typeof base>)=>c.targets===1?r.total:r.packDirect+(r.total-r.direct)*c.targets
+  const total=weighted(output)
   const minions=base?.minions.map((s,i)=>({...s,dps:weighted(r=>r.minions[i].dps),hits:weighted(r=>r.minions[i].hits)}))??[]
   const minionDps=minions.reduce((n,s)=>n+s.dps,0)
-  const gain=base&&phase?(phase.total-base.total)*uptime:0
+  const gain=base&&phase?(output(phase)-output(base))*uptime:0
   const byType=elements.map(element=>({element,raw:weighted(r=>r.byType.get(element)?.raw??0),
     direct:weighted(r=>r.byType.get(element)?.direct??0),pens:[...base?.byType.get(element)?.pens??[]]})).filter(r=>r.raw>0)
   const bleed=weighted(r=>r.bleed),ignite=weighted(r=>r.ignite),poison=weighted(r=>r.poison)
   const chaos=byType.find(r=>r.element==='混沌')?.direct??0
-  const kill=base&&uptime>0?timeToKill(base.target.life,base.target.shield,total/uptime,(bleed+poison)/uptime,chaos/uptime):null
+  const kill=base&&uptime>0?timeToKill(base.target.life,base.target.shield,mainDps/uptime,(bleed+poison)/uptime,chaos/uptime):null
   const ttk=kill===null?null:kill+swapTime
   const attempts=weighted(r=>r.attempts)
   const exposures=base?.exposures.map(e=>({...e,uptime:weighted(r=>r.exposures.find(other=>other.element===e.element)?.uptime??0)}))??[]
-  return {base,boosted,flag,mode,swapTime,active,total,gain,available,byType,bleed,ignite,poison,corrupted:weighted(r=>r.corrupted),ttk,area:base?.range?.scale??null,
+  return {base,boosted,flag,mode,swapTime,active,total,mainDps,gain,available,byType,bleed,ignite,poison,corrupted:weighted(r=>r.corrupted),ttk,area:base?.range?.scale??null,
     exposures,minions,minionDps,accuracy:attempts?weighted(r=>r.landed)/attempts:minionDps?1:0}
 }

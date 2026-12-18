@@ -74,6 +74,8 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   const [hover,preview]=useState<number>()
   const importing=draft!==null
   const details=useRef<HTMLElement>(null)
+  const shelf=useRef<HTMLElement>(null)
+  const jump=(node:HTMLElement|null)=>{node?.focus({preventScroll:true});node?.scrollIntoView({block:'start'})}
   const displayedId=hover??id
   const worn=slots.find(slot=>gear[slot]===displayedId)
   const previewScore=!importing&&worn?removals?.value?.ratings.get(worn):undefined
@@ -96,6 +98,10 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   const supported=visible&&baseOf(visible)&&Object.hasOwn(limits,visible.rarity)
   const previewItems=useMemo(()=>importing&&visible?[...items,visible]:items,[importing,visible,items])
   const select=useCallback((i:number)=>{choose(i);preview(undefined)},[choose])
+  const inspectItem=useCallback((i:number)=>{
+    select(i)
+    if(window.matchMedia?.('(max-width:1030px)').matches)jump(details.current)
+  },[select])
   function input(value:string|null){edit(value);select(0)}
   const remove=useCallback((ids:ReadonlySet<number>,hidden=0)=>{
     if(!confirmRemoval(state,ids,hidden))return
@@ -125,10 +131,11 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   }
 
   return <>
-    <Summary items={items} gear={profile.activeGear} bonded={bondedActive(profile.route,mode)}/>
+    {!!items.length&&<Summary items={items} gear={profile.activeGear} bonded={bondedActive(profile.route,mode)}/>}
     {profile.failures.map(({message})=><small key={message}>未生效 · {message}</small>)}
     <div className="grid">
-      <section><nav><h2>{importing?'粘贴装备':'装备库'}</h2><small>{needle&&matches.length+' / '}{list.length} 件</small>
+      <section ref={shelf} tabIndex={-1}><nav><h2>{importing?'粘贴装备':'装备库'}</h2><small>{needle&&matches.length+' / '}{list.length} 件</small>
+      {!selection&&visible&&<button className="gearJump" onClick={()=>jump(details.current)}>查看详情</button>}
       {importing?<button onClick={()=>input(null)}>取消</button>:!!items.length&&
         <button className="batchToggle" onClick={()=>mark(selection?undefined:{ids:new Set(),allowWorn:false})}>{selection?'退出多选':'批量删除'}</button>}</nav>
       {!importing && !selection && <>
@@ -136,6 +143,11 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
           <button className="primary" onClick={()=>input('')}>＋ 粘贴装备</button>
           <button className="newTarget" aria-label="新建目标装备" onClick={()=>open()}>新建目标装备</button>
         </div>
+        {!items.length&&<div className="emptyInventory">
+          <strong>从游戏复制装备，或在顶部打开存档</strong>
+          <small>想先试用？可加载示例装备，之后可逐件移除。</small>
+          <button onClick={()=>{set({...state,items:parseItems(batch.trim()+'\n'+sample)});select(0);search('')}}>加载示例装备</button>
+        </div>}
         <Catalog/>
       </>}
       {importing && <><textarea autoFocus aria-label="装备原文" placeholder="在此粘贴一件或多件装备" value={draft} onChange={e=>input(e.target.value)}/>
@@ -144,7 +156,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       {!importing&&!!items.length&&<input className="findItem" aria-label="搜索装备库" type="search" value={query}
         onChange={e=>{search(e.target.value);preview(undefined)}} placeholder="搜索名称、属性、模拟或 #编号"/>}
       <Inventory matches={matches} needle={needle} id={id} importing={importing} state={state}
-        search={search} preview={preview} select={select} selection={importing?undefined:selection} mark={mark} remove={remove}/>
+        search={search} preview={preview} select={inspectItem} selection={importing?undefined:selection} mark={mark} remove={remove}/>
       {!!list.length&&<ParsedItems list={list}/>}
       </section>
       <section><nav><h2>角色装备</h2><small>{removals?.error??(removals?'卸下后综合评分变化':'正在试算卸下评分…')}</small><small>{Object.keys(gear).length} / {slots.length}</small></nav>
@@ -172,7 +184,7 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
         const n=gear[slot], it=n===undefined?undefined:items[n]
         const trial=removals?.value?.ratings.get(slot),score=trial?.rating.score
         return <button key={slot} className={color(it)} disabled={importing||!it} aria-pressed={n===id&&!importing}
-          onMouseEnter={()=>!importing&&preview(n)} onMouseLeave={()=>preview(undefined)} onClick={()=>{search('');if(n!==undefined)select(n)}}>
+          onMouseEnter={()=>!importing&&preview(n)} onMouseLeave={()=>preview(undefined)} onClick={()=>{search('');if(n!==undefined)inspectItem(n)}}>
           <small>{slot}{it&&profile.activeGear[slot]==null&&<b className="loss"> · 未生效</b>}</small><Icon slot={slot}/><span>{it?'#'+(n!+1)+' '+(it.base||it.name):'空'}</span>
           {trial&&<strong className={score==null||!round(score)?'':score>0?'gain':'loss'}>
             {score==null?'无法评分':delta(score)}{trial.issues.length?' ⚠':trial.rating.missing&&score!=null?' *':''}
@@ -181,7 +193,8 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       {!!removals?.value?.issues.length&&<footer className="loss">当前方案已有需求缺口 · {removals.value.issues.join('，')}</footer>}
       <footer>每次只试卸一件，降幅越小，当前贡献越低。双持时按剩下的武器单持计算。<br/>
         * 仅计可算分项　⚠ 卸下后新增或加重需求缺口。悬浮查看分项，点击固定详情。</footer></section>
-      <section className="gearDetails" ref={details}><nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}</h2>{visible && <small>#{displayedId+1}</small>}
+      <section className="gearDetails" tabIndex={-1} ref={details}><nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}</h2>{visible && <small>#{displayedId+1}</small>}
+      <button className="gearJump" onClick={()=>jump(shelf.current)}>{importing?'返回粘贴':'返回装备库'}</button>
       {visible&&<button aria-pressed={trialFirst} onClick={()=>prioritize(!trialFirst)}>试穿优先</button>}
       {!importing && !selection && visible && displayedId===id && <><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
         title={supported?'在独立草稿中调整词缀':'尚未收录此基底或稀有度'} onClick={()=>open(visible)}>复制并编辑</button>

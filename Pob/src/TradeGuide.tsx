@@ -130,15 +130,22 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
     function paste(e:ClipboardEvent){
       if((e.target as Element)?.closest?.('input,[contenteditable],textarea:not(.tradePaste)'))return
       const raw=e.clipboardData?.getData('text/plain')
-      if(!raw||reading)return
+      if(!raw)return
+      // A direct paste supersedes a pending clipboard request, even before
+      // React has rendered the permission error and re-enabled the button.
       e.preventDefault()
+      request.current++
+      setReading(false)
       receive(raw)
     }
     document.addEventListener('paste',paste)
     return ()=>document.removeEventListener('paste',paste)
   })
   const request=useRef(0)
-  useLayoutEffect(()=>()=>{request.current++},[index,mode,part,listings,processed,limit])
+  useLayoutEffect(()=>{
+    setReading(false)
+    return ()=>{request.current++}
+  },[index,mode,part,listings,processed,limit])
   async function read(){
     const id=++request.current
     setReading(true)
@@ -146,9 +153,10 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
       const text=await navigator.clipboard.readText()
       if(request.current===id)receive(text)
     }catch{
+      if(request.current!==id)return
       warn('浏览器没有提供剪贴板内容。直接按 Ctrl+V 即可。')
       input.current?.focus()
-    }finally{setReading(false)}
+    }finally{if(request.current===id)setReading(false)}
   }
   return <div className="guide">
     <div className="guideBar">

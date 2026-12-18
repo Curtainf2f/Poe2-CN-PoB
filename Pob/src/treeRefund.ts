@@ -6,7 +6,7 @@ export function inRefundScope(r:Route,id:number,mode:Mode,ascendancy:boolean){
 
 type State={route:Route,removed:number[]}
 type Rating={score:number|null,omitted:string[],filled:number,issues:string[]}
-const maxCombinations=512
+export const maxCombinations=512
 
 // Every edge refunds exactly one paid node. The only companions allowed are
 // its free child choices. Removing those first makes every preview prefix legal.
@@ -69,6 +69,8 @@ export function searchRefunds<T extends Rating>(r:Route,points:number,mode:Mode,
   else for(let cost=1;cost<=points;cost++){
     // Enumerate distinct sets, not permutations. If the frontier grows too
     // large, continue from the best partial plans, always scored against r.
+    // Keep more final choices without widening every intermediate frontier.
+    if(bounded&&cost===points)width=maxCombinations
     let next=expand(frontier,width,bounded)
     visited+=next.length
     if(!bounded&&(next.length>maxCombinations||visited>4096)){

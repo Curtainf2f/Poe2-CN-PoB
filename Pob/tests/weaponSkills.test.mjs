@@ -184,7 +184,7 @@ test('连招每步使用独立武器，限定 Ⅲ 组的技能从 Ⅱ 组起手�
   const steps=[1,2,3].map(mode=>({...makeStep(groups,g),mode,hold:false,followCurrent:false}))
   const combo=readCombo({enabled:true,steps},groups)
   const p=character(library)
-  const result=simulateCombo(p,{...defaults,swapSeconds:0.2},combo)
+  const result=simulateCombo(p,{...defaults,rounds:2,swapSeconds:0.2},combo)
   assert.equal(result.error,'')
   assert.deepEqual(result.timeline.slice(0,4).map(t=>t.mode),[1,2,3,1])
   const [one,two,three]=result.rows.map(r=>r.damage/r.casts)

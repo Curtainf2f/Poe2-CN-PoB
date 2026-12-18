@@ -1,22 +1,20 @@
 import {createContext,Fragment,useContext,useMemo,useState} from 'react'
-import {defaultCombo,readCombo,type Combo} from './comboSteps'
-import {captureFocus,restoreFocus,type Focus} from './encounter'
-import type {Plan} from './plans'
+import {defaultCombo,type Combo} from './comboSteps'
+import {captureFocus,restoreFocus} from './encounter'
+import {planStorageKey,sceneConditions,type Library,type Plan} from './plans'
 import {battle} from './battle'
 import {minionAttack} from './mechanics'
-import {clamp,conditionRanges,normalizeNumber,defaults,enemy,equipped,ids,row,skillProfile,type Conditions,type Profile} from './battleRules'
-import {monsterKey,monsterSettings} from './monster'
+import {clamp,conditionRanges,normalizeNumber,defaults,sceneDefaults,enemy,equipped,ids,row,skillProfile,type Conditions,type Profile} from './battleRules'
+import {monsterKey,monsterSettings,type Scene} from './monster'
 import {areaText} from './output'
 import {round} from './character'
 import type {Link} from './gems'
 import './battle.css'
 
-export const Scenario=createContext({planKey:'',c:defaults,change:(_c:Conditions)=>{},saved:true,
-  combo:defaultCombo([]),setCombo:(_value:Combo)=>{},comboSaved:true,
+export const Scenario=createContext({settings:undefined as Library|undefined,planKey:'',scene:'boss' as Scene,dpsLabel:'首领秒伤',c:defaults,change:(_c:Conditions)=>{},saved:true,
+  combo:defaultCombo([]),automatic:true,setCombo:(_value?:Combo)=>{},single:(_g:Link,_choice:number)=>{},
   group:undefined as Link|undefined,choice:0,notice:'',
   select:(_g:Link|undefined,_choice:number,_groups?:Link[])=>{},open:()=>{}})
-const focusKey='pob.cn.skillFocus.1'
-const comboKey='pob.cn.combos.1'
 const battleKey='pob.cn.battle.1'
 const emptyGroups:Link[]=[]
 export function MinionSummary({total,rows}:{total:number,rows:ReturnType<typeof battle>['minions']}){
@@ -29,44 +27,35 @@ export function MinionSummary({total,rows}:{total:number,rows:ReturnType<typeof 
     <small>假定持续在场，未计补召、走位、指令引爆和召唤物异常伤害。</small>
   </div>
 }
-function readSettings<T>(key:string):Record<string,T>{
-  try{
-    const obj=JSON.parse(localStorage.getItem(key)??'{}')
-    if(obj&&typeof obj==='object'&&!Array.isArray(obj))return obj
-  }catch{}
-  return {}
-}
-export function useBattleState(open:()=>void,plan:Plan,documentKey:string,home:boolean,c:Conditions,update:(c:Conditions)=>void){
+export function useBattleState(open:()=>void,library:Library,documentKey:string,home:boolean,
+  update:(patch:Partial<Plan>)=>void,write:(conditions:Conditions)=>void){
   const [saved,mark]=useState(true)
-  const [selections,pick]=useState(()=>readSettings<Focus>(focusKey))
-  const key=JSON.stringify([documentKey,plan.wegame?.id??plan.name])
+  const {scene='boss',plans,active}=library
+  const plan=plans[active],c=sceneConditions(library)
+  const key=planStorageKey(documentKey,plan)
   const groups=plan.skills?.groups??emptyGroups
-  const focused=restoreFocus(groups,selections[key])
-  const [combos,storeCombos]=useState(()=>readSettings<unknown>(comboKey))
-  const [comboSaved,markCombo]=useState(true)
-  const combo=useMemo(()=>readCombo(combos[key],groups),[combos,key,groups])
-  function setCombo(value:Combo){
-    const next={...combos}
-    delete next[key]
-    const recent=Object.fromEntries(Object.entries({...next,[key]:value}).slice(-80))
-    storeCombos(recent)
-    try{localStorage.setItem(comboKey,JSON.stringify(recent));markCombo(true)}catch{markCombo(false)}
+  const current=plan.combat?.[scene]
+  const focused=restoreFocus(groups,current?.focus)
+  const combo=useMemo(()=>current?.combo??defaultCombo(groups),[current?.combo,groups])
+  function setCombo(combo?:Combo){
+    update({combat:{...plan.combat,[scene]:{...current,combo}}})
   }
-  function select(g:Link|undefined,choice:number,updated=groups,forPlan=plan){
-    const destination=JSON.stringify([documentKey,forPlan.wegame?.id??forPlan.name])
-    const next={...selections}
-    delete next[destination]
-    if(g)next[destination]=captureFocus(updated,g,choice)
-    const recent=Object.fromEntries(Object.entries(next).slice(-80))
-    pick(recent)
-    try{localStorage.setItem(focusKey,JSON.stringify(recent))}catch{mark(false)}
+  function single(g:Link,choice:number){
+    update({combat:{...plan.combat,[scene]:{focus:captureFocus(groups,g,choice),combo:{...combo,enabled:false}}}})
+  }
+  function select(g:Link|undefined,choice:number,updated=groups){
+    const focus=g?captureFocus(updated,g,choice):undefined
+    update({combat:{...plan.combat,[scene]:{...current,focus}}})
   }
   function change(next:Conditions){
-    update(next)
-    if(home)try{localStorage.setItem(monsterKey,JSON.stringify(monsterSettings(next)));localStorage.setItem(battleKey,JSON.stringify(next));mark(true)}
-    catch{mark(false)}
+    write(next)
+    if(home&&scene==='boss')try{
+      localStorage.setItem(monsterKey,JSON.stringify(monsterSettings(next)))
+      localStorage.setItem(battleKey,JSON.stringify(next))
+      mark(true)
+    }catch{mark(false)}
   }
-  return {planKey:key,c,change,saved,...focused,select,open,combo,setCombo,comboSaved}
+  return {settings:library,planKey:key,scene,dpsLabel:scene==='mapping'?'群体秒伤':'首领秒伤',c,change,saved,...focused,select,open,combo,setCombo,single,automatic:!current?.combo}
 }
 
 function Value({label,v,unit=''}:{label:string,v:number|string,unit?:string}){
@@ -77,8 +66,8 @@ export function NumberField({k,title,min,max,step=1,initial}:{k:keyof Conditions
   const {c,change}=useContext(Scenario)
   const [draft,edit]=useState<string>()
   const range=conditionRanges[k]
-  if(range)[min,max]=range
-  const normalize=(v:number)=>range?normalizeNumber(k,v):clamp(step===1?Math.round(v):v,min,max)
+  if(range){min=Math.max(min,range[0]);max=Math.min(max,range[1])}
+  const normalize=(v:number)=>clamp(range?normalizeNumber(k,v):step===1?Math.round(v):v,min,max)
   const fallback=initial??defaults[k]??(k.startsWith('hits:')?1:0)
   return <label>{title}<input aria-label={title} type="number" step={step} min={min} max={max} value={draft??clamp(Number(c[k]??fallback),min,max)}
     onChange={e=>{
@@ -93,7 +82,7 @@ export function NumberField({k,title,min,max,step=1,initial}:{k:keyof Conditions
     }}/></label>
 }
 export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:boolean}){
-  const {c,change}=useContext(Scenario)
+  const {c,change,scene}=useContext(Scenario)
   function field(k:keyof Conditions,title:string,min=0,max=100,step=1){
     return <NumberField k={k} key={k} title={title} min={min} max={max} step={step}/>
   }
@@ -108,8 +97,8 @@ export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:bool
   return <details className="battleSettings">
     <summary>调整战斗条件</summary>
     <div className="battleActions">
-      <small>所有技能和对比方案共用。怪物与战斗条件保存在当前浏览器。</small>
-      <button onClick={()=>change({...defaults,...monsterSettings(c)})}>重置战斗条件</button>
+      <small>当前场景的所有方案共用。切换场景可单独设置。</small>
+      <button onClick={()=>change({...sceneDefaults(scene),...monsterSettings(c)})}>重置战斗条件</button>
     </div>
     <div className="battleFields">
       {field('seconds','观察秒数',1,300)}
@@ -158,7 +147,7 @@ export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:bool
 }
 
 export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
-  const {c,select,open}=useContext(Scenario)
+  const {c,open,dpsLabel}=useContext(Scenario)
   if(c.simple&&g.id===ids.cry)return <div className="battleBox">
     <small>{g.enabled&&c.intimidate?'威吓已开启，震波强化占比 '+c.empowered+'%。':'威吓已关闭。'}简化模式将效果计入输出技能，切换到详细模式可单独估算震波。</small>
     <button onClick={open}>战斗设置与词条收益 →</button>
@@ -174,12 +163,12 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
   return <div className="battleBox">
     <div className="battleTitle"><b>{bannerOnly?'战旗循环':'实战估算'}</b><span>{c.seconds} 秒 · {c.targets} 个目标</span></div>
     <div className="battleActions targetLink"><small>{target.level} 级 · {target.name} · {target.power} 威力 · {c.distance} 米</small>
-      <button onClick={()=>{select(g,choice);open()}}>战斗设置与词条收益 →</button></div>
+      <button onClick={open}>战斗设置与词条收益 →</button></div>
     {g.weaponSet&&<small>武器组 {sim.mode} 施放 · 起手切换耗时 {sim.swapTime} 秒</small>}
     <Settings g={g} p={p} skillCard/>
     {base&&selected&&<>
       <div className="battleMetrics">
-        <div>首领秒伤<strong>{sim.total.toFixed(2)}</strong></div>
+        <div>{dpsLabel}<strong>{sim.total.toFixed(2)}</strong></div>
         <div>技能范围<strong>{areaText(sim.area)}</strong></div>
       </div>
       <MinionSummary total={sim.total} rows={sim.minions}/>
@@ -190,6 +179,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
       {g.id===ids.blood&&choice===1&&!c.frenzy&&!c.parry&&<small>当前循环未触发爆炸。勾选被招架或消耗狂怒球可计入爆炸与流血。</small>}
       {g.id===ids.sand&&choice===1&&!c.frenzy&&<small>当前循环没有沙盘。勾选消耗狂怒球可计入沙盘。</small>}
       <details><summary>伤害构成与技能联动</summary>
+        {c.targets>1&&<Value label="主目标秒伤" v={sim.mainDps}/>}
         <Value label="命中几率" v={pct(sim.accuracy)}/>
         <Value label="期间预计伤害" v={round(sim.total*c.seconds)}/>
         {Array.from(selected.breakdown,([name,b])=><Fragment key={name}>
@@ -271,7 +261,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
 
     {flag&&(!minionAttack(g.id)&&base?.hit.attack||bannerOnly)&&<details open={bannerOnly}>
       <summary>战旗覆盖与光环收益</summary>
-      {c.simple?<Value label="固定战旗效果" v={active?'开启':'关闭'}/>:<>
+      {c.simple?<Value label="固定战旗效果" v={active?c.bannerEffect+'%':'关闭'}/>:<>
       <Value label="每秒荣耀" v={flag.gain}/>
       <Value label="首次可放置" v={flag.first} unit=" 秒"/>
       <Value label="持续放置间隔" v={flag.interval} unit=" 秒"/>
@@ -282,7 +272,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
         <Value label="光环内主目标秒伤" v={boosted.total}/>
         <Value label="光环内每秒攻击次数" v={boosted.hit.panelRate}/>
         <Value label="光环内主手命中值" v={boosted.hit.hands[0].accuracy?.rating??'—'}/>
-        <Value label="满覆盖秒伤变化" v={sim.gain}/>
+        <Value label={c.simple?'固定效果秒伤变化':'满覆盖秒伤变化'} v={sim.gain}/>
       </>}
       {!sim.available&&<small>战旗未启用或精魂不足，当前不计入光环。</small>}
       {!c.simple&&<small>{bannerOnly?'按设定的每秒攻击命中数预览。':'按光环外所有目标的每秒命中数估算。'}选择「已在光环内」可单独查看满覆盖效果。</small>}

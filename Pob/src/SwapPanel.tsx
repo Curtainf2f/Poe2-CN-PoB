@@ -4,8 +4,9 @@ import {Scenario} from './BattlePanel'
 import {assessSwap,baseline,type Assessment} from './assessment'
 import type {Plan} from './plans'
 import {round} from './character'
-import {areaText,outputGain} from './output'
-import {useRating} from './GlobalRating'
+import {areaText} from './output'
+import {combinedOutput} from './rating'
+import {SceneGains,useRating} from './GlobalRating'
 import {display,labels} from './totals'
 import {weaponLabel,type Item,type Gear} from './equipment'
 
@@ -18,21 +19,24 @@ function describe(items:Item[],id?:number){
 
 const signed=(n:number)=>(round(n)>0?'+':'')+round(n)
 function CharacterChanges({result:r}:{result:Assessment}){
+  const {dpsLabel}=useContext(Scenario)
   const d=r.damage
   const {opts}=useRating()
-  const output=d?outputGain(d.percent,d.area.percent,opts.area):null
+  const {output,scenes}=combinedOutput(r,opts)
   return <div className="swapResult">
     <div className="swapTitle">角色试穿 <small>武器组 {weaponLabel(r.mode)} · 主副手仅改本组</small></div>
     {r.issues.length>0&&<div className="swapWarning"><strong>当前条件未满足 · 仅供规划</strong>
       {r.issues.map((s,i)=><small key={i}>{s}</small>)}</div>}
     {d?<><small>{d.name}{d.index>=0&&' · 第 '+(d.index+1)+' 组'}{d.part&&' · '+d.part} · {r.target.name} Lv.{r.target.level} · {r.rotation?'完整循环均值':r.seconds+' 秒'}</small>
-      <div className="swapDps">首领秒伤 <span>{d.from.toFixed(2)} → {d.to==null?'无法计算':d.to.toFixed(2)}</span>
+      <div className="swapDps">{dpsLabel} <span>{d.from.toFixed(2)} → {d.to==null?'无法计算':d.to.toFixed(2)}</span>
         {d.to!=null&&<strong className={d.to>d.from?'gain':d.to<d.from?'loss':''}>
           {d.percent==null?signed(d.to-d.from):signed(d.percent)+'%'}</strong>}</div>
       {d.minions&&<small>其中召唤物秒伤 {d.minions.from.toFixed(2)} → {d.minions.to?.toFixed(2)??'无法计算'}</small>}
       {d.area.from!=null&&<div className="swapDps">技能范围 <span>{areaText(d.area.from)} → {areaText(d.area.to)}</span>
-        {output!=null&&<strong className={output>0?'gain':output<0?'loss':''}>输出 {signed(output)}%</strong>}</div>}</>:
+        </div>}</>:
       <small>没有可计算的已启用输出技能，仅预览角色属性。</small>}
+    {output!=null&&<div className="swapDps">综合输出 <strong className={output>0?'gain':output<0?'loss':''}>{signed(output)}%</strong></div>}
+    <SceneGains values={scenes}/>
     {!!r.rows.length&&<table aria-label="角色试穿差值"><thead>
       <tr><th>角色属性</th><th>当前</th><th>试穿</th><th>变化</th></tr></thead>
       <tbody>{r.rows.map(({name,from,to,unit,delta})=><tr key={name} data-character={name}>
@@ -46,8 +50,8 @@ function CharacterChanges({result:r}:{result:Assessment}){
 export function Comparison({items,gear,id,apply,draft=false,original=false,plan}:{
   items:Item[],gear:Gear,id:number,apply?:(next:Gear)=>void,draft?:boolean,original?:boolean,plan?:Plan
 }){
-  const {c,group,choice,notice,combo}=useContext(Scenario)
-  const start=useMemo(()=>plan?baseline(items,plan,c,group,choice,undefined,combo,'cycles'):null,[items,plan,c,group,choice,combo])
+  const {c,group,choice,notice,combo,settings}=useContext(Scenario)
+  const start=useMemo(()=>plan?baseline(items,plan,c,group,choice,undefined,combo,'cycles',settings):null,[settings,items,plan,c,group,choice,combo])
   const choices=useMemo(()=>comparisons(items,gear,id,start?.before.equipment.bonded).filter((_,i)=>!original||i===0).map(option=>({
     ...option,result:start&&!option.blocked?assessSwap(start,option.next):null
   })),[items,gear,id,original,start])

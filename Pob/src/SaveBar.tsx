@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {encode,SnapshotMismatch,type Library} from './plans'
-import {conflictText,hasFiles,localSession,openDisk,openSlot,reconnect,refresh,remember,rememberHandle,
+import {conflictText,hasFiles,localSession,openDisk,openSlot,reconnect,refresh,remember,rememberHome,rememberHandle,
   resumeKey,saveDisk,saveSlot,slots,suggestedName,SaveIssue,PickerCancelled,type Session,type Target} from './saveFiles'
 import './save.css'
 
@@ -20,8 +20,8 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
   useEffect(()=>{
     if(!target&&protectedLocal){setCached(false);return}
     try{
-      // The unnamed home library already stores these preferences in separate browser keys.
-      remember(target,target?text:encode({...library,weights:undefined,conditions:undefined}))
+      if(target)remember(target,text)
+      else rememberHome(library,text)
       setCached(true)
     }
     catch{setCached(false)}
@@ -109,7 +109,7 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
       else report('写入失败。请检查存储空间和权限，或另存为。')
     }finally{lock(false)}
   }
-  return {target,notice,busy,cached,dirty,when,run,report,planName:library.plans[library.active].name}
+  return {text,target,notice,busy,cached,dirty,when,run,report,planName:library.plans[library.active].name}
 }
 export type SaveControls=ReturnType<typeof useSaves>
 

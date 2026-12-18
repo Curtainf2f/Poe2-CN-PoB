@@ -54,6 +54,9 @@
 .monsterNumbers span{background:#101b23;padding:12px;border-radius:6px;color:#b1c4cc;font-size:13px}
 .monsterNumbers strong{display:block;font-size:clamp(18px,1.8vw,26px);color:#85dfcd;margin-top:4px}
 .monsterNumbers span:first-child strong{color:#ffbc95}
+.cycleSummary{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 16px 8px;color:#b1c4cc;font-size:13px}
+.cycleSummary span{padding:0 12px}
+.cycleSummary b{color:#e0e9ec;white-space:nowrap}
 .monsterReport nav{flex-wrap:wrap;gap:8px}
 .monsterReport .ratingModes{display:flex;gap:4px}
 .monsterReport .rangeNote,.monsterCombo>small{padding:0 16px}

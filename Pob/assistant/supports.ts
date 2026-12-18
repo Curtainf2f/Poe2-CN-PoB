@@ -2,7 +2,7 @@ import {z} from 'zod'
 import {battle} from '../src/battle.ts'
 import {character} from '../src/character.ts'
 import {conflict,detach,supports} from '../src/gems.ts'
-import {ratingDefaults} from '../src/rating.ts'
+import {scenePreferences} from '../src/rating.ts'
 import {gain} from '../src/monsterGains.ts'
 import {weightInput} from './weights.ts'
 import {context,scenario} from './combat.ts'
@@ -14,7 +14,7 @@ export const links=tool('基于实际技能组试加或替换一个辅助，按�
 },args=>{
   const {summary,library,start}=context(args)
   const {g,index,sim,selected}=start.active!
-  const areaWeight=args.weights?.area??ratingDefaults.area
+  const areaWeight=scenePreferences(library.weights,summary.scene,args.weights).area
   const id=args.replace&&g.supports[args.replace-1]
   if(args.replace&&!id)throw Error('找不到要替换的辅助')
   const base=id?detach(g,id):g

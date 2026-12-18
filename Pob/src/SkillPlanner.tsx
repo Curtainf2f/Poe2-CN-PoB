@@ -1,3 +1,4 @@
+import {supportMilestones} from './passiveRules'
 import {NumberBox} from './NumberBox'
 import {useContext,useState} from 'react'
 import {NumberField,Scenario} from './BattlePanel'
@@ -5,10 +6,11 @@ import {resolveStep} from './comboSteps'
 import {row,skillProfile,withPassives} from './battleRules'
 import {weaponLabel,weaponSlots,type WeaponSet} from './equipment'
 import {weaponSkills,setWeaponLinks,supportCounts,type WeaponSkill} from './weaponSkills'
-import {compareDamage,damagePreview} from './assessment'
+import {alternateScene,compareDamage,damagePreview,outputChange} from './assessment'
 import {SkillConditions} from './SkillConditions'
-import {areaChange,areaText,outputGain,percent} from './output'
-import {useRating} from './GlobalRating'
+import {areaText} from './output'
+import {combinedOutput} from './rating'
+import {SceneGains,useRating} from './GlobalRating'
 import {canReserve,conflict,detach,countLimit,isMulti,link,skillRequirements,skills,socketed,supports,
   isMagus,isZealot,type SkillReference,type Skill,type Support,type Link,type Loadout} from './gems'
 import {character,displayMovement,round} from './character'
@@ -92,11 +94,22 @@ function Finder({current,native,addSkill,connect,pick,toggle}:{current?:Link,nat
   </section>
 }
 function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,connect:()=>void}){
-  const profile=skillProfile(g,origin,useContext(Scenario).c)
+  const scenario=useContext(Scenario)
+  const profile=skillProfile(g,origin,scenario.c)
+  const active=g===scenario.group&&!scenario.combo.enabled
+  const [preview,view]=useState(0)
+  const choice=active?scenario.choice:preview
+  const output=(scenario.scene==='mapping'?'刷图':'首领')+'输出'
   const s=skills.get(g.id)!,r=profile.reservations.get(g)!,level=g.level-1,req=s.req[level]
   return <section className="skillEditor">
     <nav><GemIcon gem={s}/><h2>{s.name}</h2><label><input type="checkbox" checked={g.enabled}
       onChange={e=>set({...g,enabled:e.target.checked})}/>启用</label><button className="loss" onClick={remove}>移除技能</button></nav>
+    {g.enabled&&previewHit(g,profile,choice)&&<div className="line outputChoice">
+      {active?<strong className="gain">当前{output}</strong>:<>
+        <button onClick={()=>scenario.single(g,choice)}>设为{output}</button>
+        <small>{scenario.combo.enabled?'切换为单技能，保留连招步骤':'正在预览，未改变评分'}</small>
+      </>}
+    </div>}
     <div className="gemIntro"><Source gem={s}/><small>{s.tags.join(' · ')}</small>
       {s.weapon&&<small>需要 {weapon(s)}</small>}
       <div className="line"><label>使用武器组 <select aria-label="技能武器组" value={g.weaponSet??''}
@@ -131,7 +144,7 @@ function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,se
         '（基础 '+(r.base??0)+' + 辅助 '+r.extra+'）× '+r.multiplier+' ÷ '+(100+r.efficiency)+'% ≈ '+r.each+(isMulti(s)?' / 个，共 '+r.count+' 个':'')}</small>
     </div>}
     <LinkedSupports g={g} set={set} connect={connect}/>
-    <HitCard g={g} profile={origin}/>
+    <HitCard g={g} profile={origin} choice={choice} choose={n=>active?scenario.select(g,n):view(n)}/>
   </section>
 }
 
@@ -162,16 +175,16 @@ function SocketRow({row}:{row:WeaponSkill}){
 function SupportMeter({profile}:{profile:Profile}){
   const {colors,route}=profile
   const ordinary=supportCounts(profile.loadout,[])
-  const active=route.ids.includes(32976)&&(!route.weapons[32976]||route.weapons[32976]===profile.loadout.mode)
-  const entries=[['红','red','生命上限'],['绿','green','移动速度'],['蓝','blue','魔力上限']] as const
+  const {node,entries,threshold,bonus}=supportMilestones
+  const active=route.ids.includes(node)&&(!route.weapons[node]||route.weapons[node]===profile.loadout.mode)
   return <section className="supportMeter" aria-label="辅助宝石统计" aria-live="polite">
     <div><b>宝石爱好者</b><small>{active?'已点亮':'当前组未点亮'} · 全部普通技能 + 当前组武器</small></div>
     {entries.map(([label,key,stat],i)=>{
       const count=colors[key]
       return <div key={key} className={'meterColor c'+(i+1)}>
-        <div className="line"><b>{label}　{count} / 10</b><small>技能 {ordinary[key]} · 武器 {count-ordinary[key]}</small></div>
-        <small className={active&&count>=10?'gain':''}>{stat} +5% · {count<10?'还差 '+(10-count)+' 颗':active?'已生效':'已达标'}</small>
-        <span><i style={{width:Math.min(100,count*10)+'%'}}/></span>
+        <div className="line"><b>{label}　{count} / {threshold}</b><small>技能 {ordinary[key]} · 武器 {count-ordinary[key]}</small></div>
+        <small className={active&&count>=threshold?'gain':''}>{stat} +{bonus}% · {count<threshold?'还差 '+(threshold-count)+' 颗':active?'已生效':'已达标'}</small>
+        <span><i style={{width:Math.min(100,count*100/threshold)+'%'}}/></span>
       </div>
     })}
   </section>
@@ -179,12 +192,17 @@ function SupportMeter({profile}:{profile:Profile}){
 
 function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null,items:Library['items']}){
   const [editing,edit]=useState(false)
-  const {c,group,choice,combo,select,open}=useContext(Scenario)
+  const {c,group,choice,combo,select,open,scene,settings}=useContext(Scenario)
   const current=damagePreview(profile,c,group,choice,combo)
   const {active,target,dps,notice,available}=current
   const peer=other&&dps!=null?compareDamage(current,other):null
   const {opts}=useRating()
-  const output=peer?.dps!=null&&dps!=null?outputGain(percent(peer.dps,dps),areaChange(peer.area,current.area).percent,opts.area):null
+  const mapping=scene==='mapping'
+  const alternate=other&&settings&&alternateScene(settings,settings.plans[settings.active],profile,mapping,'rounds')
+  const compared=alternate&&other&&compareDamage(alternate,withPassives(other,alternate.c))
+  const {output,scenes}=combinedOutput({damage:outputChange(peer,current),dual:other&&settings?{
+    mapping,bossArea:settings.weights?.area,alternate:outputChange(compared,alternate)
+  }:undefined},opts)
   const delta=peer?.dps!=null&&dps!=null?round(dps-peer.dps):null
   const groups=profile.loadout.groups
   const parts=active?partsOf(active.g.id):[]
@@ -196,7 +214,7 @@ function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null
     <div className="damageOverview">
       <div><h2>伤害预览 · {mode}</h2><small>{target.name} Lv.{target.level} · {c.distance} 米</small></div>
       {dps!=null?<div className="damageNumbers" aria-live="polite">
-        <div><small>首领综合秒伤</small><strong>{dps.toFixed(2)}</strong>
+        <div><small>{scene==='mapping'?'群体':'首领'}综合秒伤</small><strong>{dps.toFixed(2)}</strong>
           {!!minions.length&&<small>角色 {round(dps-minionDps)} · 召唤物 {round(minionDps)}</small>}</div>
         <div><small>技能范围{peer?.area!=null?' · 对比 '+areaText(peer.area):''}</small><strong>{areaText(current.area)}</strong></div>
         {peer?.dps!=null&&delta!=null&&<div>
@@ -204,8 +222,9 @@ function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null
           <strong className={delta>0?'gain':delta<0?'loss':''}>当前 {delta>0?'+':''}{delta}
             {peer.dps>0&&'（'+(delta>0?'+':'')+round((dps-peer.dps)*100/peer.dps)+'%）'}</strong>
         </div>}
-        {output!=null&&<div><small>输出收益</small><strong className={output>0?'gain':output<0?'loss':''}>{output>0?'+':''}{round(output)}%</strong></div>}
+        {output!=null&&<div><small>综合输出收益</small><strong className={output>0?'gain':output<0?'loss':''}>{output>0?'+':''}{round(output)}%</strong></div>}
       </div>:!notice&&<small>请在「技能」页启用输出技能，并核对武器要求。</small>}
+      <SceneGains values={scenes}/>
       <div className="line">
         {!combo.enabled&&active&&<button aria-expanded={editing} onClick={()=>edit(!editing)}>{editing?'收起技能设置':'设置技能使用'}</button>}
         <button onClick={open}>战斗设置 →</button>
@@ -319,13 +338,12 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
     chooseWeapon(undefined)
     const next=link(s)
     update({...plan,groups:[...groups,next]})
-    scenario.select(next,0,[...groups,next])
     select(groups.length);toggle(false)
   }
   function edit(next:Link){
     if(native){update(setWeaponLinks(plan,native,next.supports));return}
     const updated=groups.map((group,i)=>index===i?next:group)
-    scenario.select(next,g===scenario.group?scenario.choice:0,updated)
+    if(g===scenario.group)scenario.select(next,scenario.choice,updated)
     update({...plan,groups:updated})
   }
   function editReference(index:number,patch:Partial<SkillReference>){
@@ -352,7 +370,8 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
         {plan.spirit>0&&<strong className={plan.spirit<profile.autoSpirit?'loss':undefined}> · 已手动指定 {plan.spirit}，不随剧情和装备更新</strong>}
       </small>
     </section>
-    <SupportMeter profile={profile}/>
+    {profile.route.ids.includes(supportMilestones.node)?<SupportMeter profile={profile}/>:
+      <details className="supportFold"><summary>辅助宝石统计 · 宝石爱好者未点亮</summary><SupportMeter profile={profile}/></details>}
     {!!plan.references?.length&&<section>
       <strong>WeGame 召唤物</strong>
       {plan.references.map((row,i)=><div key={i}>
@@ -380,8 +399,9 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
     </section>}
     {panel?<Panel library={library} profile={profile}/>:<div className="skillGrid">
       <section className="groupList">
-        {(!!weapons.length||profile.sets.length===3)&&<>
-          <nav><h2>武器自带技能</h2><small>独立辅助孔</small></nav>
+        <nav><h2>技能组 · {groups.length}</h2><button onClick={()=>toggle(true)}>＋ 添加</button></nav>
+        {(!!weapons.length||profile.sets.length===3)&&<details className="weaponFold" open={!!native}>
+          <summary>武器自带技能 · {weapons.length}</summary>
           {weapons.map(row=><button key={row.key} className="weaponSkillRow" aria-pressed={row===native}
             aria-label={'武器组 '+weaponLabel(row.mode)+' '+row.slot+' '+row.skill.name}
             onClick={()=>{chooseWeapon(row.key);toggle(false)}}>
@@ -393,8 +413,7 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
             <button key={n} className="weaponSkillRow" onClick={()=>equip(n)}>
               <b>{weaponLabel(n)}</b><span>{profile.alternate(n).gear.主手==null?'未装备主手':'未识别自带技能'}<small>前往装备 →</small></span>
             </button>)}
-        </>}
-        <nav><h2>技能组 · {groups.length}</h2><button onClick={()=>toggle(true)}>＋ 添加</button></nav>
+        </details>}
         {!groups.length&&<footer>从宝石库添加技能。可按中文、英文、武器和标签搜索。</footer>}
         {groups.map((entry,i)=>{
           const s=skills.get(entry.id)!
@@ -405,8 +424,8 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
           const level=hit?.level??effectiveLevel(entry,cast.skillStats)
           const summary=hit?.reason===null&&!hit.triggered?
             (hit.dps==null?'平均击中 '+hit.average.toFixed(2):'每秒伤害 '+hit.dps.toFixed(2)):null
-          return <button key={i} className="gemRow" aria-pressed={!native&&i===index} onClick={()=>{chooseWeapon(undefined);select(i);scenario.select(entry,choice);toggle(false)}}>
-            <GemIcon gem={s}/><span>{s.name}<small>等级 {level}{entry.level!==level&&'（宝石 '+entry.level+'）'} · 辅助 {entry.supports.length}
+          return <button key={i} className="gemRow" style={{order:!scenario.combo.enabled&&entry===scenario.group?0:1}} aria-pressed={!native&&i===index} onClick={()=>{chooseWeapon(undefined);select(i);toggle(false)}}>
+            <GemIcon gem={s}/><span>{s.name}{entry===scenario.group&&!scenario.combo.enabled&&<small className="gain">{scenario.scene==='mapping'?'刷图':'首领'}输出</small>}<small>等级 {level}{entry.level!==level&&'（宝石 '+entry.level+'）'} · 辅助 {entry.supports.length}
             {entry.weaponSet&&' · 仅 '+weaponLabel(entry.weaponSet)}
             {!entry.enabled?' · 已停用':canReserve(entry)?' · 精魂 '+(r.total??'待定'):''}</small>
             {entry.enabled&&summary&&<small className="skillSummary">{minionAttack(entry.id)&&(r.auto?'自动 ':'')+r.count+' 个 · 每个'}{summary}</small>}</span>

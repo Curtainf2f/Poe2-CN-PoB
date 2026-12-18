@@ -1,17 +1,16 @@
 import {localService} from './runtime'
-import {useContext,useEffect,useMemo,useState} from 'react'
+import {useContext,useEffect,useState} from 'react'
 import {Scenario} from './BattlePanel'
 import {useRating} from './GlobalRating'
-import {encode,type Library} from './plans'
+import {type Library} from './plans'
 import type {Target} from './saveFiles'
 
 let pending=Promise.resolve()
-export function AssistantSync({state,target}:{state:Library,target?:Target}){
+export function AssistantSync({state,target,library}:{state:Library,target?:Target,library:string}){
   const {c,group,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
   const [failure,mark]=useState('')
   const [retry,refresh]=useState(0)
-  const library=useMemo(()=>encode(state),[state])
   const skill=group?state.plans[state.active].skills!.groups.indexOf(group)+1:null
   const steps=JSON.stringify(combo)
   useEffect(()=>{

@@ -110,7 +110,7 @@ test('仅增加效果区域时，装备、移除词条和天赋规划按同一�
   const start=baseline(library.items,plan,defaults,sand,0,undefined,combo)
   const gear={...plan.gear,手套:library.items.push(gloves)-1}
   const result=assessSwap(start,gear)
-  const weights={...ratingDefaults,dps:100,area:40,defence:0,travel:0}
+  const weights={...ratingDefaults,dps:100,area:40,mappingShare:0,defence:0,travel:0}
   const metrics=(profile,slots)=>measures(profile,slots,library.items,start.target.level,weights)
   const rating=rate(metrics(p,plan.gear),metrics(result.after,gear),result,weights)
   near(rating.dps,0)
@@ -220,6 +220,9 @@ test('离线战斗设置页按装备显示设置，旧多目标迁移到单首�
   await wait(()=>dps()===run({banner:2,intimidate:true,rageEnabled:true,rage:12}).dps.toFixed(2))
   input('首领秒伤权重',80)
   await wait(()=>JSON.parse(w.localStorage.getItem('pob.cn.rating.2')||'{}').area===20)
+  const slider=label('首领秒伤权重')
+  assert.equal(slider.dir,'rtl')
+  assert.match(slider.style.backgroundImage,/var\(--areaColor\) 20%,\s*var\(--damageColor\) 20%/)
   assert.equal(JSON.parse(w.localStorage.getItem('pob.cn.battle.1')).targets,1)
   assert.equal(w.localStorage.getItem(storageKey),raw)
 })

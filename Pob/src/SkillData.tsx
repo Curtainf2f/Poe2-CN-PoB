@@ -121,10 +121,9 @@ function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof p
   </details>
 }
 
-export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
+export function HitCard({g,profile:origin,choice,choose}:{g:Link,profile:Profile,choice:number,choose:(n:number)=>void}){
   const scenario=useContext(Scenario)
   const profile=skillProfile(g,origin,scenario.c)
-  const choice=scenario.group===g?scenario.choice:0
   const s=skills.get(g.id)!,parts=partsOf(g.id)
   const part=parts[choice]
   const level=effectiveLevel(g,profile.skillStats)
@@ -135,7 +134,7 @@ export function HitCard({g,profile:origin}:{g:Link,profile:Profile}){
   return <div className="hitCard" data-skill={g.id}>
     <div className="line"><h2>{s.name}{summon?' · 单个召唤物 · '+part.name:part?' · 单次击中估算':' · 技能效果'}</h2>
       {!g.enabled&&<small>已停用，仅预览</small>}
-      {parts.length>1&&<select aria-label={s.name+'伤害形态'} value={choice} onChange={e=>scenario.select(g,+e.target.value)}>
+      {parts.length>1&&<select aria-label={s.name+'伤害形态'} value={choice} onChange={e=>choose(+e.target.value)}>
         {parts.map((p,i)=><option key={i} value={i}>{p.name}{p.triggered?'（触发）':''}</option>)}
       </select>}
     </div>

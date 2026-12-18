@@ -8,15 +8,59 @@ import {counts,readRoute,treeVersion,type Route} from './passives.ts'
 import {canReserve,emptyLoadout,readLoadout,weaponKey,type Loadout} from './gems.ts'
 
 import {preferences,type Preferences} from './rating.ts'
-import {readConditions,type Conditions} from './battleRules.ts'
+import {readConditions,sceneDefaults,type Conditions} from './battleRules.ts'
+import {readCombo,type Combo} from './comboSteps.ts'
+import type {Focus} from './encounter.ts'
+import type {Scene} from './monster.ts'
 
 export type Weights=Omit<Preferences,'attackSkill'>
 export function readWeights(source:unknown){
   const {attackSkill,...weights}=preferences(source)
   return weights
 }
-export type Plan={attackSkill?:string,name:string,gear:Gear,weapon2?:WeaponPair,weapon3?:WeaponPair,route?:Route,route2?:Route,route3?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
-export type Library={items:Item[],plans:Plan[],active:number,weights?:Weights,conditions?:Conditions}
+export type CombatChoice={combo?:Combo,focus?:Focus}
+export type Plan={uid?:string,combat?:Partial<Record<Scene,CombatChoice>>,attackSkill?:string,name:string,gear:Gear,weapon2?:WeaponPair,weapon3?:WeaponPair,route?:Route,route2?:Route,route3?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
+export type Library={items:Item[],plans:Plan[],active:number,weights?:Weights,conditions?:Conditions,mappingConditions?:Conditions,scene?:Scene}
+
+export function sceneConditions(library:Pick<Library,'scene'|'mappingConditions'|'conditions'>,scene:Scene=library.scene??'boss'){
+  const c=(scene==='mapping'?library.mappingConditions:library.conditions)??sceneDefaults(scene)
+  return c.scene===scene?c:{...c,scene}
+}
+
+export function readChoice(value:CombatChoice|undefined,plan:Plan){
+  const choice:CombatChoice={}
+  const f=value?.focus
+  if(f&&typeof f.id==='string'&&Number.isInteger(f.index)&&Number.isInteger(f.choice)
+    &&Array.isArray(f.variants)&&f.variants.every(v=>typeof v==='string'))
+    choice.focus={id:f.id,index:f.index,choice:f.choice,variants:f.variants}
+  if(value?.combo)choice.combo=readCombo(value.combo,plan.skills?.groups??[])
+  return choice
+}
+function readCombat(value:Plan['combat'],plan:Plan){
+  if(!value)return
+  const combat:Plan['combat']={}
+  for(const scene of ['boss','mapping'] as const){
+    const choice=readChoice(value[scene],plan)
+    if(choice.combo||choice.focus)combat[scene]=choice
+  }
+  return combat.boss||combat.mapping?combat:undefined
+}
+export function newPlanId(){
+  if(crypto.randomUUID)return crypto.randomUUID()
+  // Plain HTTP on a local network may only expose getRandomValues.
+  const bytes=crypto.getRandomValues(new Uint8Array(16))
+  bytes[6]=(bytes[6]&15)|64
+  bytes[8]=(bytes[8]&63)|128
+  return Array.from(bytes,(n,i)=>([4,6,8,10].includes(i)?'-':'')+n.toString(16).padStart(2,'0')).join('')
+}
+export function planStorageKey(documentKey:string,plan:Plan){
+  return JSON.stringify(plan.uid?[documentKey,'plan',plan.uid]:[documentKey,plan.wegame?.id??plan.name])
+}
+export function copyPlan(source:Plan,name:string):Plan{
+  const {wegame,previousFor,...fields}=source
+  return {...JSON.parse(JSON.stringify(fields)),uid:newPlanId(),name}
+}
+
 export const storageKey='pob.cn.plans.1'
 
 // A refunded ascendancy parks the third pair and its native sockets. Ordinary
@@ -74,11 +118,17 @@ export function unique(plans:Plan[],base:string){
   return name
 }
 
-export function encode({items,plans,active,weights,conditions}:Library){
+export function encode({items,plans,active,weights,conditions,mappingConditions,scene}:Library){
+  // The owning field defines the scene, including for older callers that
+  // initialize both sets of conditions from the same defaults.
+  const settings={weights,conditions:conditions&&{...conditions,scene:'boss'},
+    mappingConditions:mappingConditions&&{...mappingConditions,scene:'mapping'},scene}
   // A second tree or weapon set can be added after skills. Match the field
   // order produced on reload regardless of the order in which they were edited.
-  plans=plans.map(({name,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill})=>
-    ({name,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill}))
+  plans=plans.map(plan=>{
+    const {name,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat}=plan
+    return {name,uid:plan.uid,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat:readCombat(combat,plan)}
+  })
   const routes=plans.some(p=>p.route)
   const skills=plans.some(p=>p.skills)
   const linked=plans.some(p=>p.wegame)
@@ -86,9 +136,9 @@ export function encode({items,plans,active,weights,conditions}:Library){
   const independent=plans.some(p=>p.route2||p.skills?.groups.some(g=>g.weaponSet))
   const native=plans.some(p=>p.weapon3||p.route3||p.skills?.weaponLinks||p.skills?.mode===3||p.skills?.groups.some(g=>g.weaponSet===3))
   const pairs=plans.some(p=>p.weapon2||p.weapon3)
-  if(!pairs&&!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,weights,conditions})
+  if(!pairs&&!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,...settings})
   return JSON.stringify({format:'pob-cn',version:native?9:independent?8:pairs?7:linked?6:campaign?5:skills?4:routes?3:2,
-    entries:items.map(({raw,simulation,locked})=>({raw,simulation,locked})),plans,active,weights,conditions})
+    entries:items.map(({raw,simulation,locked})=>({raw,simulation,locked})),plans,active,...settings})
 }
 
 function invalid():never { throw new Error('方案文件不完整、版本不支持或装备槽位无效。') }
@@ -146,7 +196,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   if(legacy) return {items,plans:[{name:'默认方案',gear:restore(items,data.gear??{})}],active:0}
   const {format,version,plans,active}=data
   if(format!=='pob-cn'||![1,2,3,4,5,6,7,8,9].includes(version)||!Array.isArray(plans)||!Number.isInteger(active)||!plans[active]) invalid()
-  const names=new Set<string>(),roles=new Set<string>(),histories=new Set<string>()
+  const ids=new Set<string>(),names=new Set<string>(),roles=new Set<string>(),histories=new Set<string>()
   const checked:Plan[]=[]
   let selected=0
   for(const [index,p] of plans.entries()){
@@ -163,6 +213,11 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       roles.add(w.id)
     }
     const plan:Plan={name:p.name.trim(),gear}
+    if(p.uid!==undefined){
+      if(typeof p.uid!=='string'||!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(p.uid)||ids.has(p.uid))invalid()
+      plan.uid=p.uid
+      ids.add(p.uid)
+    }
     for(const field of ['weapon2','weapon3'] as const){
       const pair=p[field]
       if(pair===undefined)continue
@@ -219,6 +274,8 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       }
       report.migrated.push(label)
     }
+    const combat=readCombat(p.combat,plan)
+    if(combat)plan.combat=combat
     if(normalizeSets(plan)!==plan)invalid()
     if(index===active)selected=checked.length
     checked.push(plan)
@@ -228,7 +285,9 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   for(const p of checked)if(p.previousFor&&!checked.some(q=>q.wegame?.id===p.previousFor))delete p.previousFor
   return {items,plans:checked,active:selected,
     ...(data.weights?{weights:readWeights(data.weights)}:{}),
-    ...(data.conditions?{conditions:readConditions(data.conditions)}:{})}
+    ...(data.conditions?{conditions:readConditions(data.conditions)}:{}),
+    ...(data.mappingConditions?{mappingConditions:readConditions(data.mappingConditions,data.mappingConditions,'mapping')}:{}),
+    ...(data.scene==='mapping'?{scene:'mapping' as const}:{})}
 }
 export function decode(text:string,legacy=false):Library{
   return readLibrary(text,legacy)
@@ -262,7 +321,7 @@ export function merge(state:Library,incoming:Library):Library{
   })
   const plans=[...state.plans]
   for(const plan of incoming.plans){
-    const added={...remapGear(plan,id=>ids[id]),name:unique(plans,plan.name)}
+    const added={...remapGear(plan,id=>ids[id]),uid:newPlanId(),name:unique(plans,plan.name)}
     if(plan.wegame&&plans.some(p=>p.wegame?.id===plan.wegame!.id))delete added.wegame
     if(plan.previousFor&&state.plans.some(p=>p.wegame?.id===plan.previousFor))delete added.previousFor
     plans.push(added)
@@ -420,7 +479,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     const previous=plans.findIndex(p=>p.previousFor===w.id)
     const name=unique(plans.filter((_,i)=>i!==previous),old.name+' · 上一版')
     const {wegame,...snapshot}=old
-    plans[previous<0?plans.length:previous]={...snapshot,name,previousFor:w.id}
+    plans[previous<0?plans.length:previous]={...snapshot,uid:newPlanId(),name,previousFor:w.id}
     notes.push('更新前的配置已保留为「'+name+'」')
   }
   const library={...state,items:next.items,plans,active:target}

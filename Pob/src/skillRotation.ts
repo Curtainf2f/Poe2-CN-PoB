@@ -77,7 +77,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
   // Summon attacks run in parallel with player actions, including when
   // inspecting only the summons. Do not spend mana or generate player hits.
   if(summon)return {hit,target,use:{...use,cost:0,lifeCost:0},rate,streams,details,detail,intimidation:0,sand,cry,diskTicks,diskGap,range}
-  const area=range?.scale??1
+  const area=range?.hitScale??1
   const radius=(n:number)=>areaRadius(n,area)
   const stars=['普通','就绪','血','沙']
   if(bespoke&&!cry)detail('起始姿态',stars[ready?c.stance||1:0])
@@ -134,6 +134,8 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
       const exposure=(get('skill_base_oil_exposure_-_to_total_elemental_resistance')+mod(p,'额外曝露%'))*
         factor(mod(p,'曝露效果%'))*factor(target.exposureMore)
       streams[0].oil={seconds,bonus,exposure}
+      detail('榴弹爆炸半径',radius(val(0,'active_skill_base_area_of_effect_radius')),' 米')
+      if(range?.radius!=null)detail('初始油面半径',range.radius,' 米')
       detail('黏油持续时间',seconds,' 秒')
       detail('油面引燃后附加基础秒伤',bonus)
       if(!perAction)detail('外部点火','单技能不假定其他技能已点燃目标')
@@ -224,7 +226,7 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
     const trigger=perAction&&!fixed?1:initialHitChance
     const waves=frequency*war.maxHits*trigger
     emit(shout,0,frequency*Math.min(c.overlap,war.maxHits)*trigger,waves*Math.min(c.overlap,c.targets))
-    intimidation=fixed?1:war.coverage
+    intimidation=fixed?c.intimidateEffect/100:war.coverage
     if(!fixed){
       detail('威力合计 / 强化次数',war.power+' / '+war.empowered)
       detail('战吼次数',war.use.rate,' 次/秒')

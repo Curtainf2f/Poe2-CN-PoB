@@ -114,9 +114,9 @@
 .tradeHead button{background:none;border:none;border-radius:0;color:#bfdbd8;font:inherit;padding:0}
 .tradeNotes{gap:2px;color:#a1afbc;font-size:13px;padding:10px 20px;border-top:1px solid #303c47}
 .tradePage button:disabled{opacity:.45;cursor:default}
-.tradeRow{display:grid;align-items:center;grid-template-columns:84px minmax(0,1fr) minmax(96px,16%) minmax(74px,12%) 160px;gap:8px;padding:6px 16px;border-top:1px solid #303c47}
+.tradeRow{display:grid;align-items:center;grid-template-columns:84px minmax(0,1fr) minmax(96px,16%) minmax(74px,12%) 206px;gap:8px;padding:6px 16px;border-top:1px solid #303c47}
 .tradeRow:not(.tradeHead) button{padding:4px 7px;font-size:12px}
-.affixActions{display:flex;align-items:center;gap:5px;justify-content:flex-end}
+.affixActions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;justify-content:flex-end}
 .tradeRow .affixActions input{width:60px;height:27px;padding:3px 5px;border:1px solid #485967;border-radius:5px;background:#10171f;color:#eac58d;font:inherit;cursor:text;color-scheme:dark}
 .tradeRow:not(.tradeHead) button:hover{border-color:#a88953;color:#ecc889}
 .tradeRow input:not(:disabled){cursor:pointer}

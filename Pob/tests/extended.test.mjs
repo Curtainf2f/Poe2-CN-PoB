@@ -513,11 +513,15 @@ test('单文件提供技能分项、形态切换、面板与特殊词条检索�
   const card=()=>d.querySelector('[data-skill="ChargedSlashPlayer"]').textContent
   assert.match(card(),/每次击中平均伤害80.88/)
   assert.match(card(),/副手暴击几率7.05%/)
+  const snapshot=()=>[storageKey,'pob.cn.skillFocus.1','pob.cn.combos.1'].map(k=>w.localStorage.getItem(k))
+  const original=snapshot()
   const sel=d.querySelector('[aria-label="充能挥砍伤害形态"]')
   sel.value='1'
   sel.dispatchEvent(new w.Event('change',{bubbles:true}))
   await wait()
   assert.doesNotMatch(card(),/每次击中平均伤害80.88/)
+  assert.deepEqual(snapshot(),original)
+  await click('设为首领输出')
   await click('面板')
   assert.match(d.querySelector('.damageOverview').textContent,/充能挥砍.*就绪回旋.*综合秒伤/)
   assert.equal(d.querySelectorAll('.damageNumbers').length,1)
@@ -535,7 +539,9 @@ test('单文件提供技能分项、形态切换、面板与特殊词条检索�
     Array.from(d.querySelectorAll('.groupList .gemRow')).find(b=>b.textContent.startsWith(name)).click()
     await wait()
   }
+  const applied=snapshot()
   await selectGroup('浸血之刃')
+  assert.deepEqual(snapshot(),applied)
   const blood=d.querySelector('[data-skill="ChannelledBloodiedBladePlayer"]')
   assert.match(blood.textContent,/每秒伤害49.18每次击中平均伤害59.98/)
   assert.match(blood.textContent,/主手命中值518副手命中值518/)

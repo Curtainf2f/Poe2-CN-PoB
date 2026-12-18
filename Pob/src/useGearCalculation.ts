@@ -50,3 +50,40 @@ export function useGearCalculation<K extends Job>(job:K,input:Input<K>){
   },[job,input,result])
   return result?.input===input?result:undefined
 }
+
+// Planning runs separately so a long search cannot delay gear previews.
+// Terminate obsolete searches, including when the user leaves the page.
+export function useTreeCalculation(input:Input<'tree'>,valid:boolean){
+  type Result={input:typeof input,value?:Output<'tree'>,error?:string}
+  const [result,set]=useState<Result>()
+  const [paused,pause]=useState<typeof input>()
+  const [revision,retry]=useState(0)
+  const cancelled=input===paused
+  useEffect(()=>{
+    if(!valid||cancelled)return
+    let active=true,worker:Worker|undefined
+    const done=(reply:Omit<Result,'input'>)=>{
+      worker?.terminate()
+      if(active)set({input,...reply})
+    }
+    const fallback=()=>{
+      if(!active)return
+      worker?.terminate()
+      try{done({value:calculate('tree',input)})}
+      catch(e){done({error:e instanceof Error?e.message:'规划失败，请检查天赋与技能。'})}
+    }
+    if(typeof Worker==='undefined'){fallback();return}
+    const timer=setTimeout(()=>{
+      try{
+        worker=new GearWorker()
+        worker.onmessage=({data})=>done(data.failed?{error:'规划失败，请检查天赋与技能。'}:{value:data.value})
+        worker.onerror=worker.onmessageerror=fallback
+        worker.postMessage({job:'tree',input})
+      }catch{fallback()}
+    },120)
+    return ()=>{active=false;clearTimeout(timer);worker?.terminate()}
+  },[input,valid,cancelled,revision])
+  const current=result?.input===input&&valid&&!cancelled?result:undefined
+  return {value:current?.value,error:current?.error,cancelled,
+    cancel:()=>pause(input),restart:()=>{pause(undefined);set(undefined);retry(n=>n+1)}}
+}

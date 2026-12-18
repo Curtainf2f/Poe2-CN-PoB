@@ -1,7 +1,7 @@
 import {z} from 'zod'
 import {equippedIds,slots,targets} from '../src/equipment.ts'
 import {combat} from '../src/mechanics.ts'
-import {measures,rateSwap,readCandidate,trials,unidentified} from '../src/rating.ts'
+import {measures,rateSwap,scenePreferences,readCandidate,trials,unidentified} from '../src/rating.ts'
 import {context,rotationScenario} from './combat.ts'
 import {page,paging,tool} from './common.ts'
 import {itemInfo,omissions} from './saves.ts'
@@ -16,8 +16,8 @@ type Options=z.infer<z.ZodObject<typeof options>>
 function prepare(args:Options){
   const {start,summary,library}=context(args,'gear')
   const {items,plan,target,before}=start
-  const weights=checkedWeights({...library.weights,...args.weights},before.loadout)
-  const current=measures(before,before.gear,items,target.level,weights)
+  const weights=checkedWeights(scenePreferences({...library.weights,attackSkill:plan.attackSkill},summary.scene,args.weights),before.loadout)
+  const current=measures(before,before.gear,items,start,weights)
   const goal=args.resistGoal??combat.playerResistanceCap
   const savedCount=items.length
   const ordinal=(id?:number)=>id==null?null:id<savedCount?id+1:'候选'
@@ -31,11 +31,11 @@ function prepare(args:Options){
       const affected=t.affected.map(s=>({slot:s,from:ordinal(before.gear[s]),to:ordinal(next[s])}))
       const base={slot,affected,blocked}
       if(!r)return {...base,rating:null}
-      const after=measures(r.after,next,items,target.level,weights)
-      const {score,speedAdjustment,affixAdjustment,verdict,output,dps,area,defence,travel,missing,lost,lethal}=rateSwap(start,next,current,after,r,weights)
+      const after=measures(r.after,next,items,start,weights)
+      const {score,speedAdjustment,affixAdjustment,verdict,output,scenes,dps,area,defence,travel,missing,lost,lethal,unavailable,losses}=rateSwap(start,next,current,after,r,weights)
       const uncertain=!plan.skills||items[id].unmatched.length||items[id].unknownElements.length
       const rating={score,verdict:uncertain&&verdict==='推荐换上'?'需复核':verdict,
-        output,dps,area,defence,travel,speedAdjustment,affixAdjustment,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
+        output,scenes,dps,area,defence,travel,unavailable,losses,speedAdjustment,affixAdjustment,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
       const damage=r.damage&&{from:r.damage.from,to:r.damage.to,minions:r.damage.minions,percent:r.damage.percent,area:r.damage.area,cycle:r.rotation?.cycle}
       return {...base,rating,damage,changes:r.rows,issues:r.issues,notes:r.notes,gaps:gaps(r.after),attributeGaps:plan.skills?r.gaps:null,
         combo:verbose?r.rotation?.rows:undefined,omitted:verbose?omissions(r.after):undefined,measures:verbose?after:undefined}
@@ -79,7 +79,7 @@ export const upgrades=tool('扫描当前方案未穿戴的库存，按综合分�
     for(const result of evaluate(id,false)){
       const r=result.rating
       if(!r||result.issues.length){skipped.unavailable++;continue}
-      if(r.score==null||r.missing||result.damage?.to===null){skipped.incomplete++;continue}
+      if(r.score==null||r.missing||r.unavailable.length){skipped.incomplete++;continue}
       if(r.lethal.length){skipped.lethal++;continue}
       if(r.score<=0.005){skipped.noGain++;continue}
       rows.push({candidate:itemInfo(item,id),...result})

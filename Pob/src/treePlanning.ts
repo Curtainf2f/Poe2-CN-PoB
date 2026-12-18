@@ -3,23 +3,31 @@ import type {Conditions} from './battleRules.ts'
 import {passiveLabels,passiveValue} from './passiveConditions.ts'
 import {round} from './character.ts'
 import type {Combo} from './comboSteps.ts'
-import {readLoadout,skills,type Link} from './gems.ts'
+import {skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
 import {appendPath,attributes,bonuses,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,refund,
   resolve,tree,type Mode,type Route} from './passives.ts'
 import {editTree,sharedAsc,splitTrees,treeFor} from './weaponTrees.ts'
-import {normalizeSets,unique,type Library,type Plan} from './plans.ts'
+import {copyPlan,normalizeSets,unique,type Library,type Plan} from './plans.ts'
 import {measures,preferences,rate,type Preferences} from './rating.ts'
 import {clusterDefaults,searchClusters,type Cluster,type ClusterSort} from './treeClusters.ts'
 import {searchRefunds} from './treeRefund.ts'
 
 export const treeGoals={weighted:'综合收益',damage:'输出收益',defence:'生存',travel:'跑图',requirements:'装备属性需求'}
 type Scoring={goal:keyof typeof treeGoals,weights:Preferences,combo?:Combo}
+export const routeLimit=20, maxRouteLimit=80
 export type TreeRequest={
+  core?:number,preferCore?:boolean,disjoint?:boolean,
   action?:'add'|'refund'|'cluster',keep?:number[],horizon?:number,spacing?:number,
   points:number,targets?:number[],goal?:keyof typeof treeGoals,
   weights?:Partial<Preferences>,sort?:ClusterSort,combo?:Combo,
   mode?:Mode,ascendancy?:boolean,attr?:0|1|2,choices?:Record<number,number>,limit?:number
+}
+
+function inactiveRage(route:Route,id:number,c:Conditions,combo?:Combo){
+  if(c.rageEnabled&&c.dynamicRage&&combo?.enabled)return []
+  const n=resolve(route,id)
+  return nodeText(n,route.choices[id]).filter((_,i)=>/gain Rage on Hit|Gain 1 Rage (when your Hit Ignites a target|on Melee Hit)$/.test(nodeText(n,route.choices[id],true)[i]??''))
 }
 
 // Single-node attribution deliberately keeps disconnected descendants active.
@@ -27,13 +35,16 @@ export type TreeRequest={
 export function nodeScorer(library:Library,c:Conditions,weights:Preferences,group?:Link,choice=0,combo?:Combo){
   const {items}=library,source=library.plans[library.active],trees=splitTrees(source)
   const plan={...source,...trees},mode=plan.skills?.mode??1,r=treeFor(plan,mode)
-  const start=baseline(items,plan,c,group,choice,mode,combo)
-  const base=measures(start.before,start.before.gear,items,start.target.level,weights)
+  const start=baseline(items,plan,c,group,choice,mode,combo,'rounds',library)
+  const base=measures(start.before,start.before.gear,items,start,weights)
   function evaluate(candidate:Plan){
     const result=assessPlan(start,normalizeSets(candidate))
-    const next=measures(result.after,result.after.gear,items,start.target.level,weights)
+    const next=measures(result.after,result.after.gear,items,start,weights)
     const {score,missing}=rate(base,next,result,weights)
-    return {score,missing,issues:result.issues}
+    const [source,other]=result.after.route.ids.length<start.before.route.ids.length?[start.before,result.after]:[result.after,start.before]
+    const omitted=source.extra.filter(e=>!other.route.ids.includes(e.id)).flatMap(e=>e.lines)
+    for(const id of source.route.ids)if(!other.route.ids.includes(id))omitted.push(...inactiveRage(source.route,id,c,combo))
+    return {score,missing,omitted,issues:result.issues}
   }
   const maps=new Map<boolean,ReturnType<typeof paths>>()
   function preview(id:number,attr:number,option?:number){
@@ -73,7 +84,7 @@ export function treeBudget(r:Route,mode:Mode,ascendancy:boolean){
 
 function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:Scoring,group?:Link,choice=0){
   const plan=library.plans[library.active],{items}=library
-  const start=baseline(items,plan,c,group,choice,mode||undefined,combo)
+  const start=baseline(items,plan,c,group,choice,mode||undefined,combo,'rounds',library)
   const {before,target,active}=start
   const skill=active?{name:skills.get(active.g.id)!.name,index:active.index,
     part:partsOf(active.g.id)[active.selected]?.name,dps:active.sim.total,area:start.area}:
@@ -85,12 +96,12 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
     const other=gearRequirements(items,plan,before.alternate(set)).gaps
     for(const key of attributes)gaps[key]=Math.max(gaps[key],other[key])
   }
-  const base=measures(before,before.gear,items,target.level,weights)
+  const base=measures(before,before.gear,items,start,weights)
   const originalCounts=counts(before.route)
   function evaluate(route:Route,cost:number){
     const result=assessPlan(start,normalizeSets({...plan,...editTree(plan,effective,route)}))
     const {after,damage,issues,rows,notes}=result
-    const next=measures(after,after.gear,items,target.level,weights)
+    const next=measures(after,after.gear,items,start,weights)
     const rating=rate(base,next,result,weights)
     const {mean,limit,defence,walk,dash,blink,travel}=rating
     const missing=result.gaps
@@ -109,6 +120,8 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
     const unchanged=new Set(other.route.ids)
     const omitted=source.extra.filter(e=>!unchanged.has(e.id))
       .flatMap(e=>e.lines.map(line=>resolve(route,e.id).name+' · '+line))
+    for(const id of source.route.ids)if(!unchanged.has(id))
+      for(const line of inactiveRage(source.route,id,c,combo))omitted.push(resolve(source.route,id).name+' · '+line+'（当前场景未启用动态回怒）')
     for(const {id} of source.extra){
       const more=c[passiveAdjustment(source.route,id)]
       if(!unchanged.has(id)&&more)bonuses['手填 #'+id+' 伤害总增%']=removing?-more:more
@@ -132,7 +145,7 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
     }
     if(route.ids.slice(before.route.ids.length).some(k=>node(k).specialCost))
       notes.push('特殊点数规则待核对，暂按每个节点 1 点。')
-    return {route,counts:allocation,cost,score,perPoint,rows,damage,output:rating.output,bonuses,gaps:missing,filled,
+    return {route,counts:allocation,cost,score,perPoint,rows,damage,output:rating.output,scenes:rating.scenes,bonuses,gaps:missing,filled,
       defence:{gain:defence,mean,limit,weakest:next.survival.weakest.type},
       travel:{gain:travel,walk,dash,blink},omitted,issues,notes}
   }
@@ -140,8 +153,10 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo}:
 }
 
 export function planTree(library:Library,c:Conditions,options:TreeRequest,group?:Link,choice=0){
-  const {action='add',points,targets,goal='weighted',mode:requested=0,ascendancy=false,attr,choices={},limit=5}=options
+  const {action='add',points,targets,goal='weighted',mode:requested=0,ascendancy=false,attr,choices={},limit=routeLimit}=options
   const removing=action==='refund',clustering=action==='cluster'
+  if(options.core!=null&&(removing||targets||ascendancy||!tree.has(options.core)||node(options.core).kind!=='notable'||node(options.core).branch))
+    throw Error('核心需求仅支持自动推荐的普通天赋大点')
   const {horizon=clusterDefaults.horizon,spacing=clusterDefaults.spacing}=options
   const sort=removing?'total':options.sort??(clustering?'notables':goal==='requirements'?'total':'perPoint')
   const weights=preferences(options.weights)
@@ -171,8 +186,9 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
   const {target}=start
   const notes:string[]=[]
   if(start.notice)notes.push(start.notice)
-  if(!skill)notes.push('没有可计算的输出技能，输出不参与评分。')
-  else if(skill.area==null&&weights.area>0)notes.push(weights.area===100?'技能没有范围数据，无法按范围评分。':'技能没有范围数据，输出只看秒伤。')
+  const noDamage=!skill&&start.other?.dps==null
+  if(noDamage)notes.push('没有可计算的输出技能，输出不参与评分。')
+  else if(skill&&skill.area==null&&weights.area>0)notes.push(weights.area===100?'技能没有范围数据，无法按范围评分。':'技能没有范围数据，输出只看秒伤。')
   const noWeights=goal==='weighted'&&!weights.dps&&!weights.defence&&!weights.travel
   if(noWeights)notes.push('请至少设置一项大于 0 的评分权重。')
   if(goal==='travel'||goal==='weighted'&&weights.travel){
@@ -185,7 +201,7 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
   if(removing){
     if(budget.over)notes.push('原路线已超预算，退点后请核对剩余占用。')
     if(goal==='requirements'&&!start.plan.skills)notes.push('未设置角色等级，无法按装备属性需求规划退点。')
-    const skip=noWeights||goal==='damage'&&!skill||goal==='requirements'&&!start.plan.skills
+    const skip=noWeights||goal==='damage'&&noDamage||goal==='requirements'&&!start.plan.skills
     const {best,available,bounded,compared}=skip?{best:[],available:0,bounded:false,compared:0}:
       searchRefunds(r,points,mode,ascendancy,options.keep??[],evaluate,limit,notes)
     const routes=best.map(({removed,view:stage},i)=>{
@@ -206,9 +222,15 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     return {...common,action,available,routes,search:{bounded,compared}}
   }
   const available=ascendancy?Math.min(points,budget.left):points
-  const map=paths(r,mode,ascendancy,clustering?n=>n.kind!=='key'&&!n.specialCost&&!n.branch&&!n.parent:undefined)
+  const map=paths(r,mode,ascendancy,clustering||options.core!=null?n=>n.kind!=='key'&&!n.specialCost&&!n.branch&&!n.parent:undefined)
   if(points>available)notes.push('升华预算仅余 '+available+' 点。')
   const manual=targets!=null
+  const core=options.core!=null&&map.distance.get(options.core)!==0?options.core:undefined
+  const required=core!=null&&!options.preferCore
+  const unreachable=core!=null&&(map.distance.get(core)??Infinity)>(clustering?horizon:available)
+  if(unreachable){
+    notes.push('核心大点「'+resolve(r,core).name+'」超出点数预算或不可达。')
+  }
   function extend(path:number[]){
     const route=appendPath(r,path,mode,attr??0)
     const remaining=attributes.map(key=>gaps[key])
@@ -249,14 +271,14 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     const unit=goal==='requirements'?' 属性':'%'
     const reason=cluster?cluster.milestones.length+' 个有效大点 · 平均每个 '+round(cost/cluster.milestones.length)+' 点':
       manual?(shortfall?'本阶段可走 '+availableSteps+' 步，还差 '+shortfall+' 点':'可在本阶段到达'):
-      (goal==='requirements'?'装备缺口减少 '+stage.filled+' 点':treeGoals[goal]+' +'+round(score??0)+'%')+
-      (perPoint==null?' · 无需新增点数':' · 每点 +'+round(perPoint)+unit)
+      (goal==='requirements'?'装备缺口减少 '+stage.filled+' 点':treeGoals[goal]+' '+((score??0)>0?'+':'')+round(score??0)+'%')+
+      (perPoint==null?' · 无需新增点数':' · 每点 '+(perPoint>0?'+':'')+round(perPoint)+unit)
     return {action,id,name:resolve(r,id).name,steps,cost,shortfall,availableSteps,stage,full,reason,score,perPoint,scoring,cluster}
   }
   type Candidate=NonNullable<ReturnType<typeof build>>
   let routes:Candidate[]=[]
   if(clustering){
-    if(noWeights||!skill&&goal==='damage')return {...common,action,available,routes,search:undefined}
+    if(required&&unreachable||noWeights||noDamage&&goal==='damage')return {...common,action,available,routes,search:undefined}
     // Isolate a notable's own effect for screening. Equivalent stat lines
     // share one simulation only within this build, target and skill context.
     const cache=new Map<string,number|null>()
@@ -271,11 +293,12 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
       if(!cache.has(key))cache.set(key,evaluate(route,1).score)
       return cache.get(key)!
     }
-    const {best,search}=searchClusters(map,{horizon,spacing,limit,sort},benefit,path=>evaluate(extend(path),path.length).score)
+    const {best,search}=searchClusters(map,{horizon,spacing,limit,sort,core,preferCore:options.preferCore,disjoint:options.disjoint},benefit,path=>evaluate(extend(path),path.length).score)
     routes=best.map(({path,cluster})=>build(path.at(-1)!,path,cluster)!)
     if(!routes.length)notes.push('未找到符合密度的有效大点组合。可增加远期上限、放宽大点间距或调整规划目标。')
     return {...common,action,available,routes,search}
   }
+  if(required&&unreachable)return {...common,action,available,routes,search:undefined}
   if(manual){
     for(const id of new Set(targets)){
       const route=build(id)
@@ -285,22 +308,33 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     notes.push('当前没有已识别的装备属性缺口。')
   }else if(!noWeights&&(skill||goal!=='damage')){
     // A bounded nearby search leaves the UI responsive even with endgame budgets.
-    const candidates=[...map.distance].filter(([id,cost])=>cost<=available&&node(id).kind!=='start'&&
-      !r.ids.includes(id)&&!map.to(id).some(k=>node(k).kind==='key'||node(k).specialCost))
+    const lead=required?map.to(core!):[]
+    const from=required?paths(extend(lead),mode,ascendancy):map
+    const budgetLeft=available-(required?map.distance.get(core!)!:0)
+    const candidates=[...from.distance].filter(([id,cost])=>!lead.includes(id)&&cost<=budgetLeft&&node(id).kind!=='start'&&
+      !r.ids.includes(id)&&!from.to(id).some(k=>node(k).kind==='key'||node(k).specialCost))
       .sort((a,b)=>a[1]-b[1]||a[0]-b[0])
+    if(core!=null){
+      if(required)candidates.unshift([core,0])
+      else candidates.sort(([a],[b])=>Number(b===core)-Number(a===core))
+    }
     const cap=256
     if(candidates.length>cap)notes.push('仅比较最近的 '+cap+' 个可达节点，远处目标可手动指定。')
     const scores=new Map<number,number>()
     for(const [id] of candidates.slice(0,cap)){
-      const route=build(id)!
+      const route=build(id,[...lead,...from.to(id)])!
       const {score}=route
-      if(score==null||score<=0)continue
+      if(score==null||score<=0&&id!==core)continue
       scores.set(id,score)
-      if(route.steps.slice(0,-1).some(s=>(scores.get(s.id)??0)>=score))continue
+      if(id!==core&&route.steps.slice(0,-1).some(s=>(scores.get(s.id)??0)>=score))continue
       routes.push(route)
     }
     // Positive free choices come first in efficiency mode, without exposing an infinite ratio.
     routes.sort((a,b)=>{
+      if(core!=null&&!required){
+        const priority=Number(b.full.route.ids.includes(core))-Number(a.full.route.ids.includes(core))
+        if(priority)return priority
+      }
       if(sort==='perPoint'&&a.perPoint!==b.perPoint){
         if(a.perPoint==null)return -1
         if(b.perPoint==null)return 1
@@ -350,15 +384,8 @@ export function copyTreePlan(library:Library,route:Route,mode:Mode,label:string)
   const used=counts(route),next=readRoute(route)
   if(used.total>counts(treeFor(source,selected)).total)
     next.budget=Math.max(route.budget,used.total-used.granted)
-  const copy:Plan={name,gear:{...source.gear},...editTree(source,selected,next)}
-  if(copy.route2){
-    copy.route=readRoute(copy.route!)
-    copy.route2=readRoute(copy.route2)
-    if(copy.route3)copy.route3=readRoute(copy.route3)
-  }
-  if(source.weapon2)copy.weapon2={...source.weapon2}
-  if(source.weapon3)copy.weapon3={...source.weapon3}
-  if(source.skills)copy.skills=readLoadout({...source.skills,mode:mode||source.skills.mode},true)
-  if(source.campaign)copy.campaign={...source.campaign}
+  const copy=copyPlan(source,name)
+  Object.assign(copy,editTree(copy,selected,next))
+  if(copy.skills)copy.skills.mode=selected
   return {...library,active:library.plans.length,plans:[...library.plans,normalizeSets(copy)]}
 }

@@ -1,3 +1,4 @@
+import {weaponMasterNode} from './passiveRules.ts'
 import {active,emptyRoute,node,readRoute,type Route} from './passives.ts'
 import {weaponSets,type WeaponSet} from './equipment.ts'
 import type {Plan} from './plans.ts'
@@ -21,7 +22,7 @@ export function splitTrees(plan:Trees){
   return {route:first,route2:plan.route2??project(2),...(third?{route3:third}:{})}
 }
 
-export function weaponMastery(id:number){return node(id).parent===50042}
+export function weaponMastery(id:number){return node(id).parent===weaponMasterNode}
 export function sharedAsc(id:number){return node(id).branch&&!weaponMastery(id)}
 function ascendancy(r:Route){
   return r.ids.filter(sharedAsc).sort((a,b)=>a-b).map(id=>[id,r.choices[id],r.jewels[id]])
@@ -36,7 +37,7 @@ export function checkTrees(first:Route,second:Route){
 // Keep local ordinary nodes and free mastery while synchronising the shared ascendancy.
 function syncTree(other:Route,next:Route){
   const local=other.role===next.role?other.ids.filter(id=>!node(id).branch||
-    (weaponMastery(id)&&next.ids.includes(50042))):[]
+    (weaponMastery(id)&&next.ids.includes(weaponMasterNode))):[]
   const branch=next.ids.filter(sharedAsc)
   function merge<T>(a:Record<number,T>,b:Record<number,T>){
     return Object.fromEntries([...local.filter(id=>id in a).map(id=>[id,a[id]]),

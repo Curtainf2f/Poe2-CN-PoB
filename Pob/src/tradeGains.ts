@@ -3,18 +3,18 @@ import bases from '../data/filterBases.json' with {type:'json'}
 import {affixWeight,corrections} from './affixWeights.ts'
 import {parseStat} from './affixes.ts'
 import {assessPlan,baseline,gearRequirements} from './assessment.ts'
-import {defaults,type Conditions} from './battleRules.ts'
+import {type Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
 import {gearFor,withGear,targets,tryEquip,weaponTypes,type Item} from './equipment.ts'
 import type {Link} from './gems.ts'
 import {parseItem} from './parser.ts'
-import type {Library} from './plans.ts'
-import {measures,preferences,rate,type Preferences} from './rating.ts'
+import {sceneConditions,type Library} from './plans.ts'
+import {measures,scenePreferences,rate,type Preferences} from './rating.ts'
 import {effectOf,speedId,trialItem,type TrialRules} from './tradeScoring.ts'
 
 export const tradeSlots=['主手','副手','左戒','右戒','项链','头盔','胸甲','手套','鞋子','腰带'] as const
 export type TradeSlot=typeof tradeSlots[number]
-export const goals={score:'综合',output:'输出',dps:'首领秒伤',defence:'生存',travel:'跑图'}
+export const goals={score:'综合',output:'输出',dps:'战斗秒伤',defence:'生存',travel:'跑图'}
 export type Goal=keyof typeof goals
 export const defaultTradeGoal:Goal='score'
 const categories:Record<string,string>=catalog.categories
@@ -127,8 +127,8 @@ export function tradeTarget(library:Library,slot:TradeSlot,scenario:Scenario={})
 }
 export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
   const {plan,equipped,worn,hand,current,part,category,same,base}=tradeTarget(library,slot,scenario)
-  const opts=scenario.opts??preferences({...library.weights,attackSkill:plan.attackSkill})
-  const c=scenario.c??library.conditions??defaults
+  const opts=scenario.opts??scenePreferences({...library.weights,attackSkill:plan.attackSkill},library.scene)
+  const c=scenario.c??sceneConditions(library)
   const rules=withoutIgnored(opts,scenario.rules)
   const reference=same&&worn?trialItem(worn,rules):undefined
   const shell:Item={...parseItem(''),name:'市集试算',category:part,defences:reference?.defences??{}}
@@ -141,9 +141,9 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
   const items=[...library.items,shell]
   const {next:gear,blocked}=tryEquip(equipped,items,slot,library.items.length)
   const removedOffhand=slot==='主手'&&equipped.副手!=null&&gear.副手==null
-  const start=baseline(items,withGear(plan,gear),c,scenario.group,scenario.choice,undefined,scenario.combo,'cycles')
+  const start=baseline(items,withGear(plan,gear),c,scenario.group,scenario.choice,undefined,scenario.combo,'cycles',library)
   const {before,target}=start
-  const original=measures(before,gear,start.items,target.level,opts)
+  const original=measures(before,gear,start.items,start,opts)
   const {gaps}=gearRequirements(start.items,start.plan,before)
   const resists=original.survival.lines.filter(l=>l.resist!=null).map(l=>({name:l.type+'抗性',gap:l.maxRes-l.resist!}))
   const calculate=(text:string,amount=1)=>{
@@ -152,7 +152,7 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     const items=[...library.items,item]
     const change=assessPlan({...start,items},start.plan)
     if(change.after.excluded.some(e=>e.slot===slot&&!(e.code==='weapon'&&effectOf(text)===speedId)))return
-    const next=measures(change.after,gear,items,target.level,opts)
+    const next=measures(change.after,gear,items,start,opts)
     const {score,output,dps,defence,travel}=rate(original,next,change,opts)
     const weight=affixWeight(opts,effectOf(text))
     return {score:score==null||weight===100?score:score*weight/100,output,dps,defence,travel}

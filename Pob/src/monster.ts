@@ -52,8 +52,17 @@ export function monsterSettings(source:unknown){
   return c
 }
 
-// Browser comparisons are always against one boss. Preserve explicit boss
-// defences and level overrides during migration from multi-target settings.
+export type Scene='boss'|'mapping'
+export const scenes={boss:'首领战',mapping:'刷图'}
+export const mappingTargets=5
+export function mappingSettings(source:unknown){
+  const c=monsterSettings(source)
+  const count=(source as Partial<MonsterSettings>)?.targets
+  return {...c,model:'',grade:c.grade<3?c.grade:0,
+    targets:Number.isFinite(count)?Math.max(1,Math.min(100,Math.round(count!))):mappingTargets}
+}
+
+// Legacy saves used conditions for the boss even when old target counts remained.
 export function bossSettings(source:unknown){
   const c=monsterSettings(source)
   return {...c,grade:3,targets:1}

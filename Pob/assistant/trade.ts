@@ -71,7 +71,7 @@ const input={
   base:name.optional().describe('只搜此完整中文基底，所有轮次生效。'),
   floors:z.partialRecord(z.enum(Object.keys(panelFields) as (keyof typeof panelFields)[]),z.number().positive()).optional().describe('所有轮次的市集面板下限，例如 dps、pdps、edps、ar、ev、es'),
   scope:z.enum(['adaptive','quick','normal','deep']).optional().describe('默认 adaptive，按实物试穿反馈选下一轮，最多 5 轮各 30 件。传统策略 quick 取 10 件，normal 每轮 30 件，deep 每轮 100 件。'),
-  goal:z.enum(Object.keys(goals) as (keyof typeof goals)[]).optional().describe('所有部位默认按综合提升 score 排名，使用全局评分权重。仅比较首领秒伤时选 dps。'),
+  goal:z.enum(Object.keys(goals) as (keyof typeof goals)[]).optional().describe('所有部位默认按综合提升 score 排名，使用全局评分权重。仅比较当前场景秒伤时选 dps。'),
   weights:weightInput,
   affixWeights:z.record(name,z.number().min(0).max(10)).optional().describe('按词条名或市集编号设 0–10 倍，例如 {"生命上限":2,"攻速":0.5}。1 默认，0 归零，不排除装备。'),
   excludeAffixes:z.array(name).max(36).optional().describe('排除带任一指定词条的装备，例 ["攻速"]。包括显式、固有及符文来源。'),
@@ -154,7 +154,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     reference:field&&!base?.panel[field]?choices.find(b=>b.panel[field]):base})
   if(search)search.alternatives=fields
   const {source,skill:active,combo:rotation,conditions,target,issues,notes}=summary
-  const header={origin:info.origin,syncedAt:info.syncedAt,source,skill:rotation?undefined:active,
+  const header={origin:info.origin,scene:info.scene,syncedAt:info.syncedAt,source,skill:rotation?undefined:active,
     combo:rotation?.steps.map(s=>({group:s.group,name:s.name,mode:s.mode,repeat:s.repeat,untilReady:s.untilReady})),
     target,conditions:{...conditions,flasks:start.c.flasks},weights:opts,dps:start.dps,cycle:start.rotation?.cycle,issues,notes,
     league,leagueSource,slot,part,goal,scope,filters,affixWeights:args.affixWeights,excludeAffixes:args.excludeAffixes,
@@ -203,7 +203,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
       ...itemInfo(l.item),price:l.price,source:l.source,gain,dps,cycle,preference,panel:itemPanel(l.item),marketDps:l.marketDps,
       ...rules.effects.size>0&&{actualDps,actualGain:actualRating?.[goal]},
       mods:args.raw?undefined:l.item.mods.flatMap(m=>m.stats.map(s=>s.raw)),
-      rating:r&&{score:r.score,speedAdjustment:r.speedAdjustment,affixAdjustment:r.affixAdjustment,dps:r.dps,output:r.output,defence:r.defence,travel:r.travel,verdict:r.verdict,missing:r.missing,lethal:r.lethal.map(x=>x.type)},
+      rating:r&&{score:r.score,speedAdjustment:r.speedAdjustment,affixAdjustment:r.affixAdjustment,dps:r.dps,output:r.output,scenes:r.scenes,defence:r.defence,travel:r.travel,verdict:r.verdict,missing:r.missing,lethal:r.lethal.map(x=>x.type)},
       gaps,resists,notes,unmatched:l.item.unmatched,raw:args.raw?l.item.raw:undefined
     })),note:'仅比较已读取的非传奇挂牌。按当前品质逐件独立试穿，数值为模型估算。请核对未计入效果、挂牌与库存。'}
 })

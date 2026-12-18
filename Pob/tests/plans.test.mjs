@@ -111,7 +111,7 @@ test('离线界面迁移、新建、复制、改名、独立换装、删除、�
   assert.deepEqual(exported,state())
   Object.defineProperty(file,'files',{value:[{text:async()=>content}]})
   file.dispatchEvent(new w.Event('change',{bubbles:true}))
-  await wait()
+  for(let i=0;i<30&&state().plans.length!==4;i++)await wait()
   assert.equal(state().plans.length,4)
   assert.equal(state().items.length,7)
   assert.equal(w.localStorage.getItem('pob.cn.gear.1'),legacy)

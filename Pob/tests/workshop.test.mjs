@@ -36,6 +36,7 @@ async function open(t,initial,url='https://curtainf2f.github.io/Poe2-CN-PoB/'){
 
 test('离线界面实物编辑、预览、取消与保存后独立换装',async t=>{
   const {saved,el,all,click,button,change}=await open(t)
+  await click('加载示例装备')
   await click(all('.row').at(-1))
   await click('装备 · 手套')
   const before=saved()
@@ -62,6 +63,7 @@ test('离线界面实物编辑、预览、取消与保存后独立换装',async 
 
 test('离线界面空白创建、筛选、同组冲突、替换、切阶与固定值',async t=>{
   const {saved,el,all,click,button,change}=await open(t)
+  await click('加载示例装备')
   await click('新建目标装备')
   await change('input[type=search]','健壮')
   assert.equal(all('[data-add]').length,1)

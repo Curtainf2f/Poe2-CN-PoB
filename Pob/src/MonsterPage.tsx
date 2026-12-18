@@ -3,7 +3,7 @@ import {encounter} from './encounter'
 import type {Library} from './plans'
 import {character,round} from './character'
 import {battle,effectiveResist} from './battle'
-import {defaults,enemy,ids,mod,skillProfile,type Profile} from './battleRules'
+import {sceneDefaults,enemy,ids,mod,skillProfile,type Profile} from './battleRules'
 import {weaponLabel} from './equipment'
 import {simulateCombo} from './combo'
 import {utility} from './comboSteps'
@@ -14,8 +14,8 @@ import {areaText} from './output'
 import {MinionSummary,NumberField,Scenario,Settings} from './BattlePanel'
 import {skills,type Link} from './gems'
 import {minionAttack,partsOf} from './mechanics'
-import {bosses,bossName,damageTypes,fields,grades,levelBoss,models,monsterFields,
-  preset,resKeys,type Field} from './monster'
+import {bosses,bossName,damageTypes,fields,grades,levelBoss,mappingTargets,models,monsterFields,
+  preset,resKeys,scenes,type Field} from './monster'
 import {equipmentGains,gainSource,trialGains,type Gain} from './monsterGains'
 import './monster.css'
 
@@ -52,7 +52,8 @@ function AutoField({field:k,target}:{field:Field,target:Target}){
 }
 
 function TargetControls({p,target:t,active,choice}:{p:Profile,target:Target,active?:Link,choice?:number}){
-  const {c,change,saved}=useContext(Scenario)
+  const {c,change,saved,scene,combo}=useContext(Scenario)
+  const mapping=scene==='mapping'
   const overrides=fields.filter(k=>c[k]!=null)
   const exposed=c.exposeFire||c.exposeCold||c.exposeLightning
   const check=(key:'electrocuted'|'moving'|'broken'|'exposeFire'|'exposeCold'|'exposeLightning',label:string)=>
@@ -61,8 +62,18 @@ function TargetControls({p,target:t,active,choice}:{p:Profile,target:Target,acti
     change({...c,...preset(model,3),distance:c.distance,moving:c.moving})
   }
   return <section className="targetControls">
-    <nav><h2>首领与实战设置</h2><button onClick={()=>change({...defaults})}>恢复默认</button></nav>
+    <nav><h2>{scenes[scene]}设置</h2><button title="重置当前场景的战斗条件" onClick={()=>change({...sceneDefaults(scene)})}>恢复默认</button></nav>
     <div className="targetPicker">
+      {mapping?<>
+        <div className="monsterPresets">{models.slice(0,3).map((name,i)=>
+          <button key={name} aria-pressed={c.grade===i}
+            onClick={()=>change({...c,...preset('',i),targets:c.targets,distance:c.distance,moving:c.moving})}>{name}</button>)}</div>
+        <div className="battleFields">
+          <NumberField k="targets" title="每次命中单位数" min={1} max={100} initial={mappingTargets}/>
+          {combo.enabled&&<NumberField k="kills" title="期间击败数" min={0} max={10000}/>}
+        </div>
+        <small>含主目标，填 1–100。投射物重叠和命中段数另算。击败数需单独设置。</small>
+      </>:<>
       <div className="monsterPresets">{[levelBoss,models[4],models[5]].map((name,i)=>{
         const key=['','map','pinnacle'][i]
         return <button key={name} aria-pressed={c.model===key}
@@ -74,13 +85,14 @@ function TargetControls({p,target:t,active,choice}:{p:Profile,target:Target,acti
           {bosses.filter(b=>b.stage===stage).map(b=><option key={b.key} value={b.key}>{stage} · {bossName(b)}　Lv.{b.level}</option>)}
         </optgroup>)}
       </select>
+      </>}
       <div className="monsterHint">
         <span>{c.level!=null?'已手动指定等级 · 自动值 '+t.suggested.level:t.boss?'按首领资料定级':c.model?'按通用首领预设定级':'跟随角色 Lv.'+p.loadout.level+'，最高 85 级'}</span>
         <a className="dbLink" href={db+(t.boss?.page??'Monster')} target="_blank" rel="noreferrer">资料 ↗</a>
       </div>
     </div>
     <CombatControls p={p} active={active} choice={choice}/>
-    <details className="advancedTarget"><summary>首领防御与减益{overrides.length>0&&' · '+overrides.length+' 项手填'}</summary>
+    <details className="advancedTarget"><summary>{mapping?'怪物':'首领'}防御与减益{overrides.length>0&&' · '+overrides.length+' 项手填'}</summary>
     <div className="monsterSub"><h4>基础与防御</h4>{overrides.length?
       <button onClick={()=>change({...c,...Object.fromEntries(fields.map(k=>[k,null]))})}>全部自动 · {overrides.length} 项手填</button>:<small>直接输入可覆盖</small>}</div>
     <div className="monsterFields">{fields.map(k=><AutoField key={k} field={k} target={t}/>)}</div>
@@ -104,7 +116,7 @@ function TargetControls({p,target:t,active,choice}:{p:Profile,target:Target,acti
       </details>
     </div>
     </details>
-    <footer>{saved?'当前存档的所有方案共用战斗条件，点击「保存」写入存档。':'浏览器未能保存，本次设置只在当前页面生效。'}切换首领会重置防御与减益。</footer>
+    <footer>{saved?'两种场景分别保存战斗条件，当前存档的所有方案共用。':'浏览器未能保存，本次设置只在当前页面生效。'}切换目标会重置防御与减益。</footer>
   </section>
 }
 
@@ -115,9 +127,9 @@ function DamageSummary({sim,target:t,p}:{sim:Result,target:Target,p:Profile}){
     ['对稀有或传奇伤害总增%',c.grade>=2],['对传奇击中伤害%',c.grade===3],['对传奇暴击伤害加成%',c.grade===3]
   ] as const
   return <div className="monsterDamage">
-    <small>命中几率 {fmt(100*sim.accuracy)}% · 击杀折算 {seconds(sim.ttk)}</small>
+    <small>主目标命中几率 {fmt(100*sim.accuracy)}% · 击杀折算 {seconds(sim.ttk)}</small>
     <div className="damageStack">{[...sim.byType,{element:'点燃',direct:sim.ignite},{element:'流血',direct:sim.bleed},{element:'中毒',direct:sim.poison},{element:'腐化之血',direct:sim.corrupted}].map(({element,direct})=>
-      direct>0&&<i key={element} className={'type'+element} style={{width:100*direct/sim.total+'%'}} title={element+' '+fmt(direct)}/>)}</div>
+      direct>0&&<i key={element} className={'type'+element} style={{width:100*direct/sim.mainDps+'%'}} title={element+' '+fmt(direct)}/>)}</div>
     <div className="damageGrid">
       <small>直击</small><small>减免前</small><small>穿透后抗性</small><small>实战秒伤</small>
       {sim.byType.map(({element,raw,direct,pens})=><div key={element}>
@@ -173,12 +185,13 @@ function Gains({library,p,g,sim,choice}:{library:Library,p:Profile,g:Link,sim:Re
     {rows.length?<GainTable rows={rows}/>:<footer>{trial?'请输入 1 至 1000 的整数。':'没有可逐条计算的装备属性。可切换到「试加词条」比较提升。'}</footer>}
     {!!skipped.length&&<details><summary>未能单独折算 · {skipped.length} 条</summary>
       {skipped.map((s,i)=><small key={i}>{s}</small>)}</details>}
-    <footer>{rows.some(r=>r.local)&&<>* 由成品武器反推，存在取整误差。<br/></>}只比较技能范围和首领秒伤。悬停秒伤列可查看数值差。</footer>
+    <footer>{rows.some(r=>r.local)&&<>* 由成品武器反推，存在取整误差。<br/></>}只比较当前场景的技能范围和秒伤。悬停秒伤列可查看数值差。</footer>
   </section>
 }
 
 export function MonsterPage({library,showSkill}:{library:Library,showSkill:(index:number)=>void}){
-  const {c,group,choice,select,notice,combo}=useContext(Scenario)
+  const {c,group,choice,select,notice,combo,scene,dpsLabel}=useContext(Scenario)
+  const mapping=scene==='mapping'
   const {opts,setArea,failed}=useRating()
   const p=useMemo(()=>character(library),[library])
   const t=enemy(p,c)
@@ -199,14 +212,21 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
     <section className="monsterReport">
       <nav><h2>输出估算</h2><OutputModes/></nav>
       <div className="monsterNumbers" aria-live="polite">
-        <span>首领秒伤<strong>{dps?.toFixed(2)??'—'}</strong></span>
+        <span>{dpsLabel}{mapping&&' · '+c.targets+' 个目标'}<strong>{dps?.toFixed(2)??'—'}</strong></span>
         <span>技能范围<strong>{areaText(area)}</strong></span>
       </div>
+      {rotation?.cycle&&<div className="cycleSummary">
+        <span>{c.rounds===1?'单轮伤害':'每轮平均伤害'} <b>{fmt(rotation.cycle.averageDamage)}</b></span>
+        <span>{c.rounds===1?'总用时':'每轮平均用时'} <b>{fmt(rotation.cycle.averageSeconds)} 秒</b></span>
+        {rotation.cycle.afterSeconds!=null&&<span style={{gridColumn:'1 / -1'}}>其中收招后自动结算 <b>{fmt(rotation.cycle.afterSeconds)} 秒</b></span>}
+      </div>}
+      {mapping&&<div className="rangeNote"><small>主目标秒伤 {(rotation?rotation.mainDps:active?.sim.mainDps)?.toFixed(2)??'—'} · 直击按各段命中数合计，持续伤害按同等覆盖估算，召唤物单独计一次。</small></div>}
       {active&&!rotation&&<MinionSummary total={active.sim.total} rows={active.sim.minions}/>}
       <div className="rangeNote"><small>{area==null?'暂无可计算的范围。':'以技能基础效果区域为 100%。'}
-        {rotation?'连招按已完成的范围技能使用次数加权。':active?.sim.base?.range?.radius!=null?'估算半径 '+active.sim.base.range.radius+' 米。':''}</small></div>
-      <div className="monsterSub"><h4>输出权重</h4><button onClick={()=>setArea(50)}>均衡</button></div>
-      <OutputWeight value={opts.area} change={setArea}/>
+        {rotation?'连招按已完成的范围技能使用次数加权。':active?.sim.base?.range?.radius!=null?
+          (active.sim.base.range.ground?'初始地面半径 ':'估算半径 ')+active.sim.base.range.radius+' 米。':''}</small></div>
+      <div className="monsterSub"><h4>{scenes[scene]} · 输出权重</h4><button onClick={()=>setArea(50)}>均衡</button></div>
+      <OutputWeight mapping={mapping} value={opts.area} change={setArea}/>
       {failed&&<footer role="alert">权重未保存，只在本次打开期间有效。</footer>}
       <div className="monsterBanner">
         <div><strong>{t.name}</strong><span>{grades[t.grade]} · Lv.{t.level}</span></div>
@@ -221,7 +241,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         <div className="comboPanel" role="group" aria-label="技能连招设置"><ComboEditor groups={p.loadout.groups} sets={p.sets}/></div>
         {!rotation.error&&<ComboPanel before={rotation} compact/>}
       </div>:results.length?<>{(notice||report.notice)&&<footer role="status">{notice||report.notice}</footer>}
-        <div className="monsterSub"><h4>选择输出技能</h4><small>{c.seconds} 秒 · 首领秒伤</small></div>
+        <div className="monsterSub"><h4>选择输出技能</h4><small>{c.seconds} 秒 · {dpsLabel}</small></div>
         <div className="rotationList">{results.map(({g,index,sim})=><button key={index} aria-pressed={g===active?.g}
           onClick={()=>select(g,active&&g===active.g?active.selected:0)}>
           <span>{skills.get(g.id)!.name}{sim.minions.length>0&&(minionAttack(g.id)?sim.minions.length>1?' · 召唤合计':'':' + 召唤物')}{g.weaponSet&&' · 仅 '+weaponLabel(g.weaponSet)}{results.some(r=>r.g!==g&&r.g.id===g.id)&&' · 第 '+(index+1)+' 组'}</span><i><i style={{width:100*sim.total/peak+'%'}}/></i><strong>{sim.total.toFixed(2)}</strong>
@@ -233,7 +253,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
           <button onClick={()=>{select(active.g,active.selected);showSkill(active.index)}}>技能详情 →</button>
         </div>
         {active.g.weaponSet&&<small>武器组 {active.sim.mode} 施放 · 起手切换耗时 {active.sim.swapTime} 秒</small>}
-        <details><summary>伤害构成与减免</summary><DamageSummary p={cast} sim={active.sim} target={t}/></details>
+        <details><summary>{mapping&&'主目标'}伤害构成与减免</summary><DamageSummary p={cast} sim={active.sim} target={t}/></details>
         <div className="battleBox">
           {[ids.earth,ids.charged,ids.sand,ids.blood].includes(active.g.id)&&<small>按完整循环估算。段数和触发取决于下方条件，充能挥砍非基本形态按就绪循环。</small>}
           <Settings p={cast} g={active.g}/>
@@ -244,7 +264,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         <summary>模型依据与局限</summary>
         <small>参考 <a href={db+'Monster'} target="_blank" rel="noreferrer">PoE2DB 怪物表</a> 和 <a href="https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/ConfigOptions.lua" target="_blank" rel="noreferrer">社区 PoB</a>，未经国服实测。指定等级是怪物等级，未额外叠加区域等级。</small>
         <small>自动值按等级与形态计算。{grades[c.grade]}生命 +{t.lifeMore}%，晕眩和冻结阈值 +{t.poiseMore}%{t.poiseMult!==1?'，再乘首领参考倍率 '+t.poiseMult:''}，曝露效果 {t.exposureMore}%。异常阈值单独取等级表。</small>
-        <small>同级首领按传奇稀有度、零抗性。地图和巅峰首领分别假设三元素抗性 30% 和 50%，具名首领取其形态数据。生命与护盾是单阶段参考值，不包含地图、组队及隐藏修正。</small>
+        {!mapping&&<small>同级首领按传奇稀有度、零抗性。地图和巅峰首领分别假设三元素抗性 30% 和 50%，具名首领取其形态数据。生命与护盾是单阶段参考值，不包含地图、组队及隐藏修正。</small>}
         <small>范围衡量相对自身基础的效果区域，不能直接比较不同技能的覆盖大小。未折算投射物飞行、连锁距离、打击距离和敌人分布。</small>
       </details>
     </section>

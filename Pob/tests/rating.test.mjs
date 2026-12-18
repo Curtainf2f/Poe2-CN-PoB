@@ -188,7 +188,7 @@ test('分槽按整套试戴，权重归一，缺主技能不报虚构零伤，�
 test('跑图区分移速、攻速及冷却回复，双持按间隔平均，局部速度没有叠加两次',()=>{
   const build=plan({主手:0,副手:1},[group(ids.blood)])
   const items=[sword(1),sword(2),item('鞋子','移动速度提高 20%','攻击速度提高 10%','冷却回复速度提高 15%')]
-  const {before,rating:r}=swap(items,build,{walk:1,dash:1,blink:2})[0]
+  const {before,rating:r}=swap(items,build,{area:50,walk:1,dash:1,blink:2})[0]
   near(before.travel.dash,4/3)
   near(r.walk,20);near(r.dash,10);near(r.blink,15);near(r.travel,15)
   near(r.output,r.dps*0.5)

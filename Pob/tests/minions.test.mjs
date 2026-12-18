@@ -77,6 +77,22 @@ function setup(){
   return {items,plan,library,groups,run:(g,changes={})=>battle(g,character(library),{...defaults,...changes})}
 }
 
+test('刷图召唤物只计一次，苦痛奉献和威吓按生效比例折算',()=>{
+  const {library,groups,run}=setup()
+  groups.push(gem('IntimidatePlayer'))
+  const fire=groups[1],c={...defaults,grade:0,targets:7}
+  const base=run(fire,c).minionDps
+  const offering={...c,painOffering:true,offeringEffect:50}
+  close(run(fire,{...c,targets:1}).minionDps,base)
+  close(run(fire,{...offering,offeringEffect:0}).minionDps,base)
+  const half=run(fire,offering).minionDps
+  assert.ok(half>base&&half<run(fire,{...offering,offeringEffect:100}).minionDps)
+  const effect={...offering,intimidate:true,intimidateEffect:40}
+  const r=simulateCombo(character(library),effect,{enabled:true,steps:[makeStep(groups,fire)]})
+  close(r.minionDamage/r.seconds,half*1.04)
+  close(run(fire,effect).minionDps,half*1.04)
+})
+
 test('法杖与权杖同组，不算双持，阻止双权杖和双手武器冲突，读档及 WeGame 导入保留副手',()=>{
   const {items,plan,library}=setup()
   assert.deepEqual(targets(items[1]),['主手','副手'])

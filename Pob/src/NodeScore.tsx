@@ -59,10 +59,11 @@ export function NodeScore({id,compact=false,detail=false}:{id:number,compact?:bo
   const {single,total,count,removing}=result.value
   const partial=single.missing||total?.missing
   const action=removing?'退回':'点亮',related=removing?'依赖':'前置'
-  if(compact)return <small className="nodeScore">{action}单点 {delta(single.score)} · 含{related} {total?delta(total.score):'未解锁'}{partial?' *':''}</small>
+  if(compact)return <small className="nodeScore">{action}单点 {delta(single.score)} · 含{related} {total?delta(total.score):'未解锁'}{partial?' *':''}{single.omitted.length?' · 有未计入效果':''}</small>
   return <div className="nodeScore">
     <b>{action}后综合评分变化</b>
     <div>仅本节点 <b>{delta(single.score)}</b></div>
+    {single.omitted.map((line,i)=><small key={i}>当前场景未计入 · {line}</small>)}
     <div>{total?'本节点 + '+(count-1)+' 个'+related+'节点':'完整路线'} <b>{total?delta(total.score):'未解锁'}</b></div>
     {detail&&count>1&&<small>{removing?'单点试算保留其他节点的效果，实际退回以合计为准。':'单点试算只计本节点效果，合计包含当前路线尚未点亮的前置节点。'}</small>}
     {partial&&<small>部分指标无法计算，仅按可用权重评分。</small>}

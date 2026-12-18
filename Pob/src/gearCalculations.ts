@@ -1,3 +1,4 @@
+import {planTree,type TreeRequest} from './treePlanning.ts'
 import {baseline,currentRequirements} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
@@ -13,12 +14,15 @@ import {scoredTrials} from './tradeWeapons.ts'
 type Setup={library:Library,c:Conditions,group?:Link,choice:number,combo:Combo,opts:Preferences}
 type Market=Setup&{slot:TradeSlot,rules:TrialRules}
 function start({library,c,group,choice,combo}:Setup){
-  return baseline(library.items,library.plans[library.active],c,group,choice,undefined,combo,'cycles')
+  return baseline(library.items,library.plans[library.active],c,group,choice,undefined,combo,'cycles',library)
 }
 
 // Send plain inputs together so the selected skill keeps its identity within
 // the loadout. Profiles have lazy alternate() functions and stay in the worker.
 export const calculations={
+  tree({library,c,group,choice,options}:{library:Library,c:Conditions,group?:Link,choice:number,options:TreeRequest}){
+    return planTree(library,c,options,group,choice)
+  },
   removals(input:Setup){
     const base=start(input),current=currentRequirements(base)
     return {ratings:removalRatings(base,input.opts,current),issues:current.map(d=>d.message)}

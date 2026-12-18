@@ -41,5 +41,7 @@ test('Pages 子路径加载已发布版本的静态装备和市集，资源均�
   assert.equal(d.getElementById('progress'),null)
   Array.from(d.querySelectorAll('.pageTabs button')).find(b=>b.textContent==='市集').click()
   await waitFor('国服市集')
-  assert.ok(d.querySelector('.tradePage').textContent.includes('展开离线导入工具'))
+  for(let i=0;i<100&&!d.querySelector('.offlineTrade');i++)await new Promise(resolve=>setTimeout(resolve,30))
+  assert.ok(d.querySelector('.offlineTrade').open)
+  assert.ok(d.querySelector('.offlineTrade summary').textContent.includes('离线导入与搜索链接'))
 })

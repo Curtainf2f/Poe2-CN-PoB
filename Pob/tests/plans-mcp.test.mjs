@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {planTools} from '../assistant/plans.ts'
 import {hash,syncSnapshot} from '../assistant/snapshot.ts'
-import {decode,encode,storageKey} from '../src/plans.ts'
+import {decode,encode,readWeights,storageKey} from '../src/plans.ts'
 import {JSDOM} from 'jsdom'
 import {allocate,emptyRoute} from '../src/passives.ts'
 import {emptyLoadout,link,skills} from '../src/gems.ts'
@@ -108,6 +108,52 @@ test('同源同步当前草稿、评分、目标与连招，试算不写盘',asy
   assert.equal(s.after.dps,s.after.skill.dps)
   assert.equal(run(context).conditions.seconds,18)
   assert.equal(readFileSync(disk,'utf8'),raw)
+})
+
+test('同步刷图草稿后助手能切回独立的首领战条件、连招与权重',t=>{
+  const {context,simulate,path,snapshot}=fixture(t)
+  const lib=decode(snapshot.library)
+  lib.scene='mapping'
+  lib.conditions={...defaults,model:'map'}
+  lib.mappingConditions={...defaults,grade:0,targets:6,banner:2,bannerEffect:50}
+  lib.weights=readWeights({area:15,mappingArea:80})
+  const combo={enabled:true,steps:[snapshot.combo.steps[0]]}
+  lib.plans[lib.active].combat={mapping:{combo},boss:{combo:snapshot.combo}}
+  const library=encode(lib)
+  assert.equal(encode(decode(library)),library)
+  syncSnapshot({...snapshot,library,combo,conditions:lib.mappingConditions,weights:{...snapshot.weights,area:80,mappingArea:80}},path)
+  const map=run(context)
+  assert.equal(map.scene,'mapping')
+  assert.equal(map.conditions.targets,6)
+  assert.equal(map.conditions.bannerEffect,50)
+  assert.equal(map.weights.area,80)
+  assert.equal(run(simulate,{scene:'mapping'}).before.combo.steps.length,1)
+  const boss=run(context,{scene:'boss'})
+  assert.equal(boss.conditions.model,'map')
+  assert.equal(boss.conditions.targets,1)
+  assert.equal(boss.conditions.banner,0)
+  assert.equal(boss.weights.area,15)
+  assert.equal(run(simulate,{scene:'boss'}).before.combo.steps.length,snapshot.combo.steps.length)
+  assert.equal(run(context).scene,'mapping')
+})
+
+test('助手追加方案时保存刷图试算的具体步骤，保留原首领战连招和选中方案',t=>{
+  const {simulate,save_plan,file,disk,snapshot}=fixture(t,14)
+  const lib=decode(readFileSync(disk,'utf8'))
+  lib.plans[0].combat={boss:{combo:snapshot.combo}}
+  writeFileSync(disk,encode(lib))
+  const trial={file,scene:'mapping',after:{combo:[{skill:'沙暴斩',repeat:2}]}}
+  const result=run(simulate,trial)
+  assert.ok(result.validation,result.blocked)
+  run(save_plan,{trial,name:'刷图两连',destination:file,validation:result.validation})
+  const saved=decode(readFileSync(disk,'utf8'))
+  assert.equal(saved.active,0)
+  const [original,added]=saved.plans
+  assert.equal(original.combat.mapping,undefined)
+  assert.deepEqual(added.combat.boss,original.combat.boss)
+  assert.equal(added.combat.mapping.combo.steps[0].repeat,2)
+  const replay=run(simulate,{file,plan:2,scene:'mapping'})
+  assert.equal(replay.before.dps,result.after.dps)
 })
 
 test('旧版升级保留原始方案和元数据，追加后拒绝重名与过期校验值',t=>{

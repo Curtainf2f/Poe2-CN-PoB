@@ -30,30 +30,40 @@ export function makeStep(groups:Link[],action:Link|Effect):ComboStep{
 
 // Cooldown pools are shared by skill ID. The source must run before the
 // repeating action on every round where that action is scheduled.
-export function cooldownTargets(steps:ComboStep[],index:number,simple:boolean){
+export function cooldownTargets(steps:ComboStep[],index:number,simple:boolean,single=false){
   const current=steps[index],targets=new Set<string>()
   if(!current.skill||utility(current.skill.id))return targets
   for(const s of steps.slice(0,index)){
     const id=s.skill?.id
-    if(!s.enabled||!id||id===current.skill.id||current.every%s.every||simple&&utility(id))continue
+    if(!s.enabled||!id||id===current.skill.id||!single&&current.every%s.every||simple&&utility(id))continue
     const cd=mechanics[id]?.cooldown
     if(Array.isArray(cd)?cd.some(n=>n>0):cd&&cd>0)targets.add(id)
   }
   return targets
 }
 
-export function defaultCombo(groups:Link[]):Combo{
+// First match wins. An optional skill is added only when unambiguous.
+const presets=[
+  {required:[ids.sand,ids.charged],order:[ids.sand,ids.cry,ids.charged,ids.banner]},
+  {required:[oil,incendiary],order:[oil,incendiary]}
+]
+export function availablePresets(groups:Link[]){
   function unique(id:string){
     const matches=groups.filter(g=>g.enabled&&g.id===id)
     return matches.length===1?matches[0]:undefined
   }
-  const sand=unique(ids.sand),charged=unique(ids.charged)
-  if(sand&&charged){
-    const steps=[sand,unique(ids.cry),charged,unique(ids.banner)].flatMap(g=>g?[makeStep(groups,g)]:[])
-    return {enabled:true,steps}
-  }
-  const grenade=unique(oil),shot=unique(incendiary)
-  if(grenade&&shot)return {enabled:true,steps:[makeStep(groups,grenade),makeStep(groups,shot)]}
+  return presets.flatMap(({required,order})=>{
+    if(!required.every(unique))return []
+    const steps=order.flatMap(id=>{
+      const g=unique(id)
+      return g?[makeStep(groups,g)]:[]
+    })
+    return [{name:required.map(id=>skills.get(id)?.name??id).join(' + '),steps}]
+  })
+}
+export function defaultCombo(groups:Link[]):Combo{
+  const preset=availablePresets(groups)[0]
+  if(preset)return {enabled:true,steps:preset.steps}
   const attack=groups.find(g=>selectable(g)&&!utility(g.id))
   return {enabled:false,steps:attack?[makeStep(groups,attack)]:[]}
 }
@@ -66,7 +76,7 @@ export function resolveStep(groups:Link[],step:ComboStep){
   return {group,name,error,mode:group?.weaponSet??step.mode}
 }
 
-// Preferences are separate from the imported build. Keep stale references visible
+// Keep stale references visible
 // so a resync cannot silently replace a missing attack with a different one.
 export function readCombo(input:unknown,groups:Link[]):Combo{
   const value=input as Combo

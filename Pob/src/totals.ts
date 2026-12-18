@@ -108,7 +108,7 @@ export function affectsDamage(s:Stat){
   if(s.scope==='weapon'||s.scope==='attack'||s.scope==='spell'||combatStats.has(id)||id.startsWith('level:'))return true
   if(!id.startsWith('mod:'))return false
   const effect=modifiers[id]??id.slice(4)
-  return /伤害|穿透|暴击|命中|速度|魔力|精魂|冷却|范围|额外|流血|中毒|异常|感电|点燃|易燃|触电|曝露|穿刺|伏击|腐化之血|护甲完全破损|持续时间|施法|荣耀|敏捷|智慧|转化|战吼|投射物/.test(effect)
+  return /怒火|满怒|伤害|穿透|暴击|命中|速度|魔力|精魂|冷却|范围|额外|流血|中毒|异常|感电|点燃|易燃|触电|曝露|穿刺|伏击|腐化之血|护甲完全破损|持续时间|施法|荣耀|敏捷|智慧|转化|战吼|投射物/.test(effect)
 }
 
 export function bondedStat(s:Stat){

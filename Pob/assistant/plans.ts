@@ -1,13 +1,13 @@
 import {z} from 'zod'
 import {closeSync,mkdirSync,openSync,readFileSync,unlinkSync} from 'node:fs'
 import {basename,resolve} from 'node:path'
-import {decode,encode,normalizeSets,readWeights,type Plan} from '../src/plans.ts'
-import {defaults,withPassives} from '../src/battleRules.ts'
+import {decode,encode,newPlanId,normalizeSets,readWeights,sceneConditions,type Plan} from '../src/plans.ts'
+import {readConditions,withPassives} from '../src/battleRules.ts'
 import {passiveLabels,passiveValue} from '../src/passiveConditions.ts'
-import {bossSettings,monsterDefaults,resolveMonster} from '../src/monster.ts'
-import {areaChange} from '../src/output.ts'
+import {resolveMonster} from '../src/monster.ts'
+import {outputChange} from '../src/assessment.ts'
 import {captureFocus,restoreFocus} from '../src/encounter.ts'
-import {readCombo,utility} from '../src/comboSteps.ts'
+import {defaultCombo,readCombo,utility} from '../src/comboSteps.ts'
 import {character,round} from '../src/character.ts'
 import {emptyLoadout,isMulti,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
 import {restore,weaponSets,type WeaponPair} from '../src/equipment.ts'
@@ -15,14 +15,14 @@ import {setWeaponLinks,weaponSkills} from '../src/weaponSkills.ts'
 import {checkTrees,editTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
 import {readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
-import {measures,movementSkills,percent,preferences,rate} from '../src/rating.ts'
+import {measures,movementKey,movementSkills,preferences,scenePreferences,rate} from '../src/rating.ts'
 import {name,numberOrName,select,tool} from './common.ts'
 import {buildInput,setNumber,describeBuild,openSave,projectRoot,saveFiles,selectPlan,stats} from './saves.ts'
-import {conditions,context,rotationScenario} from './combat.ts'
+import {chosenScene,conditions,context,rotationScenario} from './combat.ts'
 import {weightInput} from './weights.ts'
 import {hash,latest,maxBytes,replaceFile,snapshotPath} from './snapshot.ts'
 
-const input={...buildInput,file:name.optional().describe('省略读取最后同步的页面草稿，无同步时按唯一磁盘存档。指定 file 强制读取磁盘。')}
+const input={...buildInput,scene:rotationScenario.scene,file:name.optional().describe('省略读取最后同步的页面草稿，无同步时按唯一磁盘存档。指定 file 强制读取磁盘。')}
 const attack=z.strictObject({skill:numberOrName.optional(),part:numberOrName.optional(),combo:rotationScenario.combo})
 const integer=z.int().nonnegative()
 const group=z.strictObject({
@@ -64,22 +64,30 @@ function load(args:Args,root:string,path:string){
   const synced=snap&&(useDraft||bound===opened.source.file)?snap:undefined
   const current=synced&&decode(synced.library)
   const active=current?.plans[current.active]
-  const same=active&&(active.wegame?active.wegame.id===plan.wegame?.id:active.name===plan.name)
-  const weights=preferences(synced?{affixWeights:current?.weights?.affixWeights,...synced.weights}:library.weights)
-  if(!same)weights.attackSkill=plan.attackSkill??''
-  const c=synced?.conditions??library.conditions??{}
-  const extra=Object.fromEntries(Object.entries(c).filter(([key])=>!Object.hasOwn(monsterDefaults,key)))
-  const base=conditions({conditions:extra as Record<string,number|boolean>},{...defaults,...bossSettings(c)})
+  const same=active&&(active.uid?active.uid===plan.uid:active.wegame?active.wegame.id===plan.wegame?.id:active.name===plan.name)
+  const source=current??library
+  const scene=chosenScene(args,source)
+  const live=synced&&scene===(source.scene??'boss')?synced:undefined
+  const base=live?readConditions(live.conditions,live.conditions,scene):sceneConditions(source,scene)
   const settings=conditions(args,base)
-  const combo=same?readCombo(synced?.combo,plan.skills?.groups??[]):undefined
-  const groups=active?.skills?.groups??[]
-  const selected=same&&synced?.skill?groups[synced.skill-1]:undefined
-  const focus=selected&&!(settings.simple&&utility(selected.id))?captureFocus(groups,selected,synced!.part-1):undefined
+  const raw=synced?preferences({...source.weights,...synced.weights,...(source.scene==='mapping'?{area:source.weights?.area}:{})}):library.weights
+  const weights=scenePreferences(raw,scene,args.weights)
+  const selectedPlan=same?active:plan
+  if(!same&&args.weights?.attackSkill===undefined)weights.attackSkill=plan.attackSkill??''
+  if(selectedPlan.skills)weights.attackSkill=movementKey(selectedPlan.skills,weights.attackSkill)
+  const choice=selectedPlan.combat?.[scene]
+  const groups=selectedPlan.skills?.groups??[]
+  const selected=same&&live?.skill?groups[live.skill-1]:undefined
+  const savedFocus=same&&live?(selected?captureFocus(groups,selected,live.part-1):undefined):choice?.focus
+  const focus=settings.simple&&utility(savedFocus?.id)?undefined:savedFocus
+  const combo=same&&live?readCombo(live.combo,groups):choice?.combo??
+    (args.scene||source.scene||source.mappingConditions||selectedPlan.combat?defaultCombo(groups):undefined)
   const info={origin:useDraft?'snapshot':'disk',syncedAt:synced?.time??null,
     settings:synced?'同步配置':library.conditions||library.weights?'存档配置':'默认配置',boundFile:useDraft?bound:opened.source.file,
-    originalFile:useDraft?snap.file:undefined,conditions:settings,weights:preferences({...weights,...args.weights}),
+    originalFile:useDraft?snap.file:undefined,scene,conditions:settings,weights,
     focus,combo,plans:library.plans.map(p=>p.name)}
-  return {opened,info,original:useDraft?snap.original:opened.revision}
+  const syncedLibrary=synced?{...library,weights:raw,conditions:source.conditions,mappingConditions:source.mappingConditions}:library
+  return {opened:{...opened,library:syncedLibrary},info,original:useDraft?snap.original:opened.revision}
 }
 
 function gem<T extends {id:string,name:string,en:string}>(map:Map<string,T>,value:string){
@@ -158,7 +166,7 @@ function planEncounter(current:Opened,which:Args['before'],info:ReturnType<typeo
   const focused=restoreFocus(groups,info.focus)
   if(!which&&!combo&&focused.notice)throw Error(focused.notice+' 请明确指定技能组或连招。')
   const action=which??(!combo&&focused.group?{skill:groups.indexOf(focused.group)+1,part:focused.choice+1}:{})
-  return context(action,trade?'trade':false,current,info.conditions,combo)
+  return context({...action,scene:info.scene},trade?'trade':'simulate',current,info.conditions,combo)
 }
 
 export function tradeContext(args:Args){
@@ -169,12 +177,16 @@ export function tradeContext(args:Args){
 function evaluate(current:Opened,which:Args['before'],info:ReturnType<typeof load>['info']){
   const {summary,start}=planEncounter(current,which,info)
   const {before,target,rotation,active,dps}=start
-  if(info.weights.attackSkill&&!movementSkills(before.loadout).some(s=>s.key===info.weights.attackSkill))
+  if(info.weights.attackSkill&&!movementSkills(before.loadout).some(s=>s.key===movementKey(before.loadout,info.weights.attackSkill)))
     summary.notes.push('所选位移技能已失效，按通用攻速计算。')
-  const metrics=measures(before,before.gear,current.library.items,target.level,info.weights)
+  const metrics=measures(before,before.gear,current.library.items,start,info.weights)
   const {mean,weakest,hit,delayedLifePercent}=metrics.survival
   const survival={mode:before.loadout.mode,mean,hit,delayedLifePercent,weakest}
-  return {summary:{...summary,dps,survival,mana:rotation?{left:rotation.mana,wait:rotation.wait}:active?.sim.base?.use},metrics}
+  const combat=start.combo?.enabled?{combo:start.combo}:active?{
+    focus:captureFocus(before.loadout.groups,active.g,active.selected),
+    combo:{...(info.combo??defaultCombo(before.loadout.groups)),enabled:false}
+  }:undefined
+  return {other:start.other,combat,summary:{...summary,dps,survival,mana:rotation?{left:rotation.mana,wait:rotation.wait}:active?.sim.base?.use},metrics}
 }
 
 function simulate(args:Args,root:string,path:string){
@@ -182,6 +194,11 @@ function simulate(args:Args,root:string,path:string){
   const next=candidate(opened,args)
   const a=evaluate(opened,args.before,info)
   const b=evaluate(next,args.after??args.before,{...info,conditions:{...info.conditions,level:a.summary.target.level}})
+  // The appended plan should open with the action that was actually evaluated.
+  // Keep shared conditions and the other scene's selection untouched.
+  if(b.combat&&(args.after||args.before||args.scene||info.combo||info.focus)){
+    next.plan.combat={...next.plan.combat,[info.scene]:b.combat}
+  }
   const issues=b.summary.issues
   const mode=args.treeSet??next.plan.skills?.mode??1
   const budget=treeBudget(treeFor(next.plan,mode),0,false)
@@ -204,14 +221,14 @@ function simulate(args:Args,root:string,path:string){
   if(groups.some(g=>g.supports.length>sockets)||native.some(w=>w.enabled&&w.supports.length>Math.min(w.limit,sockets)))issues.push('辅助插槽不足')
   if(all.some(g=>g.tier>maxTier)||all.filter(g=>g.tier===2).length>tier2)issues.push('辅助宝石阶级或数量超限')
   const from=a.summary.dps,to=b.summary.dps
-  const rating=rate(a.metrics,b.metrics,{issues,damage:{to,area:areaChange(a.summary.area,b.summary.area),
-    percent:from===null||to===null?null:percent(from,to)}},info.weights)
+  const rating=rate(a.metrics,b.metrics,{issues,damage:outputChange(a.summary,b.summary),
+    dual:{mapping:info.scene==='mapping',bossArea:opened.library.weights?.area,alternate:outputChange(a.other,b.other)}},info.weights)
   const file=info.boundFile
   const disk=file&&!file.startsWith('Pob/')?openSave({file},root):undefined
   const blocked=!disk?'没有可写的关联存档':original!==disk.revision?'磁盘版本已变化，请指定 file 重新试算':
     inventory(disk)!==inventory(next)?'草稿装备库与磁盘不一致':issues.join('；')
   const validation=blocked?null:hash(JSON.stringify([file,original,opened.revision,opened.source.plan,next.plan,
-    info.conditions,info.weights,info.focus,info.combo,args.before,args.after,args.limits,from,to,rating]))
+    info.scene,info.conditions,info.weights,info.focus,info.combo,args.before,args.after,args.limits,from,to,rating]))
   const result={...info,before:a.summary,after:b.summary,budget,treeBudgets,rating,validation,blocked:blocked||undefined}
   return {result,disk,plan:next.plan}
 }
@@ -243,7 +260,7 @@ export function planTools(root=projectRoot,path=snapshotPath){
     if(hash(raw)!==disk.revision)throw Error('存档已变化，请重新试算')
     // Preserve existing plans, item metadata and active index verbatim as JSON values.
     const data=JSON.parse(raw.replace(/^\uFEFF/,''))
-    const added={...plan,name:args.name}
+    const added={...plan,uid:newPlanId(),name:args.name}
     const version=JSON.parse(encode({items:[],plans:[added],active:0})).version
     if(data.version===1&&version>1){
       data.entries=data.raw.map((raw:string)=>({raw}))

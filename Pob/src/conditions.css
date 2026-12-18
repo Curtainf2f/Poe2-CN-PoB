@@ -1,5 +1,10 @@
 .combatControls{padding:0 16px 12px;border-block:1px solid #34404b}
-.combatControls>.monsterSub{padding-inline:0}
+.combatControls>.monsterSub,.skillBuffs>.monsterSub{padding-inline:0}
+.skillBuffs{padding-bottom:10px;border-bottom:1px solid #394b57}
+.skillBuffs>.combatOptions{border:0}
+.skillBuffs .buffPicker{width:100%;font-size:13px}
+.skillBuffs>.skillCondition{padding:10px 0}
+.skillBuffs>.skillCondition>label:not(.effectSwitch){display:flex;align-items:center;justify-content:space-between;gap:8px}
 .combatControls>small{margin:0 0 9px}
 .skillCondition{border-top:1px solid #303b46;padding:9px 0;font-size:14px}
 .skillEditor>.skillCondition{padding:10px 18px;background:#16232a}

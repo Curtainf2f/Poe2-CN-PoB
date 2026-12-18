@@ -1,10 +1,10 @@
 import {localService,staticLabel} from './runtime'
 import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
-import {decode,encode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
+import {copyPlan,newPlanId,decode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
 import {equippedIds} from './equipment'
 import {NumberBox} from './NumberBox'
-import {emptyLoadout,readLoadout} from './gems'
-import {readRoute} from './passives'
+import {emptyLoadout} from './gems'
+import {renamePlan} from './saveFiles'
 import {SaveBar,type SaveControls} from './SaveBar'
 
 export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAction<Library>>,files:SaveControls}){
@@ -61,12 +61,10 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       }),active:Math.max(0,active-1)})
     }else if(!title||conflict) return
     else if(mode==='重命名'){
-      set({...state,plans:plans.map((p,i)=>i===active?{...p,name:title}:p)})
+      set({...state,plans:plans.map((p,i)=>i===active?renamePlan(p,title,files.target?.token):p)})
     }else{
-      const gear=mode==='复制'?{...current.gear}:{}
-      const secondary=mode==='新建'?{weapon2:{}}:current.weapon2?{weapon2:{...current.weapon2}}:{}
-      const copy=mode==='复制'&&current.route?{route:readRoute(current.route),...(current.route2?{route2:readRoute(current.route2)}:{}),...(current.route3?{route3:readRoute(current.route3)}:{})}:{}
-      set({...state,plans:[...plans,{name:title,gear,...secondary,...copy,...(mode==='复制'&&current.weapon3?{weapon3:{...current.weapon3}}:{}),...(mode==='复制'&&current.campaign?{campaign:{...current.campaign}}:{}),...(mode==='复制'&&current.skills?{skills:readLoadout(current.skills,true)}:{})}],active:plans.length})
+      const added=mode==='复制'?copyPlan(current,title):{uid:newPlanId(),name:title,gear:{},weapon2:{}}
+      set({...state,plans:[...plans,added],active:plans.length})
     }
     edit(null)
   }
@@ -92,7 +90,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     }finally{busy(false)}
   }
   function download(){
-    const url=URL.createObjectURL(new Blob([encode(state)],{type:'application/json'}))
+    const url=URL.createObjectURL(new Blob([files.text],{type:'application/json'}))
     const link=document.createElement('a')
     link.href=url
     link.download='PoB-全部配装.json'
@@ -108,6 +106,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       </select>
       <NumberBox key={active} label="角色等级" min={1} max={100} value={current.skills?.level}
         change={level=>set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,skills:{...(p.skills??emptyLoadout()),level}}:p)}))}/>
+      <details className="planManage" onKeyDown={e=>{if(e.key==='Escape')e.currentTarget.open=false}}
+        onClick={e=>{if((e.target as HTMLElement).closest('button'))e.currentTarget.open=false}}><summary>方案管理</summary><div className="line">
       {(['新建','复制','重命名','删除'] as const).map(action=>
         <button key={action} disabled={loading||action==='删除'&&plans.length===1} onClick={()=>{
           notify('')
@@ -123,6 +123,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
         if(source) void read(source)
       }}/>
       <button onClick={download}>导出全部方案</button>
+      <small>「导入方案」追加到当前库，沿用本库战斗条件及权重。「打开存档」切换整个库。</small>
+      </div></details>
     </div> : <form className="line" onSubmit={e=>{e.preventDefault();save()}}>
       {mode==='删除'?<span>删除「{current.name}」？装备库和其他方案会保留。</span>:<>
         <label htmlFor="title">{mode}方案</label>

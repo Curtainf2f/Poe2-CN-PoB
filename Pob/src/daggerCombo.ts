@@ -82,7 +82,7 @@ export function daggerCombo(c:Conditions,automatic:boolean,notes:Set<string>){
       const hit=triggers.get(action)
       if(hit?.reason!==null)return
       const attempts=times*(hit.withBoth?2:1)/hit.hands.length
-      const extra=hit.hands.map(hand=>({g,index:1,name:partsOf(id)[1].name,hit,hand,attempts,pack:attempts,parried:false}))
+      const extra=hit.hands.map(hand=>({g,index:1,name:partsOf(id)[1].name,hit,hand,attempts,pack:attempts*c.targets,parried:false}))
       extractions+=strike(extra).extracted
     }
     if(id===assault){

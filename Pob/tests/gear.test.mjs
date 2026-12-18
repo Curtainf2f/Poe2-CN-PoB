@@ -33,6 +33,11 @@ test('离线界面穿戴、换手、替换、悬浮、保存、卸下与追加',
     el.click()
     await wait()
   }
+  assert.equal(all('.inventory .row').length,0)
+  await click('加载示例装备')
+  assert.equal(all('.inventory .row').length,8)
+  assert.equal(all('.summaryPanel')[0].open,false)
+  all('.summaryPanel summary')[0].click()
   const total=key=>all('[data-stat="'+key+'"]')[0].textContent
   assert.equal(total('dexterity'),'0')
   const catalog=all('.catalog')[0]

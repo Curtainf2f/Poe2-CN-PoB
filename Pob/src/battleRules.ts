@@ -3,7 +3,7 @@ import {canReserve,enabledIn,skills,socketed,type Link} from './gems.ts'
 import {type character,deflectionBase,lifeRecovery,movementFromPenalties,round,rowValue} from './character.ts'
 import {blindImmune,normalizePassiveOptions,passiveCounters,passiveDefaults,passiveValue} from './passiveConditions.ts'
 import {passiveAdjustment,validAdjustment,type PassiveAdjustment} from './passives.ts'
-import {bossSettings,monsterDefaults,monsterPower,resolveMonster} from './monster.ts'
+import {bossSettings,mappingSettings,monsterDefaults,monsterPower,resolveMonster,type Scene} from './monster.ts'
 
 type BaseProfile=ReturnType<typeof character>
 export type Profile=BaseProfile&{passiveState?:{base:BaseProfile,c:Conditions}}
@@ -12,24 +12,29 @@ export const ids={blood:'ChannelledBloodiedBladePlayer',earth:'EarthrendPlayer',
   sand:'ChannelledSandScourPlayer',cry:'IntimidatePlayer',banner:'WarBannerReservationPlayer',
   dash:'RendingDashPlayer',berserk:'BerserkPlayer'}
 const baseConditions={
-  ...monsterDefaults,grade:3,seconds:10,rounds:10,swapSeconds:0,stance:0,hold:false,frenzy:false,parry:false,primed:false,
+  ...monsterDefaults,scene:'boss' as Scene,grade:3,seconds:10,rounds:1,swapSeconds:0,stance:0,hold:false,frenzy:false,parry:false,primed:false,
   blades:3,overlap:1,charged:0,projectiles:1,disks:1,contact:100,driver:1,skipCooldown:false,
-  simple:true,rageEnabled:false,rage:30,berserk:false,empowered:0,dashInterval:0,
+  simple:true,bannerEffect:100,intimidateEffect:100,berserkEffect:100,offeringEffect:100,rageEnabled:false,dynamicRage:false,rage:30,berserk:false,empowered:0,dashInterval:0,
   includeMinions:true,painOffering:false,danseMacabre:false,
   intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,coldInterval:0,lightningInterval:0,freezeInterval:0,extraMana:0,
   ...passiveDefaults
 }
 // Keep per-skill assumptions flat so snapshots and CLI overrides use the same keys.
-type SkillOption=`${'hits'|'more'|'area'}:${string}`
+type SkillOption=`${'hits'|'more'|'area'|'speed'|'taken'|'effect'|'enabled'}:${string}`
 export type Conditions=typeof baseConditions & Partial<Record<SkillOption|PassiveAdjustment,number>>
 export const defaults:Conditions=baseConditions
+export const mappingDefaults:Conditions={...defaults,...mappingSettings({}),scene:'mapping',rounds:10}
+export const sceneDefaults=(scene:Scene)=>scene==='mapping'?mappingDefaults:defaults
+export const effectScale=(c:Conditions,id:string)=>c[`enabled:${id}`]===0?0:(c[`effect:${id}`]??100)/100
 export function isSkillOption(key:string,v:unknown):key is SkillOption{
   const [kind,id,...rest]=key.split(':')
   return !rest.length&&skills.has(id)&&!Object.values(ids).includes(id)&&typeof v==='number'&&Number.isFinite(v)&&
-    (kind==='hits'?v>=0.1&&v<=100:(kind==='more'||kind==='area')&&Number.isInteger(v)&&v>=-99&&v<=500)
+    (kind==='hits'?v>=0.1&&v<=100:kind==='enabled'?v===0||v===1:kind==='effect'?Number.isInteger(v)&&v>=0&&v<=100:
+      ['more','area','speed','taken'].includes(kind)&&Number.isInteger(v)&&v>=-99&&v<=500)
 }
 export const conditionRanges:Record<string,number[]>={
   ...Object.fromEntries(passiveCounters.map(k=>[k,[0,1000]])),
+  bannerEffect:[0,100],intimidateEffect:[0,100],berserkEffect:[0,100],offeringEffect:[0,100],
   rounds:[1,300],seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
   projectiles:[0,100],disks:[0,3],contact:[0,100],driver:[0,1000],banner:[0,2],glory:[0,100],
   fireInterval:[0,300],coldInterval:[0,300],lightningInterval:[0,300],freezeInterval:[0,300],
@@ -40,8 +45,8 @@ export function normalizeNumber(key:string,value:number){
   const decimal=key.endsWith('Interval')||['driver','extraMana','swapSeconds'].includes(key)
   return clamp(decimal?value:Math.round(value),min,max)
 }
-export function readConditions(source:unknown,monster:unknown=source):Conditions{
-  const next={...defaults}
+export function readConditions(source:unknown,monster:unknown=source,scene:Scene='boss'):Conditions{
+  const next={...sceneDefaults(scene)}
   if(source&&typeof source==='object'){
     for(const [key,value] of Object.entries(source)){
       if(isSkillOption(key,value)||validAdjustment(key,value))next[key]=Number(value)
@@ -53,7 +58,7 @@ export function readConditions(source:unknown,monster:unknown=source):Conditions
     }
   }
   if(next.banner===1)next.simple=false
-  return normalizePassiveOptions({...next,...bossSettings(monster)})
+  return normalizePassiveOptions({...next,...(scene==='mapping'?mappingSettings(monster):bossSettings(monster))})
 }
 export const factor=(pct:number)=>Math.max(0,1+pct/100)
 export const clamp=(v:number,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
@@ -66,7 +71,7 @@ export function skillProfile(g:Link,p:Profile,c=p.passiveState?.c){
   return c?withPassives(base,c):base
 }
 export const rageCap=(p:Profile)=>Math.max(0,Math.floor((30+mod(p,'怒火上限'))*factor(mod(p,'怒火上限总增%'))))
-const rageStacks=(c:Conditions,cap:number)=>c.rageEnabled?clamp(Math.round(c.rage),0,cap):0
+const rageStacks=(c:Conditions,cap:number)=>c.rageEnabled?clamp(c.dynamicRage?c.rage:Math.round(c.rage),0,cap):0
 export const lifeDelaySeconds=4
 // Restraint counts actual Rage, independently of modifiers to its effects.
 const delayedLife=(stacks:number,perRage:number)=>Math.min(50,stacks*perRage)
@@ -122,7 +127,7 @@ export function withPassives(p:Profile,c:Conditions):Profile{
 function effectiveRage(p:Profile,c:Conditions,stacks:number){
   if(!stacks||mod(p,'无怒火效果'))return 0
   const buff=c.berserk&&p.spirit.left>=0&&equipped(p,ids.berserk)
-  const effect=buff?skillValue(buff,mechanics[buff.id].sets[0],effectiveLevel(buff,p.skillStats),'skill_base_rage_effect_+%_to_apply'):0
+  const effect=buff?skillValue(buff,mechanics[buff.id].sets[0],effectiveLevel(buff,p.skillStats),'skill_base_rage_effect_+%_to_apply')*c.berserkEffect/100:0
   return stacks*factor(effect+mod(withPassives(p,c),'怒火效果%'))*Math.max(0,100+mod(p,'怒火效果总增%'))/100
 }
 export function rageStats(p:Profile,c:Conditions){
@@ -209,7 +214,7 @@ export function supplies(p:Profile,c:Conditions){
   return {rows,regen,mana,life,manaOnKill}
 }
 
-export function cooldownRecovery(g:Link,p:Profile){
+export function cooldownModifiers(g:Link,p:Profile){
   let speed=mod(p,'冷却回复速度%')+qualityStat(g,'base_cooldown_speed_+%'),more=1
   if(skills.get(g.id)?.types.includes('Warcry'))speed+=mod(p,'战吼冷却回复速度%')
   if(skills.get(g.id)?.types.includes('Grenade'))speed+=mod(p,'榴弹冷却回复速度%')
@@ -220,6 +225,10 @@ export function cooldownRecovery(g:Link,p:Profile){
     speed+=at(stats['support_cooldown_reduction_cooldown_recovery_+%'],1)
     more*=factor(at(stats['base_cooldown_speed_+%_final'],1))
   }
+  return {speed,more}
+}
+export function cooldownRecovery(g:Link,p:Profile){
+  const {speed,more}=cooldownModifiers(g,p)
   return Math.max(0.01,factor(speed)*more)
 }
 
@@ -290,9 +299,13 @@ export function buffed(p:Profile,c:Conditions,aura?:ReturnType<typeof flagStats>
     if(more)multiply('伤害总增%',more)
   }
   for(const id of new Set(p.loadout.groups.filter(g=>enabledIn(g,p.loadout.mode)&&(p.spirit.left>=0||!canReserve(g))).map(g=>g.id))){
-    const more=c[`more:${id}`],area=c[`area:${id}`]
-    if(more)multiply('伤害总增%',more)
-    if(area)add('范围效果%',area)
+    const scale=effectScale(c,id)
+    if(!scale)continue
+    const more=c[`more:${id}`],area=c[`area:${id}`],speed=c[`speed:${id}`],taken=c[`taken:${id}`]
+    if(more)multiply('伤害总增%',more*scale)
+    if(area)add('范围效果%',area*scale)
+    if(speed)add('攻击速度%',speed*scale)
+    if(taken)add('手填敌人承伤%',taken*scale)
   }
   if(c.grade>=2){
     add('攻击伤害%',mod(p,'对稀有或传奇攻击伤害%'))
@@ -306,9 +319,10 @@ export function buffed(p:Profile,c:Conditions,aura?:ReturnType<typeof flagStats>
     add('暴击伤害加成%',mod(p,'对传奇暴击伤害加成%'))
   }
   if(aura){
-    multiply('攻击伤害总增%',aura.damage)
-    add('攻击速度%',aura.speed)
-    add('命中值%',aura.accuracy)
+    const scale=c.simple?c.bannerEffect/100:1
+    multiply('攻击伤害总增%',aura.damage*scale)
+    add('攻击速度%',aura.speed*scale)
+    add('命中值%',aura.accuracy*scale)
   }
   return {...p,skillStats}
 }

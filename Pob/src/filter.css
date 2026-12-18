@@ -74,16 +74,6 @@
 .loot pre{margin:6px 0 0;padding:12px 15px;background:#10171f;color:#c3d6df;font-size:13px}
 .loot .filterCode{margin:0;flex:auto;contain:size;min-height:440px;padding-inline:var(--gutter)}
 .loot footer{border-top:var(--loot-line);line-height:1.8;padding:12px var(--gutter);margin-top:auto}
-/* Keep plan actions together when the selected plan has a long name. */
-@media(max-width:1300px){
-  .treePage:has(>.loot) .plans>.line:has(>#plan){display:grid;grid-template-columns:auto minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:max-content}
-  .treePage:has(>.loot) #plan{width:100%}
-}
-@media(max-width:1050px){
-  .treePage:has(>.loot) .plans>.line:has(>#plan){grid-auto-flow:row;grid-template-columns:repeat(4,auto) 1fr repeat(3,auto)}
-  .treePage:has(>.loot) #plan{grid-column:2/-2}
-  .treePage:has(>.loot) .plans .push{grid-column:6;margin-left:0}
-}
 @media(max-width:960px){
   .filterGrid{grid-template-columns:minmax(0,1fr)}
   .filterList{contain:none;min-height:0;max-height:250px}
@@ -93,15 +83,6 @@
   .filterToolbar .filterLine{grid-template-columns:1fr auto auto;gap:8px}
   .filterToolbar .filterSwitch{grid-column:1/3}
   .filterToolbar label:first-of-type{justify-self:end}
-}
-@media(max-width:710px){
-  .treePage:has(>.loot) .pageTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .treePage:has(>.loot) .plans>.line:has(>#plan){display:flex;gap:6px}
-  .treePage:has(>.loot) #plan{flex:1}
-  .treePage:has(>.loot) .plans>.line label:has(input[type=number]){display:flex;align-items:center;width:100%;gap:6px}
-  .treePage:has(>.loot) .plans input[type=number]{flex:1;margin:0}
-  .treePage:has(>.loot) .plans>.line>button{flex:1 0 21%;padding-inline:2px}
-  .treePage:has(>.loot) .plans>.line :is(.push,.push~button){flex-basis:30%}
 }
 @media(max-width:540px){
   .loot{--gutter:12px}
@@ -118,6 +99,5 @@
   .dropField{gap:4px}
 }
 @media(max-width:360px){
-  .treePage:has(>.loot) .plans>.line>button{font-size:12px}
   .dropStats small{width:100%}
 }

@@ -42,12 +42,12 @@
  .pathRow span:nth-child(n+8){display:none}
  .pathRow small{display:none}
 }
-@container (max-width:462px){
+@container (max-width:530px){
  .pathTable .pathRow{grid-template-columns:minmax(0,1fr) 46px 75px 75px;row-gap:3px}
  .pathTable>div.pathRow span:nth-child(n+5){display:none}
  .pathEntry span[data-axis]{grid-row:2;font-size:11px}
  .pathEntry span[data-axis]:before{content:attr(data-axis) ' ';color:#9aaaba}
- .pathEntry span[data-axis="秒伤"]{grid-column:1/3}
+ .pathEntry span[data-axis="输出"]{grid-column:1/3;text-align:left}
  .pathTable button.pathRow{padding-block:4px}
 }
 .pathEntry button.pathRow:hover{background:#202d36}
@@ -118,10 +118,27 @@
  .planner.routePlanner .finder{height:244px}
  .routeCenter{height:auto;grid-template-rows:390px auto}
  .pathComparison>.line{gap:4px}
+ .pathTable{max-height:clamp(340px,51dvh,500px)}
+ .treeControls.clusterControls input[type=checkbox]{flex:none}
  .pathComparison>.line small,.pathRow small{display:none}
  .routeControls label{flex:auto}
  .routeControls select,.routeControls input{flex:1;max-width:120px}
  .treeControls .treeSwitch{width:100%}
  .treeControls .treeSwitch button{padding-inline:3px}
  .previewLegend{gap:8px;padding:6px}
+}
+
+.planningState{display:flex;gap:20px;align-items:center;justify-content:center;min-height:180px;color:#b8cbd6}
+
+.treeControls.clusterControls input[type=checkbox]{width:auto}
+.pathComparison .expandRoutes{font-size:12px;padding:3px 9px}
+.routeCenter:has(.pathComparison.expanded){grid-template-rows:minmax(185px,1fr) max-content;overflow:auto}
+.pathComparison.expanded .pathTable{max-height:max(420px,65dvh)}
+.pathComparison.expanded .pathRow span:first-child{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .pathComparison.expanded .pathTable{max-height:max(560px,78dvh)}
+ .pathComparison.expanded .pathRow span:first-child{grid-column:1/-1}
+ .pathComparison.expanded .pathRow{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pathComparison.expanded .pathRow span[data-axis]{grid-column:auto;grid-row:3;text-align:right}
+ .pathComparison.expanded .pathRow span[data-axis="输出"],.pathComparison.expanded .pathRow span:nth-child(2){text-align:left}
 }

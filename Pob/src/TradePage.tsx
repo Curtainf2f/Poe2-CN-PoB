@@ -87,7 +87,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const weights=tradeWeights(settings,[...rows,...trialRows],metric)
   const {selected}=weights
   const ignoreSpeed=attack&&skipSpeed
-  const origin=useMemo(()=>baseline(library.items,plan,c,group,choice,undefined,combo,'cycles'),[library.items,plan,c,group,choice,combo])
+  const origin=useMemo(()=>baseline(library.items,plan,c,group,choice,undefined,combo,'cycles',library),[library,plan,c,group,choice,combo])
   const choices=baseChoices(references,metric)
   const manual=choices.find(b=>b.name===customBase)
   const best=manual??choices[0]

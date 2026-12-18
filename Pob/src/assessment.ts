@@ -2,14 +2,14 @@ import {battle} from './battle.ts'
 import {enemy,row,withPassives,type Conditions,type Profile} from './battleRules.ts'
 import {character,round} from './character.ts'
 import {simulateCombo,tryCadence,type ComboTiming} from './combo.ts'
-import type {Combo} from './comboSteps.ts'
+import {defaultCombo,type Combo} from './comboSteps.ts'
 import {daggerPairIssue,previewHit} from './damage.ts'
-import {encounter} from './encounter.ts'
+import {encounter,restoreFocus} from './encounter.ts'
 import {slots,weaponSets,weaponLabel,withGear,type WeaponSet,type Gear,type Item} from './equipment.ts'
 import {enabledIn,skillRequirements,skills,type Link} from './gems.ts'
 import {minionAttack,partsOf} from './mechanics.ts'
-import {areaChange} from './output.ts'
-import type {Plan} from './plans.ts'
+import {areaChange,percent} from './output.ts'
+import {sceneConditions,type Library,type Plan} from './plans.ts'
 
 function profile(items:Item[],plan:Plan,mode?:WeaponSet){
   return character({items,plans:[plan],active:0},0,mode)
@@ -39,10 +39,32 @@ export function compareDamage(current:ReturnType<typeof damagePreview>,other:Pro
   return sim.base?{dps:sim.total,area:sim.area,error:''}:{dps:null,area:null,error:'所选技能形态无法计算。'}
 }
 
+type Settings=Pick<Library,'conditions'|'mappingConditions'|'weights'>
+type Preview=ReturnType<typeof damagePreview>&{before:Profile}
+
+type Output={dps:number|null,area:number|null}
+export function outputChange(from?:Output|null,to?:Output|null){
+  if(from?.dps==null||!to)return
+  return {to:to.dps,area:areaChange(from.area,to.area),percent:to.dps==null?null:percent(from.dps,to.dps)}
+}
+
+// Resolve the other rotation once, keeping its target, effects and timing independent.
+export function alternateScene(settings:Settings,plan:Plan,p:Profile,mapping:boolean,timing:ComboTiming){
+  const scene=mapping?'boss':'mapping'
+  const c=sceneConditions(settings,scene)
+  const groups=p.loadout.groups, saved=plan.combat?.[scene]
+  const combo=saved?.combo??defaultCombo(groups)
+  const {group,choice,notice}=restoreFocus(groups,saved?.focus)
+  if(!combo.enabled&&notice)return
+  const before=withPassives(p,c)
+  return {before,...damagePreview(before,c,group,choice,combo,timing)}
+}
+
 // Reuse the same target, rotation and baseline across all legal destinations.
-export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:WeaponSet,combo?:Combo,timing:ComboTiming='rounds'){
-  const before=withPassives(profile(items,plan,mode),c)
-  return {items,plan,before,...damagePreview(before,c,group,choice,combo,timing)}
+export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:WeaponSet,combo?:Combo,timing:ComboTiming='rounds',settings?:Settings){
+  const p=profile(items,plan,mode),before=withPassives(p,c)
+  const other=settings&&alternateScene(settings,plan,p,c.scene==='mapping',timing)
+  return {items,plan,before,...damagePreview(before,c,group,choice,combo,timing),settings,other}
 }
 type Baseline=ReturnType<typeof baseline>
 const spiritFromGear=(p:Profile)=>p.equipment.bonuses.get('精魂')??0
@@ -117,14 +139,16 @@ export function assessSwap(start:Baseline,next:Gear){
   return assessPlan(start,withGear(start.plan,next,start.before.loadout.mode))
 }
 
-export function otherModes({before,active,rotation}:Baseline){
-  return before.sets.filter(mode=>mode!==before.loadout.mode&&(active?.sim.mode===mode||
-    rotation?.rows.some(s=>s.enabled&&s.mode===mode)||rotation?.timeline.some(s=>s.mode===mode)))
+export function otherModes(start:Baseline){
+  const {before}=start
+  return before.sets.filter(mode=>mode!==before.loadout.mode&&[start,start.other].some(view=>
+    view?.active?.sim.mode===mode||view?.rotation?.rows.some(s=>s.enabled&&s.mode===mode)||view?.rotation?.timeline.some(s=>s.mode===mode)))
 }
 
 function requirements(start:Baseline,candidate:Plan,after:Profile,deficits:Deficit[]){
   const {items,c,before}=start
-  const steps=start.rotation?.rows
+  const steps=start.rotation?.rows&&start.other?.rotation?.rows?
+    [...start.rotation.rows,...start.other.rotation.rows]:start.other?.active?undefined:start.rotation?.rows
   const others=otherModes(start)
   const mixed=others.length>0
   const {issues,notes,gaps}=checkRequirements(items,candidate,after,before,mixed?steps:undefined,deficits)
@@ -149,7 +173,7 @@ export function currentRequirements(start:Baseline){
 }
 
 export function assessPlan(start:Baseline,candidate:Plan){
-  const {items,c,before,active,target,notice}=start
+  const {items,c,before,target,notice}=start
   const mode=weaponSets(candidate).includes(before.loadout.mode)?before.loadout.mode:1
   const after=withPassives(profile(items,candidate,mode),c)
   const deficits:Deficit[]=[]
@@ -162,6 +186,17 @@ export function assessPlan(start:Baseline,candidate:Plan){
   if(before.spirit.left!==after.spirit.left){
     rows.push({name:'剩余精魂',from:before.spirit.left,to:after.spirit.left,delta:after.spirit.left-before.spirit.left,unit:''})
   }
+  const {damage,rotation,reference}=evaluateDamage(start,after,notes)
+  const otherNotes:string[]=[]
+  const alternate=start.other&&evaluateDamage(start.other,withPassives(after.passiveState?.base??after,start.other.c),otherNotes).damage
+  const otherLabel=c.scene==='mapping'?'首领战':'刷图'
+  notes.push(...otherNotes.map(note=>otherLabel+' · '+note))
+  const dual=start.settings&&{mapping:c.scene==='mapping',bossArea:start.settings.weights?.area,alternate}
+  return {after,rows,deficits,issues,notes,gaps,damage,dual,rotation,reference,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
+}
+
+function evaluateDamage(start:Preview,after:Profile,notes:string[]){
+  const {before,c,active,notice}=start
   let damage
   let rotation=start.combo?.enabled?simulateCombo(after,c,start.combo,start.timing):undefined
   let reference=start.rotation
@@ -191,6 +226,6 @@ export function assessPlan(start:Baseline,candidate:Plan){
       minions:sim.minions.length||result.minions.length?{from:sim.minionDps,to:to===null?null:result.minionDps}:undefined,
       percent:to!=null&&sim.total>0?(to-sim.total)*100/sim.total:null}
   }
-  return {after,rows,deficits,issues,notes,gaps,damage,rotation,reference,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
+  return {damage,rotation,reference}
 }
 export type Assessment=ReturnType<typeof assessSwap>

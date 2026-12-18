@@ -24,7 +24,7 @@ export function scoringBaseline(start:Start,slot:TradeSlot,rules?:TrialRules){
   if(!customTrial(rules)||index==null)return start
   const items=start.items.slice()
   items[index]=trialItem(items[index],rules)
-  return baseline(items,start.plan,start.c,start.active?.g,start.active?.selected,start.before.loadout.mode,start.combo,start.timing)
+  return baseline(items,start.plan,start.c,start.active?.g,start.active?.selected,start.before.loadout.mode,start.combo,start.timing,start.settings)
 }
 
 // Check wearability, requirements and resistance gaps on the actual items.
@@ -68,7 +68,7 @@ export function allowedListings(items:Listing[],rules:TrialRules){
 // Keep only the summary: a full profile + rotation for each listing is expensive.
 export function tradeTrials(start:Start,slot:TradeSlot,listings:Listing[],opts:Preferences){
   const {before:{gear},items,target}=start
-  const before=measures(start.before,gear,items,target.level,opts)
+  const before=measures(start.before,gear,items,start,opts)
   return listings.map(listing=>{
     const {item}=listing
     const pool=[...items,item]
@@ -76,11 +76,11 @@ export function tradeTrials(start:Start,slot:TradeSlot,listings:Listing[],opts:P
     const common={listing,panel:panelDps(item)}
     if(blocked)return {...common,issues:[blocked],rating:undefined,dps:undefined,cycle:undefined,notes:[],gaps:[],resists:undefined}
     const result=assessSwap({...start,items:pool},next)
-    const after=measures(result.after,next,pool,target.level,opts)
+    const after=measures(result.after,next,pool,start,opts)
     const rating=rateSwap({...start,items:pool},next,before,after,result,opts)
     const issues=[...result.issues]
     if(item.unknownElements.length)issues.push('无法确定面板元素类型，请复制带元素标记的装备原文。')
-    if(result.damage?.to===null)issues.push('换装后所选技能或连招无法计算')
+    if(rating.unavailable.length)issues.push('换装后所选技能或连招无法计算 · '+rating.unavailable.join('、'))
     const notes=new Set(result.notes)
     if(gear.副手!=null&&next.副手==null)notes.add('同时卸下副手')
     if(rating.missing)notes.add('部分评分指标不可用')

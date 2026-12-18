@@ -63,7 +63,7 @@ test('匕首循环按幽影冷却结算，观察时间不能截断末击或改�
   const combo=preset()
   for(const aps of [1.8,2.05]){
     l.items[1].attacksPerSecond=aps
-    const simulate=seconds=>simulateCombo(character(l),{...defaults,seconds},combo,'cycles')
+    const simulate=seconds=>simulateCombo(character(l),{...defaults,seconds,rounds:10},combo,'cycles')
     const r=simulate(10)
     assert.equal(r.error,'')
     assert.equal(r.dps,simulate(11).dps)
@@ -152,10 +152,10 @@ test('刷图可假设击杀后恢复幽影，早期蝮蛇打击与虚空匕首�
   const {groups,run,byId}=fixture()
   const clear={enabled:true,steps:[shroud,knives,blade].map(id=>makeStep(groups,byId(id)))}
   clear.steps[0].resetOnKill=true
-  assert.match(run({},clear).timeline[2].label,/伏击.*击杀重置/)
-  assert.equal(run({},clear).wait,0)
+  assert.match(run({rounds:3},clear).timeline[2].label,/伏击.*击杀重置/)
+  assert.equal(run({rounds:3},clear).wait,0)
   clear.steps[0].resetOnKill=false
-  assert.ok(run({},clear).wait>0)
+  assert.ok(run({rounds:3},clear).wait>0)
   for(const early of [[shroud,knives,viper],[blade,shroud,knives,viper]]){
     const f=fixture(early)
     assert.deepEqual(f.preset().steps.map(s=>s.skill.id),early)
@@ -270,7 +270,7 @@ test('潜行冻结冷却，直到恢复的步骤不能在保留潜行时永久�
   c.steps[1].untilReady=shroud
   assert.match(run({},c).error,/潜行期间冷却暂停/)
   c.steps=[c.steps[0]]
-  assert.match(run({},c).error,/潜行期间冷却暂停/)
+  assert.match(run({rounds:2},c).error,/潜行期间冷却暂停/)
 })
 
 test('品质的额外混沌和额外冰霜分别使用转换前的全部与物理伤害',()=>{

@@ -51,7 +51,7 @@ try {
     Copy-Item -LiteralPath "$pob\assistant\snapshot.ts" -Destination "$runtime\assistant"
     $modules = @(
         'affixes','affixWeights','assessment','battle','battleRules','campaign','character','combo','comboHits','comboSteps',
-        'comboCooldowns','crossbow','ignite','daggerCombo','weaponTrees','weaponSkills','craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passiveConditions','passives',
+        'comboCooldowns','comboRage','importedMinions','passiveRules','crossbow','ignite','daggerCombo','weaponTrees','weaponSkills','craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passiveConditions','passives',
         'equipmentEffects','plans','rating','shades','skillRotation','totals','tradeScoring'
     )
     foreach ($file in $modules) {

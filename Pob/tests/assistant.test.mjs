@@ -211,6 +211,9 @@ test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin
     assert.equal(clusters.search.spacing,6)
     assert.ok(clusters.search.scanned>256)
     assert.equal(clusters.routes.length,2)
+    const second=(await call('tree',{...argsCluster,offset:1,limit:1})).structuredContent
+    assert.deepEqual(second.routes[0],clusters.routes[1])
+    assert.equal(second.hasMore,second.total>2)
     for(const path of clusters.routes){
       assert.ok(path.cost<=20&&path.cluster.milestones.length>=2)
       assert.equal(path.stage.cost,2)

@@ -1,3 +1,4 @@
+import {weaponMasterNode} from './passiveRules.ts'
 import type {Plan} from './plans.ts'
 import type {parseItem} from './parser'
 import type {Simulation} from './craft.ts'
@@ -10,7 +11,7 @@ export const weaponSlots=['主手','副手'] as const
 export type WeaponSet=1|2|3
 export const weaponLabel=(mode:WeaponSet)=>['Ⅰ','Ⅱ','Ⅲ'][mode-1]
 export function weaponSets(plan:Pick<Plan,'route'>):readonly WeaponSet[]{
-  return plan.route?.asc==='Duelist1'&&plan.route.ids.includes(50042)?[1,2,3]:[1,2]
+  return plan.route?.asc==='Duelist1'&&plan.route.ids.includes(weaponMasterNode)?[1,2,3]:[1,2]
 }
 
 export function weaponPair(gear:Gear):WeaponPair{

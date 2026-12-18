@@ -10,6 +10,7 @@ import {skillRotation} from '../src/skillRotation.ts'
 import {defaultCombo,makeStep} from '../src/comboSteps.ts'
 import {simulateCombo} from '../src/combo.ts'
 import {nodeScorer} from '../src/treePlanning.ts'
+import {comboRage} from '../src/comboRage.ts'
 import {preferences} from '../src/rating.ts'
 import {ignites} from '../src/ignite.ts'
 import {incendiary,rapid,oil} from '../src/crossbow.ts'
@@ -53,6 +54,26 @@ test('燃烧射击按融合后的一次击中计算护甲、易燃、点燃强�
   near(fire().base.ammo.igniteSeconds,5*(1.15+1.5)*4/(3*1.52))
   shot.supports=['SupportElementalFocusPlayer']
   assert.equal(fire().ignite,0)
+})
+
+test('单轮自动结算点燃和燃烧油面，重叠时间不重复计入，忽略旧观察设置',()=>{
+  const {p,grenade,shot,combo,fire}=setup()
+  grenade.supports=['SupportElementalFocusPlayer']
+  const run=()=>combo([[grenade],[shot]],{rounds:1,afterSeconds:60},'cycles')
+  const tail=run()
+  assert.ok(tail.ignite>0)
+  assert.deepEqual(tail.rows.map(r=>r.casts),[1,1])
+  const actionEnd=tail.timeline.at(-1).end
+  const oilEnd=tail.timeline[0].end+skillRotation(grenade,p,settings,0,true).streams[0].oil.seconds
+  near(tail.seconds,Math.max(oilEnd,actionEnd+fire().base.ammo.igniteSeconds))
+  near(tail.cycle.afterSeconds,tail.seconds-actionEnd)
+  near(tail.cycle.averageDamage,tail.damage)
+  near(tail.dps,tail.damage/tail.seconds)
+  p.skillStats.set('点燃加速%',300)
+  near(run().seconds,Math.max(oilEnd,actionEnd+fire().base.ammo.igniteSeconds))
+  near(combo([[shot]],{rounds:1}).cycle.afterSeconds,fire().base.ammo.igniteSeconds)
+  shot.supports=['SupportElementalFocusPlayer']
+  near(run().cycle.afterSeconds,0)
 })
 
 test('满匣起手，射击与装填分开计时、消耗射击魔力，空匣后再装填',()=>{
@@ -239,6 +260,17 @@ test('地炼连招只计一次油面附加，曝露不与常驻来源叠加，�
   assert.equal(play({}).oilBurn.connectedFirstIgnite.totalRawDps,0)
 })
 
+test('武器组Ⅱ积攒的热度可在首轮切到Ⅰ消耗，切回Ⅱ不能重复消耗',()=>{
+  const {fast,grenade,shot,combo,groups}=setup()
+  fast.weaponSet=grenade.weaponSet=2
+  shot.weaponSet=1
+  const second={...shot,weaponSet:2}
+  groups.push(second)
+  const {rows}=combo([[fast,5],[grenade],[shot],[second]],{rounds:1})
+  assert.deepEqual(rows.map(r=>r.mode),[2,2,1,2])
+  assert.deepEqual(rows.map(r=>r.heated),[0,0,1,0])
+})
+
 test('危险距离只对实际消耗热度的一发附加火焰，影响击中和点燃，不改变后续未蓄热的射击',()=>{
   function play(nodes,repeat){
     const {p,shot,fast,combo}=setup({nodes})
@@ -257,9 +289,60 @@ test('危险距离只对实际消耗热度的一发附加火焰，影响击中�
   near(hot[2].damage-hot[2].igniteDamage,base[2].damage-base[2].igniteDamage)
 })
 
+test('伤口凝结独立放大油面，保留爆炸半径和秒伤，连招按范围权重评分',()=>{
+  const a=setup(),b=setup({nodes:[9290]})
+  for(const x of [a,b])x.grenade.supports=['SupportMagnifiedAreaPlayerTwo']
+  const before=a.fire({},a.grenade),after=b.fire({},b.grenade)
+  assert.ok(before.area>1)
+  near(after.area,before.area*1.2)
+  near(after.base.range.hitScale,before.area)
+  assert.ok(after.base.range.radius>before.base.range.radius)
+  assert.equal(a.fire().area,b.fire().area)
+  const play=x=>x.combo([[x.grenade],[x.shot]])
+  near(play(b).dps,play(a).dps)
+  near(play(b).area,play(a).area*1.2)
+  const score=(x,area)=>nodeScorer(x.library,settings,preferences({dps:100,area,mappingShare:0,travel:0,defence:0}),
+    undefined,0,defaultCombo(x.groups))(9290).single.score
+  near(score(a,0),0)
+  near(score(a,25),5)
+  near(score(b,100),100*(1/1.2-1))
+})
+
+test('动态怒火仅在产生怒火的击中后生效，同次点燃合并回怒，保留衰减与间隔',()=>{
+  const x=setup({nodes:[29372,7720,14205]})
+  const tracker=comboRage(0,x.p)
+  tracker.hit(0,x.p,1,0)
+  near(tracker.value(0),0)
+  tracker.hit(1,x.p,0,1)
+  tracker.hit(1.49,x.p,0,1)
+  near(tracker.value(5),2*.96+30*.04)
+  near(tracker.value(5.2),1*.96+29*.04)
+  near(tracker.value(12),0)
+  const play=(y,rounds)=>y.combo([[y.shot]],{rageEnabled:true,dynamicRage:true,rage:0,rounds})
+  const base=setup({nodes:[7720,14205]})
+  near(play(x,1).dps,play(base,1).dps)
+  assert.ok(play(x,10).dps>play(base,10).dps)
+  assert.ok(play(x,10).rage.gains<=10)
+  assert.equal(play(setup({nodes:[29372]}),10).rage.average,0)
+})
+
+test('旧手感权重不再给掷弹冷却额外加分，未模拟的怒火触发单列提示',()=>{
+  const {library,shot}=setup()
+  const opts=preferences({comfort:100,grenadeComfort:100})
+  assert.deepEqual(opts,preferences({}))
+  const score=nodeScorer(library,settings,opts,shot)
+  assert.ok(score(17026).single.score>0)
+  near(nodeScorer(library,settings,preferences({mappingShare:0}),shot)(17026).single.score,0)
+  const run=x=>x.combo([[x.grenade],[x.shot]])
+  assert.ok(run(setup({nodes:[17026]})).seconds<run(setup()).seconds)
+  assert.match(score(29372).single.omitted.join(),/4%.*怒火/)
+  library.plans[0].route.ids=[29372]
+  assert.match(nodeScorer(library,settings,opts,shot)(29372).single.omitted.join(),/4%.*怒火/)
+})
+
 test('危险距离加点评分只在连招消耗热度时获得额外火伤，退点以加点后为基准',()=>{
   const {library,groups,fast,shot}=setup()
-  const opts=preferences({dps:100,area:0,travel:0,defence:0})
+  const opts=preferences({dps:100,area:0,mappingShare:0,travel:0,defence:0})
   const score=(n)=>nodeScorer(library,{...settings,rounds:1},opts,undefined,0,
     {enabled:true,steps:[{...makeStep(groups,fast),repeat:n},makeStep(groups,shot)]})(64326).single.score
   near(score(4),0)

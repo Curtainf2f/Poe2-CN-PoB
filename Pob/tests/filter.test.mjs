@@ -105,6 +105,21 @@ test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',
   assert.equal(result(filter,'Lapis Amulet','普通',30).rule.name,'原样显示')
 })
 
+test('异界自动隐藏卷轴与基础碎片，开荒保留，完整通货和其他碎片不受影响',()=>{
+  const lib=example()
+  lib.plans[lib.active].campaign={stage:7}
+  const build=filterBuild(lib),maps=generateFilter(build),early=generateFilter(build,{preset:'开荒'})
+  for(const en of ['Scroll of Wisdom','Transmutation Shard','Regal Shard','Alchemy Shard',"Artificer's Shard"]){
+    const drop=samples(maps,70).find(d=>d.en===en)
+    assert.ok(drop)
+    assert.equal(inspectDrop(maps,drop).rule.hide,true)
+    assert.equal(inspectDrop(early,drop).rule.name,'常规通货')
+  }
+  for(const en of ['Chance Shard','Orb of Transmutation','Orb of Augmentation','Regal Orb','Orb of Alchemy',"Artificer's Orb"]){
+    assert.equal(inspectDrop(maps,{en,cls:'Stackable Currency',rarity:'普通'}).rule.name,'常规通货')
+  }
+})
+
 test('不信任存档、装备词缀和浏览器设置中的任意文本',()=>{
   const lib=example(),bad='攻击"\r\nHide\r\n  Rarity Unique'
   lib.plans[0].name=bad
@@ -112,7 +127,8 @@ test('不信任存档、装备词缀和浏览器设置中的任意文本',()=>{
   lib.items.push(item('手套',bad,'移动速度提高 35%'))
   assert.equal(generateFilter(filterBuild(lib),{strategy:'基底优先',watch:[bad],minLevel:bad}).text,before.text)
   assert.deepEqual(settings({sound:3,preset:3,watch:123,skip:[null],minLevel:101}),settings())
-  assert.doesNotMatch(before.text,/Hide|HasExplicitMod|Identified|Continue|SetFontSize 0/)
+  assert.ok(before.rules.filter(r=>r.hide).every(r=>r.name==='隐藏过时药剂'))
+  assert.doesNotMatch(before.text,/HasExplicitMod|Identified|Continue|SetFontSize 0/)
   assert.match(before.text,/\r\nShow\r\n$/)
 })
 
@@ -159,6 +175,25 @@ test('导出文本独立回读，两个预设对所有目录基底的首条命�
     for(const b of filterBases)for(const r of rarities)for(const n of [27,28])rows.push(baseDrop(b,r,n))
     for(const d of rows)assert.equal(run(d),inspectDrop(filter,d).index,JSON.stringify(d))
   }
+})
+
+test('分槽比较实装药剂，关注和高物等不能放行同阶，传奇总是显示',()=>{
+  const plan=group('电弧',73)
+  plan.gear={生命药剂:0,魔力药剂:1}
+  const lib={plans:[plan],active:0,items:[item('生命药剂','终极生命药剂'),item('魔力药剂','恢弘魔力药剂')]}
+  for(const preset of ['开荒','成型']){
+    const f=generateFilter(filterBuild(lib),{preset,watch:['Ultimate Life Flask','Gargantuan Mana Flask']})
+    const run=compile(f.text)
+    for(const b of filterBases.filter(b=>b.cls.endsWith(' Flasks')))for(const r of rarities){
+      const d=baseDrop(b,r,85),hit=inspectDrop(f,d)
+      assert.equal(run(d),hit.index)
+      assert.equal(!!hit.rule.hide,r!=='传奇'&&(b.cls==='Life Flasks'||b.level<=40),b.en)
+    }
+  }
+  delete plan.gear.魔力药剂
+  const f=generateFilter(filterBuild(lib))
+  assert.ok(!result(f,'Lesser Mana Flask','普通').rule.hide)
+  assert.ok(result(f,'Ultimate Life Flask','魔法').rule.hide)
 })
 
 test('自动拾取以章节优先，缺剧情才按等级，双戒均达标才隐藏，手动策略可覆盖',()=>{
@@ -224,6 +259,7 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.dropField').textContent.includes('隐藏 · '))
   click('成型')
   await wait(()=>el('.filterToolbar').textContent.includes('成型只标记'))
+  assert.match(el('.dropField').textContent,/隐藏 · 知识卷轴/)
   click('装备库回放')
   await wait(()=>el('.dropResult').textContent.includes('手动关注'))
   change('.dropInspect select','传奇')

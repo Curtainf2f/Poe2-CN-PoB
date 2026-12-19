@@ -7,14 +7,14 @@ import {localService} from './runtime'
 const sources:Record<string,string>={explicit:'显式',implicit:'固有',rune:'符文',desecrated:'渎灵',trial:'仅试算'}
 const kinds=Object.keys(sources)
 const source=(id:string)=>sources[id.split('.')[0]]
-type Settings={ids:string[],effects:string[],fixed:boolean,excluded:string[],multipliers:Record<string,number>}
+type Settings={required?:Record<string,number>,ids:string[],effects:string[],fixed:boolean,excluded:string[],multipliers:Record<string,number>}
 const defaults:Settings={ids:[],effects:[],fixed:false,excluded:[],multipliers:{}}
 function readSettings(key:string):Settings{
   try{
     const value=JSON.parse(localStorage.getItem(key)??'null')
     if(Array.isArray(value))return {...defaults,ids:value}
     if(Array.isArray(value?.ids)&&Array.isArray(value.effects))
-      return {ids:value.ids,effects:value.effects,fixed:value.fixed===true,
+      return {required:value.required,ids:value.ids,effects:value.effects,fixed:value.fixed===true,
         excluded:Array.isArray(value.excluded)?value.excluded:[],
         multipliers:Object.fromEntries(Object.entries(value.multipliers??{}).filter((v):v is [string,number]=>typeof v[1]==='number'&&v[1]>0&&v[1]<=10))}
   }catch{}
@@ -31,7 +31,7 @@ export function useTradeSettings(planKey:string,slot:TradeSlot,part:string,rate:
   function save(settings:Settings){
     let failed=false
     try{
-      if(settings.ids.length||settings.effects.length||settings.fixed||settings.excluded.length||Object.keys(settings.multipliers).length)
+      if(Object.keys(settings.required??{}).length||settings.ids.length||settings.effects.length||settings.fixed||settings.excluded.length||Object.keys(settings.multipliers).length)
         localStorage.setItem(key,JSON.stringify(settings))
       else localStorage.removeItem(key)
     }catch{failed=true}
@@ -54,7 +54,9 @@ export function tradeWeights({settings,save,rules,rate,failed}:ReturnType<typeof
   // The pasted market page may combine sources. Trial preferences must
   // therefore apply by effect, even if the search only matched one source.
   function update(matches:TradeRow[],mode:'zero'|'exclude'|'restore'|'fixed'){
-    const affected=new Set(matches.map(r=>r.effect))
+    // Re-enabling one market source must preserve other muted sources
+    // and the multiplier applied to the entire effect.
+    const affected=new Set(matches.filter(r=>mode!=='restore'||rules.effects.has(r.effect)||rules.excluded.has(r.effect)).map(r=>r.effect))
     const next=new Set(effects)
     const excluded=new Set(settings.excluded)
     const multipliers={...settings.multipliers}
@@ -65,8 +67,9 @@ export function tradeWeights({settings,save,rules,rate,failed}:ReturnType<typeof
       else excluded.delete(id)
       delete multipliers[id]
     }
-    const restore=new Set(rows.filter(r=>affected.has(r.effect)).map(r=>r.id))
-    save({ids:ids.filter(id=>!restore.has(id)),effects:[...next],excluded:[...excluded],multipliers,
+    const restore=new Set(matches.map(r=>r.id))
+    for(const row of rows)if(affected.has(row.effect))restore.add(row.id)
+    save({...settings,ids:ids.filter(id=>!restore.has(id)),effects:[...next],excluded:[...excluded],multipliers,
       fixed:affected.has(speedId)?mode==='fixed':fixed})
   }
   function multiply(row:TradeRow,n:number){
@@ -79,7 +82,7 @@ export function tradeWeights({settings,save,rules,rate,failed}:ReturnType<typeof
   function speed(mode:string){
     update(rows.filter(r=>r.effect===speedId),mode==='actual'?'restore':mode==='affix'?'zero':mode==='fixed'?'fixed':'exclude')
   }
-  return {positive,selected,muted,banned,other,rules,rate,update,multiply,skipSource,speed,reset:()=>save(defaults),failed}
+  return {positive,selected,muted,banned,other,rules,rate,update,multiply,skipSource,speed,reset:()=>save({...defaults,required:settings.required}),failed}
 }
 
 type Props=ReturnType<typeof tradeWeights>&{goal:Goal,cap:number,slot:TradeSlot,attack:boolean,preparing:boolean}
@@ -100,7 +103,8 @@ export function TradeWeights({positive,selected,muted,banned,other,rules,rate,up
   function switchTo(t:Tab){show(t);search('')}
   function change(items:TradeRow[],ban=false){
     update(items,restore?'restore':ban?'exclude':'zero')
-    if(tab!=='value'&&list.every(r=>items.some(item=>item.effect===r.effect)))switchTo('value')
+    if(tab!=='value'&&list.every(r=>items.some(item=>item.id===r.id||
+      item.effect===r.effect&&(rules.effects.has(r.effect)||rules.excluded.has(r.effect)))))switchTo('value')
     if(items.length===matches.length)search('')
   }
   if(!preparing&&!positive.length&&!muted.length&&!banned.length&&!other.length&&!attack)return null
@@ -140,7 +144,7 @@ export function TradeWeights({positive,selected,muted,banned,other,rules,rate,up
           const multiplier=rules.multipliers[r.effect]??1
           const gain=off?0:r[goal]==null?null:r[goal]*multiplier
           return <div className={'tradeRow'+(zero||tab==='other'?' tradeOff':'')} key={r.id} title={r.id}>
-            <span><input type="checkbox" title="仅切换此来源的市集加权" checked={!zero&&tab==='value'&&!local} disabled={off||local||tab==='other'}
+            <span><input type="checkbox" title="仅切换此来源的市集加权" checked={tab==='value'&&!local} disabled={off||local||excluded||tab==='other'}
               onChange={()=>zero?change([r]):skipSource(r.id)} aria-label={'市集加权 '+source(r.id)+' '+r.text}/>
               <b className={'tradeKind'+kinds.indexOf(r.id.split('.')[0])}>{source(r.id)}</b></span>
             <span>{r.text}{zero&&<small>{off?' · 试穿已归零':' · 仅市集'}</small>}</span>

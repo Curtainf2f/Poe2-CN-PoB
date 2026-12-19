@@ -1,6 +1,6 @@
 import {useCallback,useContext,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Scenario} from './BattlePanel'
-import {useRating} from './GlobalRating'
+import {SceneGains,useRating} from './GlobalRating'
 import {useGearCalculation} from './useGearCalculation'
 import {round} from './character'
 import {baseOf,limits} from './craft'
@@ -57,8 +57,8 @@ function GearLookup({item,browse}:{item:Item,browse:(q:Filter)=>void}){
   </div>
 }
 
-export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,evaluate,browse}:{
-  state:Library,set:(state:Library)=>void,id:number,choose:(i:number)=>void,
+export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,search,open,evaluate,browse,toggleLock}:{
+  state:Library,set:(state:Library)=>void,id:number,choose:(i:number)=>void,toggleLock:()=>void,
   browse:(q:Filter)=>void,
   draft:string|null,edit:(s:string|null)=>void,query:string,search:(q:string)=>void,open:(item?:Item)=>void,evaluate:(item:Item)=>void
 }){
@@ -71,38 +71,61 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
   const {opts}=useRating()
   const inputs=useMemo(()=>({library:state,c,group,choice,combo,opts}),[state,c,group,choice,combo,opts])
   const removals=useGearCalculation('removals',inputs)
-  const [hover,preview]=useState<number>()
   const importing=draft!==null
+  const [incomingId,pickIncoming]=useState(0)
+  const id=importing?incomingId:libraryId
+  const [hover,setHover]=useState<number>()
+  const timer=useRef<number>(undefined)
+  const pinnedScroll=useRef(0)
   const details=useRef<HTMLElement>(null)
   const shelf=useRef<HTMLElement>(null)
+  const preview=useCallback((i?:number)=>{
+    window.clearTimeout(timer.current)
+    if(i===undefined||i===id){setHover(undefined);return}
+    // Avoid running full rotations while the pointer crosses the list or
+    // a touch screen synthesizes mouse events on its way to a click.
+    if(!window.matchMedia){setHover(i);return}
+    if(!window.matchMedia('(hover: hover) and (width > 1030px)').matches)return
+    timer.current=window.setTimeout(()=>setHover(i),110)
+  },[id])
+  useLayoutEffect(()=>{
+    preview()
+    return ()=>window.clearTimeout(timer.current)
+  },[preview,state,importing])
   const jump=(node:HTMLElement|null)=>{node?.focus({preventScroll:true});node?.scrollIntoView({block:'start'})}
   const displayedId=hover??id
   const worn=slots.find(slot=>gear[slot]===displayedId)
   const previewScore=!importing&&worn?removals?.value?.ratings.get(worn):undefined
-  useLayoutEffect(()=>{
-    if(details.current)details.current.scrollTop=0
-  },[displayedId,importing])
   const [trialFirst,prioritize]=useState(false)
+  useLayoutEffect(()=>{pinnedScroll.current=0},[id,importing,trialFirst])
+  useLayoutEffect(()=>{
+    if(details.current)details.current.scrollTop=hover==null?pinnedScroll.current:0
+  },[id,hover,importing,trialFirst])
   const [selection,mark]=useState<Selection>()
   const incoming=useMemo(()=>parseItems(draft??''),[draft])
   // 换库、切换方案或进入粘贴页时立即丢弃旧编号，避免作用于新列表。
   useLayoutEffect(()=>mark(undefined),[state,importing])
   const list:Item[]=importing?incoming:items
   const needle=importing?'':query.trim().toLowerCase()
-  const matches=useMemo(()=>list.map((it,i)=>({it,i})).filter(({it,i})=>{
-    if(!needle) return true
-    return [it.base,it.name,it.category,'#'+(i+1),it.simulation?'模拟':'实物',it.raw]
-      .join(' ').toLowerCase().includes(needle)
-  }),[needle,list])
-  const visible=needle&&!matches.some(m=>m.i===displayedId)?undefined:list[displayedId]
+  const index=useMemo(()=>list.map((it,i)=>({it,i,text:[it.base,it.name,it.category,it.simulation?'模拟':'实物',it.raw]
+    .join(' ').toLowerCase()})),[list])
+  const matches=useMemo(()=>{
+    if(!needle)return index
+    if(/^#\d+$/.test(needle)){
+      const row=index[Number(needle.slice(1))-1]
+      return row?[row]:[]
+    }
+    return index.filter(row=>row.text.includes(needle))
+  },[needle,index])
+  const visible=hover==null&&needle&&!matches.some(m=>m.i===id)?undefined:list[displayedId]
   const supported=visible&&baseOf(visible)&&Object.hasOwn(limits,visible.rarity)
   const previewItems=useMemo(()=>importing&&visible?[...items,visible]:items,[importing,visible,items])
-  const select=useCallback((i:number)=>{choose(i);preview(undefined)},[choose])
+  const select=useCallback((i:number)=>{(importing?pickIncoming:choose)(i);preview()},[choose,importing,preview])
   const inspectItem=useCallback((i:number)=>{
     select(i)
-    if(window.matchMedia?.('(max-width:1030px)').matches)jump(details.current)
-  },[select])
-  function input(value:string|null){edit(value);select(0)}
+    if(!selection&&window.matchMedia?.('(max-width:1030px)').matches)jump(details.current)
+  },[select,selection])
+  function input(value:string|null){edit(value);pickIncoming(0);preview()}
   const remove=useCallback((ids:ReadonlySet<number>,hidden=0)=>{
     if(!confirmRemoval(state,ids,hidden))return
     const next=removeItems(state,ids)
@@ -118,16 +141,11 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
     const next=withGear(plan,otherGear,mode)
     set({...state,plans:plans.map((p,i)=>i===active?next:p)})
   }
-  function toggleLock(){
-    const item={...items[id]}
-    if(item.locked)delete item.locked
-    else item.locked=true
-    set({...state,items:items.map((it,i)=>i===id?item:it)})
-  }
   function add(){
     set({...state,items:[...items,...incoming]})
     search('')
-    edit(null);select(items.length+id)
+    edit(null);choose(items.length+id)
+    window.requestAnimationFrame?.(()=>shelf.current?.querySelector('.inventory .row[aria-pressed=true]')?.scrollIntoView?.({block:'nearest'}))
   }
 
   return <>
@@ -154,7 +172,9 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       <div className="tools"><button onClick={()=>input(batch)}>批量示例</button><button onClick={()=>input(sample)}>手套</button><button onClick={()=>input('')}>清空</button></div>
       <button className="primary add" disabled={!incoming.length || incoming.some(i=>!i.category || !(i.name||i.base))} onClick={add}>加入装备库 · {incoming.length} 件</button></>}
       {!importing&&!!items.length&&<input className="findItem" aria-label="搜索装备库" type="search" value={query}
-        onChange={e=>{search(e.target.value);preview(undefined)}} placeholder="搜索名称、属性、模拟或 #编号"/>}
+        onChange={e=>{search(e.target.value);preview()}} onKeyDown={e=>{
+          if(e.key==='Enter'&&!e.nativeEvent.isComposing&&needle&&matches.length&&!selection)inspectItem(matches[0].i)
+        }} placeholder="搜索名称、属性、模拟或 #编号"/>}
       <Inventory matches={matches} needle={needle} id={id} importing={importing} state={state}
         search={search} preview={preview} select={inspectItem} selection={importing?undefined:selection} mark={mark} remove={remove}/>
       {!!list.length&&<ParsedItems list={list}/>}
@@ -193,17 +213,21 @@ export function EquipmentPage({state,set,id,choose,draft,edit,query,search,open,
       {!!removals?.value?.issues.length&&<footer className="loss">当前方案已有需求缺口 · {removals.value.issues.join('，')}</footer>}
       <footer>每次只试卸一件，降幅越小，当前贡献越低。双持时按剩下的武器单持计算。<br/>
         * 仅计可算分项　⚠ 卸下后新增或加重需求缺口。悬浮查看分项，点击固定详情。</footer></section>
-      <section className="gearDetails" tabIndex={-1} ref={details}><nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}</h2>{visible && <small>#{displayedId+1}</small>}
+      <section className="gearDetails" tabIndex={-1} ref={details}
+        onScroll={e=>{if(hover==null)pinnedScroll.current=e.currentTarget.scrollTop}}>
+        <nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}{visible&&<small> #{displayedId+1} · {visible.name||visible.base}</small>}</h2>
       <button className="gearJump" onClick={()=>jump(shelf.current)}>{importing?'返回粘贴':'返回装备库'}</button>
       {visible&&<button aria-pressed={trialFirst} onClick={()=>prioritize(!trialFirst)}>试穿优先</button>}
-      {!importing && !selection && visible && displayedId===id && <><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
+      {!importing && !selection && visible && displayedId===id && <div className="detailActions"><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
         title={supported?'在独立草稿中调整词缀':'尚未收录此基底或稀有度'} onClick={()=>open(visible)}>复制并编辑</button>
         <button onClick={toggleLock}>{visible.locked?'解锁':'上锁'}</button>
-        <button className="loss" disabled={visible.locked} title={visible.locked?'请先解锁装备':undefined} onClick={()=>remove(new Set([id]))}>删除装备</button></>}</nav>
+        <button className="loss" disabled={visible.locked} title={visible.locked?'请先解锁装备':undefined} onClick={()=>remove(new Set([id]))}>删除装备</button></div>}</nav>
       {visible ? <>{previewScore&&<div className="removalPreview">
         <strong>卸下{worn} · 综合评分 {delta(previewScore.rating.score)}</strong>
         <small>输出 {delta(previewScore.rating.output)}　生存 {delta(previewScore.rating.defence)}　跑图 {delta(previewScore.rating.travel)}</small>
-        {previewScore.weaponError&&<small className="loss">卸下后无法施放，输出按下降 100% 计算。{previewScore.weaponError}</small>}
+        <SceneGains values={previewScore.rating.scenes}/>
+        {!!previewScore.rating.unavailable.length&&<small className="loss">{previewScore.rating.unavailable.join('、')}无法施放，仅对应场景的输出按下降 100% 计算。</small>}
+        {previewScore.weaponError&&<small className="loss">{previewScore.weaponError}</small>}
         {previewScore.single&&<small>仅此评分按副手移至主手单持估算，实际卸下不会自动换手。</small>}
         {previewScore.rating.missing&&<small>部分指标无法计算，仅按可用权重评分。</small>}
         {!!previewScore.issues.length&&<small className="loss">{previewScore.issues.join('，')}</small>}

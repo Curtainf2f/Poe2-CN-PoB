@@ -7,7 +7,7 @@ export const defenceFields={ar:'护甲',ev:'闪避',es:'能量护盾',block:'格
 export const panelFields={...dpsFields,...defenceFields,spirit:'精魂'}
 export type PanelField=keyof typeof panelFields
 export type Floors=Partial<Record<PanelField,number>>
-export type Filters={category:string,status:'securable'|'any',level?:number,price?:number,currency:string,floors?:Floors,base?:string,exclude?:string[]}
+export type Filters={category:string,status:'securable'|'any',level?:number,price?:number,currency:string,floors?:Floors,base?:string,exclude?:string[],required?:Record<string,number>}
 export const scale=1000
 export const defaultMinimum=0.001
 export const validLeague=(s:string)=>/^[\p{L}\p{N}（）() ·_-]{1,64}$/u.test(s)&&!!s.trim()
@@ -18,6 +18,7 @@ const applied=(f:Filters)=>floorKeys.filter(k=>f.floors?.[k]!=null&&(
   k==='block'?['armour.shield','armour.buckler'].includes(f.category):
   k in dpsFields?f.category?.startsWith('weapon.'):f.category?.startsWith('armour.')&&f.category!=='armour.quiver'))
 export const capacity=(f:Filters)=>Math.max(0,Math.floor((200-54-4-(f.level?3:0)-(f.price?3:0)-(f.base?4:0)-3*applied(f).length)/4)
+  -(Object.keys(f.required??{}).length?1+Object.keys(f.required!).length:0)
   -(f.exclude?.length?1+f.exclude.length:0))
 export function ranked(rows:TradeRow[],goal:Goal,excluded:Set<string>,multipliers:Record<string,number>={}){
   const unique=new Set<string>()
@@ -39,7 +40,14 @@ export function tradeQuery(f:Filters,rows:Weighted[]|null,min=defaultMinimum){
     if(!Number.isFinite(min)||min<=0)throw Error(panelFields[key]+' 下限须为正数，或留空不限。')
     return [key,{min}]
   }))
-  if(!capacity(f))throw Error('排除的词条过多，请减少几项再搜。')
+  const required=Object.entries(f.required??{}).map(([id,min])=>{
+    const stat=catalog.stats.find(s=>s.id===id&&s.parts.some(p=>(catalog.categories as Record<string,string>)[p]===f.category))
+    if(!stat)throw Error('必选词条不适用于当前部位。')
+    if(f.exclude?.includes(id))throw Error('必选词条与排除条件冲突「'+stat.text+'」')
+    if(!Number.isFinite(min)||min<=0)throw Error('请为「'+stat.text+'」填写正数下限。')
+    return {id,value:{min}}
+  })
+  if(!capacity(f))throw Error('必选或排除的词条过多，请减少几项再搜。')
   const filters=rows?.filter(r=>!r.id.startsWith('trial.')&&r.weight>0&&!f.exclude?.includes(r.id)).slice(0,capacity(f)).map(({id,weight})=>({id,value:{weight}}))
   if(filters&&!filters.length)throw Error('没有可搜索的正收益词缀')
   const ticks=Math.round(min*1000)
@@ -47,6 +55,7 @@ export function tradeQuery(f:Filters,rows:Weighted[]|null,min=defaultMinimum){
     throw Error('请输入有效的加权下限，最小为 0.001，最多三位小数。')
   const stats=[
     ...filters?[{type:'weight',value:{min},filters}]:[],
+    ...required.length?[{type:'and',filters:required}]:[],
     ...f.exclude?.length?[{type:'not',filters:f.exclude.map(id=>({id}))}]:[]
   ]
   return {status:{option:f.status},...f.base&&{type:f.base},stats,filters:{

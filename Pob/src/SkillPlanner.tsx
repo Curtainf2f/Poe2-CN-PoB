@@ -1,6 +1,6 @@
 import {supportMilestones} from './passiveRules'
 import {NumberBox} from './NumberBox'
-import {useContext,useState} from 'react'
+import {useContext,useMemo,useState} from 'react'
 import {NumberField,Scenario} from './BattlePanel'
 import {resolveStep} from './comboSteps'
 import {row,skillProfile,withPassives} from './battleRules'
@@ -193,13 +193,14 @@ function SupportMeter({profile}:{profile:Profile}){
 function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null,items:Library['items']}){
   const [editing,edit]=useState(false)
   const {c,group,choice,combo,select,open,scene,settings}=useContext(Scenario)
-  const current=damagePreview(profile,c,group,choice,combo)
+  const current=useMemo(()=>damagePreview(profile,c,group,choice,combo),[profile,c,group,choice,combo])
   const {active,target,dps,notice,available}=current
-  const peer=other&&dps!=null?compareDamage(current,other):null
+  const peer=useMemo(()=>other&&dps!=null?compareDamage(current,other):null,[current,other,dps])
   const {opts}=useRating()
   const mapping=scene==='mapping'
-  const alternate=other&&settings&&alternateScene(settings,settings.plans[settings.active],profile,mapping,'rounds')
-  const compared=alternate&&other&&compareDamage(alternate,withPassives(other,alternate.c))
+  const alternate=useMemo(()=>other&&settings&&alternateScene(settings,settings.plans[settings.active],profile,mapping,'rounds'),
+    [other,settings,profile,mapping])
+  const compared=useMemo(()=>alternate&&other&&compareDamage(alternate,withPassives(other,alternate.c)),[alternate,other])
   const {output,scenes}=combinedOutput({damage:outputChange(peer,current),dual:other&&settings?{
     mapping,bossArea:settings.weights?.area,alternate:outputChange(compared,alternate)
   }:undefined},opts)
@@ -271,7 +272,8 @@ function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null
 function Panel({library,profile}:{library:Library,profile:Profile}){
   const [comparison,compare]=useState(-1)
   const {c}=useContext(Scenario)
-  const other=comparison>=0&&comparison!==library.active&&library.plans[comparison]?withPassives(character(library,comparison),c):null
+  const other=useMemo(()=>comparison>=0&&comparison!==library.active&&library.plans[comparison]?
+    withPassives(character(library,comparison),c):null,[comparison,library,c])
   const {rows,extra}=profile
   const excluded=profile.excluded.filter(unmodelled)
   return <div className="panelGrid">
@@ -307,7 +309,7 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
       {profile.movement.ignore?'（已免除惩罚）':''}。基础速度 {100-profile.movement.penalty}% × 提高后的倍率 {100+profile.movement.increased}%，取整前修正 {displayMovement(profile.movement.raw)}。
     </footer>
     {other&&<footer>差值为当前减去对比方案，抗性差值按百分点显示。对比角色为 {other.role.name}，主线 {other.campaign.stage}（元素抗性 {other.campaign.penalty}%），等级 {other.loadout.level}，武器组 {other.loadout.mode}，已计入精魂 {other.spirit.used} / {other.spiritTotal}{other.spirit.unknown?'，另有待核对的保留':''}。</footer>}
-    <footer>生命基础 = 16 + 等级 × 12 + 力量 × 2。魔力基础 = 30 + 等级 × 4 + 智慧 × 2。常规属性按基础、装备、天赋与剧情固定值之和乘提高倍率（含剧情提高）向下取整。主线进度为「{profile.campaign.stage}」，元素抗性修正 {profile.campaign.penalty}%（在「剧情」设置）。抗性显示扣减后数值，未套用上限。</footer>
+    <footer>生命基础 = 16 + 等级 × 12 + 力量 × 2。魔力基础 = 30 + 等级 × 4 + 智慧 × 2。常规属性按基础、装备、天赋与剧情固定值之和乘提高倍率（含剧情提高），生命和魔力上限四舍五入，其他常规属性向下取整。主线进度为「{profile.campaign.stage}」，元素抗性修正 {profile.campaign.penalty}%（在「剧情」设置）。抗性显示扣减后数值，未套用上限。</footer>
     <details><summary>更多属性与加成</summary>
       <div className="breakdown">
         <div className="breakdownRow"><span>每秒生命再生</span><strong>{round(profile.regen)}</strong></div>
@@ -329,8 +331,9 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
 export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
   const scenario=useContext(Scenario)
   // Skill previews use the unconditioned character. BattlePanel applies its own scenario.
-  const profile=character(library),plan=profile.loadout,groups=plan.groups
-  const weapons=panel?[]:weaponSkills(library.plans[library.active],library.items,n=>profile.alternate(n).activeGear)
+  const profile=useMemo(()=>character(library),[library]),plan=profile.loadout,groups=plan.groups
+  const weapons=useMemo(()=>panel?[]:weaponSkills(library.plans[library.active],library.items,n=>profile.alternate(n).activeGear),
+    [panel,library,profile])
   const [index,select]=useState(groups[initialGroup]?initialGroup:0),[pick,toggle]=useState(!groups.length&&!weapons.length)
   const [selected,chooseWeapon]=useState<string|undefined>(groups.length?undefined:weapons[0]?.key)
   const native=weapons.find(w=>w.key===selected)

@@ -48,6 +48,14 @@ export function outputChange(from?:Output|null,to?:Output|null){
   return {to:to.dps,area:areaChange(from.area,to.area),percent:to.dps==null?null:percent(from.dps,to.dps)}
 }
 
+function scenePreview(before:Profile,c:Conditions,group:Link|undefined,choice:number,combo:Combo|undefined,timing:ComboTiming,notice?:string):Preview{
+  // A stale focus invalidates damage only. Keep the scene available for
+  // survival and movement without substituting a different output skill.
+  if(!combo?.enabled&&notice)return {before,c,active:undefined,target:enemy(before,c),notice,
+    combo,timing,rotation:undefined,dps:null,area:null,available:[]}
+  return {before,...damagePreview(before,c,group,choice,combo,timing)}
+}
+
 // Resolve the other rotation once, keeping its target, effects and timing independent.
 export function alternateScene(settings:Settings,plan:Plan,p:Profile,mapping:boolean,timing:ComboTiming){
   const scene=mapping?'boss':'mapping'
@@ -55,16 +63,17 @@ export function alternateScene(settings:Settings,plan:Plan,p:Profile,mapping:boo
   const groups=p.loadout.groups, saved=plan.combat?.[scene]
   const combo=saved?.combo??defaultCombo(groups)
   const {group,choice,notice}=restoreFocus(groups,saved?.focus)
-  if(!combo.enabled&&notice)return
-  const before=withPassives(p,c)
-  return {before,...damagePreview(before,c,group,choice,combo,timing)}
+  return scenePreview(withPassives(p,c),c,group,choice,combo,timing,notice)
 }
 
 // Reuse the same target, rotation and baseline across all legal destinations.
 export function baseline(items:Item[],plan:Plan,c:Conditions,group?:Link,choice=0,mode?:WeaponSet,combo?:Combo,timing:ComboTiming='rounds',settings?:Settings){
   const p=profile(items,plan,mode),before=withPassives(p,c)
   const other=settings&&alternateScene(settings,plan,p,c.scene==='mapping',timing)
-  return {items,plan,before,...damagePreview(before,c,group,choice,combo,timing),settings,other}
+  const focus=plan.combat?.[c.scene]?.focus
+  const saved=settings&&focus&&!combo?.enabled?restoreFocus(p.loadout.groups,focus):undefined
+  const notice=saved?.notice&&saved.group===group&&saved.choice===choice?saved.notice:undefined
+  return {items,plan,...scenePreview(before,c,group,choice,combo,timing,notice),settings,other}
 }
 type Baseline=ReturnType<typeof baseline>
 const spiritFromGear=(p:Profile)=>p.equipment.bonuses.get('精魂')??0

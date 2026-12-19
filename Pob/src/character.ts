@@ -49,7 +49,8 @@ export function rowValue(r:Omit<Row,'value'>,stats:Map<string,number>){
   if(name==='混沌抗性'&&stats.get('混沌抗性翻倍'))value*=2
   if(r.percent)return Math.floor(value)
   const more=stats.get(name+'总增%')??0
-  return Math.floor(Math.max(0,value*(100+r.inc+r.storyInc)/100*(100+more)/100))
+  const total=Math.max(0,value*(100+r.inc+r.storyInc)/100*(100+more)/100)
+  return name==='生命上限'||name==='魔力上限'?Math.round(total):Math.floor(total)
 }
 export function lifeRecovery(gear:ReturnType<typeof summarize>,stats:Map<string,number>,life:number){
   const value=(k:string)=>stats.get(k)??0

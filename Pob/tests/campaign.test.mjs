@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {character} from '../src/character.ts'
+import {character,rowValue} from '../src/character.ts'
 import {decode,encode} from '../src/plans.ts'
 import {emptyLoadout} from '../src/gems.ts'
 
@@ -10,7 +10,7 @@ test('剧情固定值及提高、精魂总量优先、方案隔离和存档校�
   const restored=decode(encode(lib))
   const a=character(restored),b=character(restored,1)
   const value=(p,key)=>p.rows.find(r=>r.name===key).value
-  assert.equal(value(a,'生命上限'),Math.floor((value(b,'生命上限')+30)*1.05))
+  assert.equal(value(a,'生命上限'),Math.round((value(b,'生命上限')+30)*1.05))
   assert.equal(value(a,'冰霜抗性'),15)
   assert.equal(value(a,'混沌抗性'),0)
   assert.equal(a.spirit.left,30)
@@ -21,6 +21,15 @@ test('剧情固定值及提高、精魂总量优先、方案隔离和存档校�
     lib.plans[0].campaign=bad
     assert.throws(()=>decode(encode(lib)))
   }
+})
+
+test('68 级武器大师面板，生命和魔力在合并提高后四舍五入',()=>{
+  const row={flat:0,penalty:0,percent:false,story:0,gear:0,inc:0,storyInc:5}
+  const stats=new Map()
+  assert.equal(rowValue({...row,name:'生命上限',base:1092,gear:434,story:20,inc:5},stats),1701)
+  assert.equal(rowValue({...row,name:'魔力上限',base:436},stats),458)
+  assert.equal(rowValue({...row,name:'魔力上限',base:444},stats),466)
+  assert.equal(rowValue({...row,name:'能量护盾上限',base:0,gear:209,inc:26,storyInc:30},stats),326)
 })
 
 test('第三章地炼从固定精魂切回自动，凋零姿态与废料回收共保留 60',()=>{

@@ -16,8 +16,12 @@ const querySchema=object({
   stats:z.array(z.discriminatedUnion('type',[
     object({type:z.literal('weight'),value:object({min:positive}),
       filters:z.array(object({id:z.string().refine(id=>stats.has(id)),value:object({weight:positive})})).min(1).max(36)}),
+    object({type:z.literal('and'),filters:z.array(object({id:z.string().refine(id=>stats.has(id)),value:object({min:positive})})).min(1).max(36)}),
     object({type:z.literal('not'),filters:z.array(object({id:z.string().refine(id=>stats.has(id))})).min(1).max(36)})
-  ])).max(2).refine(groups=>groups.length<2||groups[0].type==='weight'&&groups[1].type==='not'),
+  ])).max(3).refine(groups=>{
+    const order=['weight','and','not']
+    return groups.every((g,i)=>!i||order.indexOf(groups[i-1].type)<order.indexOf(g.type))
+  }),
   filters:object({
     type_filters:object({filters:object({category:object({option:z.string().refine(id=>categories.has(id))}),
       rarity:object({option:z.literal('nonunique')})})}),
@@ -88,11 +92,13 @@ export function marketItem(row,league,query){
       lines.push('{ '+header+' }',line)
     }
   }
+  if(i.mirrored||i.duplicated)lines.push('--------','已镜像')
   if(i.corrupted)lines.push('--------','已腐化')
   const raw=lines.join('\n')
   if(raw.length>32768)return
   const dps=i.extended?.dps
-  return {raw,price:priced?amount+' '+(currencies.get(unit)??unit):'',marketDps:Number.isFinite(dps)?dps:undefined}
+  const occupied=Array.isArray(i.socketedItems)&&i.socketedItems.length?i.socketedItems.length:undefined
+  return {raw,...(occupied?{occupied}:{}),price:priced?amount+' '+(currencies.get(unit)??unit):'',marketDps:Number.isFinite(dps)?dps:undefined}
 }
 
 class MarketError extends Error{

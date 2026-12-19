@@ -20,6 +20,16 @@ const example=()=>decode(readFileSync('examples/双持测试.json','utf8'))
 const opts=preferences({})
 const dagger={category:'weapon.dagger',level:50,status:'securable',price:1,currency:'exalted'}
 
+test('角色试穿按潜力重算抗性并保留挂牌原件',()=>{
+  const lib=example(),start=baseline(lib.items,lib.plans[lib.active],defaults)
+  const {listings}=importListings('物品类别: 鞋子\n稀有度: 稀有\n兽语 行靴\n沙誓鞋履\n--------\n物品等级: 81\n{ 显式词缀 }\n移动速度提高 30%','鞋子')
+  const trial=potential=>scoredTrials(start,'鞋子',listings,opts,{effects:new Set(),potential},undefined,'score')[0]
+  const original=trial(),boosted=trial({rune:'冰川'})
+  assert.equal(boosted.listing,listings[0])
+  assert.notDeepEqual(boosted.resists,original.resists)
+  assert.deepEqual(trial().resists,original.resists)
+})
+
 test('全局攻速词条权重只改变综合评分，基础攻速、真实输出与原装备均保留',()=>{
   const lib=example(),plan=lib.plans[lib.active],raw=lib.items[plan.gear.主手].raw
   const base=raw.replace('1.35','1.62')

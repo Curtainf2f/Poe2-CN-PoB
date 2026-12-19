@@ -147,9 +147,22 @@ summary{margin-bottom:10px}
 /* 三栏时由装备库和角色栏决定行高，避免预览切换改变页面滚动位置。 */
 @media(width > 1030px){
   .gearDetails{contain:size;align-self:stretch;position:sticky;top:12px;max-height:calc(100vh - 40px);overflow-y:auto;scrollbar-gutter:stable}
+  .gearDetails{scroll-padding-top:110px}
+}
+@media(width > 1030px) and (height > 490px){
+  .gearDetails>nav:first-child{position:sticky;top:0;z-index:2;background:#191f26}
 }
 .gearDetails>nav{gap:8px;padding:10px 14px}
+.gearDetails>nav:first-child h2{min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.gearDetails>nav:first-child h2 small{font-weight:400}
+.gearDetails .detailActions{display:flex;flex:1 0 100%;flex-wrap:wrap;gap:6px}
+.gearDetails .detailActions .loss{margin-left:auto}
 .gearDetails>nav button{padding:5px 9px;font-size:13px}
+@media(max-width:480px){
+  .gearDetails>nav{padding:9px;gap:6px}
+  .gearDetails>nav button{padding:6px}
+  .gearDetails>nav:first-child h2{flex-basis:100%}
+}
 .gearDetails>nav button[aria-pressed=true]{color:#8cdecf;border-color:#48877c;background:#193633}
 .plans{margin-bottom:14px;padding:12px 16px}
 .plans label{font-weight:600}

@@ -5,7 +5,7 @@ import {readCandidate,unidentified} from './rating.ts'
 import {canonicalPart} from './tradeGains.ts'
 import type {Query} from './tradeSearch.ts'
 
-export type Listing={item:Item,price:string,marketDps?:number,source?:string,queryId?:string,travelId?:string,travelSupported?:boolean}
+export type Listing={item:Item,price:string,occupied?:number,unknownSockets?:boolean,marketDps?:number,source?:string,queryId?:string,travelId?:string,travelSupported?:boolean}
 export const listingLimit=1200
 export const listingKey=(l:Listing)=>l.item.raw.replaceAll('\r','')+'\n'+l.price
 const categories:Record<string,string>=catalog.categories
@@ -19,6 +19,15 @@ export function listingBase(item:Item){
   return knownBases.find(b=>marketPart(b.category)===marketPart(item.category)&&name.endsWith(b.name))?.name
 }
 const priceLine=/^~(?:b\/o|price)\s+([\d.,/]+)\s+([\w-]+)$/i
+// Market text can contain fractional prices or thousands separators.
+// Keep an unknown amount behind priced listings and out of capped searches.
+export function priceAmount(price:string){
+  const raw=price.trim().split(/[\s×]/,1)[0]
+  const match=raw.match(/^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\/(\d+))?$/)
+  if(!match)return Infinity
+  const value=Number(match[1].replaceAll(',',''))/Number(match[2]??1)
+  return Number.isFinite(value)&&value>0?value:Infinity
+}
 const tail=/^(?:Sum\s*[:：]|~(?:b\/o|price)\s|每秒(?:造成|物理|元素|混沌)伤害|询价\s*[:：]|一口价\s*[:：]|费用\s*[:：]|上架|.*#\d+\s*上架|前往藏身处|忽略玩家|加载更多|©)/i
 const panel=/^(?:品质|物理伤害|元素伤害|火焰伤害|冰霜伤害|闪电伤害|混沌伤害|暴击率|暴击几率|每秒攻击次数|每秒施法次数|装填时间|精魂|物品等级|获得技能|武器范围|护甲|闪避值|能量护盾|格挡率|格挡几率|偏转值|符文结界)\s*[:：]/
 const tier=/^[PS]\d+(?:\s*\+\s*[PS]\d+)*$/i
@@ -86,8 +95,7 @@ export function importListings(text:string,part:string,previous:Listing[]=[],que
     if(listing.values){
       const quote=listing.quote
       if(level&&item.requiredLevel!=null&&item.requiredLevel>level||
-        budget&&quote&&budget.option!=='exalted_divine'&&
-        (quote[2]!==budget.option||Number(quote[1].replaceAll(',',''))>budget.max)){
+        budget&&quote&&((budget.option!=='exalted_divine'&&quote[2]!==budget.option)||priceAmount(quote[1])>budget.max)){
         outside++;continue
       }
       values.push(listing.values)
@@ -97,7 +105,7 @@ export function importListings(text:string,part:string,previous:Listing[]=[],que
     if(seen.has(listingKey(listing))){duplicates++;continue}
     if(listings.length>=listingLimit){overflow++;continue}
     seen.add(listingKey(listing))
-    listings.push({item,price:listing.price,marketDps:listing.marketDps})
+    listings.push({item,unknownSockets:!!listing.values,price:listing.price,marketDps:listing.marketDps})
   }
   const shown=Number(text.match(/正在展示\s*(\d+)\s*个结果/)?.[1]??0)
   const matches=Number(text.match(/([\d,]+)\s*个匹配项/)?.[1].replaceAll(',','')??shown)

@@ -122,12 +122,12 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const itemId=idx<0?items.length:idx
   const options=useMemo(()=>item?trials(start,itemId):[],[start,item,itemId])
   const {target,before:p,active:skill}=start
-  const before=measures(p,p.gear,pool,start,o)
-  const evaluated=options.map(t=>{
+  const before=useMemo(()=>measures(p,p.gear,pool,start,o),[p,pool,start,o])
+  const evaluated=useMemo(()=>options.map(t=>{
     if(!t.result)return {...t,after:undefined,rating:undefined}
     const after=measures(t.result.after,t.next,pool,start,o)
     return {...t,after,rating:rateSwap(start,t.next,before,after,t.result,o)}
-  })
+  }),[options,pool,start,o,before])
   const eligible=evaluated.filter(v=>v.rating&&v.rating.score!=null&&!v.result?.issues.length&&!v.rating.unavailable.length)
   const best=eligible.sort((a,b)=>b.rating!.score!-a.rating!.score!)[0]
   const selected=evaluated.find(v=>v.slot===candidate?.slot)??best??evaluated.find(v=>v.result)??evaluated[0]
@@ -137,7 +137,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const equipButton=candidate&&selected&&<button className="primary" disabled={!result||worn}
     title={selected.blocked||(idx<0?'加入装备库并装备到当前方案':'装备到当前方案')}
     onClick={()=>{
-      inspect({...candidate,slot:selected.slot})
+      inspect({...candidate,source:'装备库',slot:selected.slot})
       equip(pool,selected.next,itemId)
     }}>{worn?'已装备':result?.issues.length?'规划装备':'装备'} · {selected.slot}</button>
   const notice=rotation?start.notice:scenario.notice||start.notice

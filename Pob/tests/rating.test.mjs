@@ -7,13 +7,13 @@ import {JSDOM} from 'jsdom'
 import {app} from '../server.mjs'
 import {baseline,currentRequirements} from '../src/assessment.ts'
 import {mitigatedPhysical} from '../src/battle.ts'
-import {defaults,ids} from '../src/battleRules.ts'
+import {defaults,ids,mappingDefaults} from '../src/battleRules.ts'
 import {makeStep} from '../src/comboSteps.ts'
 import {incendiary,oil} from '../src/crossbow.ts'
 import {emptyLoadout,skills,link} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
 import {decode,encode,storageKey} from '../src/plans.ts'
-import {measures,physicalThreshold,preferences,rate,ratingDefaults,readCandidate,removalRatings,trials,weighted} from '../src/rating.ts'
+import {measures,physicalThreshold,preferences,rate,ratingDefaults,readCandidate,removalRatings,scenePreferences,trials,weighted} from '../src/rating.ts'
 import {fingerprint,importListings,lifetime,manualQuotes,valuation} from '../src/valuation.ts'
 
 const item=(category,...lines)=>parseItem(['物品类别: '+category,'稀有度: 普通','测试'+category,'--------',...lines].join('\n'))
@@ -75,6 +75,42 @@ test('卸掉跨组连招必需的任一战弩，输出全损；不参与的武�
   const unused=removalRatings(onlyShot,ratingDefaults).get('主手')
   assert.equal(unused.weaponError,undefined)
   assert.equal(unused.rating.dps,0)
+})
+
+test('场景独立用弩时，卸下只损失对应场景，切换场景不改变综合评分',()=>{
+  const items=[item('战弩','物理伤害: 33-86','火焰伤害: 11-24','暴击率: 5%','每秒攻击次数: 1.65','装填时间: 0.70')]
+  const groups=[incendiary,oil].map((id,i)=>({...group(id),level:10,weaponSet:i+1}))
+  const rotation=g=>({combo:{enabled:true,steps:[makeStep(groups,g)]}})
+  const combat={boss:rotation(groups[0]),mapping:rotation(groups[1])}
+  const build={...plan({主手:0},groups),weapon2:{主手:0},combat}
+  for(const mode of [1,2])for(const c of [defaults,mappingDefaults]){
+    const start=baseline(items,build,c,undefined,0,mode,combat[c.scene].combo,'cycles',{})
+    assert.ok(start.dps>0&&start.other.dps>0)
+    for(const mappingShare of [0,60,100]){
+      const opts=scenePreferences({dps:100,defence:0,travel:0,mappingShare},c.scene)
+      const {rating}=removalRatings(start,opts).get('主手')
+      assert.deepEqual(rating.scenes,mode===1?{mapping:0,boss:-100}:{mapping:-100,boss:0})
+      near(rating.score,mode===1?mappingShare-100:-mappingShare)
+      near(rating.output,rating.score)
+    }
+  }
+})
+
+test('保存的首领技能被删除时，不用其他技能替代，生存仍按首领等级计算',()=>{
+  const items=[sword()]
+  const build=plan({主手:0},[group(ids.blood)])
+  const combo={enabled:false,steps:[]}
+  build.combat={boss:{combo,focus:{id:'removed',index:0,choice:0,variants:[]}},mapping:{combo}}
+  const library={conditions:{...defaults,level:85},mappingConditions:{...mappingDefaults,level:20}}
+  for(const c of [library.conditions,library.mappingConditions]){
+    const start=baseline(items,build,c,undefined,0,1,combo,'cycles',library)
+    const boss=c.scene==='boss'?start:start.other
+    assert.equal(boss.dps,null)
+    assert.match(boss.notice,/重新选择/)
+    const view=level=>measures(start.before,build.gear,items,level,ratingDefaults).survival
+    assert.equal(view(start).hit,view(85).hit)
+    assert.notEqual(view(start).accuracy,view(20).accuracy)
+  }
 })
 
 test('原武器缺少伤害数据时，卸下不推定损失全部输出',()=>{

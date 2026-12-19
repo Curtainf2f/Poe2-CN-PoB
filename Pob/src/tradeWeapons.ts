@@ -2,6 +2,7 @@ import {assessSwap,baseline} from './assessment.ts'
 import {tryEquip,type Item} from './equipment.ts'
 import {measures,rateSwap,type Preferences} from './rating.ts'
 import type {Goal,TradeSlot} from './tradeGains.ts'
+import {projectListing} from './tradePotential.ts'
 import {listingKey,type Listing} from './tradeListings.ts'
 import {customTrial,hasEffect,trialItem,type TrialRules} from './tradeScoring.ts'
 
@@ -31,9 +32,15 @@ export function scoringBaseline(start:Start,slot:TradeSlot,rules?:TrialRules){
 // Only the comparison uses the optional, symmetric scoring adjustments.
 export function scoredTrials(start:Start,slot:TradeSlot,listings:Listing[],opts:Preferences,rules?:TrialRules,
   reference=scoringBaseline(start,slot,rules),goal?:Goal){
-  const actual=tradeTrials(start,slot,listings,opts)
+  // Relax only the candidate's level requirement. Keep the real character and listing intact.
+  const projections=listings.map(l=>projectListing(l,goal?rules?.potential:undefined))
+  const candidates=listings.map((l,i)=>{
+    const item=projections[i]?.item??l.item
+    return {...l,item:rules?.ignoreLevel?{...item,requiredLevel:null}:item}
+  })
+  const actual=tradeTrials(start,slot,candidates,opts)
   const adjusted=customTrial(rules)?tradeTrials(reference,slot,
-    listings.map(l=>({...l,item:trialItem(l.item,rules)})),opts):undefined
+    candidates.map(l=>({...l,item:trialItem(l.item,rules)})),opts):undefined
   const views=adjusted??actual
   // Only adjust the sort score. The marginal gain of each requested effect
   // is measured by removing it from both sides of the same swap.
@@ -55,7 +62,10 @@ export function scoredTrials(start:Start,slot:TradeSlot,listings:Listing[],opts:
   return actual.map((row,i)=>{
     const view=views[i],gain=goal&&view.rating?.[goal]
     const preference=gain!=null&&rules?.multipliers&&Object.keys(rules.multipliers).length?gain+(bonus.get(view.listing)??0):undefined
-    return {...row,actualDps:row.dps,actualRating:row.rating,panel:view.panel,dps:view.dps,cycle:view.cycle,rating:view.rating,preference}
+    const listing=listings[i],level=listing.item.requiredLevel
+    const notes=rules?.ignoreLevel&&level!=null&&level>start.before.loadout.level?
+      [...row.notes,'仅模拟试穿，实际需要等级 '+level]:row.notes
+    return {...row,listing,projection:projections[i],notes,actualDps:row.dps,actualRating:row.rating,panel:view.panel,dps:view.dps,cycle:view.cycle,rating:view.rating,preference}
   })
 }
 

@@ -168,7 +168,7 @@ export function measures(profile:Profile,_gear:Gear,items:Item[],target:number|R
 type Measures=ReturnType<typeof measures>
 export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,current=currentRequirements(start)){
   const existing=new Map(current.map(d=>[d.key,d.amount]))
-  const {items,before:{gear},target}=start
+  const {items,before:{gear}}=start
   const before=measures(start.before,gear,items,start,o)
   const ratings=new Map<Slot,{rating:ReturnType<typeof rate>,issues:string[],single:boolean,weaponError?:string}>()
   for(const slot of slots){
@@ -190,8 +190,10 @@ export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,c
         if(hit?.reason&&hit.weaponBlocked)weaponError=hit.reason
       }
     }
-    // Losing the required weapon removes the entire rotation, regardless of affix weights.
-    const rating=weaponError?rate(before,after,{issues:result.issues,weaponBlocked:true},o):rateSwap(start,next,before,after,result,o)
+    // A missing weapon only stops rotations that use it. combinedOutput
+    // accounts for each lost scene separately, including zero-weight scenes.
+    const rating=weaponError&&!result.dual?rate(before,after,{issues:result.issues,weaponBlocked:true},o):
+      rateSwap(start,next,before,after,result,o)
     const issues=result.deficits.filter(d=>d.amount>(existing.get(d.key)??0)).map(d=>d.message)
     ratings.set(slot,{rating,issues,single,weaponError})
   }

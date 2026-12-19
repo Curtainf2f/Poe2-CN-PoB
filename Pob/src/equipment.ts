@@ -34,8 +34,9 @@ export function withGear(plan:Plan,gear:Gear,mode=plan.skills?.mode??1):Plan{
     const {主手,副手,...shared}=gear
     return {...plan,gear:{...shared,...weaponPair(plan.gear)},weapon3:weaponPair(gear)}
   }
-  if(!plan.weapon2&&weaponSlots.every(s=>gear[s]===plan.gear[s]))return {...plan,gear}
-  if(mode===1)return {...plan,gear,weapon2:plan.weapon2??weaponPair(plan.gear)}
+  if((mode===1||!plan.weapon2)&&weaponSlots.every(s=>gear[s]===plan.gear[s]))return {...plan,gear}
+  if(mode===1)return {...plan,gear,weapon2:plan.weapon2??weaponPair(plan.gear),
+    ...(!plan.weapon3&&weaponSets(plan).includes(3)?{weapon3:weaponPair(plan.gear)}:{})}
   const {主手,副手,...shared}=gear
   return {...plan,gear:{...shared,...weaponPair(plan.gear)},weapon2:weaponPair(gear)}
 }
@@ -55,7 +56,7 @@ export const weaponTypes:Record<string,string>={
   弓:'Bow',弓类:'Bow',战弩:'Crossbow',魔符:'Talisman',连枷:'Flail'
 }
 const dualTypes=['单手剑','单手锤','单手斧','匕首','爪类','连枷']
-const twoHanded=['双手剑','双手斧','双手锤','节杖','弓','弓类','战弩','魔符','长杖']
+export const twoHanded=['双手剑','双手斧','双手锤','节杖','弓','弓类','战弩','魔符','长杖']
 for(const name of [...twoHanded,'战矛','法杖'])byCategory.set(name,['主手'])
 // A sceptre can occupy either slot, but never supplies a dual-wield attack.
 for(const name of [...dualTypes,'权杖'])byCategory.set(name,['主手','副手'])

@@ -13,7 +13,7 @@
 .tradeLimits details{padding:0}
 .tradeLimits details>div{display:flex;gap:8px 15px;flex-wrap:wrap;padding-top:8px}
 .tradeLimits summary{color:#eccc96}
-.rankContext>div,.rankDetail>div{display:flex;flex-wrap:wrap;gap:6px 16px}
+.rankContext>div{display:flex;flex-wrap:wrap;gap:6px 16px}
 .rankContext>div{justify-content:space-between}
 .rankItem[open]{background:#161d24}
 .weaponRank .tradePaste{height:42px;min-height:0;resize:none;padding:10px 12px;background:#10171d;border:1px dashed #658079;border-radius:7px;font:inherit}
@@ -38,7 +38,7 @@
 .marketLogin .weightActions{flex-wrap:wrap}
 .offlineTrade>summary{cursor:pointer;font-size:14px}
 .offlineTrade>summary{padding:14px 20px}
-.rankDetail a,.marketLogin a{color:#8cdfc9;align-self:center}
+.marketLogin a{color:#8cdfc9;align-self:center}
 .guide>.guideBar strong{font-size:16px;color:#e1e5e8}
 .guideBar select{padding:7px;border:1px solid #465460;background:#111820;border-radius:6px;font:inherit;color:#eccc96;max-width:100%}
 .slotButtons,.guideTuning{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
@@ -78,13 +78,10 @@
 .rankLine{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(85px,15%));align-items:center;text-align:right;gap:10px;padding:11px 20px;color:#d5dfe7;font-size:14px}
 .rankLine span:first-child{text-align:left}
 .rankLine small{display:block;margin-top:2px}
-.rankLine .goHideout{margin-top:6px;padding:5px 10px;color:#a1e8d7;background:#183632;border:1px solid #407b70;font-size:13px}
-.rankLine .goHideout:hover:not(:disabled){background:#24524a;border-color:#76cfbc}
-.rankLine small[role=status]{color:#eec589}
 .rankHead{color:#a1afbc;font-size:13px;background:#111820}
 .rankItem summary:hover{background:#212e38}
-.rankItem summary strong:before{content:'▸ ';color:#93a2b2}
-.rankItem[open] summary strong:before{content:'▾ '}
+.rankItem>summary strong:before{content:'▸ ';color:#93a2b2}
+.rankItem[open]>summary strong:before{content:'▾ '}
 .rankUp{color:#89d8c2}
 .rankDown{color:#ffab90}
 .rankDetail{padding-top:0}
@@ -96,6 +93,11 @@
 .tradeFields input,.tradeFields select,.tradeDirect input{background:#111820;border:1px solid #465460;border-radius:6px;color:#f1d29d;font-family:inherit;font-size:14px;padding:7px;width:100%;min-width:0;color-scheme:dark}
 .tradeWide span{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
 .tradeWide small{color:#89d8c2}
+.tradePotential,.tradeFields .tradePotential label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#f1d29d;font-size:14px}
+.tradePotential input[type=checkbox]{width:17px;height:17px;accent-color:#ecc889;margin:0}
+.tradePotential select{width:auto}
+.tradePotential small{flex-basis:100%}
+.rankLine .projectionNote{color:#eac88d;white-space:normal}
 .tradeDirect{grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .tradeDirect .primary{text-align:center;padding:8px}
 .tradeDirect label{grid-column:1/-1;color:#eac991;font-size:13px}
@@ -163,4 +165,58 @@
   .tradeRow span:nth-child(4){grid-row:2;grid-column:1/2;text-align:left}
   .tradeRow span:nth-child(5){grid-row:2;grid-column:2/-1}
   .tradeHead span:nth-child(n+4){display:none}
+}
+.requiredStats{display:grid;gap:7px;min-width:0}
+.requiredStats>div,.requiredStats>div>label{display:flex;align-items:center;gap:6px}
+.requiredStats>div>label{flex:1;justify-content:space-between}
+.requiredStats>div>label input{width:66px}
+.requiredStats select{width:100%;min-width:0}
+.marketProgress{display:grid;gap:9px;padding:12px 14px;border:1px solid #40505c;border-radius:7px;background:#111b22;font-variant-numeric:tabular-nums}
+.marketProgress progress{display:block;width:100%;height:9px;accent-color:#68cbb4}
+.marketProgress .guideBar strong{font-size:14px;color:#dfedfa}
+.marketProgress .guideBar:first-child strong{color:#89d8c2}
+
+.weaponRank{container-type:inline-size}
+.rankItem>summary{margin:0;line-height:1.5}
+.rankItem>summary strong{font-size:16px;color:#ffda99}
+.rankItem>summary small{font-size:14px;color:#c3d2dd}
+.rankItem>summary .listingHighlights{color:#a3e6d8}
+.rankItem[open]>summary .listingHighlights{display:none}
+.rankDetail{gap:10px;grid-template-columns:minmax(0,1fr)}
+.listingActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.listingActions :is(button,a){display:inline-flex;align-items:center;justify-content:center;min-height:36px;font-size:14px;font-weight:600;line-height:1.3;padding:7px 13px;background:#263743;border:1px solid #536b7a;color:#f3f8fc;border-radius:6px;white-space:nowrap}
+.listingActions .goHideout{background:#f1cb8e;color:#221a0e;border-color:#f1cb8e}
+.listingActions .removeListing{color:#ffbcae;background:#32262a;border-color:#765251}
+.listingActions :is(button,a):hover:not(:disabled){filter:none;border-color:#f1cb8e;box-shadow:0 0 0 1px #f1cb8e}
+.listingActions button:disabled{opacity:1;background:#222c35;color:#a5b4be;border-color:#394953}
+.rankDetail [role=status]{color:#eec589}
+.listingBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,29%);gap:20px;background:#101820;padding:14px 16px;border-radius:7px;border:1px solid #30404b;line-height:1.55;overflow-wrap:anywhere}
+.equipmentFacts{display:grid;gap:4px;font-size:15px;color:#eef4fa}
+.listingPanel{display:flex;align-items:center;gap:5px 16px;flex-wrap:wrap;color:#ffdb9e;font-weight:600;margin-bottom:5px}
+.listingPanel:empty{display:none}
+.listingPanel em,.listingScore em{color:#ffafa2;font-style:normal}
+.listingMod{display:grid;grid-template-columns:65px minmax(0,1fr);align-items:baseline;gap:6px}
+.listingMod b,.listingScore>b{padding:0;background:none;font-size:inherit}
+.listingMod b{color:#8fe8d3;font-variant-numeric:tabular-nums}
+.equipmentFacts small,.listingScore small{color:#bacbd8;font-size:14px}
+.equipmentFacts>small{margin-top:5px}
+.listingScore{display:grid;gap:6px;align-content:start;border-left:1px solid #36444f;padding-left:18px;color:#d3e2ea;font-size:15px}
+.listingScore>b{color:#f6d69f;margin-bottom:4px}
+.listingScore>div{display:flex;justify-content:space-between;gap:8px}
+.listingScore span{font-weight:600}
+.rankDetail .listingExtra{padding:0}
+.listingExtra>summary{margin:0;font-size:14px;color:#bcd3e5}
+.listingExtra[open]>summary{margin-bottom:8px}
+.listingExtra>small{display:block;line-height:1.6}
+.listingExtra pre{max-height:none;overflow-wrap:anywhere;font-size:14px;line-height:1.65}
+@container (max-width:570px){
+  .listingBody{grid-template-columns:minmax(0,1fr);gap:12px;padding:12px}
+  .listingScore{border-left:0;border-top:1px solid #36444f;padding:10px 0 0}
+  .listingActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .listingActions :is(button,a){padding:7px 3px}
+  .rankHead{display:none}
+  .rankItem>.rankLine>span:not(:first-child){text-align:left}
+  .rankItem>.rankLine>span[data-label]:before{content:attr(data-label);display:block;color:#aebfce;font-size:13px}
+  .rankItem>.rankLine{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;font-size:14px}
+  .rankItem>.rankLine>span:first-child{grid-column:1/-1}
 }

@@ -47,6 +47,10 @@ const gearGroups:Record<string,string[]>={
   头盔:['Helmets'],胸甲:['Body Armours'],手套:['Gloves'],鞋子:['Boots'],戒指:['Rings'],项链:['Amulets'],腰带:['Belts']
 }
 const valuable=['Mirror of Kalandra','Divine Orb','Perfect Jeweller\'s Orb','Perfect Exalted Orb','Perfect Chaos Orb']
+const lowCurrency=[
+  ['Scroll of Wisdom','知识卷轴'],['Transmutation Shard','蜕变石碎片'],
+  ['Regal Shard','富豪石碎片'],['Alchemy Shard','点金石碎片'],["Artificer's Shard",'巧匠石碎片']
+].map(([en,name])=>({en,name}))
 const label=(s:string)=>'"'+s+'"'
 function lines(rule:Rule,sound:boolean){
   const {style:s}=rule
@@ -78,12 +82,17 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const keepGroups=groups.filter(g=>!hiddenGroups.includes(g))
   const minLevel=prefs.minLevel??(leveling?1:Math.max(1,Math.min(75,(build.level??1)-5)))
   const watched=prefs.watch.map(en=>byEnglish.get(en)!)
-  const targets=build.suggestions.filter(({base})=>!prefs.skip.includes(base.en)&&!prefs.watch.includes(base.en))
+  const targets=build.suggestions.filter(({base})=>!build.hiddenFlasks.includes(base)&&!prefs.skip.includes(base.en)&&!prefs.watch.includes(base.en))
   const rules:Rule[]=[
     {name:'传奇优先',rarity:'传奇',style:styles.unique},
     {name:'重点通货',bases:valuable,style:styles.top},
     {name:'任务物品',classes:['Quest Items','Instance Local Items'],style:styles.gem}
   ]
+  const hiddenCurrency=leveling?[]:lowCurrency
+  if(hiddenCurrency.length)
+    rules.push({name:'隐藏低价值通货',hide:true,bases:hiddenCurrency.map(c=>c.en)})
+  if(build.hiddenFlasks.length)
+    rules.push({name:'隐藏过时药剂',hide:true,bases:build.hiddenFlasks.map(b=>b.en)})
   // Limit line length even when a large number of bases are pinned.
   for(let i=0;i<watched.length;i+=20){
     rules.push({name:'手动关注',bases:watched.slice(i,i+20).map(b=>b.en),style:styles.pin})
@@ -102,7 +111,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   }
   for(const topic of ['goal','weapon','gap','armour','flask'] as const){
     const bases=targets.filter(t=>t.topic===topic).map(t=>t.base.en)
-    if(!bases.length||(!leveling&&topic==='flask'))continue
+    if(!bases.length)continue
     const name={goal:'目标基底',weapon:'武器与副手',gap:'属性与抗性',armour:'防具基底',flask:'药剂升级'}[topic]
     rules.push({name,bases,style:topic==='flask'?styles.armour:topic==='goal'?styles.weapon:styles[topic],
       minLevel:minLevel>1?minLevel:undefined,rarity:!leveling&&topic==='armour'?'稀有':undefined})
@@ -111,7 +120,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   rules.push({name:'原样显示'})
   const blocks=rules.map((r,i)=>'# '+(i+1)+' '+r.name+'\r\n'+lines(r,prefs.sound))
   const text=['# PoB CN | '+preset+' | BD 最低物等 '+minLevel+' | '+strategy,...blocks].join('\r\n\r\n')+'\r\n'
-  return {preset,strategy,hiddenGroups,keepGroups,minLevel,watched,targets:targets.filter(t=>leveling||t.topic!=='flask'),rules,blocks,text,sound:prefs.sound}
+  return {preset,strategy,hiddenGroups,hiddenCurrency,keepGroups,minLevel,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
@@ -132,7 +141,10 @@ export function inspectDrop(filter:Filter,drop:Drop){
   })
   const index=hits[0],rule=filter.rules[index]
   const target=filter.targets.find(t=>t.base.en===drop.en)
-  const reason=rule.hide?'此类只保留稀有和传奇。手动关注可保留该基底的白装和蓝装。':
+  const reason=rule.name==='隐藏低价值通货'?'成型预设隐藏知识卷轴和四种基础碎片，开荒预设保留。':
+    rule.name==='隐藏过时药剂'?
+    '该药剂与现用药剂同阶或更低，仅传奇保留。':
+    rule.hide?'此类只保留稀有和传奇。手动关注可保留该基底的白装和蓝装。':
     rule.bases&&target?target.reason:rule.name==='手动关注'?'忽略物等与稀有度门槛':
     rule.name==='传奇优先'?'所有传奇保留独立提示':!rule.style?'保留游戏默认显示':'通用规则'
   return {index,rule,reason,misses,also:hits.slice(1).filter(i=>i!==filter.rules.length-1)}
@@ -156,8 +168,10 @@ export function samples(filter:Filter,level:number):Drop[]{
     {name:'神圣石',en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'},
     baseDrop(byEnglish.get('Shortsword')!,'传奇',level),
     {name:'崇高石',en:'Exalted Orb',cls:'Stackable Currency',rarity:'普通'},
+    ...lowCurrency.map(c=>({...c,cls:'Stackable Currency',rarity:'普通' as const})),
     {name:'未切割的技能宝石',en:'Uncut Skill Gem',cls:'Skill Gems',rarity:'普通'},
     {name:'引路石',cls:'Waystones',rarity:'普通'},
+    ...['Colossal Life Flask','Gargantuan Mana Flask','Ultimate Life Flask','Ultimate Mana Flask'].map(en=>baseDrop(byEnglish.get(en)!,'魔法',level)),
     ...filter.watched.map(b=>baseDrop(b,'普通',Math.max(b.level,level))),
     ...targets.map(b=>baseDrop(b,'稀有',Math.max(b.level,level))),
     baseDrop(test,'普通',level),baseDrop(other,'魔法',level)

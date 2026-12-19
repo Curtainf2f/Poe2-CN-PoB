@@ -69,17 +69,20 @@ export function NumberField({k,title,min,max,step=1,initial}:{k:keyof Conditions
   if(range){min=Math.max(min,range[0]);max=Math.min(max,range[1])}
   const normalize=(v:number)=>clamp(range?normalizeNumber(k,v):step===1?Math.round(v):v,min,max)
   const fallback=initial??defaults[k]??(k.startsWith('hits:')?1:0)
+  function apply(value:number){
+    if(value!==(c[k]??fallback))change({...c,[k]:value})
+  }
   return <label>{title}<input aria-label={title} type="number" step={step} min={min} max={max} value={draft??clamp(Number(c[k]??fallback),min,max)}
     onChange={e=>{
       edit(e.target.value)
       const v=e.target.valueAsNumber
-      if(Number.isFinite(v)&&v>=min&&v<=max)change({...c,[k]:normalize(v)})
+      if(Number.isFinite(v)&&v>=min&&v<=max)apply(normalize(v))
     }}
     onBlur={e=>{
       const v=e.target.valueAsNumber
-      change({...c,[k]:Number.isFinite(v)?normalize(v):fallback})
+      if(draft!==undefined)apply(Number.isFinite(v)?normalize(v):Number(fallback))
       edit(undefined)
-    }}/></label>
+    }} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
 }
 export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:boolean}){
   const {c,change,scene}=useContext(Scenario)

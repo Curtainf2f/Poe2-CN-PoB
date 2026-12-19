@@ -57,6 +57,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
   const picks=pickBases(frozen??[],limit,pinned)
   const nextBase=picks[processed.length]
   const current=stage?.byBase?(search&&nextBase?baseRound(search,nextBase.name):undefined):stage
+  const queryKey=JSON.stringify([league,current?.query??search?.primary])
   const sort=current?.sort&&sortLabels[current.sort]
   const size=roundSize(mode)
   const samePage=current&&!current.byBase&&index>0&&current.query===rounds[index-1].query&&!steps[index-1].skipped
@@ -128,7 +129,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
   }
   useLayoutEffect(()=>{
     function paste(e:ClipboardEvent){
-      if((e.target as Element)?.closest?.('input,[contenteditable],textarea:not(.tradePaste)'))return
+      if(!search||error||(e.target as Element)?.closest?.('input,[contenteditable],textarea:not(.tradePaste)'))return
       const raw=e.clipboardData?.getData('text/plain')
       if(!raw)return
       // A direct paste supersedes a pending clipboard request, even before
@@ -145,7 +146,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
   useLayoutEffect(()=>{
     setReading(false)
     return ()=>{request.current++}
-  },[index,mode,part,listings,processed,limit])
+  },[index,mode,part,listings,processed,limit,error,queryKey])
   async function read(){
     const id=++request.current
     setReading(true)
@@ -198,7 +199,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
           <small>{current.byBase?'没有结果就点「跳过此基底」，其他基底照常补搜。':index?'本轮没有结果或找不到排序项，可点「跳过本轮」。':'找不到排序项可点「跳过本轮」。没有结果时，回第①步提高预算。'}</small>
         </div>
         <div>
-          <DirectLink key={JSON.stringify([league,current.query])} league={league} query={current.query}/>
+          <DirectLink key={queryKey} league={league} query={current.query}/>
           <button className="guideSkip" disabled={reading} onClick={skip}>{current.byBase?'跳过此基底':'跳过本轮'}</button>
         </div>
       </div>:<div className="guideDone">
@@ -208,8 +209,8 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
       </div>}
     </>}
     <div className="guidePaste">
-      <button className={current?'':'primary'} disabled={reading} onClick={read}>{reading?'读取中…':'读取剪贴板并排名'}</button>
-      <textarea ref={input} value="" onChange={()=>{}} rows={1} className="tradePaste" aria-label="粘贴市集结果" placeholder="也可在此 Ctrl+V 粘贴 · 自动合并去重"/>
+      <button className={current?'':'primary'} disabled={reading||!search||!!error} onClick={read}>{reading?'读取中…':'读取剪贴板并排名'}</button>
+      <textarea ref={input} disabled={!search||!!error} value="" onChange={()=>{}} rows={1} className="tradePaste" aria-label="粘贴市集结果" placeholder="也可在此 Ctrl+V 粘贴 · 自动合并去重"/>
     </div>
     {message&&<small role="status">{message}</small>}
     {warning&&<em role="alert">{warning}</em>}

@@ -7,7 +7,7 @@ import type {Round,Scored} from './tradeRounds.ts'
 
 export type Discovery={
   filters:Filters,part:string,goal:Goal,anchor:Item,byDps:boolean,skip:string[],minResists?:Record<string,number>,
-  multipliers?:Record<string,number>
+  prior?:Record<string,number>,multipliers?:Record<string,number>
 }
 export type Measure=(items:Listing[],probe?:boolean)=>Scored[]|Promise<Scored[]>
 type Feature={id:string,text:string,effect:string,unit:number,family:string}
@@ -58,6 +58,11 @@ export function createDiscovery(config:Discovery,score:Measure){
   let reference:Scored|undefined
   async function initialize(){
     reference=(await score([{item:anchor,price:''}],true))[0]
+    // The page already measured these marginal gains while preparing the slot.
+    if(config.prior&&Object.keys(config.prior).length){
+      for(const [effect,n] of Object.entries(config.prior))if(effects.has(effect)&&n>0)prior.set(effect,n)
+      return
+    }
     const from=reference&&value(reference,goal)
     if(from==null)return
     const probes=[...effects.values()].flatMap(({effect,text,unit})=>{
@@ -88,12 +93,12 @@ export function createDiscovery(config:Discovery,score:Measure){
     // Remove each observed effect from complete, high-scoring listings.
     // Keep other rolls in place to capture breakpoints and interactions.
     const probes:Probe[]=[]
-    for(const row of usable.slice(0,12)){
+    for(const row of usable.slice(0,3)){
       const l=row.listing
       if(tested.has(l))continue
       tested.add(l)
       for(const [effect,amount] of rolls(l.item)){
-        if(!effects.has(effect))continue
+        if(!effects.has(effect)||probes.length>=12)continue
         const item=trialItem(l.item,{effects:new Set([effect])})
         probes.push({listing:{item,price:''},from:value(row,goal)!,effect,amount})
       }
@@ -115,6 +120,20 @@ export function createDiscovery(config:Discovery,score:Measure){
     const proposals:{name:string,values:Values,floor:number}[]=[]
     function propose(name:string,values:Values,floor=0){
       if(!used.has(name)&&values.size)proposals.push({name,values,floor})
+    }
+    // Sample complementary rolls even if a required stat dominates the weighted sum.
+    const fixed=new Set(features.filter(f=>Object.hasOwn(filters.required??{},f.id)).map(f=>f.effect))
+    if(fixed.size)propose('其他词条组合',new Map([...weights].filter(([effect])=>!fixed.has(effect))))
+    if(fixed.size&&items.length&&(goal==='score'||goal==='defence')&&reference?.resists){
+      const weak=Object.entries(reference.resists).filter(([k,n])=>k!=='混沌'&&n<75)
+        .sort((a,b)=>a[1]-b[1]).slice(0,2).map(([k])=>k)
+      const pair:Values=new Map()
+      for(const [effect,f] of effects){
+        if(fixed.has(effect)||!weights.has(effect)||f.family!=='抗性')continue
+        const count=weak.filter(k=>f.text.includes(k)||f.text.includes('所有元素')).length
+        if(count)pair.set(effect,count*(config.multipliers?.[effect]??1))
+      }
+      propose('补弱项元素抗性',pair)
     }
     propose(items.length?'实物组合':'整件取样',weights)
     // A hard resistance requirement may have no value under a pure DPS
@@ -166,7 +185,9 @@ export function createDiscovery(config:Discovery,score:Measure){
       const overlap=Math.max(0,...previous.map(set=>top.filter(s=>set.has(s)).length/Math.max(1,top.length)))
       const query=tradeQuery(tuned,rows)
       if(used.has(JSON.stringify(query)))return []
-      return [{name,values:vector,floor,query,utility:name==='抗性缺口'?2:quality-0.45*overlap}]
+      const preferSpeed=name==='移速侧重'&&features.some(f=>fixed.has(f.effect)&&f.family==='移速')
+      const priority=name==='抗性缺口'?2:name==='其他词条组合'?1.5:name==='补弱项元素抗性'?1.25:preferSpeed?1.1:0
+      return [{name,values:vector,floor,query,utility:priority||quality-0.45*overlap}]
     })
     const best=choices.sort((a,b)=>b.utility-a.utility)[0]
     if(!best){

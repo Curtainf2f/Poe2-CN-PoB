@@ -35,7 +35,7 @@ export function tradePolicy(part:string,goal:Goal,opts:Preferences,local:TrialRu
   // Adaptive probes may use sources absent from the displayed value table.
   const skip=marketStats(part).filter(s=>{
     const effect=effectOf(s.text)
-    return muted.includes(s.id)||adjusted.effects.has(effect)
+    return (local.potential&&s.id.startsWith('rune.'))||muted.includes(s.id)||adjusted.effects.has(effect)
   }).map(s=>s.id)
   return {rules,skipSpeed,skip,ignoredEffects:adjusted.effects}
 }

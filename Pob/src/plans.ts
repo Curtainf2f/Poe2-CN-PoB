@@ -1,7 +1,7 @@
 import {checkTrees,editTree,passiveBudget,pointWarnings,splitTrees} from './weaponTrees.ts'
 import {readCampaign,type Campaign} from './campaign.ts'
 import {parseItem} from './parser.ts'
-import {restore,slots,weaponSlots,weaponSets,weaponLabel,weaponPair,type WeaponSet,type WeaponPair,type Gear,type Item} from './equipment.ts'
+import {equippedIds,restore,slots,weaponSlots,weaponSets,weaponLabel,weaponPair,type WeaponSet,type WeaponPair,type Gear,type Item} from './equipment.ts'
 import {findBase,mods,preview,sourceVersion,validate,type Simulation} from './craft.ts'
 import {readRoute,treeVersion,type Route} from './passives.ts'
 
@@ -96,6 +96,16 @@ function remapGear(plan:Plan,lookup:(id:number)=>number|undefined):Plan{
     return result
   }
   return {...plan,gear:remap(plan.gear),...(plan.weapon2?{weapon2:remap(plan.weapon2)}:{}),...(plan.weapon3?{weapon3:remap(plan.weapon3)}:{})}
+}
+
+// Gear workers return slot-based summaries. Keep all weapon sets and the
+// original skill objects, but avoid cloning unused items for every market batch.
+export function trialLibrary(state:Library):Library{
+  const plan=state.plans[state.active]
+  const ids=[...equippedIds(plan)]
+  if(ids.length===state.items.length&&state.plans.length===1)return state
+  const indices=new Map(ids.map((id,i)=>[id,i]))
+  return {...state,active:0,plans:[remapGear(plan,id=>indices.get(id))],items:ids.map(id=>state.items[id])}
 }
 
 export function removeItems(state:Library,ids:ReadonlySet<number>):Library{

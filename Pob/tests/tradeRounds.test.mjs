@@ -52,6 +52,9 @@ test('分轮区分快速、推荐和深搜，限定条件不变，满页和全�
   assert.match(checkRound(b,parse(page(30)),'normal').warning,/Sum/)
   assert.equal(checkRound(b,parse(page(30,0,true)),'normal').done,true)
   assert.equal(parse(page(3).replace('1 exalted','2 exalted').replace('等级 20','等级 26').replace('1 exalted','1 divine')).outside,2)
+  assert.equal(parse(page(1).replace('1 exalted','3/2 exalted')).outside,1)
+  assert.equal(parse(page(1).replace('1 exalted','1/2 exalted')).added,1)
+  assert.equal(parse(page(1).replace('1 exalted','1/0 exalted')).added,0)
 })
 
 test('国服戒指与手套文本按对应槽位评估，区分市集满品质和装备面板',()=>{
@@ -188,6 +191,10 @@ test('界面从副手一键搜集到补搜、去重、前十、复制名称，�
   await wait(()=>clip==='试穿0 锋刃')
   click('查看全部 40 件')
   await wait(()=>w.document.querySelectorAll('.rankItem').length===40)
+  const last=w.document.querySelectorAll('.rankItem')[39]
+  assert.equal(last.querySelector('.rankDetail'),null)
+  last.querySelector('summary').click()
+  await wait(()=>last.querySelector('.rankDetail pre'))
   click('清空候选')
   await wait(()=>!el('.rankItem')&&query()?.stats.length===0)
   w.navigator.clipboard.readText=async()=>{throw Error('no permission')}

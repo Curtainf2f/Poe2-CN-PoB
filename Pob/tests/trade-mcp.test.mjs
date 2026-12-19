@@ -261,3 +261,66 @@ test('试穿后按百分比、抗性下限、评分缺失与一击风险筛选�
   assert.equal(rankTrials([row],'score',{minResists:{火焰:25},minDpsGain:5})[0].gain,6)
   assert.equal(row.issues.length,0)
 })
+
+test('必选移速和生命每轮同时生效，不能被排除、权重或不匹配部位静默放宽',async()=>{
+  const params={file,slot:'鞋子',action:'preview',maxLevel:72,price:30,requiredAffixes:{移速:30,生命上限:100}}
+  for(const scope of ['adaptive','deep']){
+    const preview=await run({...params,scope})
+    assert.ok(preview.rounds[0].query)
+    for(const {query} of preview.rounds.filter(r=>r.query)){
+      assert.deepEqual(query.stats.find(s=>s.type==='and').filters,[
+        {id:'explicit.stat_2250533757',value:{min:30}},{id:'explicit.stat_3299347043',value:{min:100}}])
+      assert.equal(query.filters.trade_filters.filters.price.max,30)
+    }
+  }
+  await assert.rejects(run({...params,slot:'左戒'}),/必选词条/)
+  await assert.rejects(run({...params,excludeAffixes:['移动速度提高']}),/冲突/)
+  await assert.rejects(run({...params,requiredAffixes:{移速:30,移动速度:25}}),/重复/)
+})
+
+test('不限等级只放开候选等级，保留真实需求与原角色数值',async t=>{
+  const items=[item('高等级',80),item('低等级',15)]
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    if(JSON.parse(body).action==='status')return Response.json({connected:true,verified:true})
+    return Response.json({total:items.length,requested:items.length,items})
+  })
+  const normal=await run(ring)
+  assert.ok(!normal.rows.some(r=>r.name==='高等级'))
+  const free=await run({...ring,maxLevel:null})
+  assert.equal(free.filters.level,undefined)
+  const high=free.rows.find(r=>r.name==='高等级')
+  assert.equal(high.requiredLevel,80)
+  assert.equal(high.gain,normal.rows.find(r=>r.name==='低等级').gain)
+  assert.ok(high.notes.some(s=>s.includes('实际需要等级 80')))
+})
+
+test('只看装备不读存档，按装备分排名，保留高等级高需求和符文，价格仅决定同分顺序',async t=>{
+  const params={searchMode:'item',file:'不存在的存档.json',slot:'鞋子',price:30,requiredAffixes:{移速:30}}
+  const preview=await run({...params,action:'preview'})
+  assert.equal(preview.rounds.length,4)
+  assert.equal(preview.maxRead,150)
+  for(const {query} of preview.rounds){
+    assert.equal(query.filters.req_filters,undefined)
+    assert.equal(query.filters.trade_filters.filters.price.max,30)
+    assert.deepEqual(query.stats.find(s=>s.type==='and').filters,[{id:'explicit.stat_2250533757',value:{min:30}}])
+  }
+  const boot=(name,price,life)=>({price:price+' 崇高石',raw:['物品类别: 鞋子','稀有度: 稀有',name,'沙誓鞋履','--------',
+    '能量护盾: 155','物品等级: 81','等级: 75','智慧: 175','{ 符文 }','冰霜抗性 +18%','{ 显式词缀 }',
+    '移动速度提高 30%','+'+life+' 生命上限','冰霜抗性 +39%','混沌抗性 +8%'].join('\n')})
+  const items=[boot('次选',1,120),boot('同分',25,133),boot('兽语 行靴',10,133)]
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    if(JSON.parse(body).action==='status')return Response.json({connected:true,verified:true})
+    return Response.json({total:items.length,requested:items.length,items})
+  })
+  const result=await run(params)
+  assert.equal(result.unique,3)
+  assert.deepEqual(result.rows.map(x=>x.name),['兽语 行靴','同分','次选'])
+  assert.equal(result.rows[0].itemScore,248.85)
+  assert.equal(result.rows[0].requiredLevel,75)
+  assert.equal(result.rows[0].rating,undefined)
+  await assert.rejects(run({...params,minDpsGain:0}),/换装门槛/)
+  const weapon=await run({searchMode:'item',action:'preview',slot:'主手',weaponType:'战弩'})
+  assert.equal(weapon.rounds[0].sort,'dps')
+})

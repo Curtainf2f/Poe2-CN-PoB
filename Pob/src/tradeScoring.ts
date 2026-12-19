@@ -5,7 +5,7 @@ import {weaponTypes,type Item} from './equipment.ts'
 // while a trial must apply the same rule to all sources of one attribute.
 export const effectOf=(text:string)=>parseStat(text.replaceAll('#','1')).statId!
 export const speedId='attack_speed_increased'
-export type TrialRules={effects:ReadonlySet<string>,fixedRate?:number,multipliers?:Record<string,number>,excluded?:ReadonlySet<string>}
+export type TrialRules={effects:ReadonlySet<string>,fixedRate?:number,multipliers?:Record<string,number>,excluded?:ReadonlySet<string>,ignoreLevel?:boolean,potential?:import('./tradePotential.ts').Potential}
 export const hasEffect=(item:Item,effect:string)=>item.mods.some(m=>m.stats.some(s=>s.statId===effect))
 export const customTrial=(rules?:TrialRules)=>!!(rules?.effects.size||rules?.fixedRate)
 const defences=[

@@ -370,6 +370,27 @@ test('本机版一次连接即可自动查询、排名和断开，凭据不进�
   }
   w.eval(el('script').textContent)
   await wait(()=>btn('POESESSID 设置')&&el('.tradeFields').textContent.includes(league))
+  btn('鞋子').click()
+  await wait(()=>btn('移速 ≥ 30%'))
+  const travelLimit=()=>w.document.querySelectorAll('.tradeLimits input[type=checkbox]')[2]
+  travelLimit().click()
+  await wait(()=>btn('重置换装门槛'))
+  btn('移速 ≥ 30%').click()
+  await wait(()=>el('.requiredStats input')?.value==='30')
+  assert.ok(travelLimit().checked)
+  btn('5').click()
+  await wait(()=>btn('5').getAttribute('aria-pressed')==='true')
+  assert.ok(travelLimit().checked)
+  btn('1').click()
+  await wait(()=>btn('1').getAttribute('aria-pressed')==='true')
+  btn('重置换装门槛').click()
+  await wait(()=>!travelLimit().checked)
+  btn('左戒').click()
+  await wait(()=>!el('.requiredStats input'))
+  btn('鞋子').click()
+  await wait(()=>el('.requiredStats input')?.value==='30')
+  el('.requiredStats button[aria-label^="移除"]').click()
+  await wait(()=>!el('.requiredStats input'))
   btn('副手').click()
   await wait(()=>el('[aria-label="攻速计分"]')&&btn('POESESSID 设置'))
   assert.equal(el('.tradePaste,.guideActions,.tradeDirect'),null)
@@ -400,17 +421,22 @@ test('本机版一次连接即可自动查询、排名和断开，凭据不进�
   assert.equal(el('.rankDetail a').href,'https://poe.game.qq.com/trade2/search/poe2/'+encodeURIComponent(league)+'/example')
   assert.ok(!actions.includes('travel'))
   const go=btn('前往藏身处')
+  go.closest('.rankItem').querySelector('summary').click()
+  assert.ok(go.closest('.listingActions').querySelector('.primary'))
+  assert.ok(go.closest('.listingActions').querySelector('.removeListing'))
+  assert.equal(el('.rankDetail .listingExtra').open,false)
+  assert.ok(el('.rankDetail .equipmentFacts'))
   assert.ok(go.closest('.rankItem').textContent.includes('item0'))
   go.click()
   await wait(()=>btn('重试前往藏身处')&&!go.disabled)
   assert.match(el('.rankItem [role=status]').textContent,/403/)
-  assert.equal(go.closest('summary').querySelector('a').href,el('.rankDetail a').href)
+  assert.equal(go.closest('.listingActions').querySelector('a').href,el('.rankDetail a').href)
   assert.equal(actions.filter(a=>a==='travel').length,1)
-  assert.ok(!go.closest('.rankItem').open)
+  assert.ok(go.closest('.rankItem').open)
   go.click()
   await wait(()=>el('.rankItem [role=status]')?.textContent.includes('已发送'))
   assert.ok(go.disabled)
-  assert.ok(!go.closest('.rankItem').open)
+  assert.ok(go.closest('.rankItem').open)
   const speed=el('[aria-label="攻速计分"]')
   function setMode(value){
     speed.value=value
@@ -459,4 +485,126 @@ test('本机版一次连接即可自动查询、排名和断开，凭据不进�
   btn('取消').click()
   await wait(()=>!weight())
   assert.ok(el('.ratingSummary').textContent.includes('攻速词条 0%'))
+})
+
+test('市集接受加权、必选、排除组合，拒绝负数下限和未知编号',async()=>{
+  const market=createMarket(async()=>Response.json({id:'test',total:0,result:[]}),0)
+  const send=async body=>(await market(body,new AbortController().signal))[0]
+  await send(connect)
+  const q=tradeQuery({...filters,category:'armour.boots',required:{'explicit.stat_2250533757':30},
+    exclude:['explicit.stat_3372524247']},[{id:'explicit.stat_3299347043',weight:1}])
+  assert.deepEqual(q.stats.map(g=>g.type),['weight','and','not'])
+  assert.equal(await send({...command,query:q}),200)
+  q.stats[1].filters[0].value.min=-1
+  assert.equal(await send({...command,query:q}),400)
+  q.stats[1].filters[0]={id:'other',value:{min:1}}
+  assert.equal(await send({...command,query:q}),400)
+})
+
+test('市集切换只看装备，保留预算与必选移速，跨等级展示装备分，切回清空榜单',async t=>{
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'http://127.0.0.1:18742/#trade',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  w.localStorage.setItem(storageKey,encode(decode(readFileSync('examples/双持测试.json','utf8'))))
+  const queries=[]
+  const first=Promise.withResolvers(),second=Promise.withResolvers()
+  let fail=false
+  w.fetch=async(url,{body})=>{
+    if(url==='/api/context')return Response.json({ok:true})
+    if(url==='/api/trade-leagues')return Response.json({leagues:[league]})
+    const data=JSON.parse(body)
+    if(data.action==='status')return Response.json({connected:true,verified:true})
+    if(fail)return Response.json({error:'请检查市集筛选条件或会话格式。'},{status:400})
+    if(data.action==='next'){
+      await second.promise
+      return Response.json({total:5347,requested:10,items:[]})
+    }
+    queries.push(data.query)
+    if(queries.length===1)await first.promise
+    return Response.json({total:5347,requested:10,cursor:queries.length===1?'page2':undefined,items:[{price:'10 崇高石',raw:['物品类别: 鞋子','稀有度: 稀有','兽语 行靴','沙誓鞋履','--------',
+      '物品等级: 81','等级: 75','智慧: 175','{ 显式词缀 }','移动速度提高 30%','+133 生命上限','冰霜抗性 +39%'].join('\n')}]})
+  }
+  const el=s=>w.document.querySelector(s)
+  const btn=name=>[...w.document.querySelectorAll('.tradePage button')].find(b=>b.textContent===name)
+  async function wait(fn){
+    for(let i=0;i<350;i++){
+      if(fn())return
+      await new Promise(r=>setTimeout(r,20))
+    }
+    assert.fail(String(fn)+' '+el('.guide')?.textContent)
+  }
+  w.eval(el('script').textContent)
+  await wait(()=>btn('鞋子'))
+  btn('鞋子').click()
+  await wait(()=>btn('移速 ≥ 30%'))
+  btn('移速 ≥ 30%').click()
+  await wait(()=>el('.requiredStats input')?.value==='30')
+  btn('30').click()
+  await wait(()=>btn('30').getAttribute('aria-pressed')==='true')
+  btn('只看装备').click()
+  await wait(()=>!el('.tradeLimits')&&btn('一键搜索并排名')&&!btn('一键搜索并排名').disabled)
+  btn('一键搜索并排名').click()
+  await wait(()=>el('.marketProgress progress')&&btn('停止搜索'))
+  assert.match(el('.marketProgress').textContent,/等待首批挂牌.*第 1 \/ 4 轮/s)
+  first.resolve()
+  await wait(()=>el('.rankItem')&&el('.marketProgress progress')?.value===10)
+  assert.equal(el('.marketProgress progress').max,30)
+  assert.match(el('.marketProgress').textContent,/第 2 批挂牌.*匹配 5347 件.*已读 10 \/ 30 件/s)
+  second.resolve()
+  await wait(()=>el('.rankItem')&&btn('一键搜索并排名'))
+  assert.match(el('.marketProgress').textContent,/搜索完成.*累计读取 50 件.*去重后 1 件/s)
+  assert.equal(queries.length,4)
+  assert.equal(el('[aria-label="搜索范围"]').value,'normal')
+  for(const q of queries){
+    assert.ok(!q.filters.req_filters)
+    assert.equal(q.filters.trade_filters.filters.price.max,30)
+    assert.equal(q.stats.find(x=>x.type==='and').filters[0].value.min,30)
+  }
+  assert.match(el('.rankItem').textContent,/兽语 行靴.*218\.85/s)
+  assert.match(el('.listingHighlights').textContent,/移速 .30%.*生命 .133.*冰抗 .39%/)
+  assert.match(el('.equipmentFacts').textContent,/移动速度提高 30%.*生命上限.*冰霜抗性/s)
+  assert.equal(el('.rankDetail pre').closest('details').open,false)
+  assert.ok(!el('.rankContext').textContent.includes('当前秒伤'))
+  el('.tradePotential input').click()
+  await wait(()=>el('.rankUp')?.textContent==='259.35')
+  assert.match(el('.listingHighlights').textContent,/生命 .223/)
+  assert.match(el('.projectionNote').textContent,/完美身躯符文/)
+  assert.doesNotMatch(el('.rankDetail pre').textContent,/完美身躯|90 生命/)
+  el('.tradePotential input').click()
+  await wait(()=>el('.rankUp')?.textContent==='218.85'&&btn('一键搜索并排名'))
+  assert.equal(queries.length,4)
+  fail=true
+  btn('一键搜索并排名').click()
+  await wait(()=>el('.autoTrade [role=alert]'))
+  assert.match(el('.marketProgress').textContent,/搜索失败/)
+  assert.match(el('.autoTrade [role=alert]').textContent,/重启服务/)
+  assert.match(el('.rankItem').textContent,/兽语 行靴.*218\.85/s)
+  assert.ok(!el('.marketProgress progress'))
+  assert.doesNotMatch(el('.autoTrade').textContent,/等待首批挂牌|查询中/)
+  btn('角色试穿').click()
+  await wait(()=>el('.tradeLimits')&&!el('.rankItem'))
+  assert.equal(el('.requiredStats input').value,'30')
+})
+
+test('上万条匹配只按市集排序读有限批次，重复、无效、分页与补搜共用上限',async()=>{
+  const rounds=Array.from({length:12},(_,i)=>({name:'分轮'+i,query,sort:'sum'}))
+  const search={primary:query,itemRounds:rounds,attack:false}
+  for(const [mode,max] of [['quick',10],['normal',150],['deep',150]]){
+    const progress=[],calls=[]
+    let left=0
+    const count=await autoSearch({search,league,part:'匕首',mode,signal:new AbortController().signal,
+      score:()=>[],update(){},progress:p=>progress.push(p),request:async body=>{
+        calls.push(body.action)
+        assert.ok(calls.length<=max/10)
+        if(body.action==='search'){
+          assert.equal(body.sort,'sum')
+          left=body.limit
+        }
+        left-=10
+        return {total:10000,requested:10,items:[marketItem(row(),league,query)],cursor:left?'more':undefined}
+      }})
+    assert.equal(count,1)
+    assert.equal(progress.at(-1).readTotal,max)
+    assert.equal(progress.at(-1).duplicates,max/10-1)
+    assert.equal(progress.at(-1).skipped,max*0.9)
+  }
 })

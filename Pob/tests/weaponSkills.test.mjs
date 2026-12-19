@@ -11,7 +11,9 @@ import {battle} from '../src/battle.ts'
 import {emptyRoute,allocate,refund,counts,bonuses} from '../src/passives.ts'
 import {gearFor,withGear,weaponSets} from '../src/equipment.ts'
 import {editTree,splitTrees} from '../src/weaponTrees.ts'
-import {decode,encode,normalizeSets,removeItems,switchWeaponSet,storageKey} from '../src/plans.ts'
+import {decode,encode,normalizeSets,removeItems,switchWeaponSet,storageKey,trialLibrary} from '../src/plans.ts'
+import {calculate} from '../src/gearCalculations.ts'
+import {ratingDefaults} from '../src/rating.ts'
 import {emptyLoadout,link,skills,readLoadout} from '../src/gems.ts'
 import {weaponSkills,setWeaponLinks} from '../src/weaponSkills.ts'
 import {describeBuild,selectPlan} from '../assistant/saves.ts'
@@ -35,6 +37,24 @@ function sample(){
 function addSixGreen(plan){
   plan.skills.groups.push(...['OilGrenadePlayer','RapidShotAmmoPlayer'].map(id=>({...link(skills.get(id)),supports:[green[0],'SupportHeightenedAccuracyPlayer','SupportAddedLightningDamagePlayer']})))
 }
+
+test('后台试算只携带当前方案穿戴的物品，三组武器、技能引用与评分保持一致',()=>{
+  const {library,items,plan,group}=sample()
+  plan.gear.主手=25
+  plan.weapon3.主手=0
+  library.items.push(...Array.from({length:23},()=>item('战弩','',90)))
+  library.plans.unshift({name:'其他方案',gear:{主手:4}})
+  library.active=1
+  const input={library,c:defaults,group,choice:0,combo:{enabled:false,steps:[]},opts:ratingDefaults}
+  const compact=structuredClone({...input,library:trialLibrary(library)})
+  assert.equal(compact.library.items.length,3)
+  assert.equal(compact.library.plans.length,1)
+  assert.equal(compact.group,compact.library.plans[0].skills.groups[0])
+  assert.deepEqual(calculate('removals',compact),calculate('removals',input))
+  const trial={slot:'主手',rules:{effects:new Set()},items:[{item:items[2],price:''}],goal:'score'}
+  assert.deepEqual(calculate('trials',{...compact,...trial}),calculate('trials',{...input,...trial}))
+  assert.equal(plan.gear.主手,25)
+})
 
 test('跨组三把战弩合计十绿不触发宝石爱好者，25% 鞋和 4% 胸甲显示 +20%',()=>{
   const {library,plan,items,c}=sample()
@@ -133,6 +153,12 @@ test('原存档未配置第三组时默认沿用第一组，独立武器、专�
   const old=decode(encode({...library,plans:[legacy]})).plans[0]
   assert.deepEqual(gearFor(old,3),old.gear)
   assert.deepEqual(gearFor(withGear(old,{},3),3),{})
+  const changed=withGear(old,{...old.gear,主手:2},1)
+  assert.equal(gearFor(changed,3).主手,old.gear.主手)
+  assert.equal(gearFor(changed,2).主手,old.weapon2.主手)
+  assert.equal(gearFor(changed,1).主手,2)
+  assert.equal(withGear(old,{...old.gear,鞋子:3},1).weapon3,undefined)
+  assert.deepEqual(gearFor(withGear(old,{},1),3),{主手:old.gear.主手})
   assert.deepEqual(weaponSets(old),[1,2,3])
   Object.assign(plan,editTree(plan,3,allocate(plan.route3,49122)))
   assert.equal(counts(plan.route3).asc,2)

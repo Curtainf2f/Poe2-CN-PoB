@@ -124,6 +124,19 @@ function App(){
     start(null)
     window.requestAnimationFrame?.(()=>document.querySelector('.inventory .row[aria-pressed=true]')?.scrollIntoView?.({block:'nearest'}))
   }
+  function toggleLock(){
+    const original=items[id],item={...original}
+    if(item.locked)delete item.locked
+    else item.locked=true
+    set({...state,items:items.map((it,i)=>i===id?item:it)})
+    // Evaluation follows the exact library object, including identical copies.
+    if(candidate?.item===original)inspect({...candidate,item})
+  }
+  function evaluate(next:Candidate){
+    inspect(next)
+    positions.current.delete('rating')
+    navigate('rating')
+  }
   const key=revision+'-'+active+'-'+(plan.uid??plan.name)
   function content(){
     switch(page){
@@ -157,9 +170,9 @@ function App(){
           set(next)
         }}/>
       case 'equipment':return <EquipmentPage key={'gear-'+revision} state={state} set={set} id={id} choose={choose}
-        draft={draft} edit={edit} query={query} search={search} open={open}
+        draft={draft} edit={edit} query={query} search={search} open={open} toggleLock={toggleLock}
         browse={q=>{browse(q);navigate('catalogue')}}
-        evaluate={item=>{inspect({item,source:'装备库'});navigate('rating')}}/>
+        evaluate={item=>evaluate({item,source:'装备库'})}/>
     }
   }
   return <Scenario.Provider value={scenario}><RatingProvider home={!files.target} key={revision} loadout={plan.skills}
@@ -180,15 +193,16 @@ function App(){
       {!importing&&<div className="line appTools">
         <div className="sceneSwitch" role="group" aria-label="战斗场景">
           {(['mapping','boss'] as const).map(scene=><button key={scene} aria-pressed={scenario.scene===scene}
-            onClick={()=>{if(page==='skills')focus({});set(s=>({...s,scene:scene==='mapping'?scene:undefined}))}}>{scenes[scene]}</button>)}
+            onClick={()=>{if(scene===scenario.scene)return
+              if(page==='skills')focus({})
+              set(s=>({...s,scene:scene==='mapping'?scene:undefined}))
+            }}>{scenes[scene]}</button>)}
         </div>
         <RatingButton/></div>}</header>
       {!importing&&<PlanBar key={revision} state={state} set={set} files={files}/>}
       {visitedTrade&&<Activity mode={page==='trade'?'visible':'hidden'}>
-        <TradePage key={key+scenario.planKey+'-'+(plan.skills?.mode??1)} library={state} evaluate={(item,slot)=>{
-          inspect({item,slot,source:'国服市集'})
-          navigate('rating')
-        }}/>
+        <TradePage key={key+scenario.planKey+'-'+(plan.skills?.mode??1)} library={state}
+          evaluate={(item,slot)=>evaluate({item,slot,source:'国服市集'})}/>
       </Activity>}
       {content()}
     </main>}

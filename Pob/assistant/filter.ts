@@ -30,6 +30,6 @@ export const filter=tool('按磁盘 BD 生成 PoE2 过滤器文本与命中预�
   }):undefined
   return {source,skill:build.source,types:build.types,stage:build.stage,preset:result.preset,minLevel:result.minLevel,
     watch:result.watched.map(b=>b.en),targets:result.targets.map(({base:b,reason})=>({name:b.name,en:b.en,reason})),
-    strategy:result.strategy,hiddenGroups:result.hiddenGroups,keepGroups:result.keepGroups,
-    notes:[...build.notes,'隐藏类别包含带孔和品质白蓝装，手动关注优先。未鉴定物品不判断词缀，国服客户端加载效果待实测。'],preview,text:result.text}
+    strategy:result.strategy,hiddenGroups:result.hiddenGroups,keepGroups:result.keepGroups,hiddenCurrency:result.hiddenCurrency,
+    notes:[...build.notes,'药剂同阶及以下即使关注也只显示传奇。其他隐藏类别包含带孔和品质白蓝装，手动关注优先。未鉴定物品不判断词缀，国服客户端加载效果待实测。'],preview,text:result.text}
 })

@@ -67,6 +67,15 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
     return item&&!item.simulation&&(item.rarity==='稀有'||item.rarity==='传奇')
   }))
   const notes:string[]=[],suggestions:Suggestion[]=[]
+  const hiddenFlasks:FilterBase[]=[]
+  for(const slot of ['生命药剂','魔力药剂'] as const){
+    const worn=current(slot)
+    const base=worn&&!worn.simulation?identifyBase(worn):undefined
+    if(base&&base.category===slot){
+      hiddenFlasks.push(...byCategory.get(slot)!.filter(b=>b.level<=base.level))
+      notes.push(base.name+'已装备，仅显示更高阶和传奇'+slot+'。')
+    }else notes.push(slot+'未装备或无法确认实物基底，保留该类全部掉落。')
+  }
   const add=(base:FilterBase|undefined,topic:Topic,reason:string)=>{
     if(base&&!suggestions.some(s=>s.base===base))suggestions.push({base,topic,reason})
   }
@@ -167,6 +176,6 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
   }
   if(!stage)notes.push('剧情未设置，未扣章节抗性惩罚。')
   if(!types.length&&!main)notes.push('缺少明确的主手方向，可在下方手动关注。')
-  return {level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source:names||main||'未设主技能',
+  return {hiddenFlasks,level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source:names||main||'未设主技能',
     suggestions,notes:[...new Set(notes)]}
 }

@@ -159,6 +159,25 @@ test('词缀价值榜可排序、按词批量归零、恢复和分槽位记忆�
   el('.tradeTable summary').click()
   assert.ok(el('.tradeTable details').open)
   const first=weights()
+  const pair=['explicit.stat_3032590688','implicit.stat_3032590688']
+  const source=id=>rows().find(row=>row.title===id)
+  const multiplier=source(pair[0]).querySelector('input[type=number]')
+  multiplier.value='2'
+  multiplier.dispatchEvent(new w.FocusEvent('focusout',{bubbles:true}))
+  const gain=id=>weights()?.find(r=>r.id===id)?.value.weight
+  const doubled=2*first.find(r=>r.id===pair[0]).value.weight
+  await wait(()=>Math.abs(gain(pair[1])-doubled)<0.002)
+  for(const id of pair){
+    source(id).querySelector('input').click()
+    await wait(()=>weights()&&!gain(id))
+  }
+  btn('已归零').click()
+  await wait(()=>source(pair[0]))
+  source(pair[0]).querySelector('input').click()
+  await wait(()=>Math.abs(gain(pair[0])-doubled)<0.002)
+  assert.equal(gain(pair[1]),undefined)
+  btn('全部恢复').click()
+  await wait(()=>weights()?.length===first.length&&gain(pair[0])===doubled/2)
   el('.tradeHead button').click()
   await wait(()=>rows()[0].title!==first[0].id)
   assert.deepEqual(weights(),first)
@@ -308,6 +327,8 @@ test('离线市集直接打开或复制当前条件，调整下限、预算、�
   assert.ok(!unpack(link()).stats[0].filters.some(r=>r.id===first[0].id))
   setNumber(floor,0.0001)
   await wait(()=>!link()&&el('.guide em')?.textContent.includes('加权下限'))
+  assert.ok(el('.tradePaste').disabled)
+  assert.ok(el('.guidePaste button').disabled)
   setNumber(floor,5000)
   setNumber(el('.tradeFields input[step="any"]'),2)
   await wait(()=>link()&&unpack(link()).filters.trade_filters?.filters.price.max===2)

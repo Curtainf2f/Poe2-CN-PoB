@@ -133,13 +133,14 @@ export function FilterPage({library}:{library:Library}){
           {strategies.map(s=><option key={s} value={s}>{s==='自动'?'自动 · '+filter.strategy:s}</option>)}
         </select></label>
         <small>{build.level?build.level+' 级 · ':''}{build.stage} · {prefs.strategy==='自动'&&
-          (build.pastStart?'按稀有或传奇穿戴情况筛选，双持和双戒需两件都达标。':'起步阶段保留全部基底。')}
-          {filter.hiddenGroups.length===0?'全部掉落可见。':filter.keepGroups.length?
+          (build.pastStart?'按稀有或传奇穿戴情况筛选，双持和双戒需两件都达标。':'起步阶段保留白蓝装备。')}
+          {filter.hiddenGroups.length===0?'武器、防具和首饰全部可见。':filter.keepGroups.length?
             '隐藏白蓝装备的部位有 '+filter.hiddenGroups.join('、')+'。':'隐藏武器、副手、防具、首饰和腰带的白装与蓝装。'}
-          {!!filter.hiddenGroups.length&&'含带孔和品质装备。药剂、咒符及手动关注保留。'}</small>
+          {!!filter.hiddenGroups.length&&'含带孔和品质装备。咒符保留。'}</small>
       </div>
-      <small>{preset==='开荒'?'开荒会额外标记稀有装备和可升级的药剂。':'成型只标记推荐防具中的稀有装备，不额外标记药剂升级。'}
-        传奇、通货和手动关注不受物等限制。{failed&&<em> 当前设置未能保存到浏览器。</em>}
+      <small>{preset==='开荒'?'开荒额外标记稀有装备。':'成型只标记推荐防具中的稀有装备。'}
+        {!!filter.hiddenCurrency.length&&'隐藏'+filter.hiddenCurrency.map(c=>c.name).join('、')+'。'}
+        药剂按各自已装备基底筛选，同阶及以下即使关注也只显示传奇。换药后请重新导出。传奇、通货和手动关注不受物等限制。{failed&&<em> 当前设置未能保存到浏览器。</em>}
         {build.level&&minLevel>build.level&&<em> 最低物等高于角色等级，可能错过当前区域的推荐提示。</em>}
       </small>
     </section>

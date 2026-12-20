@@ -17,7 +17,7 @@ export const ratingDefaults={
   dps:50,area:10,mappingArea:60,mappingShare:60,defence:35,travel:15,oneShot:40,walk:100,dash:0,blink:0,attackSpeedAffix:100,affixWeights:{} as Record<string,number>,
   hit:0,element:'全部' as Element|'全部',avoid:true,attackSkill:''
 }
-export type Preferences=typeof ratingDefaults
+export type Preferences=typeof ratingDefaults & {emptyShield?:boolean}
 export function preferences(source:unknown){
   const opts={...ratingDefaults}
   if(!source||typeof source!=='object')return opts
@@ -116,7 +116,7 @@ export function measures(profile:Profile,_gear:Gear,items:Item[],target:number|R
   // The active weapon set can have no conditional passives of its own.
   // Pass the scene explicitly so a movement skill on another set gets its buffs.
   const scene=typeof target==='number'?undefined:other?.c.scene==='mapping'?other.c:target.c
-  return {survival:survival(boss,items[boss.activeGear.副手!],level,o),travel:travel(mapping,o.attackSkill,scene)}
+  return {survival:survival(boss,items[boss.activeGear.副手!],level,o,o.emptyShield),travel:travel(mapping,o.attackSkill,scene)}
 }
 type Measures=ReturnType<typeof measures>
 export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,current=currentRequirements(start)){

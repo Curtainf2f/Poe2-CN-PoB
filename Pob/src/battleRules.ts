@@ -1,4 +1,4 @@
-import {groupReservation} from './mechanics.ts'
+import {applyReservationSupports,groupReservation} from './mechanics.ts'
 import {spiritBudget} from './gems.ts'
 import {at,combat,effectiveLevel,mechanics,qualityStat,skillValue} from './mechanics.ts'
 import {conditionalBonuses,hasSceneScaling} from './passiveExpansion.ts'
@@ -151,7 +151,9 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   }
   const recovery=lifeRecovery(p.equipment,skillStats,rows.find(r=>r.name==='生命上限')!.value)
   recovery.regen*=factor(skillStats.get('生命回复速度%')??0)
-  const budget=delta.has('精魂保留效能')?spiritBudget({...p.loadout,spirit:p.spiritTotal},g=>groupReservation(g,skillStats)):{}
+  const budget=delta.has('精魂保留效能')?spiritBudget({...p.loadout,spirit:p.spiritTotal},g=>groupReservation(g,skillStats)):undefined
+  if(budget&&(budget.spirit.left>=0)!==(p.spirit.left>=0))
+    applyReservationSupports(p.loadout,skillStats,budget.spirit.left>=0?1:-1)
   return {...p,passiveState:{base:p,c},skillStats,rows,movement,...recovery,...budget}
 }
 

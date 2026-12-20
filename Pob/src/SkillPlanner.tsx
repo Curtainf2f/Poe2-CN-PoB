@@ -268,7 +268,7 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
     {other&&<footer>差值为当前减去对比方案，抗性差值按百分点显示。对比角色为 {other.role.name}，主线 {other.campaign.stage}（元素抗性 {other.campaign.penalty}%），等级 {other.loadout.level}，武器组 {other.loadout.mode}，已计入精魂 {other.spirit.used} / {other.spiritTotal}{other.spirit.unknown?'，另有待核对的保留':''}。</footer>}
     <details><summary>属性算法与主线惩罚 · 元素抗性 {profile.campaign.penalty}%</summary>
       <small>基础生命 = 16 + 等级 × 12 + 力量 × {profile.giant?1:2}。基础魔力 = 30 + 等级 × 4{!profile.skillStats.has('无智慧加成')&&' + 智慧 × 2'}。天赋提供的额外加成另计。</small>
-      <small>生命和魔力上限四舍五入，其他常规属性向下取整。抗性已扣除「{profile.campaign.stage}」的主线惩罚，表中保留超出上限的部分。</small>
+      <small>力量、敏捷、智慧、生命上限和魔力上限四舍五入，其他常规属性向下取整。抗性已扣除「{profile.campaign.stage}」的主线惩罚，表中保留超出上限的部分。</small>
     </details>
     <details><summary>更多属性与加成</summary>
       <div className="breakdown">

@@ -110,8 +110,13 @@ async function collectMarket(options:Omit<Parameters<typeof autoSearch>[0],'prog
 const input={
   weaponSort:z.enum(['dps','pdps','edps']).optional().describe('只看装备时按武器总、物理或元素 DPS 取样和排名，同分低价优先。'),
   searchMode:z.enum(['character','item','outfit','jewel']).optional().describe('默认 character 角色试穿。item 只看装备。outfit 按总预算搜索整套。jewel 按一个共享空孔试算非传奇珠宝，无需 slot，默认 30 崇高石。'),
-  slots:z.array(z.enum(tradeSlots)).min(1).max(10).optional().describe('outfit 需要购买的部位，未选部位锁定。主副手沿用已有类型。'),
+  slots:z.array(z.enum(tradeSlots)).min(1).max(10).optional().describe('outfit 需要购买的部位，未选部位锁定。主副手可用 weaponType 指定同一类型。'),
+  lockAttributes:z.boolean().optional().describe('outfit 保持已选属性点不变，缺少的属性全部由装备补足。'),
   rate:z.number().positive().optional().describe('outfit 每神圣石折算崇高石数量，默认手填参考值 380。'),
+  chaosRate:z.number().positive().optional().describe('outfit 每混沌石折算崇高石数量，省略时不计混沌石报价。'),
+  equivalent:z.boolean().optional().describe('outfit 按崇高石等价物搜索，按手填汇率复核限价。'),
+  dualLeech:z.boolean().optional().describe('outfit 选中手套时，要求同时具有物理攻击生命偷取和魔力偷取。'),
+  lifeArmour:z.boolean().optional().describe('outfit 优先生命与护甲，按能量护盾耗尽评分，多轮时补搜高生命护甲和首饰。'),
   perItem:z.number().positive().optional().describe('outfit 每件附加限价，单位崇高石。'),
   weaponBudget:z.number().positive().optional().describe('outfit 武器合计限价，单位崇高石，计入整套总预算。'),
   keepWeapons:z.boolean().optional().describe('outfit 同时选择主副手时可将现有两把按零花费参与组合。'),
@@ -189,8 +194,8 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
       }))}
   }
   if(args.searchMode==='outfit'){
-    const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','slots','rate','perItem',
-      'price','currency','minResists','minSpeed','scope','limit','raw','weights','weaponBudget','keepWeapons']
+    const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','slots','rate','chaosRate','equivalent','dualLeech','perItem',
+      'price','currency','minResists','minSpeed','scope','limit','raw','weights','weaponBudget','keepWeapons','lockAttributes','weaponType','lifeArmour']
     const extra=Object.keys(args).filter(k=>!allowed.includes(k))
     if(extra.length)throw Error('整套选装不接受单件参数 '+extra.join('、'))
     if(!args.price||!['divine','exalted'].includes(unit.id))throw Error('请用神圣石或崇高石指定整套总预算 price。')
@@ -198,7 +203,9 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     const {library,plan,source}=opened
     const rate=args.rate??defaultRate
     const options={slots:args.slots??emptySlots(plan),rate,budget:args.price*(unit.id==='divine'?rate:1),
-      perItem:args.perItem,speed:args.minSpeed,minimum:args.minResists,weaponBudget:args.weaponBudget,keepWeapons:args.keepWeapons}
+      chaosRate:args.chaosRate,equivalent:args.equivalent,dualLeech:args.dualLeech,lifeArmour:args.lifeArmour,
+      perItem:args.perItem,speed:args.minSpeed,minimum:args.minResists,weaponBudget:args.weaponBudget,keepWeapons:args.keepWeapons,
+      lockAttributes:args.lockAttributes,weaponType:args.weaponType}
     const search={league,options,deep:scope!=='quick',status:args.status??'securable' as const}
     const rounds=outfitRounds(library,search)
     const header={searchMode:args.searchMode,source,league,leagueSource,options,scene:info.scene,
@@ -212,7 +219,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     return {...header,...stats,partial,feasible:rows.length,
       future:future&&{issues:future.issues,cost:future.cost,items:future.purchases.map(p=>({slot:p.slot,...itemInfo(p.listing.item)}))},
       rounds:history.map(({queryId,...r})=>({...r,url:link(league,queryId)})),
-      note:'仅比较已取回挂牌。referenceCost 存在时评分相对首套可穿搭配，原方案有装备失效。抗性列为未截断值。',
+      note:'仅比较已取回挂牌。referenceCost 存在时原方案有空武器栏或装备失效，评分相对首套可穿搭配。抗性列为未截断值。',
       rows:await Promise.all(outfitChoices(rows,limit).map(async({purchases,...r})=>{
         const paid=purchases.filter(p=>p.cost>0)
         return {...r,shopping:paid.length?await shoppingLink(league,paid):undefined,
@@ -220,7 +227,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
             price:l.price,source:l.source,url:link(league,l.queryId),raw:args.raw?l.item.raw:undefined}))}
       }))}
   }
-  if(args.slots||args.rate||args.perItem||args.minSpeed!=null||args.weaponBudget||args.keepWeapons!=null)throw Error('整套参数请使用 searchMode: outfit')
+  if(args.slots||args.rate||args.chaosRate||args.equivalent!=null||args.dualLeech!=null||args.lifeArmour!=null||args.perItem||args.minSpeed!=null||args.weaponBudget||args.keepWeapons!=null||args.lockAttributes!=null)throw Error('整套参数请使用 searchMode: outfit')
   if(!slot)throw Error('请指定市集部位 slot')
   const {skill,part:choice,combo,weaponType}=args
   const potential=args.potential?{rune:args.potential===true?undefined:args.potential,level:args.maxLevel??undefined}:undefined

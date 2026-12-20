@@ -1,6 +1,6 @@
 import alternate from '../data/passiveQuality.json' with {type:'json'}
 import raw from '../data/mechanics.json' with {type:'json'}
-import {reservation,skills,socketed,type Link} from './gems.ts'
+import {enabledIn,reservation,skills,socketed,type Link,type Loadout} from './gems.ts'
 import summons from '../data/minions.json' with {type:'json'}
 import {elements,damageIds,type Element} from './affixes.ts'
 
@@ -26,6 +26,22 @@ export function groupReservation(g:Link,mods:Map<string,number>){
   return reservation(g,minion?effectiveLevel(g,mods):g.level,(Math.trunc(quality)+efficiency)*rate-baseEfficiency,discount)
 }
 export function at(s:Series|undefined,level:number){return (Array.isArray(s)?s[level-1]:s)??0}
+// Persistent support buffs are global while their host is active. Different
+// hosts reserve Spirit separately but grant only the strongest copy.
+export function applyReservationSupports(loadout:Loadout,stats:Map<string,number>,sign:1|-1=1){
+  let precision=0,clarity=0
+  for(const group of loadout.groups){
+    if(!enabledIn(group,loadout.mode))continue
+    for(const id of group.supports){
+      const values=mechanics[id]?.sets[0]?.stats
+      if(!values)continue
+      precision=Math.max(precision,at(values['support_precision_accuracy_rating_+%'],1))
+      clarity=Math.max(clarity,at(values['support_clarity_mana_regeneration_rate_+%'],1))
+    }
+  }
+  if(precision)stats.set('命中值%',(stats.get('命中值%')??0)+sign*precision)
+  if(clarity)stats.set('魔力再生率%',(stats.get('魔力再生率%')??0)+sign*clarity)
+}
 const qualityTable:Record<string,Record<string,number>>=alternate.quality
 type Modifiers=ReadonlyMap<string,number>
 // The saved group is the key for reservations, duplicate skills and rotations.

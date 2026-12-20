@@ -1,13 +1,14 @@
 import {campaignBonus,elementalResists} from './campaign.ts'
 import type {Library,Plan} from './plans.ts'
 import {gearFor,slots,weapons,weaponSets,type WeaponSet,type Gear,type Slot,type Item} from './equipment.ts'
-import {combat,groupReservation} from './mechanics.ts'
+import {applyReservationSupports,combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
 import {giantsBlood,restore,weaponTypes} from './equipment.ts'
 import {treeFor} from './weaponTrees.ts'
 import {attributes,bondedActive,bonuses,profession} from './passives.ts'
 import {weaponSkills,supportCounts} from './weaponSkills.ts'
 import {attributeRequirement,emptyLoadout,spiritBudget} from './gems.ts'
+import filterBases from '../data/filterBases.json' with {type:'json'}
 
 export const round=(v:number)=>Math.round(v*100)/100
 // A hypothetical socket trial only. Neither stored notes nor JSON imports can set this.
@@ -57,8 +58,10 @@ export function rowValue(r:Omit<Row,'value'>,stats:Map<string,number>){
   if(r.percent)return Math.floor(value)
   const more=stats.get(name+'总增%')??0
   const total=Math.max(0,value*(100+r.inc+r.storyInc)/100*(100+more)/100)
-  return name==='生命上限'||name==='魔力上限'?Math.round(total):Math.floor(total)
+  return attributes.includes(name)||name==='生命上限'||name==='魔力上限'?Math.round(total):Math.floor(total)
 }
+// A rounded attribute reaches an integer requirement at the half point.
+export const requiredFlatAttribute=(required:number,ratio:number)=>Math.ceil((required-0.5)/ratio-1e-8)
 export function lifeRecovery(gear:ReturnType<typeof summarize>,stats:Map<string,number>,life:number){
   const value=(k:string)=>stats.get(k)??0
   const blocked=value('无法回复生命')||value('仅生命偷取')
@@ -121,18 +124,37 @@ function computeCharacter(library:Library,index:number,mode:WeaponSet,allowSwap=
 
 type WearFailure={slot:Slot,message:string,attribute?:string,gap?:number}
 const attributeIds=Object.entries({力量:'strength',敏捷:'dexterity',智慧:'intelligence'} as const)
+const requirementBases=new Map(filterBases.bases.map(b=>[b.category+'/'+b.name,b]))
+function clientAdjusted(item:Item,key:string){
+  return item.properties.some(line=>/^\s*需求\s*[:：]/.test(line)&&
+    line.normalize('NFKC').match(/\d+\s*\((?:augmented|已增强)\)\s*(?:力量|敏捷|智慧)/gi)?.some(field=>field.endsWith(key)))
+}
+// The advanced client clipboard can show a character-adjusted requirement.
+// Keep the displayed value on the item. Rebuild from an identified base so
+// each weapon set can apply its own reductions and Giant's Blood exactly once.
+export function equipmentRequirement(item:Item,key:string,p:{giant:boolean,skillStats:ReadonlyMap<string,number>}){
+  const martial=Object.hasOwn(weaponTypes,item.category)
+  const factor=martial&&p.giant?3:1
+  const shown=item.requirements[key]??0
+  if(!shown)return 0
+  const base=requirementBases.get(item.category+'/'+item.base)
+  const raw=key==='力量'?base?.str:key==='敏捷'?base?.dex:base?.int
+  if(raw&&item.rarity!=='传奇'&&item.requiredLevel===base?.level&&
+     (shown===raw||clientAdjusted(item,key))&&!item.mods.some(m=>m.stats.some(s=>s.raw.includes('属性需求')))){
+    return attributeRequirement(raw*factor,p.skillStats,martial,Math.round)
+  }
+  return attributeRequirement(shown*factor,p.skillStats,martial)
+}
 // For planning only. A disabled item may come back online after a point change
 // and supply attributes to other slots. Always validate with character() again.
 export function plannedStats(items:Item[],plan:Library['plans'][number],mode:WeaponSet){
   return calculate({items,plans:[plan],active:0},0,mode,gearFor(plan,mode))
 }
 export function wearAttributes(p:ReturnType<typeof calculate>,slot:Slot,item:Item){
-  const martial=Object.hasOwn(weaponTypes,item.category)
   const checks=[]
   for(const [key,id] of attributeIds){
     if(slot==='手套'&&p.skillStats.has('手套免属性需求'))continue
-    const base=(item.requirements[key]??0)*(p.giant&&martial?3:1)
-    const needed=attributeRequirement(base,p.skillStats,martial)
+    const needed=equipmentRequirement(item,key,p)
     if(!needed)continue
     const stat=p.rows.find(r=>r.name===key)!
     // Initial equip excludes the item's own flat and percentage bonuses.
@@ -245,7 +267,7 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   grant('异常阈值',minimum(boots)*get('鞋子最低防御提供异常阈值'))
   const heavy=get('头手鞋力量需求提供护甲%')
   if(heavy)for(const item of [head,gloves,boots]){
-    const required=attributeRequirement(item?.requirements.力量??0,skillStats)
+    const required=item?equipmentRequirement(item,'力量',{giant,skillStats}):0
     grant('护甲',Math.ceil(required*heavy/100))
   }
   grant('护甲',(boots?.defences.能量护盾??0)*get('每点鞋子护盾提供护甲'))
@@ -360,6 +382,7 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
   const regen=baseRegen*(1+combined('生命回复速度%')/100)
   const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats))
+  if(spirit.left>=0)applyReservationSupports(loadout,skillStats)
   return {giant,role,asc,colors,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,inactive,trials,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }

@@ -95,7 +95,8 @@ export function importListings(text:string,part:string,previous:Listing[]=[],que
     if(listing.values){
       const quote=listing.quote
       if(level&&item.requiredLevel!=null&&item.requiredLevel>level||
-        budget&&quote&&((budget.option!=='exalted_divine'&&quote[2]!==budget.option)||priceAmount(quote[1])>budget.max)){
+        budget&&quote&&(budget.option?((budget.option!=='exalted_divine'&&quote[2]!==budget.option)||priceAmount(quote[1])>budget.max):
+          quote[2]==='exalted'&&priceAmount(quote[1])>budget.max)){
         outside++;continue
       }
       values.push(listing.values)

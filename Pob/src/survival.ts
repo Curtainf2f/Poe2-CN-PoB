@@ -18,8 +18,10 @@ export function deflectChance(rating:number,accuracy:number){
   if(rating<1)return 0
   return clamp(100-Math.round(150*accuracy/(accuracy+0.12*rating)-50),0,95)
 }
-export function survival(p:Profile,offhand:Item|undefined,level:number,o:Preferences){
-  const life=Math.floor(row(p,'生命上限')*Math.max(0,100-mod(p,'保留生命%'))/100),shield=row(p,'能量护盾上限')
+export function survival(p:Profile,offhand:Item|undefined,level:number,o:Preferences,emptyShield=false){
+  const life=Math.floor(row(p,'生命上限')*Math.max(0,100-mod(p,'保留生命%'))/100)
+  // A depleted shield still grants effects based on maximum energy shield.
+  const maxShield=row(p,'能量护盾上限'),shield=emptyShield?0:maxShield
   const delayedLifePercent=mod(p,'击中生命损失延后%'),delay=delayedLifePercent/100
   const armour=Math.max(0,row(p,'护甲')),evasion=Math.max(0,row(p,'闪避值'))
   const accuracy=combat.monsterAccuracy[level-1]*factor(mod(p,'敌方命中距离惩罚%')),hit=o.hit||combat.monsterDamage[level-1]
@@ -66,7 +68,7 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
     const resist=type==='物理'?null:Math.min(maxRes,row(p,type+'抗性'))
     const adaptation=mod(p,type+'适应%')*mod(p,'适应每层减伤%')*(1+mod(p,'适应效果翻倍'))
     const fraction=(1-(resist??0)/100)*critical*factor(mod(p,'承伤总增%'))*(elemental?factor(mod(p,'元素承伤总增%')):1)*factor(-adaptation)*factor(-mod(p,'衰弱敌人减伤%'))
-    const applied=type==='物理'?multiplied+shield*mod(p,'护盾提供防御护甲%')/100+(mod(p,'防御护甲附加闪避')?evasion:0):
+    const applied=type==='物理'?multiplied+maxShield*mod(p,'护盾提供防御护甲%')/100+(mod(p,'防御护甲附加闪避')?evasion:0):
       multiplied*(mod(p,'护甲作用于'+type+'%')+(elemental?elementalArmour:0))/100+(elemental?evasion*mod(p,'闪避提供元素护甲%')/100:0)
     const extra=type==='物理'?mod(p,'额外物理减免%'):0
     const cap=(type==='物理'?p.skillStats.get('固定物理减免上限%')??combat.playerPhysicalCap:combat.playerPhysicalCap)/100

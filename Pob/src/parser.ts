@@ -81,7 +81,7 @@ export function parseItem(raw: string) {
     }
     if (line.startsWith('{')) {
       heading = false
-      const affix=line.match(/^\{\s*(破碎的\s*)?(前缀|后缀)/)
+      const affix=line.match(/^\{\s*(破碎的\s*)?(?:(?:亵渎的|渎灵的|打造的)\s*)?(前缀|后缀)/)
       const tagText = line.match(/[—–-]\s*([^}]*)}/)?.[1]
       current = {
         header: original,

@@ -110,7 +110,7 @@ pnpm test
 
 [references.py](../scripts/references.py) 生成独立的 [references.json](references.json)，[reference.ts](../src/reference.ts) 将其与已有天赋、装备、宝石快照关联。参考数据不能扩大模拟器可用的词缀或伤害计算范围。
 
-- [PoE2DB 词缀目录](https://poe2db.tw/cn/Modifiers)下的 59 个装备及属性分类只读取常规前后缀。按生成类型、词缀组与简中数值模板分为 346 组。8,190 条部位与等阶记录含重复出现的词缀。生命药剂、魔力药剂和咒符的普通池都未提供正权重，保留参考记录并提示，不能据此推断可获得性。附魔、腐化等特殊池尚未收录。
+- [PoE2DB 词缀目录](https://poe2db.tw/cn/Modifiers)下的 59 个装备及属性分类只读取常规前后缀。按生成类型、词缀组与简中数值模板分为 348 组。8,315 条部位与等阶记录含重复出现的词缀。生命药剂、魔力药剂和咒符的普通池都未提供正权重，保留参考记录并提示，不能据此推断可获得性。附魔、腐化等特殊池尚未收录。
 - 只有部位、前后缀、词缀名称、最低物等、数值均能对应现有做装目录的记录可试做。21 组、168 条可模拟等阶在各部位共匹配 600 次。试做使用所选基底和已验证等阶。未映射的记录展示来源数值，不推算 T 级。
 - 天赋取本地 1.0 快照的 4,928 个非起点节点，以节点编号区分同名效果，职业和升华替换单列。天赋树仍包含 32 个起点。
 - [全副武装](https://poe2db.tw/us/Heavy_Armour) 读取当前组生效的头盔、手套、鞋子，装备力量需求扣除通用减免后向下取整，每件按 150% 向上取整，合计后再计角色护甲增幅。取整参考社区 PoB2 的 [需求计算](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcPerform.lua#L2076-L2078)、[分部位词条](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/ModParser.lua#L2667-L2671)及 [PercentStat](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Classes/ModStore.lua#L627-L674)。国服实测取整仍待核对。
@@ -121,7 +121,7 @@ pnpm test
 - 简中宝石卡片与已有[主动宝石](https://poe2db.tw/cn/Skill_Gems)和[辅助宝石](https://poe2db.tw/cn/Support_Gems)快照按条目链接和中文名匹配。燃烧铭文和钙质碎片缺少中文卡片描述，按配套社区 PoB 数据翻译。部分辅助常数按已知内部属性转换为中文，其余留空。兼容列表按单独一对宝石初筛，将辅助连接到当前方案时还会检查已有连接。
 - 收藏使用单独的浏览器存储键，不改动存档格式。在线条目仅在主动点击对应链接时打开。
 
-本次快照日期为 2026-12-13。原始词缀目录与各分类页面的 SHA-256 见快照 hashes。重新生成时先准备上文的宝石和做装缓存，运行 `python scripts/references.py --fetch` 补齐缺失的分类页面。缓存位于项目根目录 .tmp/codexlib。已有缓存时运行 `python scripts/references.py --check` 校验结构化内容。刷新某个来源需先另行保留旧快照并替换对应缓存。生成新数据后运行 `pnpm build` 和 `pnpm test`。
+基础快照日期为 2026-12-13。核对终局基底时单独更新了[塔盾](https://poe2db.tw/cn/Tower_Shields)、[圆盾](https://poe2db.tw/cn/Targes)、[纹章盾](https://poe2db.tw/cn/Crest_Shields)的常规词缀池。原始词缀目录与各分类页面的 SHA-256 见快照 hashes。重新生成时先准备上文的宝石和做装缓存，运行 `python scripts/references.py --fetch` 补齐缺失的分类页面。缓存位于项目根目录 .tmp/codexlib。已有缓存时运行 `python scripts/references.py --check` 校验结构化内容。刷新某个来源需先另行保留旧快照并替换对应缓存。生成新数据后运行 `pnpm build` 和 `pnpm test`。
 
 ## V0.7.0 装备识别和技能扩展
 
@@ -273,6 +273,8 @@ pnpm test
 其中 550 个基底另有护甲、闪避值、能量护盾、格挡几率或精魂面板。市集通过 [tradeStrategy.ts](../src/tradeStrategy.ts) 合并白装面板与同名固有属性进行试算，区间按中值估算。结果仅用于选参考基底和搜索下限。无法识别的特殊效果及基底自带技能不自动换入连招。导入挂牌后，按实物可见面板、需求和词缀重新试穿，不再叠加基底样本。
 
 [推荐逻辑](../src/filterBuild.ts)优先沿用当前武器类型和防具防御类型，对候选武器和防具先移除原槽位再核对基底需求。武器每类取需求等级最高的两个候选，防具每部位取一个。抗性按角色面板与模型上限的差值推荐对应戒指，已穿装备有属性缺口时加入对应属性项链。已装备的模拟目标可提前规划。未模拟装备词缀、完整连锁换装、特殊需求减免、掉落区域和市场价值。
+
+[成型基底物等](../src/filterTiers.ts)取自 [references.json](references.json) 的常规正权重前后缀，按物品类别和防具类型匹配词缀池。每组取最高阶，按所需物等从高到低试算。先用对应白装替换可能穿戴的槽位，再沿用方案的战斗与评分设置，找出能提高综合评分或补穿戴属性缺口的词缀，排除权重为零的属性。复合词缀按各行独立检查，点伤取上下端的均值。取全部有效词缀中最高的物等要求。已穿戴模拟装备能匹配做装目标时，直接按目标词缀组的最高阶计算。没有可评估收益或缺少对应三防类型时，按同类最高物等保守估计。结果只判断能否满足词缀的等级条件，不预测鉴定结果、词缀组合或市场价格。药剂、咒符无正权重，沿用各自规则。
 
 交互参考 [FilterBlade 的角色定制与模拟](https://www.filterblade.xyz/?game=Poe2)，[生成器](../src/itemFilter.ts)按[官方语法](https://www.pathofexile.com/item-filter/about)实现，类别、分级和规则顺序参考 [NeverSink PoE2 常规版](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2/blob/main/NeverSink%27s%20filter%202%20-%201-REGULAR.filter) 1.0.0a。颜色、提示音和静态通货分组由本项目定义。单元测试独立回读导出文本并对比预览，无法代替国服客户端验证。
 

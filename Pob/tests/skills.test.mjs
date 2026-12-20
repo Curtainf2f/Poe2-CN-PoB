@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {skills,supports,link,emptyLoadout,ledger,readLoadout,reservation,conflict,detach,matches} from '../src/gems.ts'
 import {character,round} from '../src/character.ts'
+import {defaults,supplies} from '../src/battleRules.ts'
 import {previewHit} from '../src/damage.ts'
 import {spellHit} from './spellReference.mjs'
 import {decode,encode,merge} from '../src/plans.ts'
@@ -12,6 +13,27 @@ const arc=()=>base('ArcPlayer')
 const fast=supports.get('SupportRapidCastingPlayer')
 const clarity=supports.get('SupportClarityPlayer')
 const fixture=()=>decode(readFileSync('examples/技能对比示例.json','utf8'))
+test('精准与清晰按所在组、启用状态和精魂余额生效，同类增益只取最高阶',()=>{
+  const ash={...base('HeraldOfAshPlayer'),supports:['SupportPrecisionPlayer',clarity.id]}
+  const heal={...base('TimeOfNeedPlayer'),weaponSet:2,supports:['SupportPrecisionPlayerTwo','SupportClarityPlayerTwo']}
+  const sheet={...emptyLoadout(),level:80,spirit:120,groups:[ash,heal]}
+  const library={items:[],active:0,plans:[{gear:{},skills:sheet}]}
+  const check=(mode,used,bonus)=>{
+    const p=character(library,0,mode)
+    assert.equal(p.spirit.used,used)
+    assert.equal(p.skillStats.get('命中值%')??0,bonus)
+    const mana=p.rows.find(r=>r.name==='魔力上限').value
+    assert.equal(round(supplies(p,defaults).regen),round(mana*0.04*(1+bonus/100)))
+  }
+  check(1,50,30)
+  check(2,120,50)
+  sheet.spirit=119
+  check(2,120,0)
+  heal.enabled=false
+  check(2,50,30)
+  ash.enabled=false
+  check(1,0,0)
+})
 test('六个法术逐级核对通用伤害计算与独立简表',()=>{
   const p=character({items:[],plans:[{gear:{}}],active:0})
   const spells=[...skills.values()].filter(s=>s.hits)

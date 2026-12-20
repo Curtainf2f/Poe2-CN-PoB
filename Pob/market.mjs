@@ -3,6 +3,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import {z} from 'zod'
 import catalog from './data/trade.json' with {type:'json'}
 import {jewelStats} from './src/jewelStats.ts'
+import {consumableCategories,purchaseStats} from './src/purchaseStats.ts'
 import {readCandidate} from './src/rating.ts'
 import {priceDraft,comparableItem} from './src/priceDraft.ts'
 import {priceGroups,lifetime} from './src/valuation.ts'
@@ -10,6 +11,7 @@ import {priceGroups,lifetime} from './src/valuation.ts'
 const origin='https://poe.game.qq.com'
 const categories=new Map(Object.entries(catalog.categories).map(([key,id])=>[id,key]))
 categories.set('jewel','珠宝')
+for(const [part,id] of Object.entries(consumableCategories))categories.set(id,part)
 const currencies=new Map(catalog.currencies.map(c=>[c.id,c.text]))
 const stats=new Set(catalog.stats.map(s=>s.id))
 const jewelIds=new Set(jewelStats.map(s=>s.id))
@@ -18,6 +20,7 @@ const positive=z.number().positive()
 const panels=['dps','pdps','edps','ar','ev','es','block','spirit']
 const querySchema=object({
   status:object({option:z.enum(['securable','any'])}),
+  name:z.string().trim().min(1).max(100).regex(/^[^\p{C}]+$/u).optional(),
   type:z.string().min(1).max(100).regex(/^[^\p{C}]+$/u).optional(),
   stats:z.array(z.discriminatedUnion('type',[
     object({type:z.literal('weight'),value:object({min:positive}),
@@ -30,14 +33,16 @@ const querySchema=object({
   }),
   filters:object({
     type_filters:object({filters:object({category:object({option:z.string().refine(id=>categories.has(id))}),
-      rarity:object({option:z.literal('nonunique')})})}),
+      rarity:object({option:z.enum(['nonunique','unique'])})})}),
     equipment_filters:object({filters:z.partialRecord(z.enum(panels),object({min:positive}))}).optional(),
     req_filters:object({filters:object({lvl:object({max:z.int().min(1).max(100)})})}).optional(),
-    trade_filters:object({filters:object({price:object({option:z.string().refine(id=>currencies.has(id)),max:positive})})}).optional()
+    trade_filters:object({filters:object({price:object({option:z.string().refine(id=>currencies.has(id)).optional(),max:positive})})}).optional()
   })
 }).refine(q=>{
-  const allowed=q.filters.type_filters.filters.category.option==='jewel'?jewelIds:stats
-  return q.stats.every(g=>g.filters.every(f=>allowed.has(f.id)))
+  const {category:{option:category},rarity}=q.filters.type_filters.filters
+  if(rarity.option==='unique'?(!q.name||!q.type||q.status.option!=='securable'):q.name!=null)return false
+  const allowed=category==='jewel'?jewelIds:category.startsWith('flask.')?null:stats
+  return q.stats.every(g=>g.filters.every(f=>allowed?.has(f.id)||purchaseStats.some(s=>s.id===f.id&&s.categories.includes(category))))
 })
 const sessionValue=z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)
 const command=z.discriminatedUnion('action',[
@@ -75,7 +80,11 @@ export function marketItem(row,league,query){
   const price=row.listing.price,limit=query.filters.trade_filters?.filters.price
   const amount=price?.amount,unit=plain(price?.currency)
   const priced=Number.isFinite(amount)&&amount>0&&unit
-  if(limit&&(!priced||limit.option!=='exalted_divine'&&unit!==limit.option||amount>limit.max))return
+  if(limit&&!priced)return
+  // Equivalent prices are in E, while the listing retains its original currency.
+  // Compare D/C against the user's rates in collectOutfit and optimizeOutfit.
+  if(limit?.option&&((limit.option!=='exalted_divine'&&unit!==limit.option)||amount>limit.max))return
+  if(limit&&!limit.option&&unit==='exalted'&&amount>limit.max)return
   const title=rarity==='稀有'||unique?[plain(i.name),base]:[plain(i.typeLine)||base]
   const lines=['物品类别: '+part,'稀有度: '+rarity,...title,'--------']
   for(const prop of i.properties??[]){

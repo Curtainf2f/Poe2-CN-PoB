@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {JSDOM} from 'jsdom'
 import {decode,encode,storageKey} from '../src/plans.ts'
 import {emptyLoadout,skills,link} from '../src/gems.ts'
-import {bases,blank,saveDraft} from '../src/craft.ts'
+import {bases,blank,pool,rollFor,saveDraft} from '../src/craft.ts'
 import {parseItem} from '../src/parser.ts'
 import {filterBases,filterBuild,byEnglish,identifyBase} from '../src/filterBuild.ts'
 import {generateFilter,baseDrop,inspectDrop,samples,settings,replayItem,rarities} from '../src/itemFilter.ts'
@@ -57,7 +57,10 @@ test('章节惩罚影响抗性推荐，等级、手动预设和缺省角色处�
   assert.equal(build.resistances[0].gap,5)
   assert.equal(generateFilter(build).preset,'开荒')
   plan.campaign.stage=7
-  assert.equal(generateFilter(filterBuild(lib)).minLevel,65)
+  const maps=generateFilter(filterBuild(lib))
+  assert.equal(maps.minLevel,80)
+  assert.equal(maps.thresholds.get('Withered Wand').minLevel,80)
+  assert.equal(maps.thresholds.get('Ruby Ring').minLevel,82)
   assert.equal(generateFilter(filterBuild(lib),{preset:'开荒'}).minLevel,1)
   const old=filterBuild(decode(JSON.stringify({raw:[lib.items[0].raw],gear:plan.gear}),true))
   assert.deepEqual(targets(old),['Ruby Ring'])
@@ -72,20 +75,23 @@ test('首条命中优先，关注、静音、物等边界与稀有度只影响�
   const weapon=build.suggestions.find(s=>s.topic==='weapon').base.en
   const armour=build.suggestions.find(s=>s.topic==='armour').base.en
   const f=generateFilter(build,{strategy:'基底优先',preset:'成型',minLevel:30,sound:false,watch:['Ruby Ring','Ruby Ring'],skip:['Topaz Ring']})
-  assert.equal(result(f,weapon,'魔法',29).rule.name,'原样显示')
-  assert.equal(result(f,weapon,'魔法',30).rule.name,'武器与副手')
-  assert.equal(result(f,armour,'魔法',30).rule.name,'原样显示')
-  assert.equal(result(f,armour,'稀有',30).rule.name,'防具基底')
-  assert.equal(result(f,'Topaz Ring','稀有',40).rule.name,'原样显示')
-  assert.equal(result(f,'Ruby Ring','普通',1).rule.name,'手动关注')
+  assert.equal(result(f,weapon,'魔法',81).rule.name,'原样显示')
+  assert.equal(result(f,weapon,'魔法',82).rule.name,'武器与副手')
+  assert.equal(result(f,armour,'魔法',82).rule.name,'防具基底')
+  assert.equal(result(f,armour,'稀有',81).rule.name,'原样显示')
+  assert.equal(result(f,armour,'稀有',82).rule.name,'防具基底')
+  assert.equal(result(f,'Topaz Ring','稀有',85).rule.name,'原样显示')
+  assert.equal(result(f,'Ruby Ring','普通',81).rule.name,'原样显示')
+  assert.equal(result(f,'Ruby Ring','普通',82).rule.name,'手动关注')
   const unique=result(f,'Ruby Ring','传奇',1)
   assert.equal(unique.rule.name,'传奇优先')
-  assert.deepEqual(unique.also.map(i=>f.rules[i].name),['手动关注'])
+  assert.deepEqual(unique.also,[])
   assert.equal(f.watched.length,1)
   assert.ok(!f.text.includes('PlayAlertSound'))
   assert.equal(inspectDrop(f,{en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'重点通货')
   assert.equal(inspectDrop(f,{en:'Exalted Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'常规通货')
   const early=generateFilter(build,{strategy:'基底优先',minLevel:30})
+  assert.equal(result(generateFilter(build,{preset:'开荒',minLevel:30,watch:['Ruby Ring']}),'Ruby Ring','普通',1).rule.name,'手动关注')
   assert.equal(result(early,weapon,'稀有',29).rule.name,'其他稀有装备')
   assert.equal(result(early,weapon,'普通',29).misses.length,1)
   const replay=replayItem(parseItem('物品类别: 戒指\n稀有度: 魔法\n精巧的 黄玉戒指\n--------\n未鉴定'))
@@ -101,8 +107,66 @@ test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',
   const lib={items:[make('琥珀项链'),make('海玉项链')],plans:[plan],active:0}
   plan.gear.项链=0
   const filter=generateFilter(filterBuild(lib),{preset:'成型'})
-  assert.equal(result(filter,'Amber Amulet','普通',30).rule.name,'目标基底')
-  assert.equal(result(filter,'Lapis Amulet','普通',30).rule.name,'原样显示')
+  assert.equal(result(filter,'Amber Amulet','普通',30).rule.name,'原样显示')
+  assert.equal(result(filter,'Amber Amulet','普通',82).rule.name,'目标基底')
+  assert.equal(result(filter,'Lapis Amulet','普通',82).rule.name,'原样显示')
+  const base=bases.find(b=>b.name==='琥珀项链')
+  const low=pool(base).find(m=>m.group==='Strength'&&m.minLevel===1)
+  lib.items[0]=saveDraft({...blank(base),level:90,rolls:[rollFor(base,low)]})
+  const goal=generateFilter(filterBuild(lib),{preset:'成型'})
+  assert.equal(result(goal,'Amber Amulet','普通',73).rule.name,'原样显示')
+  const hit=result(goal,'Amber Amulet','普通',74)
+  assert.equal(hit.rule.name,'目标基底')
+  assert.equal(hit.threshold.tier.source,'做装目标')
+  assert.match(hit.threshold.tier.affixes.join(),/力量/)
+})
+
+test('终局按各基底最高阶有效词缀取门槛，零权重、手填下限及手动关注都按同一物等导出',()=>{
+  const lib=example()
+  lib.plans[lib.active].campaign={stage:7}
+  const normal=generateFilter(filterBuild(lib),{strategy:'基底优先'})
+  assert.equal(normal.minLevel,82)
+  assert.match(normal.thresholds.get('Scimitar').tier.affixes.join(),/物理伤害提高 .*179/)
+  const boots=normal.targets.find(t=>t.base.cls==='Boots').base.en
+  assert.ok(normal.thresholds.get(boots).tier.affixes.includes('移动速度提高 35%'))
+  lib.weights={...lib.weights,affixWeights:{'mod:物理伤害提高#%':0}}
+  const build=filterBuild(lib),opts={strategy:'基底优先',watch:['Scimitar','Ruby Ring']}
+  const filter=generateFilter(build,{...opts,minLevel:1})
+  assert.equal(filter.thresholds.get('Scimitar').minLevel,81)
+  assert.match(filter.thresholds.get('Scimitar').tier.affixes.join(),/近战技能等级/)
+  assert.equal(filter.thresholds.get('Ruby Ring').minLevel,82)
+  const run=compile(filter.text)
+  for(const [en,n] of [['Scimitar',81],['Ruby Ring',82]]){
+    for(const level of [n-1,n]){
+      const d=baseDrop(byEnglish.get(en),'普通',level)
+      assert.equal(filter.rules[run(d)].name,level===n?'手动关注':'原样显示')
+      assert.equal(inspectDrop(filter,d).index,run(d))
+    }
+    assert.ok(samples(filter,25).some(d=>d.en===en&&d.level===n))
+  }
+  const stricter=generateFilter(build,{...opts,minLevel:85})
+  assert.equal(result(stricter,'Scimitar','普通',84).rule.name,'原样显示')
+  assert.equal(result(stricter,'Scimitar','普通',85).rule.name,'手动关注')
+  assert.equal(result(stricter,'Scimitar','传奇',1).rule.name,'传奇优先')
+  const missing=inspectDrop(filter,{en:'Scimitar',rarity:'稀有'})
+  assert.equal(missing.rule.name,'原样显示')
+  assert.match(missing.misses.join(''),/缺少物等/)
+})
+
+test('终局达标的推荐白蓝底材优先于自动隐藏，直接换装和取消推荐仍可隐藏',()=>{
+  const lib=example()
+  lib.plans[lib.active].campaign={stage:7}
+  const build={...filterBuild(lib),ready:['武器与副手','鞋子']}
+  const auto=generateFilter(build),strict=generateFilter(build,{strategy:'直接换装优先'})
+  const weapon='Scimitar',boots=auto.targets.find(t=>t.base.cls==='Boots').base.en
+  const skip=generateFilter(build,{skip:[weapon,boots]})
+  for(const en of [weapon,boots])for(const rarity of ['普通','魔法']){
+    assert.ok(result(auto,en,rarity,81).rule.hide)
+    assert.ok(result(auto,en,rarity,82).rule.style)
+    assert.ok(result(strict,en,rarity,82).rule.hide)
+    assert.ok(result(skip,en,rarity,82).rule.hide)
+    assert.equal(result(auto,en,'稀有',81).rule.name,'原样显示')
+  }
 })
 
 test('异界自动隐藏卷轴与基础碎片，开荒保留，完整通货和其他碎片不受影响',()=>{
@@ -172,7 +236,7 @@ test('导出文本独立回读，两个预设对所有目录基底的首条命�
     const filter=generateFilter(build,{preset,strategy,minLevel:28,watch:filterBases.slice(0,28).map(b=>b.en)})
     const run=compile(filter.text)
     const rows=samples(filter,22)
-    for(const b of filterBases)for(const r of rarities)for(const n of [27,28])rows.push(baseDrop(b,r,n))
+    for(const b of filterBases)for(const r of rarities)for(const n of preset==='开荒'?[27,28]:[79,80,81,82])rows.push(baseDrop(b,r,n))
     for(const d of rows)assert.equal(run(d),inspectDrop(filter,d).index,JSON.stringify(d))
   }
 })
@@ -260,7 +324,11 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   click('成型')
   await wait(()=>el('.filterToolbar').textContent.includes('成型只标记'))
   assert.match(el('.dropField').textContent,/隐藏 · 知识卷轴/)
+  assert.match(el('.filterPins').textContent,/物等 ≥ 82/)
   click('装备库回放')
+  await wait(()=>el('.dropInspect').textContent.includes('物等低于 82'))
+  assert.match(el('.dropInspect').textContent,/火焰抗性/)
+  change('.dropInspect input','82')
   await wait(()=>el('.dropResult').textContent.includes('手动关注'))
   change('.dropInspect select','传奇')
   await wait(()=>el('.dropResult').textContent.includes('传奇优先'))

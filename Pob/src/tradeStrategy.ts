@@ -42,7 +42,7 @@ export function panelSummary(item:Item){
 }
 
 // White bases are used only to choose searches. Never add their stats to a listing.
-function whiteItem(b:Base){
+export function whiteItem(b:Base){
   const part=canonicalPart(b.category)
   const lines=(implicits.get(b.name)??[]).map(midpoint)
   const item:Item=parseItem(['物品类别: '+part,'稀有度: 普通',b.name,'--------',...lines].join('\n'))

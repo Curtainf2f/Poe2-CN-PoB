@@ -2,7 +2,7 @@
 import {readFileSync,writeFileSync} from 'node:fs'
 import {parseItems,parseItem} from './src/parser.ts'
 import {decode,encode} from './src/plans.ts'
-import {targets,weaponSets,weaponPair,gearFor} from './src/equipment.ts'
+import {giantsBlood,targets,weaponSets,weaponPair,gearFor} from './src/equipment.ts'
 import {weaponSkills} from './src/weaponSkills.ts'
 import {checkTrees} from './src/weaponTrees.ts'
 import {emptyRoute,roles,node,prune,readRoute,resolve as resolvePassive} from './src/passives.ts'
@@ -110,6 +110,8 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   const samples=['batch','gloves'].flatMap(file=>parseItems(readFileSync(new URL('./src/'+file+'.txt',import.meta.url),'utf8')))
   const normalize=s=>s.replace(/\([\d.]+-[\d.]+\)/g,'').replace(/\s/g,'')
   const signature=lines=>JSON.stringify(lines.map(normalize).sort())
+  const split=splitQuests(tree,warnings)
+  const trees=readTrees(role,split.tree,warnings,read)
   const gear={},weapon2={},weapon3={},items=[]
   for(const e of equipments){
     const props=e.properties??[]
@@ -147,7 +149,8 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
       lines.push('{ '+label+' }',line)
     }
     const item=parseItem(lines.filter(Boolean).join('\n'))
-    if(slot && targets(item).includes(slot) && target[slot]===undefined) target[slot]=items.length
+    const giant=slot==='副手'&&giantsBlood(trees,third?3:second?2:1)
+    if(slot && targets(item,giant).includes(slot) && target[slot]===undefined) target[slot]=items.length
     else warnings.push('仅入库 '+e.typeLine)
     items.push(item)
   }
@@ -166,8 +169,6 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
     const matches=[...map.values()].filter(s=>s.name===clean(gem.baseType||gem.typeLine)||s.en===gem.baseType)
     return matches.length===1?matches[0]:null
   }
-  const split=splitQuests(tree,warnings)
-  const trees=readTrees(role,split.tree,warnings,read)
   if(!read.weapon2)Object.assign(weapon2,weaponPair(gear))
   const third=weaponSets(trees).includes(3)
   if(third&&!read.weapon3)Object.assign(weapon3,weaponPair(gear))

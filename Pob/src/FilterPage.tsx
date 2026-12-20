@@ -1,9 +1,10 @@
 import {useContext,useMemo,useState} from 'react'
 import {Scenario} from './BattlePanel'
 import {byEnglish,filterBases,filterBuild,requirement,type FilterBase} from './filterBuild'
-import {baseDrop,generateFilter,inspectDrop,rarities,replayItem,samples,settings,strategies,
+import {baseDrop,effectivePreset,generateFilter,inspectDrop,rarities,replayItem,samples,settings,strategies,
   type Drop,type Filter,type FilterSettings,type Rarity} from './itemFilter'
 import type {Library} from './plans'
+import {useGearCalculation} from './useGearCalculation'
 import './filter.css'
 
 const tabs=['模拟掉落','装备库回放','规则文件'] as const
@@ -80,6 +81,9 @@ function Preview({filter,library,selected,select,level,watch,replay}:{
         {hit.rule.style?.sound&&filter.sound&&<small> · 提示音 {hit.rule.style.sound}</small>}
       </div>
       {base&&<small>{base.en} · {base.category} · 需求 {requirement(base)}</small>}
+      {hit.threshold?.tier&&<small>基底要求物等 ≥ {hit.threshold.minLevel} · {hit.threshold.tier.source}
+        {hit.threshold.tier.affixes.length>0&&<> · 物等 {hit.threshold.tier.level} 解锁最高阶 · {hit.threshold.tier.affixes.join('、')}</>}
+      </small>}
       {hit.misses.map(s=><em key={s}>{s}</em>)}
       {!!hit.also.length&&<small>首条命中生效，后续跳过 {hit.also.map(i=>'#'+(i+1)+' '+filter.rules[i].name).join('、')}</small>}
       <details><summary>查看命中规则</summary><pre>{filter.blocks[hit.index]}</pre></details>
@@ -88,15 +92,28 @@ function Preview({filter,library,selected,select,level,watch,replay}:{
 }
 
 export function FilterPage({library}:{library:Library}){
-  const {planKey,group,combo}=useContext(Scenario)
+  const {planKey,group,combo,choice}=useContext(Scenario)
   const key='pob.cn.filter.1.'+planKey
   const [prefs,set]=useState(()=>load(key))
+  const [initialWatch]=useState(prefs.watch)
   const [failed,fail]=useState(false)
   const [query,search]=useState('')
   const [selected,select]=useState<Drop>()
   const [tab,open]=useState<Tab>('模拟掉落')
-  const build=useMemo(()=>filterBuild(library,group,combo),[library,group,combo])
-  const filter=useMemo(()=>generateFilter(build,prefs),[build,prefs])
+  const build=useMemo(()=>filterBuild(library,group,combo,choice),[library,group,combo,choice])
+  // Precompute the initial batch off the UI thread. A newly pinned base only
+  // needs its own cached trial, without rerunning the whole list.
+  const inputs=useMemo(()=>({library,...build.tierSetup,bases:[...new Set([
+    ...build.suggestions.map(s=>s.base),...initialWatch.map(en=>byEnglish.get(en)!)
+  ])]}),[build,library,initialWatch])
+  const endgame=effectivePreset(build,prefs.preset)==='成型'
+  const prepared=useGearCalculation('filterTiers',inputs,endgame)
+  const filter=useMemo(()=>{
+    if(endgame&&!prepared)return
+    const levels=prepared?.value
+    return generateFilter(levels?{...build,tierFor:b=>levels.has(b.en)?levels.get(b.en):build.tierFor(b)}:build,prefs)
+  },[endgame,prepared,build,prefs])
+  if(!filter)return <div className="loot"><section className="filterToolbar" role="status">正在试算各基底的最高阶有效词缀…</section></div>
   const {preset,minLevel,watched}=filter
   const level=build.level??1
   function change(patch:Partial<FilterSettings>){
@@ -109,7 +126,7 @@ export function FilterPage({library}:{library:Library}){
     change({[list]:before.includes(base.en)?before.filter(s=>s!==base.en):[...before,base.en]})
   }
   function test(base:FilterBase){
-    select(baseDrop(base,'稀有',Math.max(level,base.level)))
+    select(baseDrop(base,'稀有',Math.max(level,base.level,filter?.thresholds.get(base.en)?.minLevel??1)))
     open('模拟掉落')
   }
   const terms=query.trim().toLowerCase().split(/\s+/)
@@ -123,7 +140,7 @@ export function FilterPage({library}:{library:Library}){
           {(['自动','开荒','成型'] as const).map(p=><button key={p} aria-pressed={prefs.preset===p}
             onClick={()=>change({preset:p})}>{p==='自动'?'自动 · '+(build.endgame?'成型':'开荒'):p}</button>)}
         </div>
-        <Level label="BD 最低物等" value={prefs.minLevel} placeholder={String(minLevel)} onChange={minLevel=>change({minLevel})}/>
+        <Level label="BD 最低物等" value={prefs.minLevel} placeholder={preset==='开荒'?String(minLevel):'按基底'} onChange={minLevel=>change({minLevel})}/>
         <label><input type="checkbox" checked={prefs.sound} onChange={e=>change({sound:e.target.checked})}/>重点提示音</label>
         <button className="filterReset" onClick={()=>{change(settings());search('');select(undefined)}}>恢复默认</button>
         <button className="primary" onClick={()=>download(filter)}>导出 .filter</button>
@@ -138,11 +155,17 @@ export function FilterPage({library}:{library:Library}){
             '隐藏白蓝装备的部位有 '+filter.hiddenGroups.join('、')+'。':'隐藏武器、副手、防具、首饰和腰带的白装与蓝装。'}
           {!!filter.hiddenGroups.length&&'含带孔和品质装备。咒符保留。'}</small>
       </div>
-      <small>{preset==='开荒'?'开荒额外标记稀有装备。':'成型只标记推荐防具中的稀有装备。'}
+      <small>{preset==='开荒'?'开荒额外标记稀有装备，手动关注忽略物等。':'成型只标记能出最高阶有效词缀的基底。手动关注同样受限，手填物等只能提高门槛。'}
+        {filter.preferBases&&'达标的推荐基底优先显示，包含白装和蓝装。'}
         {!!filter.hiddenCurrency.length&&'隐藏'+filter.hiddenCurrency.map(c=>c.name).join('、')+'。'}
-        药剂按各自已装备基底筛选，同阶及以下即使关注也只显示传奇。换药后请重新导出。传奇、通货和手动关注不受物等限制。{failed&&<em> 当前设置未能保存到浏览器。</em>}
-        {build.level&&minLevel>build.level&&<em> 最低物等高于角色等级，可能错过当前区域的推荐提示。</em>}
+        药剂按各自已装备基底筛选，同阶及以下即使关注也只显示传奇。换药后请重新导出。传奇和通货不受物等限制。{failed&&<em> 当前设置未能保存到浏览器。</em>}
+        {preset==='开荒'&&build.level&&minLevel>build.level&&<em> 最低物等高于角色等级，可能错过当前区域的推荐提示。</em>}
       </small>
+      {preset==='成型'&&<details><summary>如何确定基底物等？</summary>
+        按 PoE2DB 常规前后缀，取当前方案有正收益或能补穿戴属性缺口的词缀中，最高阶所需物等的最大值。
+        已规划具体词缀的模拟装备按目标词缀计算。无法判断收益时按同类最高物等估计。药剂、咒符另行处理。
+        点选推荐基底可查对应的词缀。达到物等只表示有机会产出。
+      </details>}
     </section>
     <div className="filterGrid">
       <section className="filterTargets">
@@ -154,7 +177,7 @@ export function FilterPage({library}:{library:Library}){
           {build.notes.map(s=><small key={s}>{s}</small>)}
         </div>
         <div className="filterSearch">
-          <div className="filterLine"><h2>手动关注 · {watched.length}</h2><small>忽略物等门槛</small></div>
+          <div className="filterLine"><h2>手动关注 · {watched.length}</h2><small>{preset==='开荒'?'忽略物等门槛':'装备基底按最高阶词缀筛选'}</small></div>
           <input type="search" placeholder="搜索基底，如黄玉戒指、单手剑、Wand" aria-label="搜索关注基底"
             value={query} onChange={e=>search(e.target.value)}/>
           {query.trim()&&<div className="filterMatches">
@@ -164,9 +187,10 @@ export function FilterPage({library}:{library:Library}){
               <button aria-pressed={watched.includes(b)} onClick={()=>toggle('watch',b)}>{watched.includes(b)?'取消关注':'＋ 关注'}</button>
             </div>)}
           </div>}
-          {!!watched.length&&<div className="filterPins">{watched.map(b=><button title={b.en} key={b.en} onClick={()=>toggle('watch',b)}>{b.name} ×</button>)}</div>}
+          {!!watched.length&&<div className="filterPins">{watched.map(b=><button title={b.en} key={b.en} onClick={()=>toggle('watch',b)}>
+            {b.name}{filter.thresholds.get(b.en)?.tier&&' · 物等 ≥ '+filter.thresholds.get(b.en)!.minLevel} ×</button>)}</div>}
         </div>
-        <nav><h2>自动推荐 · {filter.targets.length}</h2><small>点名称模拟，取消勾选可移除推荐</small></nav>
+        <nav><h2>自动推荐 · {filter.targets.filter(t=>suggestions.includes(t)).length}</h2><small>点名称模拟，取消勾选可移除推荐</small></nav>
         <div className="filterList">
           {suggestions.map(({base:b,reason})=><div className="filterLine" key={b.en}>
             <input type="checkbox" aria-label={'推荐'+b.name} disabled={watched.includes(b)}
@@ -174,7 +198,7 @@ export function FilterPage({library}:{library:Library}){
             <button className="filterName" title={b.en+' · '+requirement(b)} onClick={()=>test(b)}>
               {b.name} <small>{reason}</small>
             </button>
-            <small>{watched.includes(b)?'已关注':b.level+' 级'}</small>
+            <small>{watched.includes(b)?'已关注':filter.thresholds.get(b.en)?.tier?'物等 ≥ '+filter.thresholds.get(b.en)!.minLevel:'需求 '+b.level+' 级'}</small>
           </div>)}
           {!suggestions.length&&<div className="filterEmpty">暂无自动推荐。请切换到已配置的方案，或搜索上方基底手动关注。</div>}
         </div>

@@ -7,6 +7,7 @@ import {character} from '../src/character.ts'
 import {withGear} from '../src/equipment.ts'
 import {filterBuild} from '../src/filterBuild.ts'
 import {emptyLoadout,link,skills} from '../src/gems.ts'
+import {outfitNeeds} from '../src/outfit.ts'
 import {parseItem} from '../src/parser.ts'
 import {allocate,emptyRoute} from '../src/passives.ts'
 import {decode,encode} from '../src/plans.ts'
@@ -80,6 +81,25 @@ test('按装备和启用技能中更高的门槛留点，换下属性装备后�
   const base=tradeGains(library(items,p),'左戒')
   assert.equal(base.attributeShift.count,1)
   assert.equal(base.gaps.敏捷,0)
+})
+
+test('博闻广记按国服面板将 136 敏捷取整为 146，初穿、调点和整套缺口一致',()=>{
+  const p=plan()
+  p.route.ids.push(57047)
+  p.gear={左戒:0,鞋子:1}
+  const ring=n=>item('戒指','+177 力量','+'+n+' 敏捷','+85 智慧')
+  const items=[ring(125),item('鞋子','需求: 敏捷 146')]
+  const profile=()=>character(library(items,p))
+  const needed=()=>outfitNeeds(items,p,{slots:['右戒'],rate:400,budget:1,lockAttributes:true}).need[1]
+  assert.deepEqual(stats(profile()),[217,146,98])
+  assert.deepEqual(profile().failures,[])
+  assert.equal(needed(),0)
+  items[0]=ring(120)
+  assert.equal(needed(),5)
+  const fit=fitAttributes(items,p,profile())
+  assert.equal(fit.shift.count,1)
+  assert.equal(row(fit.profile,'敏捷'),146)
+  assert.deepEqual(fit.profile.failures,[])
 })
 
 test('整点需求沿用百分比取整、巨人之血、最高属性满足宝石需求的规则',()=>{

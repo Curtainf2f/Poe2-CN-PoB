@@ -36,9 +36,17 @@ node Pob/pob.mjs trade '{"action":"search","searchMode":"jewel","base":"红玉",
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","price":2,"currency":"divine","rate":380,"minSpeed":30}'
 node Pob/pob.mjs trade '{"action":"search","searchMode":"outfit","price":2,"currency":"divine","rate":380,"minSpeed":30,"limit":3}'
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主手","副手"],"mode":1,"price":100,"currency":"exalted","keepWeapons":true}'
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主手","副手","胸甲","项链","左戒","右戒"],"weaponType":"双手剑","lockAttributes":true,"price":500,"rate":400}'
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主手","副手","胸甲","头盔","手套","鞋子","腰带","项链","左戒","右戒"],"mode":1,"weaponType":"双手剑","lockAttributes":true,"price":1000,"rate":420,"chaosRate":23,"equivalent":true,"dualLeech":true,"minSpeed":35}'
 ```
 
 省略 `slots` 时补空缺防具与首饰。未选槽位锁定。预算 `price` 必填，默认单位 E，`rate` 是手动汇率，默认 380。附加限制 `perItem`、`weaponBudget` 分别按每件 E 和两把武器合计 E。勾选双手时 `keepWeapons:true` 可保留已有武器，保留部分不计支出。默认各组四抗封顶，可用 `minResists` 覆盖个别下限。快速取样用 `scope:"quick"`，其余模式多轮补搜。各轮按顺序请求，限流时会保留已取回的结果。
+
+指定 `weaponType` 时，选中的主副手按该类型取样，允许从空手起步，仍需满足双持规则。指定 `lockAttributes:true` 时，预估缺口和试穿均不切换属性点。原武器失效或选中空武器位时，按首套能穿的方案计算相对评分。
+
+`equivalent:true` 使用国服崇高石等价物筛选，再用手动汇率复核各轮限价和总价。`chaosRate` 为每混沌石折算的崇高石数，省略即忽略混沌石报价。选中手套时可用 `dualLeech:true` 强制同时带物理攻击生命和魔力偷取，未指定时保留常规取样。
+
+`lifeArmour:true` 只用于整套选装。按当前护盾耗尽计算基准与换装生存，保留闪避的平均承伤收益。多轮时补搜高生命与成品护甲，并在缺混抗时补搜生命混抗首饰。结果中的 `defenceModel` 给出当前组物理一击线、对火焰生效的护甲和闪避率。实穿面板仍保留护盾上限。
 
 `need` 按 `dimensions` 顺序列出预估所需固定值。最终以 `rows[].modes` 为准，含未截断抗性、上限及剩余精魂。原装备失效时，`referenceCost` 表示评分所用首套可穿方案的价格。未达标的双持样本只列缺口，不计入输出排名。`rows[].shopping` 是本机购买清单链接，含装备原文与标价。重新定位、传送由用户在网页点击，MCP 不接收传送参数。
 
@@ -161,7 +169,9 @@ node Pob/pob.mjs help swap
 
 ## 生成物品过滤器
 
-`pob_filter` 支持 `file`、`plan`、`mode` 和 `skill`。省略技能时按默认连招或首个启用的攻击、法术选择。网页中的自定义连招和关注列表不会自动同步。用 `strategy` 指定自动、基底优先或直接换装优先。自动按章节和实际穿戴判断，`hiddenGroups` 中的类别隐藏白蓝装，手动关注除外。用 `preset` 指定自动、开荒或成型，`minLevel` 限制自动推荐的最低物等（1–100），`sound: false` 关闭额外提示音。手动关注 `watch` 和移出推荐 `skip` 均使用[基底目录](../data/filterBases.json)里的完整中英文名，中文重名时指定英文。`watch` 优先，移出推荐仍可命中通用规则。
+`pob_filter` 支持 `file`、`plan`、`mode` 和 `skill`。省略技能时沿用磁盘存档中的连招或技能，缺省时按默认连招或首个启用的攻击、法术选择。网页中未保存的更改和关注列表不会自动同步。用 `strategy` 指定自动、基底优先或直接换装优先。自动按章节和实际穿戴判断，`hiddenGroups` 中的类别隐藏白蓝装，达标的手动关注除外。成型的自动策略还会优先保留达标的推荐基底。用 `preset` 指定自动、开荒或成型，`minLevel` 限制自动推荐的最低物等（1–100），`sound: false` 关闭额外提示音。手动关注 `watch` 和移出推荐 `skip` 均使用[基底目录](../data/filterBases.json)里的完整中英文名，中文重名时指定英文。`watch` 优先，移出推荐仍可命中通用规则。
+
+成型预设按各基底的最高阶有效词缀计算装备物等，手填值只能提高门槛。返回的 `targets` 和 `watchLevels` 逐项给出实际 `minLevel`，装备的 `tier` 列出词缀门槛、依据和决定门槛的词缀。顶层 `minLevel` 汇总当前装备基底中的最低门槛。药剂和咒符另行处理。
 
 导出时只把 `text` 的值写入新的 `.filter` 文件。返回的 JSON 外壳、引号和转义序列不属于过滤器。规则按首条命中生效，样本用于核对条件，国服客户端加载效果待实测。
 

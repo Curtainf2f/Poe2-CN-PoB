@@ -13,7 +13,7 @@ import {encode,decode} from '../src/plans.ts'
 import {exalted,optimizeOutfit,outfitNeeds,outfitSave} from '../src/outfit.ts'
 import {character} from '../src/character.ts'
 import {collectOutfit,outfitRounds} from '../src/outfitSearch.ts'
-import {shoppingLink,readShoppingList,locateListing} from '../src/purchase.ts'
+import {shoppingLink,readShoppingList,locateListing,locateQuery} from '../src/purchase.ts'
 
 const offer=(category,name,cost,mods=[],req=[])=>{
   const weapon=category.endsWith('剑')
@@ -30,6 +30,57 @@ const minimum={火焰:0,冰霜:0,闪电:0,混沌:0}
 const opts={slots:['主手','副手'],rate:380,budget:100,minimum}
 const run=(lib,items,options={})=>optimizeOutfit(baseline(lib.items,lib.plans[0],defaults,undefined,0,1,undefined,'cycles',lib),
   ratingDefaults,items,{...opts,...options})
+
+test('生命护甲偏好保留常规轮次，多轮另按成品护甲和高生命混抗取样',()=>{
+  const lib=build()
+  const search={league:'永久',deep:true,status:'securable',options:{...opts,slots:['胸甲','左戒','右戒','鞋子'],
+    minimum:undefined,speed:30,lifeArmour:true}}
+  const rounds=outfitRounds(lib,search)
+  const extra=rounds.filter(r=>r.name.includes('高生命'))
+  assert.equal(extra.length,3)
+  assert.equal(rounds.filter(r=>r.name.includes('固有混抗')).length,1)
+  const [body,ring,boots]=extra.map(r=>r.query)
+  assert.ok(body.filters.equipment_filters.filters.ar.min>1000)
+  assert.equal(ring.filters.equipment_filters,undefined)
+  assert.deepEqual(ring.stats.find(g=>g.type==='and').filters.map(x=>x.id).sort(),['explicit.stat_2923486259','explicit.stat_3299347043'])
+  assert.ok(boots.stats.some(g=>g.type==='and'&&g.filters.some(x=>x.id==='explicit.stat_2250533757'&&x.value.min===30)))
+  assert.ok(rounds.some(r=>r.part==='护甲'&&!r.query.filters.equipment_filters))
+  assert.ok(!outfitRounds(lib,{...search,deep:false}).some(r=>r.name.includes('高生命')))
+  assert.ok(!outfitRounds(lib,{...search,options:{...search.options,lifeArmour:false}}).some(r=>r.name.includes('高生命')))
+})
+
+test('已购双剑保留在原位，按剩余预算为四个空位分担属性和抗性',()=>{
+  const lib=build(),plan=lib.plans[0]
+  lib.items=[sword('主剑',1,['敏捷: 50']).item,sword('副剑',1,['敏捷: 50']).item]
+  plan.gear={主手:0,副手:1}
+  const options={...opts,slots:['项链','右戒','胸甲','鞋子'],budget:385,lifeArmour:true,lockAttributes:true,minimum:undefined}
+  const rounds=outfitRounds(lib,{league:'永久',options,deep:true,status:'securable'})
+  assert.deepEqual([...new Set(rounds.map(r=>r.part))],['项链','戒指','护甲','鞋子'])
+  assert.ok(rounds.some(r=>r.name.includes('近战等级与属性')))
+  const attr=rounds.filter(r=>r.name.includes('分担敏捷'))
+  assert.equal(attr.length,2)
+  for(const r of attr)assert.ok(r.query.stats.find(g=>g.type==='and').filters.some(f=>f.id==='explicit.stat_3261801346'&&f.value.min<=20))
+  assert.ok(rounds.every(r=>r.query.filters.trade_filters.filters.price.max<=385))
+  assert.deepEqual(plan.gear,{主手:0,副手:1})
+})
+
+test('耗尽护盾只影响整套评分，保留面板与属性，混合底仍然可穿',()=>{
+  const lib=build(false)
+  const make=(name,panel)=>({price:'5 崇高石',item:parseItem(['物品类别: 护甲','稀有度: 稀有',name,'皮革背心','--------',
+    ...panel,'物品等级: 76','等级: 1','{ 显式词缀 }','+100 生命上限'].join('\n'))})
+  const offers=[make('甲',['护甲: 1200','闪避值: 260']),make('盾',['能量护盾: 700'])]
+  const options={slots:['胸甲']}
+  const normal=run(lib,offers,options),life=run(lib,offers,{...options,lifeArmour:true})
+  assert.equal(normal.rows[0].purchases[0].listing.item.name,'盾')
+  assert.equal(life.rows.length,2)
+  const [a,b]=life.rows
+  assert.equal(a.purchases[0].listing.item.name,'甲')
+  assert.ok(a.defenceModel.evade>0)
+  assert.ok(a.defenceModel.physicalLimit>b.defenceModel.physicalLimit)
+  assert.ok(b.modes[0].stats.能量护盾上限>=700)
+  assert.equal(b.defenceModel.physicalLimit,b.modes[0].stats.生命上限)
+  assert.equal(normal.rows[0].defenceModel,undefined)
+})
 
 test('双持同时校验每把与合计限价、互换、去重、等级和巨人之血',()=>{
   const a=sword('精魂 锐刃',50),b=sword('咒缚 锐刃',20)
@@ -113,6 +164,89 @@ test('过路点只能补部分缺口时按剩余需求取样，最终试穿不�
   assert.equal(run(lib,[fill(4)],config).rows[0].attributeShift.count,1)
 })
 
+test('锁定属性点按真实缺口选装，空手可指定双手剑，用原天赋验证每一组',()=>{
+  const lib=build(),p=lib.plans[0]
+  const options={...opts,lockAttributes:true,weaponType:'双手剑'}
+  const search={league:'永久',options,deep:true,status:'securable'}
+  const rounds=outfitRounds(lib,search)
+  assert.ok(rounds.length&&rounds.every(r=>r.query.filters.type_filters.filters.category.option==='weapon.twosword'))
+  const need=sword('需求',4,['敏捷: 16']),other=sword('另一把',5)
+  assert.equal(run(lib,[need,other],options).rows.length,0)
+  assert.ok(run(lib,[need,other]).rows[0].attributeShift.count>0)
+  p.gear={主手:0}
+  lib.items=[need.item]
+  const single={...options,slots:['左戒']}
+  assert.ok(outfitNeeds(lib.items,p,single).need[1]>0)
+  assert.equal(run(lib,[ring],single).rows[0].attributeShift,undefined)
+})
+
+test('空双手剑配巨人之血补搜力量敏捷首饰，保留常规轮次',()=>{
+  const options={...opts,slots:['主手','副手','左戒','右戒','项链'],weaponType:'双手剑'}
+  const rounds=(giant,deep)=>outfitRounds(build(giant),{league:'永久',options,deep,status:'securable'})
+  const extra=r=>r.name.includes('巨人之血')
+  const added=rounds(true,true).filter(extra)
+  assert.deepEqual(added.map(r=>r.part),['戒指','项链'])
+  for(const r of added)for(const id of [3261801346,4080418644]){
+    assert.ok(r.query.stats.some(g=>g.type==='weight'&&g.filters.some(f=>f.id==='explicit.stat_'+id&&f.value.weight>=2)))
+  }
+  assert.ok(rounds(true,true).some(r=>r.part==='戒指'&&!extra(r)))
+  assert.throws(()=>rounds(false,true),/副手类型/)
+  const single={...options,slots:options.slots.filter(s=>s!=='副手')}
+  assert.ok(!outfitRounds(build(false),{league:'永久',options:single,deep:true,status:'securable'}).some(extra))
+  assert.ok(!rounds(true,false).some(extra))
+})
+
+test('手套双偷取可设为硬条件，快速与补搜都要求两条，导入时排除只有偷取量的手套',()=>{
+  const options={...opts,slots:['手套'],dualLeech:true}
+  for(const deep of [true,false]){
+    const rounds=outfitRounds(build(),{league:'永久',options,deep,status:'securable'})
+    assert.equal(rounds.length,deep?2:1)
+    for(const r of rounds)assert.deepEqual(r.query.stats.find(g=>g.type==='and').filters.map(f=>f.id),
+      ['explicit.stat_2557965901','explicit.stat_707457662'])
+  }
+  const glove=(name,line)=>offer('手套',name,4,['物理攻击伤害的 8.48% 转化为魔力偷取',line])
+  const a=glove('单偷','生命偷取量提高 18%'),b=glove('双偷','物理攻击伤害的 9% 转化为生命偷取')
+  const r=run(build(),[a,b],options)
+  assert.equal(r.counts.手套,1)
+  assert.equal(r.rows[0].purchases[0].listing.item.name,'双偷')
+  assert.throws(()=>run(build(),[a],{dualLeech:true}),/选中手套/)
+})
+
+test('整套多轮补搜用显式精魂，元素军械双剑与双偷取手套保留普通轮次',()=>{
+  const lib=build(),p=lib.plans[0]
+  p.skills.groups=[{id:'EvisceratePlayer',level:17,quality:0,count:1,enabled:true,supports:['SupportElementalArmamentPlayerTwo']},
+    {id:'HeraldOfAshPlayer',level:14,quality:0,count:1,enabled:true,supports:[],override:120}]
+  const options={...opts,slots:['主手','副手','胸甲','项链','手套','左戒'],weaponType:'双手剑'}
+  const rounds=outfitRounds(lib,{league:'永久',options,deep:true,status:'securable'})
+  const has=(r,id)=>r.query.stats.some(g=>g.type==='and'&&g.filters.some(f=>f.id==='explicit.stat_'+id))
+  assert.deepEqual(rounds.filter(r=>has(r,3981240776)).map(r=>r.part),['护甲','项链'])
+  assert.ok(rounds.some(r=>r.part==='双手剑'&&has(r,387439868)&&has(r,9187492)))
+  assert.ok(rounds.some(r=>r.part==='手套'&&has(r,2557965901)&&has(r,707457662)))
+  assert.ok(rounds.some(r=>r.part==='戒指'&&r.query.stats[0].filters.some(f=>f.id==='explicit.stat_1050105434')))
+  assert.ok(rounds.some(r=>r.part==='护甲'&&!has(r,3981240776)))
+})
+
+test('购买清单可跨组并含珠宝、药剂与咒符，按来源定位真实词条',async()=>{
+  const make=(category,title,mod,rarity='魔法')=>({item:parseItem(['物品类别: '+category,'稀有度: '+rarity,title,'--------','物品等级: 79',mod].join('\n')),price:'10 崇高石'})
+  const green=make('单手剑','翠绿獠牙\n庇护之剑','{ 基底词缀 }\n被招架额外持续 +2 秒\n{ 显式词缀 }\n攻击速度提高 14%','传奇')
+  const jewel=make('珠宝','蛇牙流银\n红玉','{ 前缀 “装甲的” (等阶: 1) }\n护甲提高 17%','稀有')
+  const flask=make('生命药剂','紧凑的 苍翠之 终极生命药剂','{ 后缀 “苍翠之” (等阶: 2) }\n每秒获得 0.20 次充能')
+  const charm=make('咒符','林荫之 融冰咒符','{ 后缀 “林荫之” (等阶: 1) }\n每秒获得 0.25 次充能')
+  const lines=[{slot:'二组主手',listing:green},{slot:'珠宝',listing:jewel},{slot:'生命药剂',listing:flask},{slot:'咒符一',listing:charm}]
+  const link=await shoppingLink('永久',lines)
+  const data=await readShoppingList(new URL(link).hash.slice(5))
+  const [u,j,f,c]=data.lines.map(l=>locateQuery(l.listing))
+  assert.equal(u.name,'翠绿獠牙')
+  assert.equal(u.filters.type_filters.filters.rarity.option,'unique')
+  assert.ok(u.stats[0].filters.some(v=>v.id==='implicit.stat_2427429583'))
+  assert.equal(j.stats[0].filters[0].id,'explicit.stat_2866361420')
+  assert.equal(f.type,'终极生命药剂')
+  assert.equal(f.stats[0].filters[0].value.min,.2)
+  assert.equal(c.type,'融冰咒符')
+  const duplicate=await shoppingLink('永久',[...lines,lines[0]])
+  await assert.rejects(()=>readShoppingList(new URL(duplicate).hash.slice(5)),/无效/)
+})
+
 test('D 与 E 按输入汇率合并，未知价格、不同通货和同一枚戒指不能补两个位置',()=>{
   assert.equal(exalted('1/2 神圣石',380),190)
   assert.equal(exalted('3 × 崇高石',390),3)
@@ -122,6 +256,33 @@ test('D 与 E 按输入汇率合并，未知价格、不同通货和同一枚戒
   assert.equal(run(build(),[a,a],{slots,budget:760}).rows.length,0)
   assert.equal(run(build(),[a,b],{slots,budget:399}).rows.length,0)
   assert.equal(run(build(),[a,b],{slots,budget:400}).rows[0].cost,400)
+})
+
+test('等价物按手动汇率复核各轮、单件、武器和整套预算，定位保留混沌石原价',async()=>{
+  const options={...opts,rate:420,chaosRate:23,equivalent:true,weaponType:'双手剑',budget:650}
+  const a={...sword('双手甲',1),price:'1 神圣石'},b={...sword('双手乙',1),price:'10 混沌石'}
+  const lib=build(),search={league:'永久',deep:true,status:'securable',options}
+  const rounds=outfitRounds(lib,search)
+  assert.ok(rounds.every(r=>!Object.hasOwn(r.query.filters.trade_filters.filters.price,'option')))
+  assert.ok(rounds.some(r=>r.query.stats.some(g=>g.type==='and'&&g.filters.some(f=>f.id==='explicit.stat_3035140377'))))
+  const middle=rounds.find(r=>r.query.filters.trade_filters.filters.price.max===325)
+  const result=await collectOutfit(search,[middle],new AbortController().signal,()=>{},async()=>({
+    requested:3,total:3,items:[a,b,{...a,price:'1 富豪石'}].map(v=>({raw:v.item.raw,price:v.price}))
+  }))
+  assert.deepEqual(result.items.map(x=>x.price),['10 混沌石'])
+  assert.equal(exalted('1/2 混沌石',420,23),11.5)
+  assert.equal(run(lib,[a,b],options).rows[0].cost,650)
+  for(const change of [{budget:649},{weaponBudget:649},{perItem:419},{chaosRate:undefined}]){
+    assert.equal(run(lib,[a,b],{...options,...change}).rows.length,0)
+  }
+  assert.throws(()=>outfitRounds(lib,{...search,options:{...options,chaosRate:0}}),/汇率/)
+  const link=await shoppingLink('永久',[{slot:'主手',listing:b}])
+  const {lines}=await readShoppingList(new URL(link).hash.slice(5))
+  assert.deepEqual(locateQuery(lines[0].listing).filters.trade_filters.filters.price,{option:'chaos',max:10})
+  const preview=await trade.run(trade.inputSchema.parse({file:'Pob/examples/双持测试.json',action:'preview',searchMode:'outfit',
+    slots:['左戒','右戒'],price:1000,rate:420,chaosRate:23,equivalent:true,scope:'quick'}))
+  assert.equal(preview.options.chaosRate,23)
+  assert.deepEqual(preview.rounds[0].query.filters.trade_filters.filters.price,{max:500})
 })
 
 test('预览不联网，市集按类别共用双戒样本，限流后仅保留已读结果',async t=>{
@@ -183,4 +344,52 @@ test('独立购买页仅在用户定位后查询，传送还需要再次点击�
   button('前往藏身处').click()
   await wait(()=>calls.includes('travel'))
   assert.deepEqual(calls,['status','search','travel'])
+})
+
+test('整单按顺序核对，改价不提供入口，重查时清除旧入口，不自动传送',async t=>{
+  const url=await shoppingLink('永久',[{slot:'左戒',listing:ring},{slot:'腰带',listing:belt}])
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url,runScripts:'outside-only'})
+  t.after(()=>w.close())
+  Object.assign(w,{Blob,TextDecoder,Response,CompressionStream,DecompressionStream})
+  let active=0,concurrent=0,i=0
+  const calls=[]
+  w.fetch=async(_,options)=>{
+    const {action}=JSON.parse(options.body)
+    calls.push(action)
+    if(action==='status')return Response.json({connected:true,verified:true})
+    concurrent=Math.max(concurrent,++active)
+    await new Promise(r=>setTimeout(r,10))
+    active--
+    const l=i++%2?belt:ring
+    return Response.json({requested:1,total:1,travelSupported:true,items:[
+      {raw:l.item.raw,price:i===3?'99 崇高石':l.price,travelId:'token'+i}]})
+  }
+  const buttons=name=>[...w.document.querySelectorAll('button')].filter(b=>b.textContent===name)
+  async function wait(ok){
+    for(let i=0;i<150;i++){if(ok())return;await new Promise(r=>setTimeout(r,20))}
+    assert.fail(w.document.querySelector('main')?.textContent)
+  }
+  w.eval(w.document.querySelector('script').textContent)
+  await wait(()=>buttons('复核整单').length&&calls.length)
+  assert.deepEqual(calls,['status'])
+  buttons('复核整单')[0].click()
+  await wait(()=>w.document.body.textContent.includes('全部 2 件均有入口'))
+  assert.equal(buttons('前往藏身处').length,2)
+  buttons('复核整单')[0].click()
+  await wait(()=>w.document.body.textContent.includes('尚未确认入口的部位有 左戒，'))
+  assert.equal(buttons('前往藏身处').length,1)
+  assert.equal(concurrent,1)
+  assert.deepEqual(calls,['status','search','search','search','search'])
+  const mark=w.document.querySelector('input[aria-label="腰带已购"]')
+  mark.click()
+  await wait(()=>buttons('复核待购').length)
+  assert.equal(buttons('前往藏身处').length,0)
+  assert.match(w.document.body.textContent,/待付合计\s+10 崇高石/)
+  buttons('复核待购')[0].click()
+  await wait(()=>w.document.body.textContent.includes('全部 1 件均有入口'))
+  assert.deepEqual(calls,['status','search','search','search','search','search'])
+  mark.click()
+  await wait(()=>buttons('复核整单').length)
+  assert.equal(buttons('前往藏身处').length,1)
+  assert.match(w.document.body.textContent,/待付合计\s+30 崇高石/)
 })

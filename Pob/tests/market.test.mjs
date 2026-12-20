@@ -62,6 +62,23 @@ const row=(name='示例 剖刀')=>({
   }
 })
 const ids=n=>Array.from({length:n},(_,i)=>'item'+i)
+test('国服崇高石等价物省略通货编号，保留原币报价，单币查询仍按原币筛选',async()=>{
+  const q=tradeQuery({...filters,currency:'equivalent',price:23},weights)
+  const item=row()
+  item.listing.price={amount:1,currency:'chaos'}
+  assert.equal(marketItem(item,league,query),undefined)
+  const service=createMarket(async(url,init)=>{
+    if(url.includes('/fetch/'))return Response.json({result:[item]})
+    assert.deepEqual(JSON.parse(init.body).query.filters.trade_filters.filters.price,{max:23})
+    return Response.json({id:'id1',result:ids(1),total:1})
+  },0)
+  await service(connect)
+  const [status,result]=await service({...command,query:q},new AbortController().signal)
+  assert.equal(status,200)
+  assert.equal(result.items[0].price,'1 混沌石')
+  item.listing.price={amount:24,currency:'exalted'}
+  assert.equal(marketItem(item,league,q),undefined)
+})
 const setup=async(t,remote)=>{
   const market=createMarket(remote,0)
   const server=app(undefined,null,undefined,()=>{},market).listen(0,'127.0.0.1')
@@ -72,6 +89,28 @@ const setup=async(t,remote)=>{
   const post=(data,from=origin)=>send(origin+'/api/trade',{method:'POST',headers:{origin:from,'Content-Type':'application/json'},body:JSON.stringify(data)})
   return {origin,post}
 }
+
+test('购买清单只接受带名称、基底的立即购买传奇和匹配类别的药剂词条',async()=>{
+  let calls=0
+  const service=createMarket(async()=>{
+    calls++
+    return Response.json({id:'ok',total:0,result:[]})
+  },0)
+  const signal=new AbortController().signal
+  await service(connect,signal)
+  const unique=tradeQuery({...filters,base:'庇护之剑',category:'weapon.onesword'},null)
+  unique.name='翠绿獠牙'
+  unique.filters.type_filters.filters.rarity.option='unique'
+  const flask=tradeQuery({category:'flask.life',status:'securable',base:'终极生命药剂',price:2,currency:'exalted',
+    required:{'explicit.stat_700317374':44}},null)
+  const search=async query=>(await service({...command,query,sort:'price'},signal))[0]
+  for(const q of [{...unique,name:undefined},{...unique,type:undefined},{...unique,status:{option:'any'}},
+    {...flask,name:'无效'},{...flask,stats:query.stats},{...unique,stats:flask.stats}])assert.equal(await search(q),400)
+  assert.equal(calls,0)
+  assert.equal(await search(unique),200)
+  assert.equal(await search(flask),200)
+  assert.equal(calls,2)
+})
 
 test('市集同源授权与查询接口，限定交易区与查询结构，分批取回，清除后不可复用',async t=>{
   const calls=[]

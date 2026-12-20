@@ -3,6 +3,8 @@ import {baseline,currentRequirements} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
 import type {Item,WeaponSet} from './equipment.ts'
+import type {FilterBase} from './filterBuild.ts'
+import {filterTiers,type TierSetup} from './filterTiers.ts'
 import {rateJewel,type JewelScore} from './jewelRating.ts'
 import {jewelPositions} from './jewels.ts'
 import type {Link} from './gems.ts'
@@ -25,6 +27,10 @@ function start({library,c,group,choice,combo}:Setup,mode?:WeaponSet){
 // Send plain inputs together so the selected skill keeps its identity within
 // the loadout. Profiles have lazy alternate() functions and stay in the worker.
 export const calculations={
+  filterTiers(input:TierSetup&{library:Library,bases:FilterBase[]}){
+    const tierFor=filterTiers(input.library,input)
+    return new Map(input.bases.map(b=>[b.en,tierFor(b)]))
+  },
   outfit(input:Setup&{options:OutfitOptions,listings:Listing[]}){
     const {rows,...stats}=optimizeOutfit(start(input),input.opts,input.listings,input.options,input)
     return {...stats,rows:outfitChoices(rows),feasible:rows.length}

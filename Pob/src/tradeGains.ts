@@ -126,19 +126,11 @@ export function tradeTarget(library:Library,slot:TradeSlot,scenario:Scenario={})
   const base=hand&&!same?referenceBase(part,scenario.level??plan.skills?.level??100):undefined
   return {plan,equipped,worn,hand,current,part,category,same,base}
 }
-export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
-  const {plan,equipped,worn,hand,current,part,category,same,base}=tradeTarget(library,slot,scenario)
+// The loot filter can probe the actual white base and stop at the first useful tier.
+export function affixProbe(library:Library,slot:TradeSlot,shell:Item,scenario:Scenario){
+  const plan=library.plans[library.active],equipped=gearFor(plan)
   const opts=scenario.opts??scenePreferences({...library.weights,attackSkill:plan.attackSkill},library.scene)
   const c=scenario.c??sceneConditions(library)
-  const rules=withoutIgnored(opts,scenario.rules)
-  const reference=same&&worn?trialItem(worn,rules):undefined
-  const shell:Item={...parseItem(''),name:'市集试算',category:part,defences:reference?.defences??{}}
-  if(base?.weapon){
-    Object.assign(shell,base.weapon)
-    shell.physicalDamage=shell.damage.物理??null
-  }else if(hand&&reference)Object.assign(shell,{damage:reference.damage,physicalDamage:reference.physicalDamage,unknownElements:reference.unknownElements,
-    attacksPerSecond:reference.attacksPerSecond,criticalChance:reference.criticalChance,panel:{格挡率:reference.panel.格挡率??reference.panel.格挡几率}})
-  if(shell.attacksPerSecond&&scenario.rules?.fixedRate)shell.attacksPerSecond=scenario.rules.fixedRate
   const items=[...library.items,shell]
   const {next:gear,blocked}=tryEquip(equipped,items,slot,library.items.length,giantsBlood(plan))
   const removedOffhand=slot==='主手'&&equipped.副手!=null&&gear.副手==null
@@ -147,7 +139,7 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
   // Keep a single feasible distribution for the marginal affix probes.
   const fit=fitSwap(initial,stripped)
   const start=fit.shift?baseline(items,fit.plan,c,scenario.group,scenario.choice,undefined,scenario.combo,'cycles',library):initial
-  const {before,target}=start
+  const {before}=start
   const original=measures(before,gear,start.items,start,opts)
   const {gaps}=gearRequirements(start.items,start.plan,before)
   const resists=original.survival.lines.filter(l=>l.resist!=null).map(l=>({name:l.type+'抗性',gap:l.maxRes-l.resist!}))
@@ -156,7 +148,9 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     if(!item)return
     const items=[...library.items,item]
     const change=assessPlan({...start,items},start.plan)
-    if(change.after.excluded.some(e=>e.slot===slot&&!(e.code==='weapon'&&effectOf(text)===speedId)))return
+    // An unsupported implicit already present on a white base cancels out.
+    if(change.after.excluded.some(e=>e.slot===slot&&!(e.code==='weapon'&&effectOf(text)===speedId)&&
+      !before.excluded.some(old=>old.slot===slot&&old.code===e.code&&old.raw===e.raw)))return
     const next=measures(change.after,gear,items,start,opts)
     const {score,output,dps,defence,travel}=rate(original,next,change,opts)
     const weight=affixWeight(opts,effectOf(text))
@@ -164,9 +158,10 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
   }
   // Timed attacks and rounded evade/hit chances have breakpoints. A single
   // point can miss them all, or get credit for an entire extra attack or %.
-  function sample(text:string){
+  function sample(text:string,amount?:number){
     const id=effectOf(text)
     if(affixWeight(opts,id)===0)return {score:0,output:0,dps:0,defence:0,travel:0}
+    if(amount!=null)return calculate(text,amount)
     const amounts=id==='evasion'||id==='accuracy'?[25,50,100,150]:
       id===speedId||id==='mod:闪避值提高#%'||/偏转值/.test(text)?[5,10,15,20]:undefined
     if(!amounts)return calculate(text)
@@ -183,7 +178,22 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     }
     return {score:perPoint('score'),output:perPoint('output'),dps:perPoint('dps'),defence:perPoint('defence'),travel:perPoint('travel')}
   }
-  const cache=new Map<string,ReturnType<typeof calculate>>()
+  return {start,gaps,resists,blocked,removedOffhand,attributeShift:fit.shift,sample}
+}
+export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
+  const {plan,worn,hand,current,part,category,same,base}=tradeTarget(library,slot,scenario)
+  const opts=scenario.opts??scenePreferences({...library.weights,attackSkill:plan.attackSkill},library.scene)
+  const rules=withoutIgnored(opts,scenario.rules)
+  const reference=same&&worn?trialItem(worn,rules):undefined
+  const shell:Item={...parseItem(''),name:'市集试算',category:part,defences:reference?.defences??{}}
+  if(base?.weapon){
+    Object.assign(shell,base.weapon)
+    shell.physicalDamage=shell.damage.物理??null
+  }else if(hand&&reference)Object.assign(shell,{damage:reference.damage,physicalDamage:reference.physicalDamage,unknownElements:reference.unknownElements,
+    attacksPerSecond:reference.attacksPerSecond,criticalChance:reference.criticalChance,panel:{格挡率:reference.panel.格挡率??reference.panel.格挡几率}})
+  if(shell.attacksPerSecond&&scenario.rules?.fixedRate)shell.attacksPerSecond=scenario.rules.fixedRate
+  const {sample,blocked,...probe}=affixProbe(library,slot,shell,{...scenario,opts})
+  const cache=new Map<string,ReturnType<typeof sample>>()
   const rows=marketStats(part).flatMap(({id,text})=>{
     if(blocked)return []
     if(scenario.extrasOnly&&Object.hasOwn(weaponTypes,part)&&onWeaponPanel(text))return []
@@ -200,6 +210,6 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     const result=sample(text)
     if(result)trialRows.push({id:'trial.critical_chance_increased',text,effect:effectOf(text),...result})
   }
-  return {start,worn,category,rows,trialRows,gaps,resists,part,current,base,blocked,removedOffhand,attributeShift:fit.shift}
+  return {...probe,worn,category,rows,trialRows,part,current,base,blocked}
 }
 export type TradeRow=ReturnType<typeof tradeGains>['rows'][number]

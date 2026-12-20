@@ -3,7 +3,7 @@ import {Scenario} from './BattlePanel'
 import {useRating} from './GlobalRating'
 import {defaultRate,dimensions,emptySlots,outfitNeeds,outfitSave,resistTypes,type OutfitOptions,type OutfitRow} from './outfit'
 import {collectOutfit,outfitRounds,type OutfitProgress} from './outfitSearch'
-import {tradeSlots,type TradeSlot} from './tradeGains'
+import {handChoices,handLabel,tradeSlots,type TradeSlot} from './tradeGains'
 import {tradeLink} from './tradeSearch'
 import {importListings} from './tradeListings'
 import {encode,type Library} from './plans'
@@ -13,8 +13,9 @@ import type {useLeagues} from './useLeagues'
 import {useMarketResults,type InspectTrade} from './TradeRanking'
 import {SessionSettings,ShoppingList} from './PurchasePage'
 import {shoppingLink} from './purchase'
-import {weaponLabel} from './equipment'
+import {giantsBlood,weaponLabel} from './equipment'
 import {round} from './character'
+import {skills,socketed} from './gems'
 
 function exportPlan(library:Library,row:OutfitRow){
   const name=library.plans[library.active].name+'-市集-'+row.cost+'E'
@@ -27,26 +28,47 @@ function exportPlan(library:Library,row:OutfitRow){
 }
 
 type Props={library:Library,region:ReturnType<typeof useLeagues>,modes:ReactNode,evaluate:InspectTrade}
-export function OutfitPanel({library,region,modes,evaluate}:Props){
+export function OutfitPanel({library:original,region,modes,evaluate}:Props){
   const {league,choose,leagues}=region
   const {group,c,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
+  const source=original.plans[original.active]
+  const [omit,omitSupport]=useState<string[]>([])
+  const reservations=source.skills?.groups.flatMap((g,i)=>g.enabled&&g.override==null?
+    socketed(g).flatMap(s=>s.extra>0?[{key:i+'-'+g.id+'-'+s.id,label:skills.get(g.id)?.name+' · '+s.name+'（基础 '+s.extra+' 精魂）'}]:[]):[])??[]
+  const library=useMemo(()=>{
+    if(!source.skills||!omit.length)return original
+    const groups=source.skills.groups.map((g,i)=>({...g,supports:g.supports.filter(id=>!omit.includes(i+'-'+g.id+'-'+id))}))
+    const plans=original.plans.slice()
+    plans[original.active]={...source,skills:{...source.skills,groups}}
+    return {...original,plans}
+  },[original,source,omit])
   const plan=library.plans[library.active]
   const market=useMarketResults(league,'主手',evaluate)
   const {busy,setBusy,traveling,listings,setListings}=market
   const [selected,select]=useState<TradeSlot[]>(()=>emptySlots(plan))
   const [price,setPrice]=useState('2'),[unit,setUnit]=useState('D'),[rate,setRate]=useState(String(defaultRate))
+  const [chaosRate,setChaosRate]=useState(''),[equivalent,setEquivalent]=useState(false)
+  const [dualLeech,setDualLeech]=useState(false)
+  const [lifeArmour,setLifeArmour]=useState(false)
   const [max,setMax]=useState(''),[weapon,setWeapon]=useState('100'),[speed,setSpeed]=useState('')
   const [keep,setKeep]=useState(true),[chaos,setChaos]=useState(true),[deep,setDeep]=useState(true)
+  const [fixed,setFixed]=useState(false),[weaponType,setWeaponType]=useState('')
   const [note,report]=useState(''),[history,record]=useState<OutfitProgress[]>([])
   const [text,paste]=useState(''),[links,setLinks]=useState<string[]>([])
   const pending=useRef<AbortController|null>(null)
   const dual=selected.includes('主手')&&selected.includes('副手')
+  const hand=selected.includes('副手')?'副手':selected.includes('主手')?'主手':undefined
+  const types=handChoices(giantsBlood(plan))
+  const choices=hand?types[hand].flatMap(g=>g.parts).filter(p=>!dual||types.主手.some(g=>g.parts.includes(p))):[]
+  const selectedType=choices.includes(weaponType)?weaponType:undefined
   const locked=busy||!!traveling
   const options:OutfitOptions=useMemo(()=>({slots:selected,budget:+price*(unit==='D'?+rate:1),rate:+rate,
+    chaosRate:chaosRate?+chaosRate:undefined,equivalent,lifeArmour,dualLeech:selected.includes('手套')&&dualLeech,
     perItem:max?+max:undefined,weaponBudget:dual&&weapon?+weapon:undefined,keepWeapons:dual&&keep,
+    lockAttributes:fixed,weaponType:selectedType,
     speed:selected.includes('鞋子')&&speed?+speed:undefined,minimum:chaos?undefined:{混沌:0}}),
-    [selected,price,unit,rate,max,dual,weapon,keep,speed,chaos])
+    [selected,price,unit,rate,chaosRate,equivalent,lifeArmour,dualLeech,max,dual,weapon,keep,speed,chaos,fixed,selectedType])
   const search=useMemo(()=>({league,status:'securable' as const,options,deep}),[options,league,deep])
   const preview=useMemo(()=>{
     try{
@@ -86,7 +108,7 @@ export function OutfitPanel({library,region,modes,evaluate}:Props){
     try{
       let list=listings
       for(const part of new Set(preview.rounds?.map(r=>r.part)))list=importListings(text,part,list).listings
-      report('新增 '+(list.length-listings.length)+' 条挂牌。仅计有 E 或 D 标价的装备。')
+      report('新增 '+(list.length-listings.length)+' 条挂牌。只组合能按已填汇率折算的装备。')
       setListings(list);paste('')
     }catch(e){report((e as Error).message)}
   }
@@ -107,21 +129,38 @@ export function OutfitPanel({library,region,modes,evaluate}:Props){
           <div className="tradeWide slotButtons" role="group" aria-label="需要选装的部位">
             {tradeSlots.map(k=><button key={k} aria-pressed={selected.includes(k)} onClick={()=>select(tradeSlots.filter(s=>s===k?!selected.includes(s):selected.includes(s)))}>{k}</button>)}
           </div>
-          <small className="tradeWide">只搜索选中部位，其余锁定。武器按当前组的类型取样。</small>
+          <small className="tradeWide">只搜索选中部位，其余锁定。</small>
+          {hand&&<label className="tradeWide">{dual?'双持类型':hand+'类型'}<select value={selectedType??''} onChange={e=>setWeaponType(e.target.value)}>
+            <option value="">沿用当前组已装备类型</option>
+            {choices.map(p=><option value={p} key={p}>{handLabel(p)}</option>)}</select></label>}
+          <div className="tradePotential tradeWide"><label><input type="checkbox" checked={fixed} onChange={e=>setFixed(e.target.checked)}/>锁定过路属性点，仅靠装备补需求</label></div>
+          {!!reservations.length&&<details className="tradeWide">
+            <summary>试穿时取下占用精魂的辅助（已选 {reservations.filter(r=>omit.includes(r.key)).length}）</summary>
+            {reservations.map(({key,label})=><div className="tradePotential" key={key}><label>
+              <input type="checkbox" checked={omit.includes(key)} onChange={e=>omitSupport(e.target.checked?[...omit,key]:omit.filter(k=>k!==key))}/>{label}
+            </label></div>)}
+            <small>只影响本次搜索、评分和导出的独立方案。按调整后的技能重新核对精魂。</small>
+          </details>}
           <label>总预算<input type="number" min="0" value={price} onChange={e=>setPrice(e.target.value)}/></label>
           <label>通货<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="D">神圣石 D</option><option value="E">崇高石 E</option></select></label>
           <label>手动汇率 · 1D 折 E<input type="number" min="0" value={rate} onChange={e=>setRate(e.target.value)}/></label>
+          <label>手动汇率 · 1C 折 E<input type="number" min="0" step="any" value={chaosRate} placeholder="留空不计混沌石" onChange={e=>setChaosRate(e.target.value)}/></label>
+          <div className="tradePotential tradeWide"><label><input type="checkbox" checked={equivalent} onChange={e=>setEquivalent(e.target.checked)}/>按崇高石等价物搜索</label></div>
+          {equivalent&&<small className="tradeWide">市集先按自身汇率筛选，取回后按上方汇率复核。其他通货和未填汇率的混沌石不参与组合。</small>}
           <label>单件限价 · E<input type="number" min="0" placeholder="不限" value={max} onChange={e=>setMax(e.target.value)}/></label>
           {dual&&<><label>两把合计上限 · E<input type="number" min="0" value={weapon} placeholder="沿用总预算" onChange={e=>setWeapon(e.target.value)}/></label>
             <div className="tradePotential"><label><input type="checkbox" checked={keep} onChange={e=>setKeep(e.target.checked)}/>可保留原武器</label></div></>}
           {selected.includes('鞋子')&&<label>鞋子移速至少 %<input type="number" min="0" placeholder="不限" value={speed} onChange={e=>setSpeed(e.target.value)}/></label>}
+          {selected.includes('手套')&&<div className="tradePotential tradeWide"><label><input type="checkbox" checked={dualLeech} onChange={e=>setDualLeech(e.target.checked)}/>手套必带物理攻击生命和魔力偷取</label></div>}
           <label>抗性目标<select value={chaos?'4':'3'} onChange={e=>setChaos(e.target.value==='4')}><option value="4">四抗全满</option><option value="3">三元素满 · 混沌 ≥ 0%</option></select></label>
+          <div className="tradePotential tradeWide"><label><input type="checkbox" checked={lifeArmour} onChange={e=>setLifeArmour(e.target.checked)}/>优先生命与护甲，按护盾耗尽评分</label></div>
+          {lifeArmour&&<small className="tradeWide">多轮时补搜高生命护甲及首饰。闪避只改善平均承伤，无法提高一击线。保留混合基底。</small>}
           <div className="tradePotential tradeWide"><label><input type="checkbox" checked={deep} onChange={e=>setDeep(e.target.checked)}/>多轮补搜 · 每轮 30 件</label></div>
         </fieldset>
         <div className="tradeHelp">
           {preview.error?<em>{preview.error}</em>:<>
             <strong>合计上限 {round(options.budget)} E · {preview.rounds?.length} 轮</strong>
-            <small>考虑过路属性点后，预估还需装备提供　{preview.need?.map((n,i)=>n?dimensions[i]+' '+n:'').filter(Boolean).join(' / ')||'无固定缺口'}。另检查新装备自身需求。</small>
+            <small>{fixed?'按当前属性点':'考虑过路属性点后'}，预估还需装备提供　{preview.need?.map((n,i)=>n?dimensions[i]+' '+n:'').filter(Boolean).join(' / ')||'无固定缺口'}。另检查新装备自身需求。</small>
             <details><summary>查看取样条件</summary>{preview.rounds?.map((r,i)=>
               <div key={r.name}><a href={links[i]} target="_blank" rel="noreferrer">{r.name} ↗</a></div>)}</details>
           </>}
@@ -140,7 +179,7 @@ export function OutfitPanel({library,region,modes,evaluate}:Props){
           <textarea className="tradePaste" value={text} onChange={e=>paste(e.target.value)} placeholder="粘贴市集结果，保留价格"/>
           <button disabled={locked||!text||!preview.rounds} onClick={load}>追加并试穿</button></details>
         <div role="status">{busy&&progress&&pending.current?history.length+' / '+preview.rounds?.length+'　'+progress.name+' · 已读 '+progress.read:note}</div>
-        <small>试穿会按需切换过路属性点，所有武器组均需满足穿戴、技能、精魂及抗性要求。候选有限，未计后续打造费用。</small>
+        <small>{fixed?'保持过路属性点不变':'试穿会按需切换过路属性点'}，所有武器组均需满足穿戴、技能、精魂及抗性要求。候选有限，未计后续打造费用。</small>
         {ready&&!result&&<strong>正在组合与试穿…</strong>}
         {result?.error&&<em>{result.error}</em>}
         {data&&<>
@@ -168,8 +207,9 @@ function Result({row:r,index,library,league,market,budget}:{row:OutfitRow,index:
   return <details className="rankItem outfitRow" open={index===0}>
     <summary><strong>方案 {index+1}　{r.cost} E</strong> · 余 {round(budget-r.cost)} E　综合 {r.score==null?'—':round(r.score)+'%'} {r.partial?'（部分）':''}　{r.skill} {r.dps!=null&&round(r.dps)+' DPS'}</summary>
     <div className="rankDetail">
-      <small>评分相对{r.referenceCost!=null?'首套可穿组合（'+r.referenceCost+' E），原装备有失效项':'当前方案'}。抗性按火 / 冰 / 电 / 混沌列出未封顶值。</small>
-      {r.modes.map(({mode,stats:s,spirit})=><div key={mode}>组 {weaponLabel(mode)}　力敏智 {s.力量} / {s.敏捷} / {s.智慧}　抗性 {resistTypes.map(k=>s[k+'抗性']).join(' / ')}　生命 {s.生命上限}　护盾 {s.能量护盾上限}　余精魂 {spirit}</div>)}
+      <small>评分相对{r.referenceCost!=null?'首套可穿组合（'+r.referenceCost+' E）':'当前方案'}。抗性按火 / 冰 / 电 / 混沌列出未封顶值。</small>
+      {r.modes.map(({mode,stats:s,spirit})=><div key={mode}>组 {weaponLabel(mode)}　力敏智 {s.力量} / {s.敏捷} / {s.智慧}　抗性 {resistTypes.map(k=>s[k+'抗性']).join(' / ')}　生命 {s.生命上限}　护甲 {s.护甲}　闪避值 {s.闪避值}　护盾 {s.能量护盾上限}　余精魂 {spirit}</div>)}
+      {r.defenceModel&&<small>当前组 · 护盾耗尽　物理一击线 {r.defenceModel.physicalLimit}　对火焰击中生效的护甲 {r.defenceModel.fireArmour}　闪避率 {round(r.defenceModel.evade)}%</small>}
       {r.attributeShift&&<strong>{r.attributeShift.note}。导出方案会包含调整。</strong>}
       <strong>穿戴顺序　{r.order.map(v=>v.slot+' '+weaponLabel(v.mode)).join(' → ')}</strong>
       {r.purchases.some(p=>p.slot==='主手'||p.slot==='副手')&&<small>主副手合计 {round(r.purchases.reduce((n,p)=>n+(['主手','副手'].includes(p.slot)?p.cost:0),0))} E · 保留武器按 0 E 计算</small>}

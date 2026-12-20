@@ -2,10 +2,12 @@ import catalog from '../data/trade.json' with {type:'json'}
 import type {Goal,TradeRow} from './tradeGains.ts'
 import {marketURL} from './valuation.ts'
 import {jewelStats} from './jewelStats.ts'
+import {consumableCategories,purchaseStats} from './purchaseStats.ts'
 
 function statFor(id:string,category?:string){
   if(category==='jewel')return jewelStats.find(s=>s.id===id)
-  return catalog.stats.find(s=>s.id===id&&(!category||s.parts.some(p=>(catalog.categories as Record<string,string>)[p]===category)))
+  return catalog.stats.find(s=>s.id===id&&(!category||s.parts.some(p=>(catalog.categories as Record<string,string>)[p]===category)))??
+    purchaseStats.find(s=>s.id===id&&(!category||s.categories.includes(category)))
 }
 
 export const dpsFields={dps:'总 DPS',pdps:'物理 DPS',edps:'元素 DPS'}
@@ -37,9 +39,11 @@ export function ranked(rows:TradeRow[],goal:Goal,excluded:Set<string>,multiplier
 export type Weighted=Pick<ReturnType<typeof ranked>[number],'id'|'weight'>
 // A null list leaves Sum off, so a good panel needs no matching secondary mod.
 export function tradeQuery(f:Filters,rows:Weighted[]|null,min=defaultMinimum){
-  if(f.category!=='jewel'&&!Object.values<string>(catalog.categories).includes(f.category))throw Error('缺少可查询的装备类型')
+  if(f.category!=='jewel'&&!Object.values<string>(catalog.categories).includes(f.category)&&!Object.values(consumableCategories).includes(f.category))throw Error('缺少可查询的装备类型')
   if(f.level!=null&&(!Number.isInteger(f.level)||f.level<1||f.level>100))throw Error('需求等级须为 1 到 100')
-  if(f.price!=null&&(!Number.isFinite(f.price)||f.price<=0||!catalog.currencies.some(c=>c.id===f.currency)))
+  // The CN market's 崇高石等价物 has no currency ID. Omit option on the wire.
+  const equivalent=f.currency==='equivalent'
+  if(f.price!=null&&(!Number.isFinite(f.price)||f.price<=0||!equivalent&&!catalog.currencies.some(c=>c.id===f.currency)))
     throw Error('请填写正数预算并选择通货')
   const equipment=Object.fromEntries(applied(f).map(key=>{
     const min=f.floors![key]!
@@ -68,7 +72,7 @@ export function tradeQuery(f:Filters,rows:Weighted[]|null,min=defaultMinimum){
     type_filters:{filters:{category:{option:f.category},rarity:{option:'nonunique'}}},
     ...Object.keys(equipment).length>0&&{equipment_filters:{filters:equipment}},
     ...f.level&&{req_filters:{filters:{lvl:{max:f.level}}}},
-    ...f.price&&{trade_filters:{filters:{price:{option:f.currency,max:f.price}}}}
+    ...f.price&&{trade_filters:{filters:{price:{...!equivalent&&{option:f.currency},max:f.price}}}}
   }}
 }
 export type Query=ReturnType<typeof tradeQuery>

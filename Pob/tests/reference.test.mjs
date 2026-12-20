@@ -12,7 +12,7 @@ import {catalogue,craftTier,fresh,searchEntries,compatible,variants,parts,unweig
 const entries=catalogue()
 const search=(category,query='',filters={},stars=[])=>searchEntries({...fresh(category),query,...filters},new Set(stars))
 test('词条库的分类、引用与宝石说明完整，搜索支持中英文、编号、标签和多个关键词',()=>{
-  assert.deepEqual(search('passive').counts,{mod:346,special:5742,desecrated:268,rune:318,unique:500,base:43,passive:4928,skill:290,support:484})
+  assert.deepEqual(search('passive').counts,{mod:348,special:5742,desecrated:268,rune:318,unique:500,base:43,passive:4928,skill:290,support:484})
   assert.equal(entries.length,new Set(entries.map(e=>e.key)).size)
   assert.ok(entries.every(e=>e.name&&e.search))
   assert.equal(Object.keys(parts).length,59)
@@ -101,7 +101,7 @@ test('装备词条按具体部位和物等筛选，全部可试做记录都能�
       }
     }
   }
-  assert.equal(count,8190)
+  assert.equal(count,8315)
   assert.equal(editable.size,600)
   for(const base of bases)for(const mod of pool(base))assert.ok(editable.has(base.pool+':'+mod.id))
 })

@@ -13,14 +13,15 @@ const results=[]
 for(const preset of ['开荒','成型']){
   const level=preset==='开荒'?16:85
   library.plans[library.active].skills.level=level
-  const options={preset,watch:['Ruby Ring','Shortsword'],skip:['Ruby Ring'],sound:preset==='开荒'}
+  const options={preset,watch:['Ruby Ring','Shortsword','Bone Wand'],skip:['Ruby Ring'],sound:preset==='开荒'}
   const filter=generateFilter(filterBuild(library),options)
   const file='PoB-CN-验收-'+preset+'.filter'
   writeFileSync(join(out,file),filter.text)
   const drops=samples(filter,level)
-  for(const en of ['Ruby Ring','Sapphire Ring','Rope Cuffs','Quickslip Shoes','Makeshift Crossbow']){
+  for(const en of ['Ruby Ring','Bone Wand','Sapphire Ring','Rope Cuffs','Quickslip Shoes','Makeshift Crossbow']){
     const base=byEnglish.get(en)
-    for(const ilvl of [Math.max(1,filter.minLevel-1),filter.minLevel]){
+    const min=filter.thresholds.get(en)?.minLevel??filter.minLevel
+    for(const ilvl of [Math.max(1,min-1),min]){
       for(const rarity of ['普通','魔法','稀有','传奇']){
         const drop=baseDrop(base,rarity,ilvl)
         drops.push({...drop,identified:rarity==='普通'})

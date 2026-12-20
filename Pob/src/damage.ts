@@ -117,6 +117,7 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
       else if(key==='support_ignition_chance_to_ignite_+%_final')igniteMods.chance*=factor(v)
       else if(key==='faster_burn_%')igniteMods.faster+=v
       else if(['ignite_duration_+%','reload_speed_+%','support_double_barrel_number_of_crossbow_bolts_+',
+        'support_precision_accuracy_rating_+%','support_clarity_mana_regeneration_rate_+%',
         'support_double_barrel_crossbow_reload_speed_-%_final','support_ammo_conservation_crossbow_reload_speed_+%_final',
         'support_auto_shotgun_reload_speed_+%_final','support_inspiration_cost_+%_final',
         'support_cooldown_reduction_cooldown_recovery_+%'].includes(key))used=true

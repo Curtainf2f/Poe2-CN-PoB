@@ -6,6 +6,7 @@ import {character,resistanceCap} from './character.ts'
 import {defaultCombo,resolveStep,utility,type Combo} from './comboSteps.ts'
 import {slots,weaponTypes,withGear,type Item,type Slot} from './equipment.ts'
 import {skills,type Link,type Skill} from './gems.ts'
+import {filterTiers} from './filterTiers.ts'
 import type {Library} from './plans.ts'
 
 export const filterBases=data.bases
@@ -49,7 +50,7 @@ function weaponChoices(skill:Skill,current:string){
 type Topic='goal'|'weapon'|'gap'|'armour'|'flask'
 export type Suggestion={base:FilterBase,topic:Topic,reason:string}
 export type FilterBuild=ReturnType<typeof filterBuild>
-export function filterBuild(library:Library,focus?:Link,combo?:Combo){
+export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
   const {items,plans,active}=library,plan=plans[active],p=character(library)
   const level=plan.skills?.level,stage=plan.campaign?.stage
   const endgame=stage?stage===7:(level??0)>=65
@@ -186,6 +187,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
   }
   if(!stage)notes.push('剧情未设置，未扣章节抗性惩罚。')
   if(!types.length&&!main)notes.push('缺少明确的主手方向，可在下方手动关注。')
+  const tierSetup={group:chosen,combo:rotation,choice}
   return {hiddenFlasks,level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source:names||main||'未设主技能',
-    suggestions,notes:[...new Set(notes)]}
+    tierSetup,tierFor:filterTiers(library,tierSetup),suggestions,notes:[...new Set(notes)]}
 }

@@ -69,20 +69,33 @@ function lines(rule:Rule,sound:boolean){
   return rows.join('\r\n    ')
 }
 
+export const effectivePreset=(build:FilterBuild,preset:Preset)=>preset==='自动'?(build.endgame?'成型':'开荒'):preset
+
 export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>={}){
   // Both the file and preview consume this ordered list. Never interpolate
   // user-entered labels, clipboard text or plan names into a filter block.
   const prefs=settings(options)
-  const preset=prefs.preset==='自动'?(build.endgame?'成型':'开荒'):prefs.preset
+  const preset=effectivePreset(build,prefs.preset)
   const leveling=preset==='开荒'
+  const preferBases=!leveling&&prefs.strategy!=='直接换装优先'
   const groups=Object.keys(gearGroups)
   const hiddenGroups=groups.filter(g=>prefs.strategy==='直接换装优先'||
     (prefs.strategy==='自动'&&build.pastStart&&build.ready.includes(g)))
-  const strategy=!hiddenGroups.length?'基底优先':hiddenGroups.length===groups.length?'直接换装优先':'按部位换装'
+  const strategy=!hiddenGroups.length?'基底优先':!preferBases&&hiddenGroups.length===groups.length?'直接换装优先':'按部位换装'
   const keepGroups=groups.filter(g=>!hiddenGroups.includes(g))
-  const minLevel=prefs.minLevel??(leveling?1:Math.max(1,Math.min(75,(build.level??1)-5)))
   const watched=prefs.watch.map(en=>byEnglish.get(en)!)
   const targets=build.suggestions.filter(({base})=>!build.hiddenFlasks.includes(base)&&!prefs.skip.includes(base.en)&&!prefs.watch.includes(base.en))
+  const thresholds=new Map<string,{minLevel:number,tier?:ReturnType<FilterBuild['tierFor']>}>()
+  for(const base of new Set([...watched,...build.suggestions.map(s=>s.base)])){
+    const tier=leveling?undefined:build.tierFor(base)
+    // Preserve the separate flask upgrade and campaign watch policies.
+    const fallback=watched.includes(base)?1:prefs.minLevel??(leveling?1:Math.max(1,Math.min(75,(build.level??1)-5)))
+    thresholds.set(base.en,{tier,minLevel:tier?Math.max(tier.level,prefs.minLevel??1):fallback})
+  }
+  const levelFor=(b:FilterBase)=>thresholds.get(b.en)?.minLevel??1
+  const equipment=[...watched,...targets.map(t=>t.base)].filter(b=>thresholds.get(b.en)?.tier)
+  const levels=[...new Set(equipment.map(levelFor))].sort((a,b)=>a-b)
+  const minLevel=levels[0]??prefs.minLevel??1
   const rules:Rule[]=[
     {name:'传奇优先',rarity:'传奇',style:styles.unique},
     {name:'重点通货',bases:valuable,style:styles.top},
@@ -93,10 +106,17 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
     rules.push({name:'隐藏低价值通货',hide:true,bases:hiddenCurrency.map(c=>c.en)})
   if(build.hiddenFlasks.length)
     rules.push({name:'隐藏过时药剂',hide:true,bases:build.hiddenFlasks.map(b=>b.en)})
-  // Limit line length even when a large number of bases are pinned.
-  for(let i=0;i<watched.length;i+=20){
-    rules.push({name:'手动关注',bases:watched.slice(i,i+20).map(b=>b.en),style:styles.pin})
+  function addBases(rule:Rule,bases:FilterBase[]){
+    const groups=new Map<number,string[]>()
+    for(const b of bases){
+      const n=levelFor(b)
+      if(!groups.has(n))groups.set(n,[])
+      groups.get(n)!.push(b.en)
+    }
+    for(const [n,names] of groups)for(let i=0;i<names.length;i+=20)
+      rules.push({...rule,bases:names.slice(i,i+20),minLevel:n>1?n:undefined})
   }
+  addBases({name:'手动关注',style:styles.pin},watched)
   rules.push(
     {name:'未切割宝石',contains:['Uncut Skill Gem','Uncut Spirit Gem','Uncut Support Gem'],style:styles.gem},
     {name:'宝石与增幅器',classes:['Skill Gems','Support Gems','Augment'],style:styles.gem},
@@ -104,23 +124,27 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
     {name:'金币原样显示',bases:['Gold']},
     {name:'常规通货',classes:['Stackable Currency','Incubators'],style:styles.currency}
   )
-  if(hiddenGroups.length){
+  function hideGear(){
+    if(!hiddenGroups.length)return
     const classes=hiddenGroups.flatMap(g=>gearGroups[g])
     for(const rarity of ['普通','魔法'] as const)
       rules.push({name:'隐藏'+rarity+'装备',hide:true,classes,rarity})
   }
+  // In maps a recommended crafting base must beat the automatic slot hide.
+  // Explicit direct-upgrade mode keeps its existing rarity restriction.
+  if(!preferBases)hideGear()
   for(const topic of ['goal','weapon','gap','armour','flask'] as const){
-    const bases=targets.filter(t=>t.topic===topic).map(t=>t.base.en)
-    if(!bases.length)continue
+    const bases=targets.filter(t=>t.topic===topic).map(t=>t.base)
     const name={goal:'目标基底',weapon:'武器与副手',gap:'属性与抗性',armour:'防具基底',flask:'药剂升级'}[topic]
-    rules.push({name,bases,style:topic==='flask'?styles.armour:topic==='goal'?styles.weapon:styles[topic],
-      minLevel:minLevel>1?minLevel:undefined,rarity:!leveling&&topic==='armour'?'稀有':undefined})
+    addBases({name,style:topic==='flask'?styles.armour:topic==='goal'?styles.weapon:styles[topic]},bases)
   }
+  if(preferBases)hideGear()
   if(leveling)rules.push({name:'其他稀有装备',classes:gearClasses,rarity:'稀有',style:styles.rare})
   rules.push({name:'原样显示'})
   const blocks=rules.map((r,i)=>'# '+(i+1)+' '+r.name+'\r\n'+lines(r,prefs.sound))
-  const text=['# PoB CN | '+preset+' | BD 最低物等 '+minLevel+' | '+strategy,...blocks].join('\r\n\r\n')+'\r\n'
-  return {preset,strategy,hiddenGroups,hiddenCurrency,keepGroups,minLevel,watched,targets,rules,blocks,text,sound:prefs.sound}
+  const summary=levels.length?'装备基底最低物等 '+levels.join(' / '):'BD 最低物等 '+minLevel
+  const text=['# PoB CN | '+preset+' | '+summary+' | '+strategy,...blocks].join('\r\n\r\n')+'\r\n'
+  return {preset,strategy,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
@@ -141,13 +165,14 @@ export function inspectDrop(filter:Filter,drop:Drop){
   })
   const index=hits[0],rule=filter.rules[index]
   const target=filter.targets.find(t=>t.base.en===drop.en)
+  const threshold=drop.rarity==='传奇'?undefined:filter.thresholds.get(drop.en??'')
   const reason=rule.name==='隐藏低价值通货'?'成型预设隐藏知识卷轴和四种基础碎片，开荒预设保留。':
     rule.name==='隐藏过时药剂'?
     '该药剂与现用药剂同阶或更低，仅传奇保留。':
-    rule.hide?'此类只保留稀有和传奇。手动关注可保留该基底的白装和蓝装。':
-    rule.bases&&target?target.reason:rule.name==='手动关注'?'忽略物等与稀有度门槛':
+    rule.hide?'此类隐藏白装和蓝装，符合物等要求的'+(filter.preferBases?'推荐或关注':'手动关注')+'基底除外。':
+    rule.bases&&target?target.reason:rule.name==='手动关注'?(rule.minLevel?'达到关注基底的物等门槛':'忽略物等与稀有度门槛'):
     rule.name==='传奇优先'?'所有传奇保留独立提示':!rule.style?'保留游戏默认显示':'通用规则'
-  return {index,rule,reason,misses,also:hits.slice(1).filter(i=>i!==filter.rules.length-1)}
+  return {index,rule,reason,threshold,misses:drop.rarity==='传奇'?[]:misses,also:hits.slice(1).filter(i=>i!==filter.rules.length-1)}
 }
 
 export function baseDrop(b:FilterBase,rarity:Rarity,level:number):Drop{
@@ -164,6 +189,7 @@ export function samples(filter:Filter,level:number):Drop[]{
   const targets=filter.targets.map(t=>t.base)
   const other=filterBases.find(b=>b.category==='鞋子'&&!targets.includes(b)&&!filter.watched.includes(b))??filterBases[0]
   const test=targets[0]??filter.watched[0]??other
+  const sampleLevel=(b:FilterBase)=>Math.max(b.level,level,filter.thresholds.get(b.en)?.minLevel??1)
   const drops:Drop[]=[
     {name:'神圣石',en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'},
     baseDrop(byEnglish.get('Shortsword')!,'传奇',level),
@@ -172,10 +198,15 @@ export function samples(filter:Filter,level:number):Drop[]{
     {name:'未切割的技能宝石',en:'Uncut Skill Gem',cls:'Skill Gems',rarity:'普通'},
     {name:'引路石',cls:'Waystones',rarity:'普通'},
     ...['Colossal Life Flask','Gargantuan Mana Flask','Ultimate Life Flask','Ultimate Mana Flask'].map(en=>baseDrop(byEnglish.get(en)!,'魔法',level)),
-    ...filter.watched.map(b=>baseDrop(b,'普通',Math.max(b.level,level))),
-    ...targets.map(b=>baseDrop(b,'稀有',Math.max(b.level,level))),
-    baseDrop(test,'普通',level),baseDrop(other,'魔法',level)
+    ...filter.watched.map(b=>baseDrop(b,'普通',sampleLevel(b))),
+    ...targets.map(b=>baseDrop(b,'稀有',sampleLevel(b))),
+    baseDrop(test,'普通',filter.preferBases?sampleLevel(test):level),baseDrop(other,'魔法',level)
   ]
-  if(filter.minLevel>1&&targets.length)drops.push(baseDrop(test,'稀有',filter.minLevel-1))
+  const seen=new Set<number>()
+  for(const b of [...targets,...filter.watched]){
+    const n=filter.thresholds.get(b.en)!.minLevel
+    if(n>1&&!seen.has(n))drops.push(baseDrop(b,'稀有',n-1))
+    seen.add(n)
+  }
   return drops
 }

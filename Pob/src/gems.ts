@@ -7,9 +7,9 @@ type Gem={id:string,name:string,en:string,path:string,color:number,tier:number,t
 export type Skill=Gem&{support?:false,types:string[],minions:string[],time:number,weapon:string,req:number[],attributes:[number,number,number],
   efficiency:number,spirit?:number[],mana?:number[],crit?:number[],element?:string,hits?:[number,number,number][]}
 const attributeNames=['力量','敏捷','智慧'] as const
-export function attributeRequirement(base:number,stats?:ReadonlyMap<string,number>,martial=false){
+export function attributeRequirement(base:number,stats?:ReadonlyMap<string,number>,martial=false,rounding=Math.floor){
   const reduction=(stats?.get('装备与技能宝石属性需求降低%')??0)+(martial?stats?.get('战斗武器属性需求降低%')??0:0)
-  return Math.floor(base*Math.max(0,100-reduction)/100)
+  return rounding(base*Math.max(0,100-reduction)/100)
 }
 // Gems.lua supplies percentages. Use the base gem's required character level,
 // including zero for tier 1. Keep the low-level 4 and 7 shown by PoE2DB.

@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {convert,fetchPlan} from '../wegame.mjs'
 import {decode,encode} from '../src/plans.ts'
+import {allocate,emptyRoute,node} from '../src/passives.ts'
 
 test('WeGame 分享导入保留等级、精魂、辅助、连通天赋、副手和咒符',()=>{
   const warnings=[]
@@ -25,6 +26,22 @@ test('WeGame 分享导入保留等级、精魂、辅助、连通天赋、副手�
   assert.equal(p.skills.groups[0].supports.length,2)
   assert.deepEqual(p.route.ids,[59915])
   assert.match(warnings.join(),/99999999/)
+})
+test('WeGame 按巨人之血导入双持双手剑，未点出时副手只入库',()=>{
+  const route=allocate(emptyRoute(),32349)
+  const skill_overrides=Object.fromEntries(route.ids.filter(id=>node(id).kind==='attribute').map(id=>[id,{grantedStrength:5}]))
+  const input={role:{class_name:'Duelist',name:'测试',level:80},spirit:'100',groups:[],
+    tree:{hashes:route.ids,skill_overrides},
+    equipments:['Weapon','Offhand'].map(inventoryId=>({inventoryId,baseType:'神祝长剑',typeLine:'神祝长剑',
+      frameType:2,ilvl:82,properties:[{type:109,name:'双手剑'}]}))}
+  const read={}
+  assert.deepEqual(decode(encode(convert(input,[],read))).plans[0].gear,{主手:0,副手:1})
+  assert.equal(read.gear,true)
+  input.tree.hashes=route.ids.filter(id=>id!==32349)
+  const noGiant=convert(input,[],read)
+  assert.equal(noGiant.plans[0].gear.副手,undefined)
+  assert.equal(noGiant.items.length,2)
+  assert.equal(read.gear,false)
 })
 test('仅接受 WeGame 角色分享链接',async()=>{
   await assert.rejects(()=>fetchPlan('https://example.com/helper/poe2/#/share/example'),/分享链接/)
@@ -157,7 +174,6 @@ test('旧方案显式关联，接口缺失保留原值，同角色合并不重�
   assert.equal(syncRole(legacy,source,read).library.plans.length,2)
 })
 
-import {allocate,emptyRoute} from '../src/passives.ts'
 import {character} from '../src/character.ts'
 import {skills,socketed} from '../src/gems.ts'
 import {gearFor} from '../src/equipment.ts'

@@ -34,7 +34,7 @@ function add(kind,line,pools){
   if(!stat.statId||stat.value!==1&&stat.unit!=='range')return
   const item=parseItem('')
   item.mods.push({type:'explicit',stats:[stat]})
-  if(summarize([item],{左戒:0}).excluded.length&&stat.scope!=='weapon'&&
+  if(summarize([item],{左戒:0}).excluded.length&&stat.scope!=='weapon'&&!/物理(攻击)?伤害的 #% 转化为(生命|魔力)偷取/.test(raw)&&
     !/和(力量|敏捷|智慧)$|与..抗性$|^(使用该武器击中时|该武器的攻击)穿透/.test(raw))return
   for(const pool of pools){
     const part=parts[pool]
@@ -44,7 +44,11 @@ function add(kind,line,pools){
     const local=weapon&&['attack_speed_increased','accuracy'].includes(stat.statId)||
       armour&&['armour','energy_shield','evasion','mod:护甲提高#%','mod:闪避值提高#%'].includes(stat.statId)
     const text=key(raw)+(local?'(区域)':'')
-    const id=ids.get(kind+':'+text)
+    // The public catalogue has two "# 精魂" rows. Only use the one
+    // verified on body armour and amulets, never another matching label.
+    const id=kind==='explicit'&&stat.statId==='spirit'&&['项链','护甲'].includes(part)
+      ?stats.find(g=>g.id===kind)?.entries.find(e=>e.id==='explicit.stat_3981240776'&&key(e.text)===text)?.id
+      :ids.get(kind+':'+text)
     if(!id)continue
     if(!rows.has(id))rows.set(id,{id,text:raw,parts:[]})
     const list=rows.get(id).parts
@@ -52,6 +56,13 @@ function add(kind,line,pools){
   }
 }
 for(const m of regular.mods)for(const line of m.template.split('\n'))add('explicit',line,m.tables.flatMap(t=>t.pools))
+// Verified on CN two-handed swords, absent from the ordinary affix tables.
+const attackLevel=ids.get('explicit:'+key('所有攻击技能等级 +#'))
+if(attackLevel==='explicit.stat_3035140377'){
+  const row=rows.get(attackLevel)??{id:attackLevel,text:'所有攻击技能等级 +#',parts:[]}
+  if(!row.parts.includes('双手剑'))row.parts.push('双手剑')
+  rows.set(attackLevel,row)
+}
 for(const m of special){
   const kind=({固有:'implicit',增幅器:'rune',渎灵词缀:'desecrated'})[m.kind]
   if(kind&&!m.text.includes('\n'))add(kind,m.text,m.pools)

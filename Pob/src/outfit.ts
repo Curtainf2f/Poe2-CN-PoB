@@ -2,9 +2,9 @@ import {assessPlan,baseline,checkRequirements} from './assessment.ts'
 import {applyAttributeShift,attributePoints,fitAttributes,type AttributeShift} from './attributePoints.ts'
 import {attributeStep} from './passives.ts'
 import {row} from './battleRules.ts'
-import {character,resistanceCap,round} from './character.ts'
+import {character,equipmentRequirement,requiredFlatAttribute,resistanceCap,round} from './character.ts'
 import {gearFor,giantsBlood,targets,tryEquip,weaponLabel,weaponTypes,withGear,type Gear,type Item,type WeaponSet} from './equipment.ts'
-import {attributeRequirement,enabledIn,skillRequirements,skills} from './gems.ts'
+import {enabledIn,skillRequirements,skills} from './gems.ts'
 import type {Link} from './gems.ts'
 import {copyPlan,trialLibrary,type Library,type Plan} from './plans.ts'
 import {measures,rateSwap,unidentified,type Preferences} from './rating.ts'
@@ -20,20 +20,23 @@ export const dimensions=[...attributes,...resistTypes,'精魂']
 export const defaultRate=380
 export type OutfitOptions={
   slots:TradeSlot[],budget:number,rate:number,perItem?:number,speed?:number,weaponBudget?:number,keepWeapons?:boolean,
+  lockAttributes?:boolean,weaponType?:string,chaosRate?:number,equivalent?:boolean,dualLeech?:boolean,lifeArmour?:boolean,
   minimum?:Partial<Record<typeof resistTypes[number],number>>
 }
 type Base=ReturnType<typeof baseline>
 type Profile=ReturnType<typeof character>
 export const emptySlots=(plan:Plan)=>tradeSlots.filter(s=>s!=='主手'&&s!=='副手'&&plan.gear[s]==null)
-export function exalted(price:string,rate:number){
+export function exalted(price:string,rate:number,chaosRate?:number){
   const unit=price.trim().split(/[\s×]+/).slice(1).join('')
-  const scale=['崇高石','exalted','E'].includes(unit)?1:['神圣石','divine','D'].includes(unit)?rate:Infinity
+  const scale=['崇高石','exalted','E'].includes(unit)?1:['神圣石','divine','D'].includes(unit)?rate:
+    ['混沌石','chaos','C'].includes(unit)&&chaosRate&&chaosRate>0?chaosRate:Infinity
   return priceAmount(price)*scale
 }
 export function validateOutfit(o:OutfitOptions){
   if(!o.slots.length||new Set(o.slots).size!==o.slots.length)throw Error('请选取不重复的购买部位。')
-  if(![o.budget,o.rate,o.perItem??1,o.weaponBudget??1].every(n=>n>0&&Number.isFinite(n)))throw Error('预算与汇率须为正数。')
+  if(![o.budget,o.rate,o.chaosRate??1,o.perItem??1,o.weaponBudget??1].every(n=>n>0&&Number.isFinite(n)))throw Error('预算与汇率须为正数。')
   if(o.keepWeapons&&(!o.slots.includes('主手')||!o.slots.includes('副手')))throw Error('保留武器比较需要同时选择主副手。')
+  if(o.dualLeech&&!o.slots.includes('手套'))throw Error('要求手套双偷取时请选中手套。')
   if(o.speed!=null&&(!Number.isFinite(o.speed)||o.speed<0))throw Error('移速下限无效。')
 }
 const total=(values:number[])=>values.reduce((a,b)=>a+b,0)
@@ -52,7 +55,7 @@ export function outfitNeeds(items:Item[],plan:Plan,o:OutfitOptions){
   validateOutfit(o)
   if(!plan.skills)throw Error('请先设置角色等级。')
   const bare=stripped(plan,o.slots),vacant=profile(items,bare)
-  const fit=fitAttributes(items,bare,vacant,{modes:vacant.sets})
+  const fit=o.lockAttributes?{profile:vacant,shift:undefined}:fitAttributes(items,bare,vacant,{modes:vacant.sets})
   const base=fit.profile
   const need=dimensions.map(()=>0),room=attributes.map(()=>Infinity),spare=attributes.map(()=>Infinity)
   for(const mode of base.sets){
@@ -62,21 +65,20 @@ export function outfitNeeds(items:Item[],plan:Plan,o:OutfitOptions){
       const stat=p.rows.find(r=>r.name===name)!
       const ratio=Math.max(0.01,(1+(stat.inc+stat.storyInc)/100)*(1+(p.skillStats.get(name+'总增%')??0)/100))
       const flat=stat.base+stat.flat+stat.story+stat.penalty+t[keys[i]]
-      room[i]=Math.min(room[i],Math.floor(flat*ratio))
+      room[i]=Math.min(room[i],Math.round(flat*ratio))
       let target=0
       for(const [slot,id] of Object.entries(p.gear)){
-        const item=items[id],martial=Object.hasOwn(weaponTypes,item.category)
-        const req=attributeRequirement((item.requirements[name]??0)*(martial&&p.giant?3:1),p.skillStats,martial)
+        const req=equipmentRequirement(items[id],name,p)
         const own=sources.reduce((n,s)=>s.slot===slot&&s.key===keys[i]?n+s.value:n,0)
-        if(req)target=Math.max(target,Math.ceil(req/ratio-1e-8)+own)
+        if(req)target=Math.max(target,requiredFlatAttribute(req,ratio)+own)
       }
       for(const g of p.loadout.groups)if(enabledIn(g,mode)){
         for(const req of skillRequirements(skills.get(g.id)!,g.level,p.skillStats)){
-          if(req.name===name)target=Math.max(target,Math.ceil(req.value/ratio-1e-8))
+          if(req.name===name)target=Math.max(target,requiredFlatAttribute(req.value,ratio))
         }
       }
       need[i]=Math.max(need[i],target-flat)
-      const count=attributePoints(p.route,mode).filter(id=>p.route.choices[id]===i).length
+      const count=o.lockAttributes?0:attributePoints(p.route,mode).filter(id=>p.route.choices[id]===i).length
       spare[i]=Math.min(spare[i],count,Math.max(0,Math.floor((flat-target)/attributeStep)))
     }
     for(const [i,k] of resistTypes.entries()){
@@ -101,18 +103,20 @@ export function outfitNeeds(items:Item[],plan:Plan,o:OutfitOptions){
 type Picked={slot:TradeSlot,listing:Listing,cost:number}
 type Choice=Picked&{id:number,values:number[],requires:number[],quality:number}
 type State={picks:Choice[],cost:number,values:number[],requires:number[],quality:number,priority:number}
-function option(slot:TradeSlot,listing:Listing,id:number,cost:number,room:number[],base:Profile){
+function option(slot:TradeSlot,listing:Listing,id:number,cost:number,room:number[],base:Profile,lifeArmour=false){
   const {item}=listing
   const {totals:t,bonuses}=summarize([item],{[slot]:0})
   const values=[...keys.map(k=>t[k]),bonuses.get('精魂')??0]
   const martial=Object.hasOwn(weaponTypes,item.category)
   const requires=attributes.map((name,i)=>{
-    const n=attributeRequirement((item.requirements[name]??0)*(martial&&base.giant?3:1),base.skillStats,martial)
+    const n=equipmentRequirement(item,name,base)
     const stat=base.rows.find(r=>r.name===name)!
     return n?Math.ceil((n-room[i])/Math.max(0.01,1+(stat.inc+stat.storyInc)/100))+values[i]:-Infinity
   })
   // Tie breakers for the bounded search only. Never substitute these for a trial.
-  const quality=t.maximum_life+0.055*(t.armour+t.evasion)+t.energy_shield+8*t.movement_speed_increased+
+  const defence=lifeArmour?0.10*t.armour+0.015*t.evasion+2*(bonuses.get('护甲%')??0)+
+    2*(bonuses.get('护甲作用于元素%')??0):0.055*(t.armour+t.evasion)+t.energy_shield
+  const quality=t.maximum_life+defence+8*t.movement_speed_increased+
     (itemPanel(item).dps??0)+item.mods.flatMap(m=>m.stats).reduce((n,s)=>n+
       (s.statId?.startsWith('attack_')&&s.low&&s.high?(s.low.value+s.high.value)*2:
         s.statId?.startsWith('level:')?(s.value??0)*(martial?90:35):
@@ -244,9 +248,9 @@ function wearOrder(items:Item[],bare:Plan,state:State,vacant:Profile){
     const step=pending.flatMap(({slot,id},i)=>{
       const hand=slot==='主手'||slot==='副手'
       const mode=[p.loadout.mode,...p.sets.filter(m=>!hand&&m!==p.loadout.mode)].find(m=>{
-        const alt=p.alternate(m),item=items[id],martial=Object.hasOwn(weaponTypes,item.category)
+        const alt=p.alternate(m),item=items[id]
         if(slot==='副手'&&!alt.hands.main)return false
-        return attributes.every(k=>row(alt,k)>=attributeRequirement((item.requirements[k]??0)*(alt.giant&&martial?3:1),alt.skillStats,martial))
+        return attributes.every(k=>row(alt,k)>=equipmentRequirement(item,k,alt))
       })
       return mode?[{i,slot,id,mode}]:[]
     })[0]
@@ -260,11 +264,12 @@ function wearOrder(items:Item[],bare:Plan,state:State,vacant:Profile){
 }
 
 export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:OutfitOptions,focus?:{group?:Link,choice:number}){
+  if(o.lifeArmour)opts={...opts,emptyShield:true}
   const {need,unadjusted,room,spare,bare,base:estimate,vacant}=outfitNeeds(start.items,start.plan,o)
   const items=start.items.slice(),base=start.before
   const unique=new Map<string,{listing:Listing,cost:number}>()
   for(const listing of listings){
-    const {item,price}=listing,cost=exalted(price,o.rate)
+    const {item,price}=listing,cost=exalted(price,o.rate,o.chaosRate)
     if(!Number.isFinite(cost)||cost>Math.min(o.budget,o.perItem??Infinity)||unidentified(item)||
       (item.requiredLevel??0)>base.loadout.level)continue
     const key=item.raw.replaceAll('\r','').trim()
@@ -276,9 +281,14 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
     if(id!=null&&items[id])choices.push({listing:{item:items[id],price:'已装备',source:'原'+slot},id,cost:0})
   }
   const groups=o.slots.map(slot=>choices.flatMap(({listing,id,cost})=>{
+    if(hand(slot)&&cost&&o.weaponType&&listing.item.category!==o.weaponType)return []
     if(!targets(listing.item,base.giant).includes(slot))return []
+    if(slot==='手套'&&o.dualLeech){
+      const {bonuses}=summarize([listing.item],{手套:0})
+      if(!['生命','魔力'].every(k=>(bonuses.get('物理攻击'+k+'偷取%')??0)>0))return []
+    }
     if(hand(slot)&&cost>0&&o.keepWeapons&&['主手','副手'].some(k=>items[base.gear[k as keyof Gear]!]?.raw===listing.item.raw))return []
-    const pick=option(slot,listing,id,cost,room,estimate)
+    const pick=option(slot,listing,id,cost,room,estimate,o.lifeArmour)
     if(slot==='鞋子'&&o.speed&&summarize([listing.item],{鞋子:0}).totals.movement_speed_increased<o.speed)return []
     return [pick]
   }))
@@ -288,7 +298,7 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
   const problems=missing.length?['预算、等级或移速范围内缺少'+missing.join('、')+'挂牌']:[]
   // If the original weapons are disabled, encounter() may have fallen back
   // to another skill. Anchor relative gains to the first wearable outfit.
-  const rebase=base.sets.some(m=>base.alternate(m).failures.length>0)
+  const rebase=base.sets.some(m=>base.alternate(m).failures.length>0)||o.slots.some(s=>hand(s)&&base.gear[s]==null)
   let ref:Base|undefined=rebase?undefined:{...start,items}
   let referenceCost:number|undefined
   let before=measures(base,base.gear,items,start,opts)
@@ -301,10 +311,12 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
     }
     const trial=assessPlan(ref,plan)
     const after=measures(trial.after,gear,items,ref,opts)
+    const defenceModel=o.lifeArmour?{physicalLimit:Math.floor(after.survival.lines.find(x=>x.type==='物理')!.limit),
+      fireArmour:Math.floor(after.survival.lines.find(x=>x.type==='火焰')!.applied),evade:after.survival.evade}:undefined
     const rating=rateSwap(ref,gear,before,after,trial,opts)
     const purchases=state.picks.map(({slot,listing,cost})=>({slot,listing,cost}))
     if(attributeShift)check.notes.unshift(attributeShift.note)
-    return {purchases,cost:round(state.cost),referenceCost,order,attributeShift,modes:check.modes,notes:[...new Set([...check.notes,...trial.notes])],
+    return {purchases,cost:round(state.cost),referenceCost,order,attributeShift,modes:check.modes,defenceModel,notes:[...new Set([...check.notes,...trial.notes])],
       score:rating.score,partial:rating.missing,defence:rating.defence,travel:rating.travel,output:rating.output,
       skill:trial.damage?.name,dps:trial.damage?.to}
   }
@@ -326,13 +338,16 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
     const candidate=withGear(start.plan,gear)
     const equipped=profile(items,candidate)
     let order:ReturnType<typeof wearOrder>
-    const fit=fitAttributes(items,candidate,equipped,{modes:base.sets,accept:next=>{
+    const accept=(next:Plan)=>{
       const initial=next===candidate?bare:stripped(next,o.slots)
       order=wearOrder(items,initial,state,initial===bare?vacant:profile(items,initial))
       return !!order
-    }})
+    }
+    const fit=o.lockAttributes?{plan:candidate,profile:equipped,shift:undefined}:
+      fitAttributes(items,candidate,equipped,{modes:base.sets,accept})
     const check=checkSets(items,fit.plan,fit.profile,o)
     issues.push(...check.issues)
+    if(o.lockAttributes&&!issues.length)accept(candidate)
     if(!issues.length&&!order)issues.push('未找到可从锁定装备开始的穿戴顺序。')
     if(!nearest||issues.length<nearest.length){
       nearest=issues

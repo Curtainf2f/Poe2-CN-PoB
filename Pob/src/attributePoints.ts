@@ -1,4 +1,4 @@
-import {character,plannedStats,rowValue,wearAttributes,type Row} from './character.ts'
+import {character,equipmentRequirement,plannedStats,requiredFlatAttribute,rowValue,wearAttributes,type Row} from './character.ts'
 import {slots,weaponLabel,weaponSets,type Item,type WeaponSet} from './equipment.ts'
 import {attributeRequirement,enabledIn,skillRequirements,skills,type Link} from './gems.ts'
 import {active,attributes,attributeStep,node,type Mode,type Route} from './passives.ts'
@@ -93,7 +93,7 @@ function pointDelta(stat:Row,n:number,stats:Map<string,number>){
   const ratio=(100+stat.inc+stat.storyInc)/100*(100+(stats.get(stat.name+'总增%')??0))/100
   if(ratio<=0)return Infinity
   const flat=stat.base+stat.gear+stat.flat+stat.story+stat.penalty
-  const d=Math.ceil((n/ratio-flat)/attributeStep-1e-8)
+  const d=Math.ceil((requiredFlatAttribute(n,ratio)-flat)/attributeStep)
   return rowValue({...stat,flat:stat.flat+d*attributeStep},stats)>=n?d:d+1
 }
 function minimums(items:Item[],plan:Plan,p:Profile,useSkill?:SkillFilter){
@@ -115,7 +115,7 @@ function minimums(items:Item[],plan:Plan,p:Profile,useSkill?:SkillFilter){
         const alt=p.alternate(m)
         if(alt.activeGear[slot]===p.gear[slot]){min=keep;break}
         const row=alt.rows.find(r=>r.name===key)!
-        const initial=attributeRequirement(item.requirements[key],alt.skillStats)
+        const initial=equipmentRequirement(item,key,alt)
         min=Math.max(keep,Math.min(min,pointDelta(row,initial,alt.skillStats)))
       }
       need[i]=Math.max(need[i],min)

@@ -185,11 +185,18 @@ export function combinedOutput(r:Pick<RatingInput,'damage'|'dual'>,o:Preferences
 // Only a gear change can change an affix. Keep the actual combat simulation,
 // including passive speed, for the displayed DPS and all eligibility checks.
 export function rateSwap(start:ReturnType<typeof baseline>,next:Gear,before:Measures,after:Measures,r:RatingInput,o:Preferences){
-  const weights=corrections(o)
-  if(!weights.length)return rate(before,after,r,o)
   const gear=start.before.gear
   const changed=new Set(slots.filter(s=>gear[s]!==next[s]).flatMap(s=>[gear[s],next[s]]))
   const ids=[...changed].filter((id):id is number=>id!=null)
+  return rateItemChange(start,before,after,r,o,ids,base=>assessSwap(base,next))
+}
+
+// Both socket changes and worn equipment can involve two differently rolled
+// items. Re-evaluate the same change after suppressing each affix group.
+export function rateItemChange(start:ReturnType<typeof baseline>,before:Measures,after:Measures,r:RatingInput,o:Preferences,
+  ids:number[],repeat:(base:ReturnType<typeof baseline>)=>Assessment){
+  const weights=corrections(o)
+  if(!weights.length)return rate(before,after,r,o)
   // Remove equal weights together, lowest first. Each interaction is counted
   // once, and ignored effects are absent from every later comparison.
   const groups=new Map<number,string[]>()
@@ -206,9 +213,9 @@ export function rateSwap(start:ReturnType<typeof baseline>,next:Gear,before:Meas
       for(const id of ids)if([...effects].some(effect=>hasEffect(items[id],effect)))
         items[id]=trialItem(items[id],{effects})
       const base=baseline(items,start.plan,start.c,start.active?.g,start.active?.selected,start.before.loadout.mode,start.combo,start.timing,start.settings)
-      const swap=assessSwap(base,next)
-      const neutral=rate(measures(base.before,gear,items,base,o),
-        measures(swap.after,next,items,base,o),swap,o).score
+      const swap=repeat(base)
+      const neutral=rate(measures(base.before,base.before.gear,items,base,o),
+        measures(swap.after,swap.after.gear,items,base,o),swap,o).score
       if(neutral==null)break
       const gain=previous-neutral
       weightedGain+=gain*n/100

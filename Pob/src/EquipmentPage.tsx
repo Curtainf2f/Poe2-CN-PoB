@@ -6,6 +6,10 @@ import {round} from './character'
 import {baseOf,limits} from './craft'
 import {removeItems,switchWeaponSet,type Library} from './plans'
 import {Inventory,color,confirmRemoval,type Selection} from './Inventory'
+import {JewelDelta,LibraryJewel,socketLabel} from './JewelSockets'
+import {socketIds} from './jewelRating'
+import {changeJewel,jewelPositions} from './jewels'
+import {jewelIndex} from './jewelStats'
 import {Comparison} from './SwapPanel'
 import {applyAttributeShift} from './attributePoints'
 import {character} from './character'
@@ -59,15 +63,18 @@ function GearLookup({item,browse}:{item:Item,browse:(q:Filter)=>void}){
   </div>
 }
 
-export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,search,open,evaluate,browse,toggleLock}:{
+export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,search,open,evaluate,browse,toggleLock,locate}:{
+  locate:(id?:number)=>void,
   state:Library,set:(state:Library)=>void,id:number,choose:(i:number)=>void,toggleLock:()=>void,
   browse:(q:Filter)=>void,
-  draft:string|null,edit:(s:string|null)=>void,query:string,search:(q:string)=>void,open:(item?:Item)=>void,evaluate:(item:Item)=>void
+  draft:string|null,edit:(s:string|null)=>void,query:string,search:(q:string)=>void,open:(item?:Item)=>void,evaluate:(item:Item,hole?:number)=>void
 }){
   const {items,plans,active}=state
   const plan=plans[active],mode=plan.skills?.mode??1
   const sets=weaponSets(plan)
   const profile=useMemo(()=>character(state),[state])
+  const sockets=socketIds(profile.route)
+  const positions=useMemo(()=>jewelPositions(profile.route),[profile.route])
   const gear=useMemo(()=>gearFor(plan),[plan])
   const {c,group,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
@@ -111,15 +118,19 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
   const needle=importing?'':query.trim().toLowerCase()
   const index=useMemo(()=>list.map((it,i)=>({it,i,text:[it.base,it.name,it.category,it.simulation?'模拟':'实物',it.raw]
     .join(' ').toLowerCase()})),[list])
+  const jewels=useMemo(()=>index.filter(row=>row.it.category==='珠宝'),[index])
   const matches=useMemo(()=>{
     if(!needle)return index
+    if(needle==='珠宝')return jewels
     if(/^#\d+$/.test(needle)){
       const row=index[Number(needle.slice(1))-1]
       return row?[row]:[]
     }
     return index.filter(row=>row.text.includes(needle))
-  },[needle,index])
+  },[needle,index,jewels])
   const visible=hover==null&&needle&&!matches.some(m=>m.i===id)?undefined:list[displayedId]
+  const jewel=visible?.category==='珠宝'
+  const currentHole=importing?undefined:positions.get(displayedId)
   const supported=visible&&baseOf(visible)&&Object.hasOwn(limits,visible.rarity)
   const previewItems=useMemo(()=>importing&&visible?[...items,visible]:items,[importing,visible,items])
   const select=useCallback((i:number)=>{(importing?pickIncoming:choose)(i);preview()},[choose,importing,preview])
@@ -171,13 +182,18 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
         </div>}
         <Catalog/>
       </>}
-      {importing && <><textarea autoFocus aria-label="装备原文" placeholder="在此粘贴一件或多件装备" value={draft} onChange={e=>input(e.target.value)}/>
+      {importing && <><textarea autoFocus aria-label="装备原文" placeholder="在此粘贴一件或多件装备、珠宝" value={draft} onChange={e=>input(e.target.value)}/>
       <div className="tools"><button onClick={()=>input(batch)}>批量示例</button><button onClick={()=>input(sample)}>手套</button><button onClick={()=>input('')}>清空</button></div>
       <button className="primary add" disabled={!incoming.length || incoming.some(i=>!i.category || !(i.name||i.base))} onClick={add}>加入装备库 · {incoming.length} 件</button></>}
-      {!importing&&!!items.length&&<input className="findItem" aria-label="搜索装备库" type="search" value={query}
+      {!importing&&!!items.length&&<div className="librarySearch"><input className="findItem" aria-label="搜索装备库" type="search" value={query}
         onChange={e=>{search(e.target.value);preview()}} onKeyDown={e=>{
           if(e.key==='Enter'&&!e.nativeEvent.isComposing&&needle&&matches.length&&!selection)inspectItem(matches[0].i)
-        }} placeholder="搜索名称、属性、模拟或 #编号"/>}
+        }} placeholder="搜索名称、属性、模拟或 #编号"/>
+        {!!jewels.length&&<button aria-pressed={needle==='珠宝'} onClick={()=>{
+          search(needle==='珠宝'?'':'珠宝');preview()
+          if(needle!=='珠宝'&&items[id]?.category!=='珠宝')choose(jewels[0].i)
+        }}>珠宝 {jewels.length}</button>}
+      </div>}
       <Inventory matches={matches} needle={needle} id={id} importing={importing} state={state}
         search={search} preview={preview} select={inspectItem} selection={importing?undefined:selection} mark={mark} remove={remove}/>
       {!!list.length&&<ParsedItems list={list}/>}
@@ -214,6 +230,18 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
             {score==null?'无法评分':delta(score)}{trial.issues.length?' ⚠':trial.rating.missing&&score!=null?' *':''}
           </strong>}</button>
       })}</div>
+      {!!sockets.length&&<div className="equippedJewels" aria-label="已点亮的珠宝孔">
+        {sockets.map(hole=>{
+          const i=jewelIndex(profile.route.jewels[hole])
+          const trial=removals?.value?.jewels.get(hole)
+          return <button key={hole} disabled={importing} aria-pressed={!importing&&i===id}
+            onMouseEnter={()=>!importing&&preview(i)} onMouseLeave={()=>preview(undefined)}
+            onClick={()=>{if(i==null)locate(hole);else{search('');inspectItem(i)}}}>
+            <small>◇ 珠宝孔 #{hole}</small>{socketLabel(profile.route,hole,items)}
+            {trial&&<strong>拆卸 <JewelDelta score={trial}/></strong>}
+          </button>
+        })}
+      </div>}
       {!!removals?.value?.issues.length&&<footer className="loss">当前方案已有需求缺口 · {removals.value.issues.join('，')}</footer>}
       <footer>每次只试卸一件，降幅越小，当前贡献越低。双持时按剩下的武器单持计算。<br/>
         * 仅计可算分项　⚠ 卸下后新增或加重需求缺口。悬浮查看分项，点击固定详情。</footer></section>
@@ -221,9 +249,10 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
         onScroll={e=>{if(hover==null)pinnedScroll.current=e.currentTarget.scrollTop}}>
         <nav><h2>{displayedId!==id?'悬浮预览':'装备详情'}{visible&&<small> #{displayedId+1} · {visible.name||visible.base}</small>}</h2>
       <button className="gearJump" onClick={()=>jump(shelf.current)}>{importing?'返回粘贴':'返回装备库'}</button>
-      {visible&&<button aria-pressed={trialFirst} onClick={()=>prioritize(!trialFirst)}>试穿优先</button>}
-      {!importing && !selection && visible && displayedId===id && <div className="detailActions"><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
+      {visible&&!jewel&&<button aria-pressed={trialFirst} onClick={()=>prioritize(!trialFirst)}>试穿优先</button>}
+      {!importing && !selection && visible && displayedId===id && <div className="detailActions">{!jewel&&<><button onClick={()=>evaluate(visible)}>评分与估价</button><button disabled={!supported}
         title={supported?'在独立草稿中调整词缀':'尚未收录此基底或稀有度'} onClick={()=>open(visible)}>复制并编辑</button>
+        </>}
         <button onClick={toggleLock}>{visible.locked?'解锁':'上锁'}</button>
         <button className="loss" disabled={visible.locked} title={visible.locked?'请先解锁装备':undefined} onClick={()=>remove(new Set([id]))}>删除装备</button></div>}</nav>
       {visible ? <>{previewScore&&<div className="removalPreview">
@@ -238,10 +267,18 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
         {!!previewScore.issues.length&&<small className="loss">{previewScore.issues.join('，')}</small>}
       </div>}
       {!importing&&!selection&&displayedId===id&&<GearLookup item={visible} browse={browse}/>}
+      {jewel&&!selection&&<LibraryJewel key={active+'-'+displayedId+'-'+importing} route={profile.route} items={previewItems}
+        index={importing?items.length:displayedId} locate={locate} readOnly={importing||displayedId!==id}
+        evaluate={hole=>evaluate(visible,hole)}
+        removal={currentHole==null?undefined:removals?.value?.jewels.get(currentHole)} removalError={removals?.error}
+        change={(hole,item)=>{
+          const trees=changeJewel(plan,items,hole,item)
+          set({...state,plans:plans.map((p,i)=>i===active?{...p,...trees}:p)})
+        }}/>}
       {!trialFirst&&<Card item={visible} plan={plans[active]}/>}
-      {!importing&&!selection&&displayedId===id&&<RunePreview key={id} state={state} id={id}/>}
-      {importing&&visible.category&&<Comparison draft items={previewItems} gear={gear} plan={plans[active]} id={items.length}/>}
-      {!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={displayedId}
+      {!jewel&&!importing&&!selection&&displayedId===id&&<RunePreview key={id} state={state} id={id}/>}
+      {!jewel&&importing&&visible.category&&<Comparison draft items={previewItems} gear={gear} plan={plans[active]} id={items.length}/>}
+      {!jewel&&!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={displayedId}
         draft={!!selection} apply={selection || displayedId!==id ? undefined : (next,shift)=>set({...state,plans:plans.map((p,i)=>i===active?applyAttributeShift(withGear(p,next),shift):p)})}/>}
       {trialFirst&&<Card item={visible} plan={plans[active]}/>}</>:<p>{needle?'从搜索结果中选择一件装备':'粘贴装备后可在此预览'}</p>}
       </section>

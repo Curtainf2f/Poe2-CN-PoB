@@ -7,9 +7,10 @@ import {diagnostics} from './diagnostics.ts'
 import {restoreFocus} from './encounter.ts'
 import {type Item,type Slot} from './equipment.ts'
 import {emptyLoadout} from './gems.ts'
+import {jewelTarget,rateJewel} from './jewelRating.ts'
 import {treeVersion} from './passives.ts'
 import {decode,encode,readWeights,sceneConditions,trialLibrary,type Library} from './plans.ts'
-import {measures,movementKey,rateSwap,scenePreferences,trials,type Preferences} from './rating.ts'
+import {measures,movementKey,rateSwap,scenePreferences,trials,unidentified,type Preferences} from './rating.ts'
 
 export const modelVersion=['对照 1','v'+pkg.version,manifest.commit.slice(0,10),treeVersion,emptyLoadout().version,sourceVersion].join(' / ')
 export const evidence=[
@@ -20,8 +21,8 @@ export const evidence=[
   ['武器大师免费专精','三个武器组计点 · 模型回归','passivePoints.test.mjs']
 ]
 
-export type Comparison={name:string,at:number,version:string,source:string,id?:number,slot?:Slot}
-export function captureComparison(name:string,library:Library,item?:Item,slot?:Slot):Comparison{
+export type Comparison={name:string,at:number,version:string,source:string,id?:number,slot?:Slot,hole?:number}
+export function captureComparison(name:string,library:Library,item?:Item,slot?:Slot,hole?:number):Comparison{
   if(!name.trim()||name.length>80)throw Error('请为比较填写 1 至 80 字的名称。')
   const compact=trialLibrary(library)
   const {wegame,previousFor,...plan}=compact.plans[0]
@@ -33,16 +34,17 @@ export function captureComparison(name:string,library:Library,item?:Item,slot?:S
   const source=encode({active:0,items,plans:[{...plan,combat:{boss:choice('boss'),mapping:choice('mapping')}}],
     scene:library.scene??'boss',conditions:sceneConditions(library,'boss'),mappingConditions:sceneConditions(library,'mapping'),
     weights:readWeights(library.weights)})
-  return {name:name.trim(),at:Date.now(),version:modelVersion,source,id,slot}
+  return {name:name.trim(),at:Date.now(),version:modelVersion,source,id,slot,hole}
 }
 type Start=ReturnType<typeof baseline>
 type Trial=ReturnType<typeof trials>[number]
-export function comparisonReport(start:Start,o:Preferences,trial?:Trial){
-  const {before:p,items}=start,r=trial?.result
+export function comparisonReport(start:Start,o:Preferences,trial?:Trial,jewel?:ReturnType<typeof rateJewel>){
+  const {before:p,items}=start,r=jewel?.result??trial?.result
   const before=measures(p,p.gear,items,start,o)
-  const after=r&&measures(r.after,trial.next,items,start,o)
-  const rating=after&&rateSwap(start,trial.next,before,after,r,o)
-  return {name:start.plan.name,slot:trial?.slot,blocked:trial?.blocked,issues:r?.issues??[],weights:o,
+  const after=jewel?.after??(trial&&r&&measures(r.after,trial.next,items,start,o))
+  const rating=jewel?.summary.rating??(trial&&r&&after&&rateSwap(start,trial.next,before,after,r,o))
+  const slot=jewel?(jewel.summary.hole==null?'':'珠宝孔 #'+jewel.summary.hole+' · ')+jewel.summary.action:trial?.slot
+  return {name:start.plan.name,slot,blocked:trial?.blocked,issues:r?.issues??[],weights:o,
     score:rating?.score,output:rating?.output,defence:rating?.defence,travel:rating?.travel,
     limit:[before.survival.weakest.limit,after?.survival.weakest.limit],mean:[before.survival.mean,after?.survival.mean],
     scenes:diagnostics(start,r)}
@@ -58,5 +60,11 @@ export function replayComparison(snapshot:Comparison){
   const trial=id!=null&&items[id]?trials(start,id).find(t=>t.slot===slot):undefined
   if(slot&&!trial)throw Error('快照中的装备或槽位无效。')
   const attackSkill=plan.skills?movementKey(plan.skills,plan.attackSkill):''
-  return comparisonReport(start,scenePreferences({...library.weights,attackSkill},scene),trial)
+  const opts=scenePreferences({...library.weights,attackSkill},scene)
+  if(id!=null&&items[id]?.category==='珠宝'&&!unidentified(items[id])){
+    const socket=jewelTarget(start.before.route,id,snapshot.hole)
+    if(socket.id!==snapshot.hole)throw Error('快照中的珠宝孔无效。')
+    return comparisonReport(start,opts,undefined,rateJewel(start,opts,socket.id,socket.item))
+  }
+  return comparisonReport(start,opts,trial)
 }

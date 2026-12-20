@@ -11,11 +11,12 @@ import {localService} from './runtime'
 import type {useLeagues} from './useLeagues'
 import type {baseline} from './assessment'
 import type {Preferences} from './rating'
+import type {Item} from './equipment'
 
-type Props={start:ReturnType<typeof baseline>,opts:Preferences,region:ReturnType<typeof useLeagues>,modes:ReactNode}
+type Props={start:ReturnType<typeof baseline>,opts:Preferences,region:ReturnType<typeof useLeagues>,modes:ReactNode,addJewel:(item:Item)=>void}
 const change=(n?:number|null)=>n==null?'—':(n>0?'+':'')+n.toFixed(2)+'%'
 
-export function JewelPanel({start,opts,region,modes}:Props){
+export function JewelPanel({start,opts,region,modes,addJewel}:Props){
   const {league,leagues,choose}=region
   const [price,setPrice]=useState('30')
   const [base,setBase]=useState('')
@@ -55,12 +56,12 @@ export function JewelPanel({start,opts,region,modes}:Props){
       <div className="tradeNotes"><strong>{start.plan.name}</strong><small>{jewelNotice(start)}</small>
         <small>按角色试算词条权重，再逐颗比较整颗珠宝。未计入的词条请在候选详情中核对。</small></div>
     </section></div>
-    {valid?<JewelResults key={JSON.stringify([league,filters,goal])} {...{start,opts,league,goal,filters}}/>:
+    {valid?<JewelResults key={JSON.stringify([league,filters,goal])} {...{start,opts,league,goal,filters,addJewel}}/>:
       <section className="rankContext" role="alert">请核对交易区。</section>}
   </div>
 }
 
-function JewelResults({start,opts,league,goal,filters}:Pick<Props,'start'|'opts'>&{
+function JewelResults({start,opts,league,goal,filters,addJewel}:Pick<Props,'start'|'opts'|'addJewel'>&{
   league:string,goal:Goal,filters:Omit<Filters,'category'>
 }){
   const {listings,setListings,actions,busy,setBusy,traveling,all,showAll,version,reset}=useMarketResults(league)
@@ -121,6 +122,8 @@ function JewelResults({start,opts,league,goal,filters}:Pick<Props,'start'|'opts'
           <small>综合 {change(rating.score)} · 刷图范围 {change(mapping?.area.percent)} · 最低一击线 {change(rating.limit)}</small>
           {!!unknown.length&&<small>未计入 · {unknown.join(' · ')}</small>}
           <pre>{listing.item.raw}</pre>{actions(listing)}
+          {start.items.some(it=>it.raw===listing.item.raw)?<small role="status">已在装备库，可在天赋树镶嵌。</small>:
+            <button className="primary" disabled={busy||!!traveling} onClick={()=>addJewel(listing.item)}>加入装备库</button>}
         </div>
       </details>)}
     {rows.length>10&&<div className="rankContext"><button onClick={()=>showAll(!all)}>{all?'只看前十':'查看全部'}</button></div>}

@@ -26,6 +26,7 @@ import batch from './batch.txt?raw'
 import sample from './gloves.txt?raw'
 import {parseItems} from './parser'
 import {withGear,restore as restoreGear,giantsBlood,type Item} from './equipment'
+import {changeJewel} from './jewels'
 import {applyAttributeShift} from './attributePoints'
 import {Icon} from './Icon'
 import {newPlanId,normalizeSets,switchWeaponSet} from './plans'
@@ -153,6 +154,12 @@ function App(){
       case 'trade':return null
       case 'filter':return <FilterPage key={scenario.planKey} library={state}/>
       case 'rating':return <RatingPage library={state} candidate={candidate} inspect={inspect}
+        equipJewel={(items,hole,id,item)=>{
+          const trees=changeJewel(plan,items,hole,item)
+          set({...state,items,plans:plans.map((p,i)=>i===active?{...p,...trees}:p)})
+          search('')
+          choose(id)
+        }}
         equip={(items,gear,id,shift)=>{
           set({...state,items,plans:plans.map((p,i)=>i===active?applyAttributeShift(withGear(p,gear),shift):p)})
           search('')
@@ -174,15 +181,17 @@ function App(){
         equip={n=>{set(s=>switchWeaponSet(s,n));navigate('equipment')}}
         update={(skills,combat=plan.combat)=>update({skills,combat})}/>
       case 'tree':return <TreePlanner key={key} initialNode={destination.node} query={treeQuery} setQuery={searchTree} library={state} update={update}
+        addJewel={()=>{edit('');navigate('equipment')}}
         switchSet={mode=>set(s=>switchWeaponSet(s,mode))}
         saveCopy={next=>{
           focus({})
           set(next)
         }}/>
       case 'equipment':return <EquipmentPage key={'gear-'+revision} state={state} set={set} id={id} choose={choose}
+        locate={node=>{searchTree(node==null?'珠宝':String(node));navigate('tree',{node})}}
         draft={draft} edit={edit} query={query} search={search} open={open} toggleLock={toggleLock}
         browse={q=>{browse(q);navigate('catalogue')}}
-        evaluate={item=>evaluate({item,source:'装备库'})}/>
+        evaluate={(item,hole)=>evaluate({item,hole,source:'装备库'})}/>
     }
   }
   return <Scenario.Provider value={scenario}><RatingProvider home={!files.target} key={revision} loadout={plan.skills}
@@ -211,7 +220,7 @@ function App(){
         <RatingButton/></div>}</header>
       {!importing&&<PlanBar key={revision} state={state} set={set} files={files}/>}
       {visitedTrade&&<Activity mode={page==='trade'?'visible':'hidden'}>
-        <TradePage key={key+scenario.planKey+'-'+(plan.skills?.mode??1)} library={state}
+        <TradePage key={key+scenario.planKey+'-'+(plan.skills?.mode??1)} library={state} addJewel={saveItem}
           evaluate={(item,slot)=>evaluate({item,slot,source:'国服市集'})}/>
       </Activity>}
       {content()}

@@ -142,6 +142,19 @@ test('试穿原文逐槽重算，保留装备需求、评分、冲突与连带�
   assert.equal(read(),original)
 })
 
+test('pob_swap 无孔时为珠宝单独试算，pob_upgrades 不把假设空孔当作实际可用槽位',()=>{
+  const raw='物品类别: 珠宝\n稀有度: 魔法\n生命红玉\n--------\n生命上限提高 10%\n击退距离提高 10%'
+  const original=read()
+  const {results:[trial]}=run(swap,{file,slot:'珠宝',raw})
+  assert.equal(trial.action,'空孔试算')
+  assert.equal(trial.hole,undefined)
+  assert.equal(trial.affected[0].to,'候选')
+  assert.deepEqual(trial.unknown,['击退距离提高 10%'])
+  assert.ok(trial.rating.score>0&&trial.rating.defence>0)
+  assert.equal(run(upgrades,{file,slot:'珠宝'}).total,0)
+  assert.equal(read(),original)
+})
+
 test('规划按武器组、技能形态和本阶段预算筛选，目标支持目录原名、职业名及 ID',()=>{
   const original=read()
   const query={file,skill:'充能挥砍',part:'投射物',target:'剧情 亚曼拉'}

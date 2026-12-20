@@ -283,7 +283,7 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
     <details><summary>含未计入效果的装备词条和天赋 · {excluded.length+extra.length}</summary>
       {excluded.map((e,i)=><small key={i}>{e.slot} · {e.raw}（{e.reason}）</small>)}
       {extra.map(e=><small key={e.id}>{resolve(profile.route,e.id).name} · {e.lines.join('，')}</small>)}
-      <small>武器与防具局部词缀以成品面板为准。触发效果、条件增益和珠宝未作为常驻属性。</small>
+      <small>武器与防具局部词缀以成品面板为准。珠宝只计入已镶嵌且能识别的词条。触发效果和条件增益未作为常驻属性。</small>
     </details>
   </section></div>
 }

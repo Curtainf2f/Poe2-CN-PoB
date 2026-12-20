@@ -2,6 +2,7 @@ import {memo,useMemo} from 'react'
 import {Icon} from './Icon'
 import {equippedIds,gearFor,slots,targets,weaponLabel,weaponSlots,weaponSets,type Item} from './equipment'
 import type {Library} from './plans'
+import {jewelPositions} from './jewels'
 
 export function color(item?:Item){
   return item?.rarity==='传奇'?'unique':item?.rarity==='魔法'?'blue':item?.rarity==='稀有'?'gold':item?'white':'empty'
@@ -46,6 +47,7 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
         if(id!=null&&!result.has(id))result.set(id,{label:alternate+' · '+slot,alternate})
       }
     }
+    for(const [i,id] of jewelPositions(plan.route))result.set(i,{label:'珠宝孔 #'+id})
     return result
   },[plan])
   const used=useMemo(()=>{
@@ -97,7 +99,7 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
           {(it.locked||slot||used.has(i))&&<span className="itemBadges">
             {it.locked&&<b className="lockBadge"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 7V5a3 3 0 0 1 6 0v2"/><rect x="3" y="7" width="10" height="7" rx="1.5"/></svg>已上锁</b>}
             {position?.alternate?<b title={'当前方案 · '+slot}>{position.alternate}</b>
-              :slot?<b className="wornBadge" title={'当前方案 · '+slot}><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg>已装备</b>:used.has(i)&&<b>其他方案</b>}
+              :slot?<b className="wornBadge" title={'当前方案 · '+slot}><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg>{it.category==='珠宝'?'已镶嵌':'已装备'}</b>:used.has(i)&&<b>其他方案</b>}
           </span>}</>
         return selection?<label key={i} {...props} title={used.get(i)?.join('、')} data-checked={selection.ids.has(i)} data-locked={locked(i)}>
           <input type="checkbox" aria-label={'选择 #'+(i+1)+' '+title} checked={selection.ids.has(i)} disabled={locked(i)} onChange={()=>toggle(i)}/>{info}

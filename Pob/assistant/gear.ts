@@ -3,6 +3,9 @@ import {giantsBlood,equippedIds,slots,targets} from '../src/equipment.ts'
 import {combat} from '../src/mechanics.ts'
 import {diagnostics} from '../src/diagnostics.ts'
 import {resistanceCap} from '../src/character.ts'
+import type {Assessment} from '../src/assessment.ts'
+import {jewelTarget,rateJewel} from '../src/jewelRating.ts'
+import {jewelIndex} from '../src/jewelStats.ts'
 import {measures,rateSwap,scenePreferences,readCandidate,trials,unidentified} from '../src/rating.ts'
 import {context,rotationScenario} from './combat.ts'
 import {page,paging,tool} from './common.ts'
@@ -10,7 +13,7 @@ import {itemInfo,omissions} from './saves.ts'
 import {checkedWeights,weightInput} from './weights.ts'
 
 const options={
-  ...rotationScenario,slot:z.enum(slots).optional(),
+  ...rotationScenario,slot:z.enum([...slots,'珠宝']).optional(),
   weights:weightInput,
   resistGoal:z.int().min(0).max(100).optional().describe('显示四抗距此目标的缺口，默认按面板上限，仅作参考，不改变评分')
 }
@@ -27,28 +30,44 @@ function prepare(args:Options){
     return Object.fromEntries(p.rows.filter(r=>r.name.endsWith('抗性'))
       .map(r=>[r.name,Math.max(0,(args.resistGoal??resistanceCap(p,r.name.slice(0,2)))-r.value)]))
   }
+  function report(r:Assessment,after:typeof current,value:ReturnType<typeof rateSwap>,verbose:boolean,uncertain:boolean){
+    const {score,speedAdjustment,affixAdjustment,verdict,output,scenes,dps,area,defence,travel,missing,lost,lethal,unavailable,losses}=value
+    const rating={score,verdict:uncertain&&verdict==='推荐换上'?'需复核':verdict,
+      output,scenes,dps,area,defence,travel,unavailable,losses,speedAdjustment,affixAdjustment,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
+    const damage=r.damage&&{from:r.damage.from,to:r.damage.to,minions:r.damage.minions,percent:r.damage.percent,area:r.damage.area,cycle:r.rotation?.cycle}
+    return {rating,damage,changes:r.rows,issues:r.issues,notes:r.notes,gaps:gaps(r.after),attributeGaps:plan.skills?r.gaps:null,
+      attributeShift:r.attributeShift,diagnostics:verbose?diagnostics(start,r):undefined,
+      combo:verbose?r.rotation?.rows:undefined,omitted:verbose?omissions(r.after):undefined,measures:verbose?after:undefined}
+  }
   function evaluate(id:number,verbose:boolean){
+    if(items[id].category==='珠宝'){
+      if(args.slot&&args.slot!=='珠宝')return []
+      const {current,sockets,item}=jewelTarget(before.route,id)
+      const holes=current!=null?[current]:sockets.length||!verbose?sockets:[undefined]
+      return holes.map(hole=>{
+        const {result,after,summary:{action,rating,unknown}}=rateJewel(start,weights,hole,item)
+        const from=hole==null?undefined:jewelIndex(before.route.jewels[hole])
+        const affected=[{slot:'珠宝',hole,from:ordinal(from),to:ordinal(item)}]
+        const data=report(result,after,rating,verbose,!plan.skills||!!unknown.length||hole==null)
+        if(item==null&&data.rating.verdict==='推荐换上')data.rating.verdict='推荐拆卸'
+        return {slot:'珠宝',hole,action,affected,unknown,...data}
+      })
+    }
     return trials(start,id).filter(t=>!args.slot||args.slot===t.slot).map(t=>{
       const {slot,result:r,next,blocked}=t
       const affected=t.affected.map(s=>({slot:s,from:ordinal(before.gear[s]),to:ordinal(next[s])}))
       const base={slot,affected,blocked}
       if(!r)return {...base,rating:null}
       const after=measures(r.after,next,items,start,weights)
-      const {score,speedAdjustment,affixAdjustment,verdict,output,scenes,dps,area,defence,travel,missing,lost,lethal,unavailable,losses}=rateSwap(start,next,current,after,r,weights)
-      const uncertain=!plan.skills||items[id].unmatched.length||items[id].unknownElements.length
-      const rating={score,verdict:uncertain&&verdict==='推荐换上'?'需复核':verdict,
-        output,scenes,dps,area,defence,travel,unavailable,losses,speedAdjustment,affixAdjustment,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
-      const damage=r.damage&&{from:r.damage.from,to:r.damage.to,minions:r.damage.minions,percent:r.damage.percent,area:r.damage.area,cycle:r.rotation?.cycle}
-      return {...base,rating,damage,changes:r.rows,issues:r.issues,notes:r.notes,gaps:gaps(r.after),attributeGaps:plan.skills?r.gaps:null,
-        attributeShift:r.attributeShift,diagnostics:verbose?diagnostics(start,r):undefined,
-        combo:verbose?r.rotation?.rows:undefined,omitted:verbose?omissions(r.after):undefined,measures:verbose?after:undefined}
+      const uncertain=!plan.skills||!!items[id].unmatched.length||!!items[id].unknownElements.length
+      return {...base,...report(r,after,rateSwap(start,next,current,after,r,weights),verbose,uncertain)}
     })
   }
   return {items,plan,evaluate,header:{...summary,weights,resistGoal:goal,gaps:gaps(before),
     incomingHit:current.survival.hit,note:'评分为本地模型的百分比加权结果。请核对条件词缀、穿戴要求和抗性，不代表市价。'},current}
 }
 
-export const swap=tool('逐槽试穿一件装备。item 与 raw 二选一。返回连带卸下、需求、属性、秒伤、评分与取舍。',{
+export const swap=tool('逐槽试穿一件装备。珠宝逐孔试算镶嵌、替换，已镶嵌时试算拆卸。item 与 raw 二选一。返回连带卸下、需求、属性、秒伤、评分与取舍。',{
   ...options,item:z.int().positive().optional().describe('装备库编号，从 1 开始'),
   raw:z.string().min(1).max(32768).optional().describe('游戏复制的一件完整装备原文')
 },args=>{
@@ -63,7 +82,7 @@ export const swap=tool('逐槽试穿一件装备。item 与 raw 二选一。返�
   if(!item)throw Error('找不到装备 #'+args.item)
   if(unidentified(item))throw Error('未鉴定装备无法评分')
   const results=evaluate(id,true)
-  if(!results.length)throw Error('不支持该装备或槽位，可选 '+targets(item,giantsBlood(plan)).join('、'))
+  if(!results.length)throw Error('不支持该装备或槽位，可选 '+(item.category==='珠宝'?'珠宝':targets(item,giantsBlood(plan)).join('、')))
   return {...header,current,candidate:{...itemInfo(item,args.item?id:undefined),unmatched:item.unmatched,
     unknownElements:item.unknownElements},results}
 })
@@ -77,8 +96,9 @@ export const upgrades=tool('扫描当前方案未穿戴的库存，按综合分�
   const skipped={unavailable:0,incomplete:0,lethal:0,noGain:0}
   const rows=[]
   for(const [id,item] of items.entries()){
-    if(worn.has(id)||args.slot&&!targets(item,giantsBlood(plan)).includes(args.slot))continue
-    if(unidentified(item)||!targets(item).length){skipped.incomplete++;continue}
+    const jewel=item.category==='珠宝'
+    if(worn.has(id)||args.slot&&(args.slot==='珠宝'?!jewel:!targets(item,giantsBlood(plan)).includes(args.slot)))continue
+    if(unidentified(item)||!jewel&&!targets(item).length){skipped.incomplete++;continue}
     for(const result of evaluate(id,false)){
       const r=result.rating
       if(!r||result.issues.length){skipped.unavailable++;continue}

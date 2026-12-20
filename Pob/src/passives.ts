@@ -1,6 +1,7 @@
 import {aspectOfTheSistersNode,defaultTreeBudget,giantsBloodNode,weaponMasterNode,supportMilestones,supportResistance} from './passiveRules.ts'
 import snapshot from '../data/passives.json' with {type:'json'}
-import {socketJewel} from './jewelStats.ts'
+import {socketJewel,type JewelSlot} from './jewelStats.ts'
+import type {Item} from './equipment.ts'
 import {passiveEffect,type PassiveEffect} from './passiveConditions.ts'
 import {expandedModifier} from './passiveExpansion.ts'
 import {secondaryModifier} from './passiveMechanics.ts'
@@ -23,7 +24,7 @@ export type Passive=Description & {
 export type Role={id:string,name:string,start:number,attributes:number[],asc:{id:string,branch:string,name:string,start:number,en:string}[]}
 export type Route={
   version:string,role:string,asc:string,ids:number[],choices:Record<number,number>,
-  weapons:Record<number,Mode>,jewels:Record<number,string>,budget:number
+  weapons:Record<number,Mode>,jewels:Record<number,JewelSlot>,budget:number
 }
 const data=snapshot as unknown as {version:string,nodes:Passive[],classes:Role[],overrides:Record<string,Record<number,Description>>}
 export const roles=data.classes
@@ -267,7 +268,14 @@ export function readRoute(r:Route):Route{
     }
     if(id in r.weapons&&(n.branch||![1,2].includes(r.weapons[id]))) invalid()
     if(r.weapons[id]&&sharedOnly(n))throw new WeaponTreeError(id)
-    if(id in r.jewels&&(n.kind!=='socket'||typeof r.jewels[id]!=='string'||r.jewels[id].length>120)) invalid()
+    if(id in r.jewels){
+      const slot=r.jewels[id]
+      if(n.kind!=='socket')invalid()
+      if(typeof slot==='string'){
+        if(slot.length>120)invalid()
+      }else if(!slot||!Number.isSafeInteger(slot.item)||slot.item<0||
+        slot.note!==undefined&&(typeof slot.note!=='string'||slot.note.length>120))invalid()
+    }
     const choice=r.choices[id]
     if(n.kind==='attribute' ? !Number.isInteger(choice)||choice<0||choice>2 :
       n.options ? !n.options.some(o=>o.id===choice) : choice!==undefined) invalid()
@@ -434,7 +442,7 @@ const itemGrants:Record<string,[string,number]>={
   'Evasion Rating from Equipped Body Armour is halved':['胸甲闪避总增%',-50]
 }
 export type SupportCounts={red:number,green:number,blue:number}
-export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:SupportCounts){
+export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:SupportCounts,items?:Item[]){
   const totals=new Map<string,number>()
   const conditional:PassiveEffect[]=[]
   const scaling:{stat:string,source:string,step:number,value:number,cap?:number}[]=[]
@@ -452,7 +460,7 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
     const n=resolve(r,id)
     small=enhanced&&n.kind==='small'&&!n.branch
     if(n.kind==='socket'){
-      const jewel=socketJewel(r.jewels[id])
+      const jewel=socketJewel(r.jewels[id],items)
       if(jewel){
         for(const [key,value] of jewel.values)add(key,value)
         if(jewel.unknown.length)extra.push({id,lines:jewel.unknown})

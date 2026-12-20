@@ -1,6 +1,6 @@
 import {assessPlan,type baseline} from './assessment.ts'
 import {trialJewel} from './character.ts'
-import {jewelEffects,jewelStats,socketJewel} from './jewelStats.ts'
+import {itemJewel,jewelStats,socketJewel} from './jewelStats.ts'
 import {node} from './passives.ts'
 import {measures,rate,type Preferences} from './rating.ts'
 import type {Goal} from './tradeGains.ts'
@@ -12,7 +12,7 @@ type Start=ReturnType<typeof baseline>
 function socketTarget(start:Start){
   const route=start.before.route
   const sockets=route.ids.filter(id=>node(id).kind==='socket')
-  const filled=sockets.map(id=>socketJewel(route.jewels[id]))
+  const filled=sockets.map(id=>socketJewel(route.jewels[id],start.items))
   const replace=filled.every(Boolean)?filled[0]:undefined
   return {count:sockets.length,replace}
 }
@@ -74,10 +74,8 @@ export async function rankJewels(start:Start,opts:Preferences,listings:Listing[]
     await checkpoint(i,signal)
     const {item}=listing
     if(item.category!=='珠宝'||!['普通','魔法','稀有'].includes(item.rarity))continue
-    const lines=[...item.mods.flatMap(m=>m.stats.map(s=>s.raw)),...item.unmatched]
-      .filter(s=>!/^(?:已腐化|被腐化|已镜像|分裂之物)$/.test(s.trim()))
     const corrupted=/^\s*(?:已腐化|被腐化)\s*$/m.test(item.raw)
-    const {values,known,unknown}=jewelEffects(lines)
+    const {values,known,unknown}=itemJewel(item)
     const key=JSON.stringify([...values].sort())
     const result=seen.get(key)??trial(values)
     seen.set(key,result)

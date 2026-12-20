@@ -1,4 +1,4 @@
-import {useContext,useMemo} from 'react'
+import {useContext,useMemo,useState} from 'react'
 import type {Library} from './plans'
 import {targets,weaponLabel,type Gear,type Item,type Slot} from './equipment'
 import {Scenario} from './BattlePanel'
@@ -19,6 +19,8 @@ import {ItemInput,titleOf,type Candidate,type Inspect} from './RatingInputs'
 import {RatingSummary,SceneGains,useRating} from './GlobalRating'
 import {PricePanel,useValuation,type Prices} from './PricePanel'
 import {ComparisonPanel} from './ComparisonPanel'
+import {AppliedJewel,socketLabel} from './JewelSockets'
+import {jewelTarget,rateJewel,type JewelScore} from './jewelRating'
 import {OnlinePrice,useOnlinePrice} from './OnlinePrice'
 import './rating.css'
 
@@ -114,8 +116,10 @@ function AttributeChanges({start,result}:{start:ReturnType<typeof baseline>,resu
   </section>
 }
 
-type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,equip:(items:Item[],gear:Gear,id:number,shift?:AttributeShift)=>void}
-export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Props){
+type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,
+  equip:(items:Item[],gear:Gear,id:number,shift?:AttributeShift)=>void,
+  equipJewel:(items:Item[],hole:number,id:number,item?:number)=>void}
+export function RatingPage({library,candidate,inspect,equip,equipJewel,quotes,setQuotes}:Props){
   const {items,plans,active}=library,plan=plans[active]
   const scenario=useContext(Scenario)
   const {c,group,choice,combo,dpsLabel}=scenario
@@ -127,6 +131,11 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const itemId=idx<0?items.length:idx
   const options=useMemo(()=>item?trials(start,itemId):[],[start,item,itemId])
   const {target,before:p,active:skill}=start
+  const isJewel=item?.category==='珠宝'
+  const socket=useMemo(()=>isJewel&&!unidentified(item)?jewelTarget(p.route,itemId,candidate?.hole):undefined,
+    [p,itemId,item,isJewel,candidate?.hole])
+  const jewel=useMemo(()=>socket?rateJewel(start,o,socket.id,socket.item):undefined,[socket,start,o])
+  const [last,record]=useState<{candidate:Candidate,score:JewelScore}>()
   const before=useMemo(()=>measures(p,p.gear,pool,start,o),[p,pool,start,o])
   const evaluated=useMemo(()=>options.map(t=>{
     if(!t.result)return {...t,after:undefined,rating:undefined}
@@ -136,10 +145,16 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const eligible=evaluated.filter(v=>v.rating&&v.rating.score!=null&&!v.result?.issues.length&&!v.rating.unavailable.length)
   const best=eligible.sort((a,b)=>b.rating!.score!-a.rating!.score!)[0]
   const selected=evaluated.find(v=>v.slot===candidate?.slot)??best??evaluated.find(v=>v.result)??evaluated[0]
-  const result=selected?.result,rating=selected?.rating,after=selected?.after
+  const result=jewel?.result??selected?.result,rating=jewel?.summary.rating??selected?.rating,after=jewel?.after??selected?.after
   const rotation=result?.reference??start.rotation
   const worn=selected&&!selected.affected.length&&!selected.blocked
-  const equipButton=candidate&&selected&&<button className="primary" disabled={!result||worn}
+  const equipButton=candidate&&socket&&jewel?socket.id!=null&&<button className="primary" onClick={()=>{
+    if(socket.id==null)return
+    const next:Candidate={...candidate,source:'装备库',hole:socket.id}
+    inspect(next)
+    record({candidate:next,score:jewel.summary})
+    equipJewel(pool,socket.id,itemId,socket.item)
+  }}>{idx<0?'入库并':''}{jewel.summary.action}珠宝</button>:candidate&&selected&&<button className="primary" disabled={!result||worn}
     title={selected.blocked||(idx<0?'加入装备库并装备到当前方案':'装备到当前方案')}
     onClick={()=>{
       inspect({...candidate,source:'装备库',slot:selected.slot})
@@ -149,12 +164,12 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
   const cols=[['输出',rating?.output,o.dps],['生存',rating?.defence,o.defence],['跑图',rating?.travel,o.travel]] as const
   const nameOf=(id?:number)=>id==null?'空位':'#'+(id+1)+' '+(pool[id].base||pool[id].name)
   const gaps=rating?.lethal.map(l=>l.type)
-  const pricing=useValuation(quotes,item)
-  const live=useOnlinePrice(item)
-  const scoreLabel=rating?.verdict==='推荐换上'&&(!plan.skills||notice||item?.unmatched.length||item?.unknownElements.length)?
+  const pricing=useValuation(quotes,isJewel?undefined:item)
+  const live=useOnlinePrice(isJewel?undefined:item)
+  const scoreLabel=jewel?jewel.summary.action+(socket?.id==null?'':'后'):rating?.verdict==='推荐换上'&&(!plan.skills||notice||item?.unmatched.length||item?.unknownElements.length)?
     '需复核':rating?.verdict
   return <>
-    <SectionLinks sections={[['装备输入','.ratingInput'],['评分','.ratingMain'],['防御','.survival'],['估价','.ratingSide']]}/>
+    <SectionLinks sections={[['装备输入','.ratingInput'],['评分','.ratingMain'],['防御','.survival'],[isJewel?'珠宝':'估价','.ratingSide']]}/>
     <div className="ratingPage">
     <ItemInput items={items} id={idx} inspect={inspect}>
       <small>　{target.name} Lv.{target.level}{rotation?' · 技能连招':skill?' · '+skills.get(skill.g.id)!.name:''}</small>
@@ -165,7 +180,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
         {result?.issues.length?<em>{result.issues.join('，')}</em>:!!gaps?.length&&<em>{gaps.join('、')} 新增致命风险</em>}
         {result?.attributeShift&&<em>{result.attributeShift.note}</em>}
       </>:item&&<em>{selected?.blocked||'此装备无法评估'}</em>}
-      <small>{live.summary?'国服严格挂牌 · '+live.summary:pricing.summary?'手填挂牌 · '+pricing.summary:'国服参考挂牌 · 暂无估价'}</small>
+      <small>{isJewel?(socket?.id==null?'未点亮珠宝孔':'珠宝孔 #'+socket.id):live.summary?'国服严格挂牌 · '+live.summary:pricing.summary?'手填挂牌 · '+pricing.summary:'国服参考挂牌 · 暂无估价'}</small>
     </ItemInput>
     <div className="ratingOverview">
       <section><RatingSummary/></section>
@@ -181,6 +196,18 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           {equipButton}
           {item&&<button onClick={()=>inspect()}>清空</button>}
         </div>
+        {last&&last.candidate===candidate&&<AppliedJewel score={last.score}/>}
+        {socket&&jewel&&<div className="jewelBox">
+          {socket.id==null?<small>按一个空孔试算，未扣开孔点数。请先在天赋树点亮共享珠宝孔。</small>:
+            socket.current!=null?<strong>珠宝孔 #{socket.id} · 拆卸后保留天赋点和库内珠宝</strong>:
+            <label>目标珠宝孔
+              <select aria-label="评估珠宝孔" value={socket.id} onChange={e=>inspect({...candidate!,hole:+e.target.value})}>
+                {socket.sockets.map(id=><option key={id} value={id}>#{id} · {socketLabel(p.route,id,pool)}</option>)}
+              </select>
+            </label>}
+          <div>{jewel.summary.removed??'空孔'} → {jewel.summary.incoming??'空孔'}</div>
+          {!!jewel.summary.unknown.length&&<small className="loss">未计入 · {jewel.summary.unknown.join('、')}</small>}
+        </div>}
         {evaluated.length>1&&<div className="ratingTabs">
           {evaluated.map(t=><button key={t.slot} aria-pressed={t.slot===selected.slot} onClick={()=>inspect({...candidate!,slot:t.slot})}>
             {t.slot} {best===t&&best!==selected&&<small>推荐部位 </small>}{t.blocked?'冲突':t.result?.issues.length?'暂不可用':t.rating?.verdict==='资料不足'?'资料不足':<Delta value={t.rating?.score}/>}
@@ -195,13 +222,13 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
         <div className="reportBody">
           <SceneGains values={rating?.scenes}/>
           {!!rating?.affixAdjustment&&<small>词条修正 · 综合评分调整 {signed(rating.affixAdjustment)} 个百分点</small>}
-          {result&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(p.gear[slot])+' → '+
+          {result&&selected&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(p.gear[slot])+' → '+
             (selected.next[slot]==null?'空位':item?.base||item?.name)).join('　·　'):'当前已穿戴在此槽位'}</small>}
           {result?.attributeShift&&<strong>{result.attributeShift.note}。已按调整后评分，点击装备时同步修改当前方案。</strong>}
           {!item&&<small>粘贴一件装备或从装备库选择，查看各槽位的换装收益。试穿不会入库或改动方案。</small>}
           {!!result?.issues.length&&<div className="ratingAlert">仅供规划 · {result.issues.join('，')}</div>}
           {!!gaps?.length&&<div className="ratingAlert">换装后 {gaps.join('、')} 一击线降至测试伤害以内，可能被秒杀。</div>}
-          {notice&&<em>{notice}</em>}
+          {(jewel?.summary.outputNotice||notice)&&<em>{jewel?.summary.outputNotice||notice}</em>}
           {rating?.missing&&<em>部分指标缺少基准或无法计算，已按其余有效权重重算。</em>}
           {rating?.score==null&&result&&<em>没有可加权的指标，请核对权重和技能。</em>}
           {!!rating?.unavailable.length&&<em role="alert">{rating.unavailable.join('、')} · 换装后输出技能不可用，请检查武器和连招。</em>}
@@ -220,18 +247,18 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           </div>
         </div>
       </section>
-      <ComparisonPanel library={library} item={item} params={[start,o,selected]}/>
+      <ComparisonPanel library={library} item={item} params={[start,o,selected,jewel]}/>
       <ComboPanel before={rotation} after={result?.rotation}/>
       <Defence before={before} after={after} rating={rating} opts={o}/>
       <AttributeChanges start={start} result={result}/>
     </div>
     <div className="ratingSide">
-      <OnlinePrice library={library} item={item} slot={selected?.slot} live={live}/>
+      {!isJewel&&<OnlinePrice library={library} item={item} slot={selected?.slot} live={live}/>}
       {item&&<section className="ratingCard">
         <Card item={item} plan={plan}/>
         <details><summary>装备原文</summary><pre>{item.raw}</pre></details>
       </section>}
-      <PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>
+      {!isJewel&&<PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>}
       <section><details><summary>计算方法与限制</summary>
         <small>综合变化按输出、防御、跑图的相对变化加权。刷图与首领战各自计算范围和秒伤提升，再加权合并。防御使用首领战条件，跑图使用刷图条件。防御按平均承伤量和所选类型中最低的一击线加权。</small>
         <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，护甲按击中大小计算。计入已识别的抗性上限、闪避与格挡限制，按各部分实际承受的伤害类型计算转伤，不包含持续回复。</small>

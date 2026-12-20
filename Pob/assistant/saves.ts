@@ -9,6 +9,8 @@ import {effectiveLevel,partsOf} from '../src/mechanics.ts'
 import {movementSkills} from '../src/rating.ts'
 import {active,nodeText,resolve as passive} from '../src/passives.ts'
 import {combinedTree,passiveBudget} from '../src/weaponTrees.ts'
+import {jewelPositions} from '../src/jewels.ts'
+import {itemJewel} from '../src/jewelStats.ts'
 import {weaponSkills} from '../src/weaponSkills.ts'
 import {giantsBlood,gearFor,slots,targets,weaponSlots,weaponSets,type Item,type WeaponSet} from '../src/equipment.ts'
 import {skillProfile} from '../src/battleRules.ts'
@@ -119,6 +121,10 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
       const gear=gearFor(plan,mode)
       return {mode,legacyShared:mode!==3&&!plan.weapon2,...Object.fromEntries(weaponSlots.map(slot=>[slot,gear[slot]==null?null:gear[slot]+1]))}
     }),
+    jewels:[...jewelPositions(r)].map(([i,socket])=>{
+      const {name,known,unknown}=itemJewel(library.items[i])
+      return {socket,item:i+1,name,known,unknown}
+    }),
     gear:slots.flatMap(slot=>{
       const i=p.gear[slot]
       if(i==null)return []
@@ -141,7 +147,8 @@ export const items=tool('按关键词搜装备库。指定 item 返回单件原�
 },args=>{
   const {library,plan,source}=openSave(args)
   const gear=gearFor(plan)
-  const equipped=(i:number)=>slots.find(slot=>gear[slot]===i)
+  const positions=jewelPositions(plan.route)
+  const equipped=(i:number)=>positions.has(i)?'珠宝孔 #'+positions.get(i):slots.find(slot=>gear[slot]===i)
   if(args.item!=null){
     const i=args.item-1,it=library.items[i]
     if(!it)throw Error('找不到装备 #'+args.item)

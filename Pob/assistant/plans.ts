@@ -14,6 +14,7 @@ import {giantsBlood,restore,weaponSets,type WeaponPair} from '../src/equipment.t
 import {setWeaponLinks,weaponSkills} from '../src/weaponSkills.ts'
 import {checkTrees,editTree,pointWarnings,projectTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
 import {counts,readRoute} from '../src/passives.ts'
+import {validateJewels} from '../src/jewels.ts'
 import {treeBudget} from '../src/treePlanning.ts'
 import {measures,movementKey,movementSkills,preferences,scenePreferences,rate} from '../src/rating.ts'
 import {name,numberOrName,tool} from './common.ts'
@@ -34,7 +35,9 @@ const group=z.strictObject({
 })
 const routeInput=z.strictObject({ids:z.array(integer),choices:z.record(z.string(),integer).optional(),
   weapons:z.record(z.string(),z.union([z.literal(1),z.literal(2)])).optional(),
-  jewels:z.record(z.string(),z.string()).optional(),asc:z.string().optional(),role:name.optional()})
+  jewels:z.record(z.string(),z.union([z.string(),z.strictObject({item:integer,note:z.string().optional()})])).optional()
+    .describe('珠宝孔编号对应备注或 {item, note?}，item 为 route 原始装备库下标（装备编号减一）。省略则保留仍点亮的孔。'),
+  asc:z.string().optional(),role:name.optional()})
 const simulation={...input,target:rotationScenario.target,conditions:rotationScenario.conditions,weights:weightInput,
   before:attack.optional().describe('原方案输出选择，省略沿用同步设置'),after:attack.optional().describe('新方案输出选择，重排或换主技能时指定'),
   treeSet:setNumber.optional().describe('单独替换一棵普通天赋树，其余组保留。职业、升华、预算、珠宝插槽和基石共享，必须保留共享路径'),
@@ -124,10 +127,12 @@ function candidate(opened:Opened,args:Args){
   if(args.treeSet&&!args.route)throw Error('单独替换武器组天赋时请提供 route')
   if(args.treeSet)Object.assign(plan,splitTrees(plan))
   const r=treeFor(plan,mode)
+  const retained=(original:typeof r,route:NonNullable<Args['route']>)=>
+    route.jewels??Object.fromEntries(Object.entries(original.jewels).filter(([id])=>route.ids.includes(+id)))
   if(args.route2&&args.route){
     const base=splitTrees(plan)
     const read=(original:typeof r,route:NonNullable<Args['route']>)=>readRoute({
-      ...original,choices:{},weapons:{},jewels:{},...route,budget:args.budget??original.budget})
+      ...original,choices:{},weapons:{},...route,jewels:retained(original,route),budget:args.budget??original.budget})
     plan.route=read(base.route,args.route)
     plan.route2=read(base.route2,args.route2)
     if(args.route3){
@@ -138,9 +143,10 @@ function candidate(opened:Opened,args:Args){
     }
     checkTrees(plan.route,plan.route2,plan.route3)
   }else if(args.route||args.budget){
-    const next=readRoute({...r,...(args.route?{choices:{},weapons:{},jewels:{},...args.route}:{}),budget:args.budget??r.budget})
+    const next=readRoute({...r,...(args.route?{choices:{},weapons:{},...args.route,jewels:retained(r,args.route)}:{}),budget:args.budget??r.budget})
     Object.assign(plan,editTree(plan,mode,next))
   }
+  validateJewels(plan,opened.library.items)
   const s=normalizeSets(plan).skills??emptyLoadout()
   const groups=args.groups?.map(({skill,supports:ids,...values})=>{
     const main=gem(skills,skill)
@@ -276,11 +282,11 @@ export function planTools(root=projectRoot,path=snapshotPath){
     const score=include('weights')?{weights,diskWeights}:{}
     if(args.sections?.every(part=>part==='weights'))return {...header,...score}
     const p=withPassives(character(opened.library),info.conditions)
-    const {role,ascendancy,gear,weaponSets,skills,weaponSkills,independentTrees,points,passives,gearIssues,attributeGaps,omitted,notes}=
+    const {role,ascendancy,gear,jewels,weaponSets,skills,weaponSkills,independentTrees,points,passives,gearIssues,attributeGaps,omitted,notes}=
       describeBuild(opened,include('tree'))
     return {...header,...score,
       ...(include('stats')&&{role,ascendancy,...stats(p),lifeRegen:round(p.regen),campaign:opened.plan.campaign}),
-      ...(include('gear')&&{gear,weaponSets}),
+      ...(include('gear')&&{gear,jewels,weaponSets}),
       ...(include('skills')&&{skills,weaponSkills,loadout:p.loadout}),
       ...(include('tree')&&{independentTrees,points,passives,route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined}),
       ...(include('combat')&&{conditions:c,focus,combo,target:resolveMonster(p.loadout.level,c),
@@ -303,12 +309,14 @@ export function planTools(root=projectRoot,path=snapshotPath){
     // Preserve existing plans, item metadata and active index verbatim as JSON values.
     const data=JSON.parse(raw.replace(/^\uFEFF/,''))
     const added={...plan,uid:newPlanId(),name:args.name}
-    const version=JSON.parse(encode({items:[],plans:[added],active:0})).version
+    const version=JSON.parse(encode({items:library.items,plans:[added],active:0})).version
     if(data.version===1&&version>1){
       data.entries=data.raw.map((raw:string)=>({raw}))
       delete data.raw
     }
     data.version=Math.max(version,data.version)
+    // Reading a legacy socket can append a jewel to the in-memory library.
+    if(version>=10)for(const {raw} of library.items.slice(data.entries.length))data.entries.push({raw})
     data.plans.push(added)
     writeChecked(file,JSON.stringify(data),disk.revision)
     return {file:args.destination,plan:library.plans.length+1,name:args.name,active:library.active+1}

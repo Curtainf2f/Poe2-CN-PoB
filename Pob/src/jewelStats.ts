@@ -1,3 +1,5 @@
+import type {Item} from './equipment.ts'
+
 // 国服 trade2/data/stats 的全局词条。相同文本的武器、护甲局部编号不能用于珠宝。
 const rows:[number,string,string?,number?][]=[
   [1002362373,'近战伤害'],[83050999,'剑类伤害'],[2843214518,'攻击伤害'],
@@ -27,25 +29,53 @@ export const jewelStats=[
     text:'+#% '+e+'抗性上限',key:e+'抗性上限%',sample:1}))
 ]
 
+const compact=(s:string)=>s.replace(/[\s+]/g,'')
+const byText=new Map(jewelStats.map(s=>[compact(s.text),s]))
 export function jewelEffects(lines:string[]){
   const values=new Map<string,number>(),known:string[]=[],unknown:string[]=[]
-  const compact=(s:string)=>s.replace(/[\s+]/g,'')
   for(const line of lines){
-    const number=line.match(/[+-]?\d+(?:\.\d+)?/)
-    const label=compact(line.replace(/[+-]?\d+(?:\.\d+)?/,'#'))
-    const stat=number&&jewelStats.find(s=>compact(s.text)===label)
-    if(!number||!stat){unknown.push(line);continue}
+    // Advanced clipboard descriptions include the tier range after the actual roll.
+    const rolled=line.normalize('NFKC').replace(/(?<=\d)\s*\([+-]?\d+(?:\.\d+)?\s*[-–—~至]\s*[+-]?\d+(?:\.\d+)?\)/g,'')
+      .replace(/\s*(?:\(数值不可调整\)|-数值不可调整)\s*$/,'')
+    const number=rolled.match(/[+-]?\d+(?:\.\d+)?/)
+    const label=compact(rolled.replace(/[+-]?\d+(?:\.\d+)?/,'#'))
+    const stat=number&&byText.get(label)
+    if(!number||!stat||!Number.isFinite(+number[0])){unknown.push(line);continue}
     values.set(stat.key,(values.get(stat.key)??0)+Number(number[0]))
     known.push(line)
   }
   return {values,known,unknown}
 }
 
-// The existing socket field also stores free-form notes. Only an explicit
-// opt-in with a name and individual roll lines participates in calculations.
-export function socketJewel(note?:string){
-  if(!note?.startsWith('计入珠宝｜'))return
+// A socket can retain its planning note while occupied. As with gear, item
+// indices are zero-based internally. Always derive rolls from the library.
+export type JewelSlot=string|{item:number,note?:string}
+export const jewelIndex=(slot?:JewelSlot)=>typeof slot==='object'?slot.item:undefined
+export const jewelNote=(slot?:JewelSlot)=>typeof slot==='string'?slot:slot?.note??''
+export function writeSlot(jewels:Record<number,JewelSlot>,id:number,item?:number,note=jewelNote(jewels[id])){
+  if(item!=null)jewels[id]=note?{item,note}:{item}
+  else if(note)jewels[id]=note
+  else delete jewels[id]
+}
+
+export function itemJewel(item:Item){
+  const lines=[...item.mods.flatMap(m=>m.stats.map(s=>s.raw)),...item.unmatched]
+    .map(line=>line.trim()).filter(s=>!/^(?:已腐化|被腐化|已镜像|分裂之物)$/.test(s))
+  return {name:item.name||item.base,...jewelEffects(lines)}
+}
+
+export function legacyJewel(note:string){
+  if(!note.startsWith('计入珠宝｜'))return
   const [,name,...lines]=note.split('｜').map(s=>s.trim())
   if(!name||!lines.length)return
-  return {name,...jewelEffects(lines.filter(Boolean))}
+  return {name,lines:lines.filter(Boolean)}
+}
+
+export function socketJewel(slot?:JewelSlot,items?:Item[]){
+  if(typeof slot==='object'){
+    const item=items?.[slot.item]
+    return item?.category==='珠宝'?itemJewel(item):undefined
+  }
+  const old=slot&&legacyJewel(slot)
+  if(old)return {name:old.name,...jewelEffects(old.lines)}
 }

@@ -37,8 +37,8 @@ function ReportView({report:r}:{report:Report}){
 }
 
 type Props={library:Library,item?:Item,params:Parameters<typeof comparisonReport>}
-export function ComparisonPanel({library,item,params:[start,opts,trial]}:Props){
-  const report=useMemo(()=>comparisonReport(start,opts,trial),[start,opts,trial])
+export function ComparisonPanel({library,item,params:[start,opts,trial,jewel]}:Props){
+  const report=useMemo(()=>comparisonReport(start,opts,trial,jewel),[start,opts,trial,jewel])
   const [list,update]=useState(()=>{try{return read()}catch{return []}})
   const [name,edit]=useState('')
   const [selected,select]=useState('')
@@ -47,7 +47,7 @@ export function ComparisonPanel({library,item,params:[start,opts,trial]}:Props){
   function change(action:'save'|'read'|'remove'){
     try{
       const current=read()
-      const entry=action==='save'?captureComparison(name,library,item,trial?.slot):current.find(s=>s.name===selected)
+      const entry=action==='save'?captureComparison(name,library,item,trial?.slot,jewel?.summary.hole):current.find(s=>s.name===selected)
       if(!entry)throw Error('未找到该比较，请刷新页面。')
       if(action==='save'&&current.some(s=>s.name===entry.name))throw Error('快照已存在，请使用新名称。')
       const replay=action==='remove'?undefined:replayComparison(entry)

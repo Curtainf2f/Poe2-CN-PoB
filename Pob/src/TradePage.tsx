@@ -22,12 +22,12 @@ import {ItemRanking,TradeRanking,type InspectTrade} from './TradeRanking'
 import {OutfitPanel} from './OutfitPanel'
 import {JewelPanel} from './JewelPanel'
 import {TradeWeights,tradeWeights,useTradeSettings} from './TradeWeights'
-import {giantsBlood,weaponTypes,weaponLabel} from './equipment'
+import {giantsBlood,weaponTypes,weaponLabel,type Item} from './equipment'
 import type {Search} from './tradeRounds'
 import './trade.css'
 
 
-export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTrade}){
+export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:InspectTrade,addJewel:(item:Item)=>void}){
   const {planKey,c,group,choice,combo,notice}=useContext(Scenario)
   const {opts}=useRating()
   const plan=library.plans[library.active]
@@ -151,7 +151,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
     <button aria-pressed={outfit} onClick={()=>{setJewels(false);setOutfit(true)}}>整套选装</button>
     <button aria-pressed={jewels} onClick={()=>{setJewels(true);setOutfit(false);setStandalone(false)}}>珠宝</button>
   </div>
-  if(jewels&&origin)return <JewelPanel key={planKey} start={origin} {...{opts,region,modes}}/>
+  if(jewels&&origin)return <JewelPanel key={planKey} start={origin} {...{opts,region,modes,addJewel}}/>
   if(outfit)return <OutfitPanel key={league} {...{library,region,evaluate,modes}}/>
   return <>
     <SectionLinks sections={[['搜索条件','.tradeSide'],['排名与试穿','.tradeResults']]}/>

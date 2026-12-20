@@ -364,7 +364,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
     </section>:<div className={'planner routePlanner'+(removing?' refundPlanner':ranking?' rankPlanner':'')}>
       {finder(current?.id??start,add,keep)}
       <div className="routeCenter">
-        <TreeMap combined={combined} shared={shared} ranks={ranks} metric={metric} segment={local} route={r} mode={mode} nodes={nodes} start={start} selected={local?current!.id:cursor?.id??current?.id??start}
+        <TreeMap items={library.items} combined={combined} shared={shared} ranks={ranks} metric={metric} segment={local} route={r} mode={mode} nodes={nodes} start={start} selected={local?current!.id:cursor?.id??current?.id??start}
           hits={hits} trail={local?[]:current?.steps.map(s=>s.id)??[]} distance={distance} focus={focus}
           preview={!local&&(current||removing)?{step,available:current?.availableSteps??0,choices:current?.full.route.choices??r.choices,
             removing}:undefined}

@@ -41,7 +41,11 @@ export function withGear(plan:Plan,gear:Gear,mode=plan.skills?.mode??1):Plan{
   return {...plan,gear:{...shared,...weaponPair(plan.gear)},weapon2:weaponPair(gear)}
 }
 export function equippedIds(plan:Plan){
-  return new Set([...Object.values(plan.gear),...Object.values(plan.weapon2??{}),...Object.values(plan.weapon3??{})])
+  const ids=new Set([...Object.values(plan.gear),...Object.values(plan.weapon2??{}),...Object.values(plan.weapon3??{})])
+  for(const route of [plan.route,plan.route2,plan.route3]){
+    for(const slot of Object.values(route?.jewels??{}))if(typeof slot==='object')ids.add(slot.item)
+  }
+  return ids
 }
 
 const byCategory = new Map<string, Slot[]>([

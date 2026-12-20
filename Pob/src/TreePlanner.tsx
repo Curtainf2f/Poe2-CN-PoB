@@ -18,7 +18,9 @@ import {weaponLabel,type WeaponSet} from './equipment'
 import {combinedTree,editShared,exclusiveRule,occupied,ownerLabel,passiveBudget,pointWarnings,weaponMastery,weaponProblem,projectTree,treeFor,type Trees,type PassiveBudget} from './weaponTrees'
 import {aspectOfTheSistersNode} from './passiveRules'
 import {character} from './character'
-import {socketJewel} from './jewelStats'
+import {jewelNote,jewelIndex,legacyJewel,writeSlot} from './jewelStats'
+import {changeJewel,jewelPositions} from './jewels'
+import {TreeSocket,socketLabel} from './JewelSockets'
 import './tree.css'
 
 const modes=['共享','武器组 Ⅰ','武器组 Ⅱ','武器组 Ⅲ']
@@ -56,7 +58,7 @@ function PointPanel({points:b,scope,ascView,canAscend,select}:{
 
 function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Library,locate:(id:number)=>void}){
   const profile=character(library,library.active,mode||undefined)
-  const {totals,extra,inactive,conditional,scaling}=bonuses(route,mode,profile.hands,profile.colors)
+  const {totals,extra,inactive,conditional,scaling}=bonuses(route,mode,profile.hands,profile.colors,library.items)
   const [sample,setSample]=useState('100')
   const projections=evaluateTrials(profile.trials,Math.max(0,Math.min(1e9,Number(sample)||0)),profile)
   const {role}=profession(route)
@@ -113,7 +115,8 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
   </div>
 }
 
-export function TreePlanner({library:original,update,initialNode,saveCopy,switchSet,query,setQuery}:{
+export function TreePlanner({library:original,update,initialNode,saveCopy,switchSet,query,setQuery,addJewel}:{
+  addJewel:()=>void,
   query:string,setQuery:(value:string)=>void,
   library:Library,update:(trees:Trees)=>void,initialNode?:number,saveCopy:(next:Library)=>void,switchSet:(mode:WeaponSet)=>void
 }){
@@ -159,16 +162,18 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
       if(filter==='已点亮'&&!combined.owners.has(n.id)) return false
       if(filter!=='全部'&&filter!=='已点亮'&&filter!==kinds[n.kind])return false
       if(!search) return removing||filter!=='全部'||n.kind==='notable'||n.kind==='key'
-      return normalize([n.name,n.en,node(n.id).name,node(n.id).en,...n.stats,...n.englishStats??[],kinds[n.kind],r.jewels[n.id]??'',
+      return normalize([n.name,n.en,node(n.id).name,node(n.id).en,...n.stats,...n.englishStats??[],kinds[n.kind],jewelNote(r.jewels[n.id]),
+        n.kind==='socket'?library.items[jewelIndex(r.jewels[n.id])!]?.raw??'':'',
         ...(n.options??[]).flatMap(o=>o.stats),String(n.id)].join(' ')).includes(search)
     })
     const rank=(n:Passive)=>search?([String(n.id),n.name,n.en,node(n.id).name,node(n.id).en].some(s=>normalize(s)===search)?0:normalize(n.name).includes(search)?1:2):0
-    return list.sort((a,b)=>rank(a)-rank(b)||(map.distance.get(a.id)??9999)-(map.distance.get(b.id)??9999)||a.id-b.id)
-  },[nodes,filter,search,map,r,removing,mode,ascView,combined])
+    const priority=(n:Passive)=>filter==='珠宝'&&jewelIndex(r.jewels[n.id])!=null?0:1
+    return list.sort((a,b)=>rank(a)-rank(b)||priority(a)-priority(b)||(map.distance.get(a.id)??9999)-(map.distance.get(b.id)??9999)||a.id-b.id)
+  },[nodes,filter,search,map,r,removing,mode,ascView,combined,library.items])
   const hits=useMemo(()=>new Set(search||filter!=='全部'&&filter!=='已点亮'?results.map(n=>n.id):[]),[results,filter,search])
   const current=nodes.find(n=>n.id===picked)??resolve(r,start)
   const id=current.id,lit=selected.has(id),trail=map.to(id)
-  const jewel=current.kind==='socket'&&lit?socketJewel(r.jewels[id]):undefined
+  const note=jewelNote(r.jewels[id]),jewel=jewelIndex(r.jewels[id])
   const promote=common&&!lit&&combined.owners.has(id)
   const isRoot=current.kind==='start'
   const cost=map.distance.get(id)
@@ -211,8 +216,11 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         combined.owners.get(k)?.[0]!==0&&!treeFor(result,n).ids.includes(k)).length,0)
       if(dropped&&!window.confirm('退回共享路线还会使各组共 '+dropped+' 个专属节点断开并退回，继续吗？'))return
     }
-    undo([...past.slice(-49),trees]);redo([]);update(result)
+    applyTrees(result)
     return true
+  }
+  function applyTrees(result:Trees){
+    undo([...past.slice(-49),trees]);redo([]);update(result)
   }
   function history(back:boolean){
     const from=back?past:future
@@ -270,7 +278,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         <div className="treeResults" key={filter+query+start}>
           {results.slice(0,limit).map(n=><button key={n.id} data-node={n.id} aria-pressed={removing?keep.includes(n.id):n.id===focused} onClick={()=>chooseNode(n.id)}>
             <i className={'marker '+n.kind}/>
-            <div>{n.name}{removing&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small className="nodeText">{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small><NodeScore id={n.id} compact/></div>
+            <div>{n.name}{(removing||n.kind==='socket')&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small className="nodeText">{n.kind==='socket'?socketLabel(r,n.id,library.items)||'未点亮':nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small><NodeScore id={n.id} compact/></div>
             {combined.owners.has(n.id)&&!removing?<span title={ownerLabel(combined,n.id)}>{combined.owners.get(n.id)!.map(m=>
               <b key={m} style={{color:treeColors[m]}}>{m?weaponLabel(m):'✓'}</b>)}</span>:
               <span>{removing?(keep.includes(n.id)?'已保留':'保留'):map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>}
@@ -308,7 +316,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
       <div className="pointScale">
         <label>普通已用 <strong className={points.excess?'loss':''}>{points.total} / {points.ordinary}</strong></label>
         <small>{source.skills?'升级 '+points.levelPoints:'等级未设'} + <a href="#campaign">剧情奖励 {points.story.total}</a> + 升华 {points.granted}</small>
-        <label>珠宝孔 <strong>{amount.sockets}</strong></label>
+        <label title="已镶嵌 / 已点亮">珠宝孔 <strong>{jewelPositions(currentSet).size} / {amount.sockets}</strong></label>
       </div>
       <div className="history">
         <button disabled={!past.length} onClick={()=>history(true)}>撤销</button>
@@ -319,7 +327,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
     <SectionLinks sections={[['查找天赋','.finder'],['天赋图','.treeMap'],['节点详情','.inspector']]}/>
     <div className="planner">
       {finder(id,locate)}
-      <TreeMap combined={combined} shared={common} route={r} mode={mode} nodes={nodes} start={start} selected={id} hits={hits} trail={trail}
+      <TreeMap combined={combined} shared={common} route={r} items={library.items} mode={mode} nodes={nodes} start={start} selected={id} hits={hits} trail={trail}
         focus={focus} distance={map.distance} trailAttribute={attr} select={i=>select(i)}/>
       <section className="inspector">
         <div className="allocation">
@@ -360,18 +368,19 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
                 <select aria-label="节点选项" value={r.choices[id]??option??current.options[0].id} onChange={e=>choose(+e.target.value)}>
                   {current.options.map((o,i)=><option key={o.id} value={o.id}>{i+1} · {o.stats.join('，')}</option>)}
                 </select></label>}
-              {current.kind==='socket'&&<><label>珠宝备注
-                <input key={id+':'+(r.jewels[id]??'')} aria-label="珠宝备注" disabled={!lit||!!blocked} maxLength={120} defaultValue={r.jewels[id]??''}
-                  placeholder={lit?'填写名称或计划词缀':'点亮后可记录珠宝'} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
-                  onBlur={e=>{
-                    if(e.currentTarget.value.trim()===(r.jewels[id]??''))return
-                    commit({...r,jewels:{...r.jewels,[id]:e.currentTarget.value.trim()}})
-                  }}/></label>
-                {jewel?<><strong>{jewel.name}</strong>
-                  {jewel.known.map((line,i)=><div className="effect" key={i}>{line}</div>)}
-                  {!!jewel.unknown.length&&<em>未计入 · {jewel.unknown.join('、')}</em>}
-                </>:<small>普通备注不加属性。要计入词条，可填写「计入珠宝｜名称｜护甲提高 17%｜近战伤害提高 10%」。</small>}
-              </>}
+              {current.kind==='socket'&&(lit?<><TreeSocket key={id} id={id} route={r} items={library.items} add={addJewel}
+                change={(hole,item)=>{warn('');applyTrees(changeJewel(trees,library.items,hole,item))}}/>
+                {common&&<label>珠宝备注 · 不计入属性
+                  <input key={id+':'+note} aria-label="珠宝备注" maxLength={120} defaultValue={note} placeholder="填写计划词缀"
+                    onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onBlur={e=>{
+                      const text=e.currentTarget.value.trim()
+                      if(text===note)return
+                      if(legacyJewel(text)){warn('请在装备库粘贴「计入珠宝」原文，再选择孔位镶嵌。');return}
+                      const jewels={...r.jewels}
+                      writeSlot(jewels,id,jewel,text)
+                      commit({...r,jewels})
+                    }}/></label>}
+              </>:<small>点亮共享珠宝孔后，可从装备库镶嵌珠宝。</small>)}
               {(!!attributeCount||lit&&current.kind==='attribute')&&<>
                 <small>{lit?'此节点的属性':'沿途 '+attributeCount+' 个属性节点，每个 +5'}</small>
                 <div className="segments">{attributes.map((key,i)=><button key={key} aria-pressed={(lit?r.choices[id]:attr)===i}
@@ -412,7 +421,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
       <div>普通点数为角色等级减一，加剧情已领点数和升华赠点。武器组上限含升华转换的 {points.converted} 点。总占用为共享点加专属点最多的一组。超额只提示，未设等级按 1 级估算。</div>
       <div>点击「天赋点数」编辑金色共享路线。选择武器组只改该组，各组都点了相同选项且从共享路线可达时会自动合并。括号前为该组剩余额度，实际加点还受普通点数限制。升华按 8 点上限规划，免费专精独立计算。</div>
       <div>{sharedRule}属性点可按组分配。共享视图中已点亮的专属节点按所属武器组显示退回后的评分变化。</div>
-      <div>节点与职业差异取自社区 PoB 和 PoE2DB 的 1.0 数据。特殊费用以国服为准。仅标明「计入珠宝」的已识别词条参与计算。汇总按当前武器组显示。</div>
+      <div>节点与职业差异取自社区 PoB 和 PoE2DB 的 1.0 数据。特殊费用以国服为准。已镶嵌珠宝的已识别词条由各武器组共享，退回珠宝孔后珠宝保留在装备库。汇总按当前武器组显示。</div>
       <a href="https://poe2db.tw/cn/passive-skill-tree/" target="_blank" rel="noreferrer">天赋数据</a>
       <a href="https://poe2db.tw/cn/Ascendancy_class" target="_blank" rel="noreferrer">升华数据</a>
     </details>

@@ -5,11 +5,13 @@ import {round} from './character'
 import {rankLabels,type RankMark,type RankMetric,type BranchValue,type CrossingValue} from './treeRanks'
 import {active,attributes,kinds,node,nodeText,resolve,sharedOnly,type Mode,type Passive,type Route} from './passives'
 import {treeFor,type CombinedTree} from './weaponTrees'
-import {weaponLabel} from './equipment'
+import {weaponLabel,type Item} from './equipment'
+import {jewelIndex,socketJewel} from './jewelStats'
 
 type View={x:number,y:number,zoom:number}
 type Frame={w:number,h:number}
 type Scene={
+  items:Item[],
   combined:CombinedTree,shared:boolean,
   route:Route,mode:Mode,nodes:Passive[],start:number,selected:number,trail:number[],
   hits:Set<number>,distance:Map<number,number>,focus:{id:number,fitTrail?:boolean},select:(id:number)=>void,
@@ -212,7 +214,8 @@ function draw(canvas:HTMLCanvasElement,scene:Scene,view:View,frame:Frame,hover?:
       ctx.setLineDash([])
     }
     const fill=preview?.removing&&pending?'#2d2024':lit?['#49351b','#4c1c16','#304215','#132f50'][membership[0]]:pending?'#103a35':major?'#272b32':'#172632'
-    const attrColor=attributeColor(scene,n)
+    const filled=n.kind==='socket'&&jewelIndex(route.jewels[id])!=null
+    const attrColor=filled?'#c5a6ff':attributeColor(scene,n)
     ring(x,y,r,color,segmentColor?2.5:r>9?1.8:1,attrColor??(r<4&&(lit||segmentColor)?color:fill))
     if(membership&&membership.length>1&&!segmentColor&&!(preview?.removing&&pending)){
       const arc=2*Math.PI/membership.length
@@ -324,6 +327,7 @@ export function TreeMap(scene:Scene){
   const drag=useRef<{x:number,y:number,view:View,moved:boolean}|null>(null)
   const allocated=nodes.filter(n=>scene.combined.owners.has(n.id)||n.id===start)
   const selected=tip?resolve(route,tip.id):null
+  const jewel=tip&&selected?.kind==='socket'?socketJewel(route.jewels[tip.id],scene.items):undefined
   const owned=tip&&scene.shared&&!!scene.combined.owners.get(tip.id)?.[0]
   const mark=tip&&scene.ranks?.get(tip.id)
   useEffect(()=>{
@@ -463,6 +467,9 @@ export function TreeMap(scene:Scene){
         (scene.trail.includes(tip.id)?'第 '+(scene.trail.indexOf(tip.id)+1)+' 步退回':route.ids.includes(tip.id)?'已点亮':'未分配'):
         route.ids.includes(tip.id)?'已点亮':owned?'武器组已点亮':!scene.shared&&sharedOnly(selected)?'仅限共享天赋':
         distance.has(tip.id)?'当前范围新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
+      {jewel&&<div className="jewelEffects"><strong>{jewel.name}</strong>
+        {jewel.known.map((s,i)=><div key={i}>{s}</div>)}
+        {!!jewel.unknown.length&&<em>未计入 · {jewel.unknown.join('、')}</em>}</div>}
       {mark?<div>第 {mark.rank} 名 · {rankLabels[scene.metric!]} {pct(mark.value)}
         {mark.branch&&<div>支路 {mark.branch.ids.length} 点 · 总收益 {pct(mark.branch.score)}</div>}
         {mark.crossing&&<div>↔ 连通 {mark.crossing.path.length-2} 点 · 顺取 +{mark.crossing.spur.length-1} 点</div>}

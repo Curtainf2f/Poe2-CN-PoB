@@ -160,7 +160,7 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo,s
         if(unchanged.has(id))continue
         const n=resolve(before.route,id)
         if(n.kind==='socket'){
-          const jewel=socketJewel(before.route.jewels[id])
+          const jewel=socketJewel(before.route.jewels[id],items)
           if(jewel)notes.push('已扣除珠宝「'+jewel.name+'」的已识别词条。')
           else omitted.push('珠宝插槽 #'+id+' · '+(before.route.jewels[id]||'珠宝效果未计算'))
         }

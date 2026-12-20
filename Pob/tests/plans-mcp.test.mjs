@@ -350,6 +350,33 @@ test('MCP 拒绝跨组重叠，历史方案可读，修复前不可取得保存�
   assert.ok(fixed.validation,fixed.blocked)
 })
 
+test('MCP 读旧珠宝后保留三个武器组的镶嵌，追加方案时补齐装备库且原方案保持原文',t=>{
+  const {file,disk,raw,context,simulate,save_plan}=fixture(t,14)
+  const data=JSON.parse(raw),item=data.entries.length
+  const route=allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),11753)
+  route.choices[Object.keys(route.choices)[0]]=1
+  route.jewels[11753]='计入珠宝｜劲风精华｜近战伤害提高 10%'
+  Object.assign(data.plans[0],{route,route2:route,route3:route})
+  data.version=9
+  writeFileSync(disk,JSON.stringify(data))
+  const initial=run(context,{file})
+  assert.equal(initial.jewels[0].item,item+1)
+  assert.equal(initial.jewels[0].socket,11753)
+  const tree={ids:route.ids,choices:route.choices,asc:route.asc}
+  const trial={file,route:tree,route2:tree,route3:tree,level:60}
+  const result=run(simulate,trial)
+  assert.ok(result.validation,result.blocked)
+  assert.throws(()=>run(simulate,{...trial,route:{...tree,jewels:{11753:{item:item+1}}}}),/珠宝孔/)
+  run(save_plan,{trial,name:'珠宝保留',destination:file,validation:result.validation})
+  const saved=JSON.parse(readFileSync(disk,'utf8'))
+  assert.equal(saved.version,10)
+  assert.equal(saved.entries.length,item+1)
+  assert.deepEqual(saved.plans[0],data.plans[0])
+  const loaded=decode(JSON.stringify(saved))
+  assert.equal(loaded.items.length,item+1)
+  for(const p of loaded.plans)for(const r of [p.route,p.route2,p.route3])assert.equal(r.jewels[11753].item,item)
+})
+
 test('MCP 单组、三树、旧标记试算和追加保存都不能绕过珠宝与基石的共享限制',t=>{
   const {file,disk,raw,simulate,save_plan}=fixture(t,14)
   const route=({ids,choices,asc})=>({ids,choices,asc})

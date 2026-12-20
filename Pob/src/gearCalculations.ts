@@ -2,7 +2,9 @@ import {planTree,type TreeRequest} from './treePlanning.ts'
 import {baseline,currentRequirements} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
-import type {WeaponSet} from './equipment.ts'
+import type {Item,WeaponSet} from './equipment.ts'
+import {rateJewel,type JewelScore} from './jewelRating.ts'
+import {jewelPositions} from './jewels.ts'
 import type {Link} from './gems.ts'
 import type {Library} from './plans.ts'
 import {removalRatings,type Preferences} from './rating.ts'
@@ -35,7 +37,17 @@ export const calculations={
   },
   removals(input:Setup){
     const base=start(input),current=currentRequirements(base)
-    return {ratings:removalRatings(base,input.opts,current),issues:current.map(d=>d.message)}
+    const jewels=new Map<number,JewelScore>()
+    for(const hole of jewelPositions(base.before.route).values())jewels.set(hole,rateJewel(base,input.opts,hole).summary)
+    return {ratings:removalRatings(base,input.opts,current),jewels,issues:current.map(d=>d.message)}
+  },
+  jewel(input:Setup&{hole?:number,item?:Item}){
+    // The worker's compact library omits loose items and renumbers worn ones.
+    // Pass the candidate itself and bind it only in this trial's pool.
+    const {library,item,opts,hole}=input
+    const idx=item?library.items.indexOf(item):-1
+    const pool=item&&idx<0?{...library,items:[...library.items,item]}:library
+    return rateJewel(start({...input,library:pool}),opts,hole,item?(idx<0?library.items.length:idx):undefined).summary
   },
   prepare(input:Market&{weaponType:string,level?:number}){
     const {library,slot,level,opts,rules}=input

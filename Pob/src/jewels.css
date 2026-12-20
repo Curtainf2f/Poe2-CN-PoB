@@ -1,0 +1,26 @@
+.librarySearch{display:flex;align-items:center;gap:7px;padding:10px 14px}
+.librarySearch .findItem{flex:1;margin:0}
+.librarySearch button{font-size:13px;padding:7px 9px}
+.librarySearch button[aria-pressed=true]{background:#342f47;color:#d7c4ff;border-color:#8875ac}
+.jewelBox{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:13px;background:linear-gradient(125deg,#262637,#19222f);border:1px solid #514868;border-radius:8px;font-size:13px}
+.gearDetails .jewelBox{margin:14px}
+.jewelBox .line{gap:7px}
+.jewelBox>.line small,.jewelBox>small,.jewelBox>label{margin-top:0}
+.jewelBox>button{justify-self:start}
+.jewelBox select{display:block;max-width:100%;width:100%;margin-top:5px;padding:7px;background:#131921;color:#d6d1ec;border:1px solid #585976;border-radius:5px;font:inherit;color-scheme:dark}
+.jewelBox .jewelEffects{color:#b7cdf2;line-height:1.65}
+.jewelEffects em{display:block;color:#e6b094;font-style:normal}
+.equippedJewels{display:grid;gap:7px;padding:0 16px 12px;background:#161d24}
+.equippedJewels button{display:flex;gap:8px;align-items:center;text-align:left;font-size:13px}
+.equippedJewels button small{flex:none;color:#c5b1e4}
+.equippedJewels button[aria-pressed=true]{border-color:#e2c489}
+.equippedJewels strong{margin-left:auto;white-space:nowrap;font-size:12px}
+.jewelScore,.appliedJewel{padding:9px 11px;background:#121923;border-radius:6px;font-variant-numeric:tabular-nums}
+.jewelScore{display:grid;gap:5px;border-left:2px solid #8d78bc}
+.jewelScore>div{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap}
+.jewelScore strong{margin-left:auto;font-size:16px}
+.jewelBox .jewelScore small,.jewelScore summary{display:block;margin:0;line-height:1.5;font-size:12px}
+.jewelScore summary{display:list-item;color:#e6b094;cursor:pointer}
+.jewelBox .jewelScore small.sceneGains{display:flex;gap:3px 10px;padding:0}
+.appliedJewel{border:1px solid #456664;font-size:13px}
+.ratingMain .appliedJewel,.ratingMain .jewelBox{margin:10px 15px}

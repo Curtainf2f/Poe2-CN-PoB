@@ -1,6 +1,7 @@
-import {checkStoredTrees,checkTrees,checkWeaponTrees,combinedTree,projectTree,passiveBudget,pointWarnings,splitTrees} from './weaponTrees.ts'
+import {checkStoredTrees,checkTrees,checkWeaponTrees,combinedTree,projectTree,passiveBudget,pointWarnings,splitTrees,syncJewels} from './weaponTrees.ts'
 import {readCampaign,type Campaign} from './campaign.ts'
 import {parseItem} from './parser.ts'
+import {remapJewels,restoreLegacyJewels,validateJewels} from './jewels.ts'
 import {giantsBlood,equippedIds,restore,slots,weaponSlots,weaponSets,weaponLabel,weaponPair,type WeaponSet,type WeaponPair,type Gear,type Item} from './equipment.ts'
 import {findBase,mods,preview,sourceVersion,validate,type Simulation} from './craft.ts'
 import {prune,readRoute,treeVersion,WeaponTreeError,type Route} from './passives.ts'
@@ -95,7 +96,7 @@ function remapGear(plan:Plan,lookup:(id:number)=>number|undefined):Plan{
     }
     return result
   }
-  return {...plan,gear:remap(plan.gear),...(plan.weapon2?{weapon2:remap(plan.weapon2)}:{}),...(plan.weapon3?{weapon3:remap(plan.weapon3)}:{})}
+  return {...plan,...remapJewels(plan,lookup),gear:remap(plan.gear),...(plan.weapon2?{weapon2:remap(plan.weapon2)}:{}),...(plan.weapon3?{weapon3:remap(plan.weapon3)}:{})}
 }
 
 // Gear workers return slot-based summaries. Keep all weapon sets and the
@@ -135,8 +136,10 @@ export function encode({items,plans,active,weights,conditions,mappingConditions,
     mappingConditions:mappingConditions&&{...mappingConditions,scene:'mapping'},scene}
   // A second tree or weapon set can be added after skills. Match the field
   // order produced on reload regardless of the order in which they were edited.
+  let socketed=items.some(i=>i.category==='珠宝'&&i.raw.trimStart().startsWith('计入珠宝｜'))
   plans=plans.map(plan=>{
     checkStoredTrees(plan,'方案「'+plan.name+'」')
+    if(validateJewels(plan,items))socketed=true
     const {name,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat}=plan
     return {name,uid:plan.uid,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat:readCombat(combat,plan)}
   })
@@ -147,8 +150,8 @@ export function encode({items,plans,active,weights,conditions,mappingConditions,
   const independent=plans.some(p=>p.route2||p.skills?.groups.some(g=>g.weaponSet))
   const native=plans.some(p=>p.weapon3||p.route3||p.skills?.weaponLinks||p.skills?.mode===3||p.skills?.groups.some(g=>g.weaponSet===3))
   const pairs=plans.some(p=>p.weapon2||p.weapon3)
-  if(!pairs&&!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,...settings})
-  return JSON.stringify({format:'pob-cn',version:native?9:independent?8:pairs?7:linked?6:campaign?5:skills?4:routes?3:2,
+  if(!socketed&&!pairs&&!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,...settings})
+  return JSON.stringify({format:'pob-cn',version:socketed?10:native?9:independent?8:pairs?7:linked?6:campaign?5:skills?4:routes?3:2,
     entries:items.map(({raw,simulation,locked})=>({raw,simulation,locked})),plans,active,...settings})
 }
 
@@ -206,7 +209,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   })
   if(legacy) return {items,plans:[{name:'默认方案',gear:restore(items,data.gear??{})}],active:0}
   const {format,version,plans,active}=data
-  if(format!=='pob-cn'||![1,2,3,4,5,6,7,8,9].includes(version)||!Array.isArray(plans)||!Number.isInteger(active)||!plans[active]) invalid()
+  if(format!=='pob-cn'||![1,2,3,4,5,6,7,8,9,10].includes(version)||!Array.isArray(plans)||!Number.isInteger(active)||!plans[active]) invalid()
   const ids=new Set<string>(),names=new Set<string>(),roles=new Set<string>(),histories=new Set<string>()
   const checked:Plan[]=[]
   let selected=0
@@ -290,6 +293,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       }
       report.migrated.push(label)
     }
+    validateJewels(plan,items,version)
     // Slot eligibility depends on the restored tree for this set.
     for(const [field,mode] of [['gear',1],['weapon2',2],['weapon3',3]] as const){
       if(p[field]===undefined)continue
@@ -306,6 +310,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   if(!checked.length)throw new SnapshotMismatch('没有可恢复的方案，版本或条目不兼容 · '+report?.skipped.join('、'))
   // A partial recovery may have skipped the linked character.
   for(const p of checked)if(p.previousFor&&!checked.some(q=>q.wegame?.id===p.previousFor))delete p.previousFor
+  restoreLegacyJewels(checked,items)
   return {items,plans:checked,active:selected,
     ...(data.weights?{weights:readWeights(data.weights)}:{}),
     ...(data.conditions?{conditions:readConditions(data.conditions)}:{}),
@@ -408,7 +413,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     const r=fresh.route
     const budget=old.route?.budget??r.budget
     const restore=(tree:Route,previous?:Route)=>{
-      const jewels=Object.fromEntries(Object.entries(previous?.jewels??{}).filter(([id])=>tree.ids.includes(+id)))
+      const jewels=Object.fromEntries(Object.entries(previous?.jewels??old.route?.jewels??{}).filter(([id])=>tree.ids.includes(+id)))
       return {...tree,budget,jewels}
     }
     if(old.route2||fresh.route2){
@@ -505,6 +510,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     notes.push('已更新可确认的剧情奖励'+(plan.campaign.stage?'，保留主线进度':'，请核对主线进度'))
   }else notes.push(old.campaign?'已保留剧情设置':'请在「剧情」中设置主线进度和奖励')
   checkWeaponTrees(plan,'',combinedTree(old))
+  if(plan.route&&plan.route3)plan.route3=syncJewels(plan.route3,plan.route)
   const over=pointWarnings(passiveBudget(plan))
   if(over.length)notes.push(over.join('，'))
   const plans=state.plans.map((p,i)=>i===target?normalizeSets(plan):p)

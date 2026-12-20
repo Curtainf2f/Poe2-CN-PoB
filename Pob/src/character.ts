@@ -10,7 +10,7 @@ import {weaponSkills,supportCounts} from './weaponSkills.ts'
 import {attributeRequirement,emptyLoadout,spiritBudget} from './gems.ts'
 
 export const round=(v:number)=>Math.round(v*100)/100
-// A market trial only. Neither stored socket notes nor JSON imports can set this.
+// A hypothetical socket trial only. Neither stored notes nor JSON imports can set this.
 export const trialJewel=Symbol('trialJewel')
 export function resistanceCap(p:{skillStats:Map<string,number>},type:string){
   const stats=p.skillStats
@@ -177,7 +177,7 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   const {role,asc}=profession(route)
   const giant=giantsBlood(plan,mode)
   const hands=weapons(library.items,worn,giant)
-  const {totals,extra,inactive,trials,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors)
+  const {totals,extra,inactive,trials,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors,library.items)
   const jewel=(plan as Plan&{[trialJewel]?:ReadonlyMap<string,number>})[trialJewel]
   if(jewel)for(const [key,value] of jewel)totals.set(key,(totals.get(key)??0)+value)
   const get=(key:string)=>totals.get(key)??0

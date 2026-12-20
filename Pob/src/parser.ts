@@ -1,4 +1,5 @@
 import {damageIds,elements,parseStat,type Element} from './affixes.ts'
+import {legacyJewel} from './jewelStats.ts'
 
 type Damage={min:number,max:number,augmented:boolean}
 function readDamage(text:string):Damage|null{
@@ -47,6 +48,15 @@ export function parseItem(raw: string) {
     mods: [] as Mod[], unmatched: [] as string[], flavour: [] as string[]
   }
   let current: Mod | undefined
+  // Keep the original note verbatim. A historical roll list has no asserted
+  // rarity, base or item level and should not be mistaken for a game export.
+  const old=legacyJewel(raw.trim())
+  if(old){
+    item.category='珠宝'
+    item.name=old.name
+    item.mods.push({header:'备注导入',type:'explicit',name:null,tier:null,tags:[],stats:old.lines.map(parseStat)})
+    return item
+  }
   let heading = true
   let inQuote = false
   const names: string[] = []

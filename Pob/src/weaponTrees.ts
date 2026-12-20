@@ -2,6 +2,7 @@ import {weaponMasterNode} from './passiveRules.ts'
 import {active,counts,emptyRoute,node,prune,readRoute,sharedOnly,WeaponTreeError,type Mode,type Route} from './passives.ts'
 import {weaponLabel,weaponSets,type WeaponSet} from './equipment.ts'
 import {campaignPoints} from './campaign.ts'
+import {jewelIndex,writeSlot} from './jewelStats.ts'
 import type {Plan} from './plans.ts'
 
 export type Trees=Pick<Plan,'route'|'route2'|'route3'>
@@ -100,6 +101,18 @@ export function ownerLabel(map:CombinedTree,id:number){
   return !list?'':list[0]===0?'共享':'武器组 '+list.map(i=>weaponLabel(i as WeaponSet)).join('、')
 }
 
+// The parked third set keeps its own paths, but has no separate inventory.
+// A refunded socket must not restore a stale item on the next unlock.
+export function syncJewels(other:Route,shared:Route){
+  const jewels={...other.jewels}
+  for(const id of other.ids){
+    const item=jewelIndex(shared.jewels[id])
+    if(item===jewelIndex(jewels[id]))continue
+    writeSlot(jewels,id,item)
+  }
+  return {...other,jewels}
+}
+
 // Apply just the changes to the shared ordinary path. Keep local choices,
 // jewel notes and free masteries, pruning newly disconnected branches per set.
 export function editShared(map:CombinedTree,next:Route,isolated=false):Trees{
@@ -109,12 +122,15 @@ export function editShared(map:CombinedTree,next:Route,isolated=false):Trees{
   const added=next.ids.filter(id=>!map.owners.has(id)||map.owners.get(id)![0]!==0)
   function apply(r:Route){
     const choices={...r.choices,...next.choices},jewels={...r.jewels}
-    for(const id of next.ids)if(next.jewels[id]!==shared.jewels[id])jewels[id]=next.jewels[id]
+    for(const id of next.ids)if(next.jewels[id]!==shared.jewels[id]){
+      if(id in next.jewels)jewels[id]=next.jewels[id]
+      else delete jewels[id]
+    }
     const updated={...r,ids:[...r.ids.filter(id=>!removed.has(id)),...added.filter(id=>!r.ids.includes(id))],choices,jewels}
     return isolated?updated:prune(updated)
   }
   return {route:apply(trees.route),route2:apply(trees.route2),
-    ...(trees.route3?{route3:map.sets.includes(3)?apply(trees.route3):trees.route3}:{})}
+    ...(trees.route3?{route3:map.sets.includes(3)?apply(trees.route3):syncJewels(trees.route3,next)}:{})}
 }
 
 export function passiveBudget(plan:Pick<Plan,'skills'|'campaign'>&Trees,map=combinedTree(plan)){
@@ -191,7 +207,7 @@ export function projectTree(plan:Trees,mode:WeaponSet,next:Route):Trees{
   const unlocking=weaponSets({route}).includes(3)&&!weaponSets(trees).includes(3)
   const third=unlocking&&!trees.route3?.ids.some(id=>!node(id).branch)
     ?combinedTree(trees).shared:trees.route3
-  return {route,route2,...(third?{route3:mode===3?next:syncTree(third,next)}:{})}
+  return {route,route2,...(third?{route3:mode===3?next:syncTree(unlocking?syncJewels(third,route):third,next)}:{})}
 }
 export function editTree(plan:Trees,mode:WeaponSet,next:Route):Trees{
   const result=projectTree(plan,mode,next)

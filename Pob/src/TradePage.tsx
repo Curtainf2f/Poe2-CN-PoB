@@ -20,6 +20,7 @@ import {upgradeOptions,type Potential} from './tradePotential'
 import {itemSearch,type WeaponSort} from './itemTrade'
 import {ItemRanking,TradeRanking,type InspectTrade} from './TradeRanking'
 import {OutfitPanel} from './OutfitPanel'
+import {JewelPanel} from './JewelPanel'
 import {TradeWeights,tradeWeights,useTradeSettings} from './TradeWeights'
 import {giantsBlood,weaponTypes,weaponLabel} from './equipment'
 import type {Search} from './tradeRounds'
@@ -35,6 +36,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const [weaponType,setWeaponType]=useState('')
   const [standalone,setStandalone]=useState(false)
   const [outfit,setOutfit]=useState(false)
+  const [jewels,setJewels]=useState(false)
   const [sortWeapon,setSortWeapon]=useState<WeaponSort>()
   const [itemFloors,setItemFloors]=useState<Floors>({})
   const [itemLevel,setItemLevel]=useState('')
@@ -84,7 +86,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const inputs=useMemo(()=>({library,slot,c,group,choice,combo,opts,weaponType,level:level?+level:undefined,
     rules:{effects:rules.effects,fixedRate:rules.fixedRate}}),
     [library,slot,c,group,choice,combo,opts,weaponType,level,effects,rules.fixedRate])
-  const prepared=useGearCalculation('prepare',inputs,!standalone&&!outfit)
+  const prepared=useGearCalculation('prepare',inputs,!standalone&&!outfit&&!jewels)
   const {rows=[],trialRows=[],summary:start,gaps={},resists=[],blocked,removedOffhand,references=[]}=prepared?.value??{}
   const weapon=hand&&category?.startsWith('weapon.')
   const attack=!!weapon&&Object.hasOwn(weaponTypes,part)
@@ -144,10 +146,12 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const skill=start?.rotation?'技能连招':active?skills.get(active.id)!.name+' · '+partsOf(active.id)[active.selected]?.name:'无输出技能'
   const issues=Object.entries(gaps).filter(([,n])=>n>0).map(([label,n])=>label+'缺 '+n)
   const modes=<div className="tradeWide guidePresets" role="group" aria-label="搜索模式">
-    <button aria-pressed={!outfit&&!standalone} onClick={()=>{setOutfit(false);setStandalone(false)}}>角色试穿</button>
-    <button aria-pressed={!outfit&&standalone} onClick={()=>{setOutfit(false);setStandalone(true)}}>只看装备</button>
-    <button aria-pressed={outfit} onClick={()=>setOutfit(true)}>整套选装</button>
+    <button aria-pressed={!jewels&&!outfit&&!standalone} onClick={()=>{setJewels(false);setOutfit(false);setStandalone(false)}}>角色试穿</button>
+    <button aria-pressed={!outfit&&standalone} onClick={()=>{setJewels(false);setOutfit(false);setStandalone(true)}}>只看装备</button>
+    <button aria-pressed={outfit} onClick={()=>{setJewels(false);setOutfit(true)}}>整套选装</button>
+    <button aria-pressed={jewels} onClick={()=>{setJewels(true);setOutfit(false);setStandalone(false)}}>珠宝</button>
   </div>
+  if(jewels&&origin)return <JewelPanel key={planKey} start={origin} {...{opts,region,modes}}/>
   if(outfit)return <OutfitPanel key={league} {...{library,region,evaluate,modes}}/>
   return <>
     <SectionLinks sections={[['搜索条件','.tradeSide'],['排名与试穿','.tradeResults']]}/>

@@ -1,11 +1,11 @@
 import {useContext,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {Scenario} from './BattlePanel'
 import {round} from './character'
-import {attributes,node,profession,resolve,type Mode,type Passive,type Route} from './passives'
+import {attributes,node,profession,resolve,sharedOnly,sharedRule,type Mode,type Passive,type Route} from './passives'
 import type {Library} from './plans'
 import {RatingSummary,SceneGains,useRating} from './GlobalRating'
 import {TreeMap} from './TreeMap'
-import {editShared,editTree,passiveBudget,pointWarnings,type CombinedTree} from './weaponTrees'
+import {editShared,editTree,exclusiveRule,occupied,passiveBudget,pointWarnings,type CombinedTree} from './weaponTrees'
 import {weaponLabel} from './equipment'
 import {inRefundScope,maxCombinations} from './treeRefund'
 import {useTreeCalculation} from './useGearCalculation'
@@ -256,6 +256,8 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   }
   function previewRoute(step:number){setOverlay('perPoint');seek(step)}
   function add(id:number){
+    if(!shared&&sharedOnly(node(id))){warn(sharedRule);return}
+    if(!shared&&occupied(combined,selected,id)){warn(exclusiveRule);return}
     if(allowCore&&pickCore){
       if(node(id).kind!=='notable'||node(id).branch||r.ids.includes(id)){warn('请选择尚未点亮的普通大点。');return}
       setCore(id);setPickCore(false);choose()
@@ -298,6 +300,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   }
   function saveStep(){
     if(!valid||!current||!cursor||!view||step>current.availableSteps||removing&&!view.cost)return
+    if(projected.conflicts.length){warn(pointWarnings(projected).join('，'));return}
     const title=removing?'退回 '+view.cost+' 点 · '+stepName(cursor):
       current.name+(step<current.steps.length?' · 第 '+step+' 步':'')
     save(copyTreePlan(library,view.route,mode,title,shared))
@@ -320,7 +323,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
       </div>}
       <label>{pointLabel}<input type="number" aria-label={pointLabel} min={min} max="999" value={budget} aria-invalid={!valid}
         onChange={e=>{edit(e.target.value);if(removing)choose();else seek(undefined)}}/></label>
-      {ranking&&<label>节点类型<select aria-label="节点类型" value={kind} onChange={e=>{setKind(e.target.value);choose()}}>
+      {ranking&&shared&&<label>节点类型<select aria-label="节点类型" value={kind} onChange={e=>{setKind(e.target.value);choose()}}>
         <option value="all">核心与基石</option><option value="notable">仅核心</option><option value="key">仅基石</option>
       </select></label>}
       {ranking&&metric!=='perPoint'&&<label>状态<select aria-label="节点状态" value={state} onChange={e=>{setState(e.target.value);choose()}}>
@@ -361,7 +364,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
     </section>:<div className={'planner routePlanner'+(removing?' refundPlanner':ranking?' rankPlanner':'')}>
       {finder(current?.id??start,add,keep)}
       <div className="routeCenter">
-        <TreeMap combined={combined} ranks={ranks} metric={metric} segment={local} route={r} mode={mode} nodes={nodes} start={start} selected={local?current!.id:cursor?.id??current?.id??start}
+        <TreeMap combined={combined} shared={shared} ranks={ranks} metric={metric} segment={local} route={r} mode={mode} nodes={nodes} start={start} selected={local?current!.id:cursor?.id??current?.id??start}
           hits={hits} trail={local?[]:current?.steps.map(s=>s.id)??[]} distance={distance} focus={focus}
           preview={!local&&(current||removing)?{step,available:current?.availableSteps??0,choices:current?.full.route.choices??r.choices,
             removing}:undefined}
@@ -444,7 +447,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
           </div>}
           <div className="stepSave">
             <small>共享 {projected.shared} · {projected.sets.map(s=>weaponLabel(s.mode)+' '+s.used).join(' · ')} · 普通 {projected.total}/{projected.ordinary} · 升华 {projected.asc}/8</small>
-            {projected.over&&<em>{pointWarnings(projected).join('，')}。另存保留当前等级与剧情。</em>}
+            {(projected.over||projected.conflicts.length>0)&&<em>{pointWarnings(projected).join('，')}</em>}
             {removing&&<small>已退回 {view.cost} 点 · {ascendancy?'额外普通点数减少 '+(used.granted-projected.granted):'普通总占用减少 '+(used.total-projected.total)} 点</small>}
             {step>current.availableSteps&&<em>超出本阶段预算，仅供预览</em>}
             <div className="line">
@@ -486,7 +489,7 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
         removing?<div>按退回指定点数后的总变化从高到低排序，负值表示损失。组合较多时仅继续比较部分路线，表头会标明有限搜索。属性需求和未计入效果请另行核对，零变化不保证没有损失。</div>:
         <div>每点收益按所选目标的总收益除以实际新增点数，包含沿途过路点。免费选项不计算比值。指定节点按选择顺序列出，本阶段只算预算内的投入和收益。</div>}
       <div>装备需求比较力量、敏捷和智慧的缺口缩减之和，每项取各槽位最大缺口，扣除装备自身的固定加成。</div>
-      <div>未核对任务奖励、武器组资格、珠宝效果、特殊点数及部分装备和技能机制。普通天赋只改当前武器组，升华由两组共用。切换方案或离开页面会清除未另存的预览。</div>
+      <div>{sharedRule}武器组可沿已点亮的共享路线继续加点。未识别的珠宝效果、特殊点数及部分装备和技能机制未计入。切换方案或离开页面会清除未另存的预览。</div>
     </details>
   </>
 }

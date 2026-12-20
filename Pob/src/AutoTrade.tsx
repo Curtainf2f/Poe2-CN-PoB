@@ -77,7 +77,7 @@ export function AutoTrade({league,part,search,discovery,error,update,score,busy,
       }})
       if(count&&!signal.aborted){
         setPhase(search.itemRounds?'计算装备分并排名':'汇总试穿结果并排名')
-        await score(last)
+        await score(last,false,signal)
       }
       if(!signal.aborted){
         if(!count)update([])

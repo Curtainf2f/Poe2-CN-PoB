@@ -2,14 +2,17 @@ import {randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {z} from 'zod'
 import catalog from './data/trade.json' with {type:'json'}
+import {jewelStats} from './src/jewelStats.ts'
 import {readCandidate} from './src/rating.ts'
 import {priceDraft,comparableItem} from './src/priceDraft.ts'
 import {priceGroups,lifetime} from './src/valuation.ts'
 
 const origin='https://poe.game.qq.com'
 const categories=new Map(Object.entries(catalog.categories).map(([key,id])=>[id,key]))
+categories.set('jewel','珠宝')
 const currencies=new Map(catalog.currencies.map(c=>[c.id,c.text]))
 const stats=new Set(catalog.stats.map(s=>s.id))
+const jewelIds=new Set(jewelStats.map(s=>s.id))
 const object=z.strictObject
 const positive=z.number().positive()
 const panels=['dps','pdps','edps','ar','ev','es','block','spirit']
@@ -18,9 +21,9 @@ const querySchema=object({
   type:z.string().min(1).max(100).regex(/^[^\p{C}]+$/u).optional(),
   stats:z.array(z.discriminatedUnion('type',[
     object({type:z.literal('weight'),value:object({min:positive}),
-      filters:z.array(object({id:z.string().refine(id=>stats.has(id)),value:object({weight:positive})})).min(1).max(36)}),
-    object({type:z.literal('and'),filters:z.array(object({id:z.string().refine(id=>stats.has(id)),value:object({min:positive})})).min(1).max(36)}),
-    object({type:z.literal('not'),filters:z.array(object({id:z.string().refine(id=>stats.has(id))})).min(1).max(36)})
+      filters:z.array(object({id:z.string(),value:object({weight:positive})})).min(1).max(36)}),
+    object({type:z.literal('and'),filters:z.array(object({id:z.string(),value:object({min:positive})})).min(1).max(36)}),
+    object({type:z.literal('not'),filters:z.array(object({id:z.string()})).min(1).max(36)})
   ])).max(3).refine(groups=>{
     const order=['weight','and','not']
     return groups.every((g,i)=>!i||order.indexOf(groups[i-1].type)<order.indexOf(g.type))
@@ -32,6 +35,9 @@ const querySchema=object({
     req_filters:object({filters:object({lvl:object({max:z.int().min(1).max(100)})})}).optional(),
     trade_filters:object({filters:object({price:object({option:z.string().refine(id=>currencies.has(id)),max:positive})})}).optional()
   })
+}).refine(q=>{
+  const allowed=q.filters.type_filters.filters.category.option==='jewel'?jewelIds:stats
+  return q.stats.every(g=>g.filters.every(f=>allowed.has(f.id)))
 })
 const sessionValue=z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)
 const command=z.discriminatedUnion('action',[

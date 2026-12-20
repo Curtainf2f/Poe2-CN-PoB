@@ -1,5 +1,6 @@
-import {defaultTreeBudget,giantsBloodNode,weaponMasterNode,supportMilestones,supportResistance} from './passiveRules.ts'
+import {aspectOfTheSistersNode,defaultTreeBudget,giantsBloodNode,weaponMasterNode,supportMilestones,supportResistance} from './passiveRules.ts'
 import snapshot from '../data/passives.json' with {type:'json'}
+import {socketJewel} from './jewelStats.ts'
 import {passiveEffect,type PassiveEffect} from './passiveConditions.ts'
 import {expandedModifier} from './passiveExpansion.ts'
 import {secondaryModifier} from './passiveMechanics.ts'
@@ -30,6 +31,15 @@ export const treeVersion=data.version
 export const replacements=data.overrides
 export const tree=new Map(data.nodes.map(n=>[n.id,n]))
 export const node=(id:number)=>tree.get(id)!
+export function sharedOnly(n:Passive){
+  return !n.branch&&(n.kind==='socket'||n.kind==='key')
+}
+export const sharedRule='珠宝插槽和基石只能分配在共享天赋上，必须有完整的共享路径。'
+export class WeaponTreeError extends Error{
+  constructor(id:number,context='',reason='不能作为武器组专属天赋。'+sharedRule){
+    super(context+'天赋路线无效，'+node(id).name+' #'+id+' '+reason)
+  }
+}
 export const attributes=['力量','敏捷','智慧']
 export const attributeStep=5
 export function emptyRoute(role='Duelist'):Route{
@@ -100,7 +110,10 @@ function alternateStart(r:Route,active:Set<number>){
   if(!active.has(16433))return
   return roles.find(role=>role.id===(r.choices[16433]===12795?'Sorceress':r.choices[16433]===57253?'Warrior':''))?.start
 }
-export function paths(r:Route,mode:Mode,ascendancy=false,allow?:(n:Passive)=>boolean){
+export function paths(r:Route,mode:Mode,ascendancy=false,allow?:(n:Passive)=>boolean,weapon=false){
+  // Split trees have no per-node weapon markers. A paid shared node is
+  // still a valid starting point, but never a new step on a weapon path.
+  const permitted=(n:Passive)=>!((weapon||mode)&&sharedOnly(n))&&(!allow||allow(n))
   const {role,asc}=profession(r)
   const start=ascendancy?asc?.start:role.start
   const selected=new Set(r.ids)
@@ -114,7 +127,7 @@ export function paths(r:Route,mode:Mode,ascendancy=false,allow?:(n:Passive)=>boo
     // Only keystones already paid for in this set may serve as extra roots.
     if(!ascendancy&&legal.has(32905))for(const key of Object.keys(keystonesInRadius)){
       const k=Number(key),next=node(k)
-      if(!selected.has(k)&&nearby(k,legal)&&unlocked(r,next,legal)&&(!allow||allow(next))){
+      if(!selected.has(k)&&nearby(k,legal)&&unlocked(r,next,legal)&&permitted(next)){
         previous.set(k,start)
         distance.set(k,price(next))
         queue.push(k)
@@ -125,7 +138,7 @@ export function paths(r:Route,mode:Mode,ascendancy=false,allow?:(n:Passive)=>boo
       for(const other of node(id).links){
         if(distance.has(other)||selected.has(other)) continue
         const next=node(other)
-        if(next.kind==='start'||allow&&!allow(next)||!unlocked(r,next,legal)) continue
+        if(next.kind==='start'||!permitted(next)||!unlocked(r,next,legal)) continue
         if(next.parent&&r.ids.some(k=>node(k).parent===next.parent)) continue
         previous.set(other,id)
         distance.set(other,distance.get(id)!+price(next))
@@ -171,14 +184,19 @@ export function prune(r:Route){
       const alt=alternateStart(r,reached)
       if(alt)reached.add(alt)
       if(reached.has(32905))for(const k of wanted){
-        if(reached.has(k)||(r.weapons[k]??0)!==mode||!nearby(k,reached)||!unlocked(r,node(k),reached))continue
+        if(reached.has(k)||(r.weapons[k]??0)!==mode||(mode&&sharedOnly(node(k)))||!nearby(k,reached)||!unlocked(r,node(k),reached))continue
         reached.add(k);keep.add(k);changed=true
       }
       for(const id of reached){
         for(const k of node(id).links){
           if(!wanted.has(k)||reached.has(k)||(r.weapons[k]??0)!==mode) continue
           const n=node(k)
-          if(n.kind==='start'||(n.branch&&mode!==0)||!unlocked(r,n,reached)) continue
+          if(n.kind==='start'||(mode&&(n.branch||sharedOnly(n))))continue
+          // Unlocking the centre still requires three independent allocations.
+          // After a refund the centre can connect the other two notables, but
+          // only when entering through a reachable neighbour in this tree.
+          if(!unlocked(r,n,reached)&&!(k===aspectOfTheSistersNode&&n.requires?.every(other=>
+            reached.has(other)||wanted.has(other)&&(r.weapons[other]??0)===mode)))continue
           reached.add(k);keep.add(k);changed=true
         }
       }
@@ -206,12 +224,14 @@ export function chooseEffect(r:Route,id:number,value:number){
 export function allocate(r:Route,id:number,mode:Mode=0,attr=0,option?:number):Route{
   const n=tree.get(id)
   if(!n||n.kind==='start'||r.ids.includes(id)||!inBranch(r,n)) throw Error('无法分配该节点')
+  if(mode&&sharedOnly(n))throw new WeaponTreeError(id)
   return paths(r,mode,!!n.branch).extend(id,attr,option)
 }
 export function appendPath(r:Route,path:number[],mode:Mode,attr:number,option?:number):Route{
   const choices={...r.choices}, weapons={...r.weapons}
   for(const k of path){
     const step=resolve(r,k)
+    if(mode&&sharedOnly(step))throw new WeaponTreeError(k)
     if(mode) weapons[k]=mode
     if(step.kind==='attribute'){
       if(!Object.hasOwn(attributes,attr)) throw Error('属性选项无效')
@@ -246,13 +266,18 @@ export function readRoute(r:Route):Route{
       parents.add(n.parent)
     }
     if(id in r.weapons&&(n.branch||![1,2].includes(r.weapons[id]))) invalid()
+    if(r.weapons[id]&&sharedOnly(n))throw new WeaponTreeError(id)
     if(id in r.jewels&&(n.kind!=='socket'||typeof r.jewels[id]!=='string'||r.jewels[id].length>120)) invalid()
     const choice=r.choices[id]
     if(n.kind==='attribute' ? !Number.isInteger(choice)||choice<0||choice>2 :
       n.options ? !n.options.some(o=>o.id===choice) : choice!==undefined) invalid()
   }
   const clean=prune(r)
-  if(clean.ids.length!==r.ids.length) invalid()
+  if(clean.ids.length!==r.ids.length){
+    const broken=r.ids.find(id=>sharedOnly(node(id))&&!clean.ids.includes(id))
+    if(broken!=null&&Object.keys(r.weapons).length)throw new WeaponTreeError(broken)
+    invalid()
+  }
   return clean
 }
 
@@ -426,6 +451,14 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
     if(!active(r,id,mode)||id===giantsBloodNode) continue
     const n=resolve(r,id)
     small=enhanced&&n.kind==='small'&&!n.branch
+    if(n.kind==='socket'){
+      const jewel=socketJewel(r.jewels[id])
+      if(jewel){
+        for(const [key,value] of jewel.values)add(key,value)
+        if(jewel.unknown.length)extra.push({id,lines:jewel.unknown})
+      }
+      continue
+    }
     if(n.kind==='attribute'){add(attributes[r.choices[id]],attributeStep);continue}
     // Restraint's life loss clause spans two lines in the tree snapshot.
     if(id===57008&&r.choices[id]===60964){

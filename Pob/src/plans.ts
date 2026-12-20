@@ -1,9 +1,9 @@
-import {checkTrees,combinedTree,editTree,passiveBudget,pointWarnings,splitTrees} from './weaponTrees.ts'
+import {checkStoredTrees,checkTrees,checkWeaponTrees,combinedTree,projectTree,passiveBudget,pointWarnings,splitTrees} from './weaponTrees.ts'
 import {readCampaign,type Campaign} from './campaign.ts'
 import {parseItem} from './parser.ts'
 import {giantsBlood,equippedIds,restore,slots,weaponSlots,weaponSets,weaponLabel,weaponPair,type WeaponSet,type WeaponPair,type Gear,type Item} from './equipment.ts'
 import {findBase,mods,preview,sourceVersion,validate,type Simulation} from './craft.ts'
-import {prune,readRoute,treeVersion,type Route} from './passives.ts'
+import {prune,readRoute,treeVersion,WeaponTreeError,type Route} from './passives.ts'
 
 import {canReserve,emptyLoadout,readLoadout,weaponKey,type Loadout} from './gems.ts'
 
@@ -136,6 +136,7 @@ export function encode({items,plans,active,weights,conditions,mappingConditions,
   // A second tree or weapon set can be added after skills. Match the field
   // order produced on reload regardless of the order in which they were edited.
   plans=plans.map(plan=>{
+    checkStoredTrees(plan,'方案「'+plan.name+'」')
     const {name,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat}=plan
     return {name,uid:plan.uid,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat:readCombat(combat,plan)}
   })
@@ -251,11 +252,10 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       plan.route=readRoute({...p.route,version:treeVersion})
       if(p.route2){
         plan.route2=readRoute({...p.route2,version:treeVersion})
-        checkTrees(plan.route,plan.route2)
         if(p.route3){
           plan.route3=readRoute({...p.route3,version:treeVersion})
-          checkTrees(plan.route,plan.route3)
         }
+        checkTrees(plan.route,plan.route2,plan.route3,true)
       }
     }
     const oldTree=typeof p.route?.version==='string'&&p.route.version!==treeVersion
@@ -264,7 +264,15 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
     const fields=[oldTree&&'天赋',oldGems&&'技能'].filter(Boolean).join('、')
     const label=plan.name+'（'+fields+'）'
     if(changed&&!report)throw new SnapshotMismatch(label+'数据版本不同，请用「导入方案」检查可恢复的副本。')
-    if(p.route!==undefined&&!oldTree)restoreTrees()
+    if(p.route!==undefined&&!oldTree){
+      try{restoreTrees()}catch(error){
+        if(!(error instanceof WeaponTreeError))throw error
+        const problem='方案「'+plan.name+'」'+error.message
+        if(!report)throw new SnapshotMismatch(problem+' 可用「导入方案」检查其余方案。')
+        report.skipped.push(problem)
+        continue
+      }
+    }
     if(p.skills!==undefined&&!oldGems)plan.skills=readLoadout(p.skills,version>=9)
     if(changed&&report){
       try{
@@ -377,6 +385,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
   const next=merge(state,incoming)
   const notes:string[]=[]
   if(target<0){
+    checkWeaponTrees(source)
     for(const mode of weaponSets(source)){
       if(mode===1)continue
       if(!read[mode===2?'weapon2':'weapon3']&&Object.keys(weaponPair(source.gear)).length)
@@ -404,7 +413,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     }
     if(old.route2||fresh.route2){
       const before=splitTrees(old),incoming=splitTrees(fresh)
-      Object.assign(plan,editTree(before,1,restore(incoming.route,before.route)))
+      Object.assign(plan,projectTree(before,1,restore(incoming.route,before.route)))
       if(read.treeSets&&!read.treeSets.includes(1))notes.push('武器组 Ⅰ 未提供专属天赋，仅采用共享天赋')
       for(const mode of [2,3] as const){
         const field=mode===2?'route2':'route3'
@@ -430,7 +439,7 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
           continue
         }
         if(tree&&(reported||!old[field])){
-          Object.assign(plan,editTree(plan,mode,restore(tree,before[field])))
+          Object.assign(plan,projectTree(plan,mode,restore(tree,before[field])))
           if(!reported)notes.push('武器组 '+weaponLabel(mode)+' 未提供专属天赋，仅采用共享天赋')
         }else if(old[field]){
           notes.push('未读取武器组 '+weaponLabel(mode)+' 分组天赋，'+(r.role===old.route?.role?'保留该组原普通天赋':'职业不同，已重置该组普通天赋'))
@@ -495,8 +504,9 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     plan.campaign={...old.campaign,...fresh.campaign}
     notes.push('已更新可确认的剧情奖励'+(plan.campaign.stage?'，保留主线进度':'，请核对主线进度'))
   }else notes.push(old.campaign?'已保留剧情设置':'请在「剧情」中设置主线进度和奖励')
+  checkWeaponTrees(plan,'',combinedTree(old))
   const over=pointWarnings(passiveBudget(plan))
-  if(over.length)notes.push(over.join('，')+'，请在剧情页核对天赋点奖励')
+  if(over.length)notes.push(over.join('，'))
   const plans=state.plans.map((p,i)=>i===target?normalizeSets(plan):p)
   if(w&&configuration(old)!==configuration(plan)){
     const previous=plans.findIndex(p=>p.previousFor===w.id)

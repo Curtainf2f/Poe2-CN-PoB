@@ -2,14 +2,15 @@ import {assessPlan,baseline,gearRequirements,otherModes} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import {passiveLabels,passiveValue} from './passiveConditions.ts'
 import {round} from './character.ts'
+import {socketJewel} from './jewelStats.ts'
 import {secondaryMetrics} from './passiveMechanics.ts'
 import {evaluateTrials} from './passiveTrials.ts'
 import type {Combo} from './comboSteps.ts'
 import {skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
 import {active,appendPath,attributes,counts,node,nodeText,passiveAdjustment,paths,price,profession,prune,readRoute,refund,
-  resolve,tree,type Mode,type Route} from './passives.ts'
-import {combinedTree,editShared,editTree,passiveBudget,sharedAsc,splitTrees,treeFor} from './weaponTrees.ts'
+  resolve,sharedOnly,sharedRule,tree,type Mode,type Route} from './passives.ts'
+import {checkWeaponTrees,combinedTree,editShared,editTree,exclusiveRule,occupied,passiveBudget,pointWarnings,projectTree,sharedAsc,splitTrees,treeFor,weaponProblem} from './weaponTrees.ts'
 import {copyPlan,normalizeSets,unique,type Library,type Plan} from './plans.ts'
 import {measures,preferences,rate,type Preferences} from './rating.ts'
 import {searchRefunds} from './treeRefund.ts'
@@ -34,10 +35,14 @@ function inactiveRage(route:Route,id:number,c:Conditions,combo?:Combo){
 
 // Single-node attribution deliberately keeps disconnected descendants active.
 // A real refund uses the same connectivity and weapon-set rules as the editor.
-export function nodeScorer(library:Library,c:Conditions,weights:Preferences,group?:Link,choice=0,combo?:Combo,shared=false){
+export function nodeScorer(library:Library,c:Conditions,weights:Preferences,group?:Link,choice=0,combo?:Combo,shared?:boolean){
   const {items}=library,source=library.plans[library.active],trees=splitTrees(source)
-  const plan={...source,...trees},mode=plan.skills?.mode??1
-  const map=shared?combinedTree(plan):undefined,r=map?.shared??treeFor(plan,mode)
+  // A single, unmarked tree needs no split or intersection. In particular
+  // isolated node trials must retain their deliberately disconnected ids.
+  const singleTree=shared==null&&!source.route2&&!Object.keys(source.route?.weapons??{}).length
+  const plan=singleTree?source:{...source,...trees},mode=plan.skills?.mode??1
+  const combined=singleTree?undefined:combinedTree(plan)
+  const map=shared?combined:undefined,r=map?.shared??treeFor(plan,mode)
   const start=baseline(items,plan,c,group,choice,mode,combo,'rounds',library)
   const base=measures(start.before,start.before.gear,items,start,weights)
   function metrics(profile:typeof start.before,{survival:s}:typeof base){
@@ -65,11 +70,13 @@ export function nodeScorer(library:Library,c:Conditions,weights:Preferences,grou
   const maps=new Map<boolean,ReturnType<typeof paths>>()
   function preview(id:number,attr:number,option?:number){
     const removing=r.ids.includes(id),branch=!!node(id).branch
-    if(!removing&&!maps.has(branch))maps.set(branch,paths(r,0,branch))
+    if(!removing&&!maps.has(branch))maps.set(branch,paths(r,0,branch,
+      combined&&!shared?n=>!occupied(combined,mode,n.id):undefined,!shared&&!singleTree))
     const trail=removing?[]:maps.get(branch)!.to(id)
     const after=removing?refund(r,id):trail.length?appendPath(r,trail,0,attr,option):null
     const count=after?Math.abs(r.ids.length-after.ids.length):0
-    const total=after?evaluate({...plan,...(map?editShared(map,after):editTree(plan,mode,after))}):null
+    const projected=after&&(map?editShared(map,after):singleTree?{route:after}:projectTree(plan,mode,after))
+    const total=projected&&!weaponProblem(projected,combined,shared?undefined:mode)?evaluate({...plan,...projected}):null
     if(count===1&&total)return {single:total,total,count,removing}
     // Don't prune or validate this hypothetical tree. Shared ascendancy
     // effects must still follow the player across weapon swaps.
@@ -77,7 +84,8 @@ export function nodeScorer(library:Library,c:Conditions,weights:Preferences,grou
       if(set!==mode&&!sharedAsc(id))return route
       return removing?{...route,ids:route.ids.filter(k=>k!==id)}:appendPath(route,[id],0,attr,option)
     }
-    const single=map?evaluate({...plan,...editShared(map,isolated(r,mode),true)}):
+    const single=singleTree?evaluate({...plan,route:isolated(r,mode)}):
+      map?evaluate({...plan,...editShared(map,isolated(r,mode),true)}):
       evaluate({...plan,route:isolated(trees.route,1),route2:isolated(trees.route2,2),
         route3:trees.route3&&isolated(trees.route3,3)})
     return {single,total,count,removing}
@@ -117,7 +125,7 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo,s
   const base=measures(before,before.gear,items,start,weights)
   const originalCounts=counts(before.route)
   function evaluate(route:Route,cost:number,isolated=false){
-    const trees=map?editShared(map,route,isolated):editTree(plan,effective,route)
+    const trees=map?editShared(map,route,isolated):isolated?projectTree(plan,effective,route):editTree(plan,effective,route)
     const result=assessPlan(start,normalizeSets({...plan,...trees}))
     const {after,damage,issues,rows,notes}=result
     const next=measures(after,after.gear,items,start,weights)
@@ -151,7 +159,11 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo,s
       for(const id of before.route.ids){
         if(unchanged.has(id))continue
         const n=resolve(before.route,id)
-        if(n.kind==='socket')omitted.push('珠宝插槽 #'+id+' · '+(before.route.jewels[id]||'珠宝效果未计算'))
+        if(n.kind==='socket'){
+          const jewel=socketJewel(before.route.jewels[id])
+          if(jewel)notes.push('已扣除珠宝「'+jewel.name+'」的已识别词条。')
+          else omitted.push('珠宝插槽 #'+id+' · '+(before.route.jewels[id]||'珠宝效果未计算'))
+        }
         if(n.kind==='key')notes.push('退回基石「'+n.name+'」，请核对特殊机制。')
       }
       const grants=originalCounts.granted-allocation.granted
@@ -195,15 +207,19 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     library={...library,plans:library.plans.map((p,i)=>i===library.active?source:p)}
   }
   const mode=source.route2?0:requested
+  const weapon=!shared&&!ascendancy&&!!(requested||source.route2)
   if(![0,1,2,3].includes(requested)||ascendancy&&requested)throw Error('升华天赋只能共享，普通天赋请选择共享或武器组')
   if(attr!=null&&![0,1,2].includes(attr))throw Error('属性选项无效')
-  const sharedMap=shared?combinedTree(source):undefined
+  const combined=combinedTree(source)
+  const sharedMap=shared?combined:undefined
   const r=sharedMap?.shared??treeFor(source,requested||source.skills?.mode||1)
   if(ascendancy&&!profession(r).asc)throw Error('请先选择升华')
   const budget=treeBudget(source,shared?0:requested||(source.route2?source.skills?.mode??1:0),ascendancy)
   const {start,effective,skill,gaps,evaluate,travel}=comparison(library,c,requested,scoring,group,choice)
+  const blocked=(id:number)=>weapon&&occupied(combined,effective,id)
   const {target}=start
   const notes:string[]=[]
+  if(budget.conflicts.length)notes.push(...pointWarnings(budget))
   if(start.notice)notes.push(start.notice)
   const noDamage=!skill&&start.other?.dps==null
   if(noDamage)notes.push('没有可计算的输出技能，输出不参与评分。')
@@ -221,10 +237,12 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     if(budget.over)notes.push('原路线已超预算，退点后请核对剩余占用。')
     if(goal==='requirements'&&!start.plan.skills)notes.push('未设置角色等级，无法按装备属性需求规划退点。')
     const skip=noWeights||goal==='damage'&&noDamage||goal==='requirements'&&!start.plan.skills
-    const protect=sharedMap&&budget.spent?(next:Route)=>{
+    function protect(next:Route){
+      if(!sharedMap)return !weaponProblem(projectTree(source,effective,next),combined,effective)
+      if(!budget.spent)return true
       const edited=editShared(sharedMap,next)
       return sharedMap.sets.every(n=>treeFor(sharedMap.trees,n).ids.length-treeFor(edited,n).ids.length===r.ids.length-next.ids.length)
-    }:undefined
+    }
     const {best,available,bounded,compared}=skip?{best:[],available:0,bounded:false,compared:0}:
       searchRefunds(r,points,mode,ascendancy,options.keep??[],evaluate,limit,notes,
         Math.min(budget.granted,Math.max(0,budget.total-budget.ordinary+budget.granted)),protect)
@@ -247,8 +265,8 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     return {...common,action,available,routes,search:{bounded,compared}}
   }
   const available=ascendancy?Math.min(points,budget.left):points
-  const map=paths(r,mode,ascendancy,ranking||options.core!=null?
-    n=>(ranking||n.kind!=='key')&&!n.specialCost&&!n.branch&&!n.parent:undefined)
+  const map=paths(r,mode,ascendancy,n=>!blocked(n.id)&&(!ranking&&options.core==null||
+    (ranking||n.kind!=='key')&&!n.specialCost&&!n.branch&&!n.parent),weapon)
   if(points>available)notes.push('升华预算仅余 '+available+' 点。')
   const manual=targets!=null
   const core=options.core!=null&&map.distance.get(options.core)!==0?options.core:undefined
@@ -276,7 +294,7 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     return route
   }
   let unchanged:ReturnType<typeof evaluate>|undefined
-  const local=ranking&&(sort==='branch'||sort==='crossing')?branchPaths(r,mode):undefined
+  const local=ranking&&(sort==='branch'||sort==='crossing')?branchPaths(r,mode,weapon,blocked):undefined
   const allocatedIds=new Set(r.ids)
   const cache=new Map<string,BranchValue>()
   // Compare the two endpoints of the same change against the original build.
@@ -299,6 +317,14 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
     return result
   }
   function build(id:number,path=map.to(id)){
+    if(blocked(id)){
+      notes.push('#'+id+' '+exclusiveRule)
+      return
+    }
+    if(weapon&&tree.has(id)&&sharedOnly(node(id))){
+      notes.push('#'+id+' '+sharedRule)
+      return
+    }
     if(!path.length&&!ranking){
       notes.push('#'+id+(r.ids.includes(id)?' 已点亮':!tree.has(id)?' 节点不存在':' 无法到达，请检查树、武器组和前置天赋。'))
       return
@@ -353,10 +379,10 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
   if(ranking){
     if(sort==='total')throw Error('核心点规划不支持总收益排序')
     for(const {id,kind,branch,variant} of tree.values()){
-      if(branch||(kind!=='notable'&&kind!=='key')||variant&&r.choices[variant[0]]!==variant[1])continue
+      if(branch||(kind!=='notable'&&kind!=='key')||weapon&&kind==='key'||variant&&r.choices[variant[0]]!==variant[1])continue
       if(sort==='perPoint'&&!map.distance.get(id))continue
       if(sort==='crossing'&&!local?.crossings.has(id))continue
-      if(!active(r,id,mode))continue
+      if(!active(r,id,mode)||blocked(id))continue
       routes.push(build(id)!)
     }
     routes.sort((a,b)=>compareRanks(a,b,sort))
@@ -373,7 +399,7 @@ export function planTree(library:Library,c:Conditions,options:TreeRequest,group?
   }else if(!noWeights&&(skill||goal!=='damage')){
     // A bounded nearby search leaves the UI responsive even with endgame budgets.
     const lead=required?map.to(core!):[]
-    const from=required?paths(extend(lead),mode,ascendancy):map
+    const from=required?paths(extend(lead),mode,ascendancy,n=>!blocked(n.id),weapon):map
     const budgetLeft=available-(required?map.distance.get(core!)!:0)
     const candidates=[...from.distance].filter(([id,cost])=>!lead.includes(id)&&cost<=budgetLeft&&node(id).kind!=='start'&&
       !r.ids.includes(id)&&!from.to(id).some(k=>node(k).kind==='key'||node(k).specialCost))
@@ -448,6 +474,7 @@ export function copyTreePlan(library:Library,route:Route,mode:Mode,label:string,
   const next=readRoute(route)
   const copy=copyPlan(source,name)
   Object.assign(copy,shared?editShared(combinedTree(copy),next):editTree(copy,selected,next))
+  checkWeaponTrees(copy)
   if(copy.skills)copy.skills.mode=selected
   return {...library,active:library.plans.length,plans:[...library.plans,normalizeSets(copy)]}
 }

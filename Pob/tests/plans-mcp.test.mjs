@@ -328,6 +328,50 @@ test('一次试算并保存两棵独立树，校验覆盖第二棵树且不改�
   assert.deepEqual(c.trees.route2.ids,original.ids)
 })
 
+test('MCP 拒绝跨组重叠，历史方案可读，修复前不可取得保存校验值',t=>{
+  const {file,disk,raw,context,simulate,save_plan}=fixture(t,14)
+  const master=allocate({...emptyRoute(),asc:'Duelist1'},50042)
+  const base=allocate(allocate(master,42350,0,0),61438,0,1)
+  const next=allocate(base,97)
+  const route=({ids,choices,asc})=>({ids,choices,asc})
+  const trial={file,level:60,route:route(next),route2:route(next),route3:route(base)}
+  assert.throws(()=>run(simulate,trial),/#97.*重复/)
+  assert.throws(()=>run(save_plan,{trial,name:'重复',destination:file,validation:'invalid'}),/#97.*重复/)
+  const old=JSON.parse(raw)
+  old.version=9
+  Object.assign(old.plans[0],{route:next,route2:next,route3:base})
+  writeFileSync(disk,JSON.stringify(old))
+  assert.deepEqual(run(context,{file}).points.conflicts,[97])
+  const result=run(simulate,{file,level:60})
+  assert.equal(result.validation,null)
+  assert.match(result.blocked,/#97/)
+  const fixed=run(simulate,{...trial,route3:route(next)})
+  assert.deepEqual(fixed.budget.conflicts,[])
+  assert.ok(fixed.validation,fixed.blocked)
+})
+
+test('MCP 单组、三树、旧标记试算和追加保存都不能绕过珠宝与基石的共享限制',t=>{
+  const {file,disk,raw,simulate,save_plan}=fixture(t,14)
+  const route=({ids,choices,asc})=>({ids,choices,asc})
+  const base=allocate({...emptyRoute(),asc:'Duelist1'},50042)
+  for(const id of [11753,33420]){
+    const next=route(allocate(base,id))
+    const trial={file,level:60,route:next,route2:next,route3:next}
+    const good=run(simulate,trial)
+    assert.equal(good.treeBudgets.length,3)
+    for(const bad of [
+      {file,treeSet:2,route:route(allocate(emptyRoute(),id))},
+      {file,route:{...next,weapons:{[id]:1}}},
+      {...trial,route2:route(base)},
+      {...trial,route3:{...next,choices:{...next.choices,42350:1}}}
+    ]){
+      assert.throws(()=>run(simulate,bad),/共享路径/)
+      assert.throws(()=>run(save_plan,{trial:bad,name:'非法',destination:file,validation:good.validation??'invalid'}),/共享路径/)
+    }
+  }
+  assert.equal(readFileSync(disk,'utf8'),raw)
+})
+
 test('助手可为旧存档试装 Ⅲ 组、独立选专精、分组统计绿辅助并保存为新方案',t=>{
   const {file,context,simulate,save_plan,disk}=fixture(t)
   const route=allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),32976)

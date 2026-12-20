@@ -1,6 +1,12 @@
 import catalog from '../data/trade.json' with {type:'json'}
 import type {Goal,TradeRow} from './tradeGains.ts'
 import {marketURL} from './valuation.ts'
+import {jewelStats} from './jewelStats.ts'
+
+function statFor(id:string,category?:string){
+  if(category==='jewel')return jewelStats.find(s=>s.id===id)
+  return catalog.stats.find(s=>s.id===id&&(!category||s.parts.some(p=>(catalog.categories as Record<string,string>)[p]===category)))
+}
 
 export const dpsFields={dps:'总 DPS',pdps:'物理 DPS',edps:'元素 DPS'}
 export const defenceFields={ar:'护甲',ev:'闪避',es:'能量护盾',block:'格挡几率'}
@@ -31,7 +37,7 @@ export function ranked(rows:TradeRow[],goal:Goal,excluded:Set<string>,multiplier
 export type Weighted=Pick<ReturnType<typeof ranked>[number],'id'|'weight'>
 // A null list leaves Sum off, so a good panel needs no matching secondary mod.
 export function tradeQuery(f:Filters,rows:Weighted[]|null,min=defaultMinimum){
-  if(!Object.values<string>(catalog.categories).includes(f.category))throw Error('缺少可查询的装备类型')
+  if(f.category!=='jewel'&&!Object.values<string>(catalog.categories).includes(f.category))throw Error('缺少可查询的装备类型')
   if(f.level!=null&&(!Number.isInteger(f.level)||f.level<1||f.level>100))throw Error('需求等级须为 1 到 100')
   if(f.price!=null&&(!Number.isFinite(f.price)||f.price<=0||!catalog.currencies.some(c=>c.id===f.currency)))
     throw Error('请填写正数预算并选择通货')
@@ -41,7 +47,7 @@ export function tradeQuery(f:Filters,rows:Weighted[]|null,min=defaultMinimum){
     return [key,{min}]
   }))
   const required=Object.entries(f.required??{}).map(([id,min])=>{
-    const stat=catalog.stats.find(s=>s.id===id&&s.parts.some(p=>(catalog.categories as Record<string,string>)[p]===f.category))
+    const stat=statFor(id,f.category)
     if(!stat)throw Error('必选词条不适用于当前部位。')
     if(f.exclude?.includes(id))throw Error('必选词条与排除条件冲突「'+stat.text+'」')
     if(!Number.isFinite(min)||min<=0)throw Error('请为「'+stat.text+'」填写正数下限。')
@@ -115,8 +121,8 @@ function describeQuery(league:string,q:ReturnType<typeof JSON.parse>){
   for(const group of q.stats){
     if(!Array.isArray(group?.filters)||!Object.hasOwn(labels,group.type))throw Error('无法核对的条件组，未删除任何条件。')
     for(const f of group.filters){
-      const stat=catalog.stats.find(s=>s.id===f?.id)
-      if(!stat||category&&!stat.parts.some(p=>(catalog.categories as Record<string,string>)[p]===category))
+      const stat=statFor(f?.id,category)
+      if(!stat)
         throw Error('未知或不适用的'+labels[group.type]+'词缀 '+String(f?.id)+'，已停止生成。')
       lines.push((group.disabled||f.disabled?'停用 · ':'')+labels[group.type]+' · '+stat.text+' '+JSON.stringify(f.value??{}))
     }

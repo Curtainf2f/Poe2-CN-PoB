@@ -15,6 +15,9 @@ export async function tradeRequest<T=Session>(body:object,signal?:AbortSignal):P
   if(response.status===404)throw new MarketFailure(404,'当前服务尚未支持自动搜索，请重启本机服务后刷新。')
   const data=await response.json()
   if(response.status===400&&data.error==='请检查市集筛选条件或会话格式。'&&
+    'query' in body&&(body.query as Round['query']).filters.type_filters.filters.category.option==='jewel')
+    throw new MarketFailure(400,'本机服务未接受珠宝查询。请在装备解析器托盘菜单点「重启服务」，再刷新页面。')
+  if(response.status===400&&data.error==='请检查市集筛选条件或会话格式。'&&
     'query' in body&&(body.query as Round['query']).stats.some(g=>g.type==='and'))
     throw new MarketFailure(400,'本机服务未接受必选词条。请在装备解析器托盘菜单点「重启服务」，再刷新页面。')
   if(!response.ok)throw new MarketFailure(response.status,data.error||'国服市集连接失败。')

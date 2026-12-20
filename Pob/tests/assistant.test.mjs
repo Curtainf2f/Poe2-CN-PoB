@@ -23,6 +23,14 @@ const file='Pob/examples/双持测试.json',example='Pob/examples/技能对比�
 const read=()=>readFileSync(new URL('../examples/双持测试.json',import.meta.url),'utf8')
 const ring='物品类别: 戒指\n稀有度: 普通\n测试戒指\n--------\n+50 生命上限'
 
+test('pob_tree 武器组跳过珠宝、基石目标并解释，仍返回其他可达目标',()=>{
+  const args={file,points:30,nodes:[11753,33420,33838]}
+  const result=run(planning,{...args,allocation:'weapon1'})
+  assert.deepEqual(result.routes.map(r=>r.id),[33838])
+  assert.match(result.notes.join(),/#11753.*共享路径.*#33420.*共享路径/)
+  assert.deepEqual(run(planning,{...args,allocation:'shared'}).routes.map(r=>r.id),args.nodes)
+})
+
 test('助手按部位、物等查询，详情按等级读宝石和兼容列表',()=>{
   const mod={pool:'手套（力智）',itemLevel:5}
   const r=run(search,{category:'mod',query:'生命上限',...mod})

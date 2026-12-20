@@ -1,5 +1,5 @@
 import type {TreeCandidate} from './treePlanning.ts'
-import {active,node,tree,type Mode,type Route} from './passives.ts'
+import {active,node,sharedOnly,tree,type Mode,type Route} from './passives.ts'
 
 export const rankLabels={branch:'支路每点',crossing:'两侧连通',single:'单点价值',perPoint:'铺路效率'}
 export type RankMetric=keyof typeof rankLabels
@@ -21,9 +21,9 @@ function shortest(starts:number[],neighbors:(id:number)=>number[]){
 }
 
 export type Crossing={path:number[],spur:number[],bypass:number[]|undefined}
-export function branchPaths(route:Route,mode:Mode){
+export function branchPaths(route:Route,mode:Mode,weapon=!!mode,blocked?:(id:number)=>boolean){
   const allowed=new Set([...tree.values()].filter(n=>!n.branch&&n.kind!=='start'&&!n.parent&&!n.specialCost&&
-    active(route,n.id,mode)&&(!n.variant||route.choices[n.variant[0]]===n.variant[1])).map(n=>n.id))
+    !(weapon&&sharedOnly(n))&&!blocked?.(n.id)&&active(route,n.id,mode)&&(!n.variant||route.choices[n.variant[0]]===n.variant[1])).map(n=>n.id))
   const road=(id:number)=>node(id).kind==='attribute'
   const links=(id:number)=>node(id).links.filter(k=>allowed.has(k))
   const entries=[...allowed].filter(road)

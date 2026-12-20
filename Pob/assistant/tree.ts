@@ -18,7 +18,7 @@ const treeInput={
   goal:z.enum(['weighted','damage','defence','travel','requirements']).optional().describe('默认按输出、生存、跑图综合评分，也可选单项或穿戴需求'),
   weights:weightInput,
   sort:z.enum(['perPoint','total','branch','crossing','single']).optional().describe('rank 默认 branch 支路每点，crossing 两侧连通，single 单点价值，perPoint 从当前方案出发。add 默认 perPoint，穿戴需求默认 total'),
-  allocation:z.enum(['shared','weapon1','weapon2','weapon3','ascendancy']).optional().describe('加点或退点范围，默认共享。武器组专用点按该组试算'),
+  allocation:z.enum(['shared','weapon1','weapon2','weapon3','ascendancy']).optional().describe('加点或退点范围，默认共享。武器组专用点按该组试算，珠宝插槽和基石须走共享路线'),
   attribute:z.enum(['力量','敏捷','智慧']).optional().describe('沿途新增属性节点的选择'),
   choices:z.record(z.string().regex(/^[1-9]\d*$/),z.int().nonnegative()).optional().describe('节点 ID 对应的选项 ID'),
   offset:z.int().nonnegative().optional().describe('仅 rank 或 refund，跳过前几条结果，默认 0'),

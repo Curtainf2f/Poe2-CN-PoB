@@ -3,14 +3,14 @@ import {createPortal} from 'react-dom'
 import {NodeScore} from './NodeScore'
 import {round} from './character'
 import {rankLabels,type RankMark,type RankMetric,type BranchValue,type CrossingValue} from './treeRanks'
-import {active,attributes,kinds,node,nodeText,resolve,type Mode,type Passive,type Route} from './passives'
+import {active,attributes,kinds,node,nodeText,resolve,sharedOnly,type Mode,type Passive,type Route} from './passives'
 import {treeFor,type CombinedTree} from './weaponTrees'
 import {weaponLabel} from './equipment'
 
 type View={x:number,y:number,zoom:number}
 type Frame={w:number,h:number}
 type Scene={
-  combined:CombinedTree,
+  combined:CombinedTree,shared:boolean,
   route:Route,mode:Mode,nodes:Passive[],start:number,selected:number,trail:number[],
   hits:Set<number>,distance:Map<number,number>,focus:{id:number,fitTrail?:boolean},select:(id:number)=>void,
   ranks?:Map<number,RankMark>,metric?:RankMetric,segment?:BranchValue|CrossingValue
@@ -324,6 +324,7 @@ export function TreeMap(scene:Scene){
   const drag=useRef<{x:number,y:number,view:View,moved:boolean}|null>(null)
   const allocated=nodes.filter(n=>scene.combined.owners.has(n.id)||n.id===start)
   const selected=tip?resolve(route,tip.id):null
+  const owned=tip&&scene.shared&&!!scene.combined.owners.get(tip.id)?.[0]
   const mark=tip&&scene.ranks?.get(tip.id)
   useEffect(()=>{
     if(!expanded)return
@@ -460,7 +461,8 @@ export function TreeMap(scene:Scene){
       onPointerEnter={keepTip} onPointerLeave={()=>show(undefined)}>
       <strong>{selected.name}</strong><NodeOwners map={scene.combined} id={tip.id}/><small>{kinds[selected.kind]} · {scene.preview?.removing?
         (scene.trail.includes(tip.id)?'第 '+(scene.trail.indexOf(tip.id)+1)+' 步退回':route.ids.includes(tip.id)?'已点亮':'未分配'):
-        route.ids.includes(tip.id)?'已点亮':distance.has(tip.id)?'当前范围新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
+        route.ids.includes(tip.id)?'已点亮':owned?'武器组已点亮':!scene.shared&&sharedOnly(selected)?'仅限共享天赋':
+        distance.has(tip.id)?'当前范围新增 '+distance.get(tip.id)+' 点':'未解锁'}</small>
       {mark?<div>第 {mark.rank} 名 · {rankLabels[scene.metric!]} {pct(mark.value)}
         {mark.branch&&<div>支路 {mark.branch.ids.length} 点 · 总收益 {pct(mark.branch.score)}</div>}
         {mark.crossing&&<div>↔ 连通 {mark.crossing.path.length-2} 点 · 顺取 +{mark.crossing.spur.length-1} 点</div>}

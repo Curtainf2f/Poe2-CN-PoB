@@ -18,6 +18,14 @@
 
 ## 搜索国服市集
 
+`pob_trade` 的 `searchMode:"jewel"` 优先按共享空孔试算非传奇珠宝，默认限价 30 崇高石，无需传 slot。先检查连接，再预览和搜索。可用 `base` 限定基底，用 `requiredAffixes` 设多条词缀下限。快速、默认、深搜分别最多取 10、30、100 件。返回的刷图与首领秒伤为百分比增幅，`unknown` 中的效果未计入。没有孔时开孔成本需另算，孔位全满时 `note` 会注明扣除的原珠宝。各组在同一共享孔中填写一致的 `计入珠宝｜名称｜护甲提高 17%｜近战伤害提高 10%` 即可计入已识别词条。
+
+```powershell
+node Pob/pob.mjs trade '{"action":"status"}'
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"jewel","base":"红玉","price":30,"requiredAffixes":{"近战伤害":10,"护甲":17}}'
+node Pob/pob.mjs trade '{"action":"search","searchMode":"jewel","base":"红玉","price":30,"requiredAffixes":{"近战伤害":10,"护甲":17},"scope":"deep"}'
+```
+
 `pob_trade` 的 `searchMode:"outfit"` 按整套试穿。先用 `action:"status"` 核对区服，再预览。以下示例在项目根目录执行。
 
 ```powershell
@@ -179,6 +187,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - `build` 和 `context` 的 `points.budget` 为按等级、剧情和升华计算的总点数。`points.shared` 为共享点，`points.total` 为共享加最多的一组专属点。`points.sets` 分组列出已用专属点 `used`、界面显示的剩余额度 `remaining` 和受总点数限制后可新增的 `left`。节点的 `owners` 用 0 表示共享，用 1、2、3 表示对应组。旧存档的 `route.budget` 仅用于兼容。`simulate` 仍接受显式规划上限 `budget`，核对实际可用点请看返回的 `budget` 和 `pointNotes`。
 - `build` 和 `context` 返回 `weaponSkills`（武器自带技能、独立孔数、辅助、实际计数）及 `supportCounts`（red、green、blue）。在 `simulate` 中按 `key` 指定连接，例如 `"weaponLinks":{"3/主手/MeleeCrossbow":["快速攻击 I","多重射击 I"]}`，空数组清空该技能。第三组可用 `"weapon3":{"主手":7}` 试装库内 7 号武器，省略的副手留空。普通技能组的 `links` 编号不变。
 - `context` 的 `route` 对应当前组，`trees` 返回分开的普通天赋树。在 `simulate` 中只传 `route` 时用 `treeSet` 选组，默认当前组。同时替换时传 `route`（Ⅰ组）和 `route2`（Ⅱ组），省略 `treeSet`，各传完整 ids、choices、jewels，职业和升华须一致，预算只在顶层传 budget。有第三组时可同时传 `route3`，或用 `treeSet:3` 单独修改。结果 `treeBudgets` 按武器组顺序排列。原样传 trial 与 validation 给 `save_plan` 可追加一个独立方案。
+- 普通节点只能归单组或全部启用组。共享路径必须连通，属性选择一致。免费武器专精可重复。旧方案的重复节点编号在 `points.conflicts` 中，修复前无法取得保存校验值。将专属节点改为共享时请同时提交各组完整路线。
 - 仅在用户要求保存共享评分权重时，先调用 `context` 指定 file 获取 diskWeights 与 diskRevision，再调用 `save_weights` 传同一 file、diskRevision 和要改的 weights，例如 `{"area":60}`。词条权重按键合并。此操作只更新磁盘，打开的页面若有旧草稿需避免覆盖存档。版本变化后重新读取再比较。
 - `groups` 中各技能可带 `weaponSet: 1`、`weaponSet: 2` 或已解锁的 `weaponSet: 3`。模拟时限定组优先于连招步骤，单技能结果的 `skill.mode` 是施放组，`skill.swapTime` 是起手换组耗时。旧技能省略限定时可在任意组使用。
 - `combo` 的未限定技能步骤可指定 `mode`，省略则沿用当前组，传 followCurrent:false 回到起手组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
@@ -230,4 +239,5 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"rank",
 - 单项目标可选 `damage` 综合输出（`weights.area:0` 只看秒伤）、`defence` 生存、`travel` 跑图，或用 `requirements` 补齐已穿装备的三维缺口 `attributeGaps`。自动推荐只比较附近有限数量的可达节点，跳过经过基石或特殊费用的路线。可以手动指定更远的目标。
 - `sort` 可选 `perPoint` 每点收益优先或 `total` 总收益优先，默认每点收益优先，装备补缺默认总收益优先。指定目标按输入顺序返回。路线的 `cost` 为全程新增点数，包含过路点。`stage` 和 `full` 各自列出投入 `cost`、总收益 `score` 和每点收益 `perPoint`。收益用百分比表示，装备补缺用属性点表示。投入为零或无法评分时，每点收益为空。
 - `allocation` 可选 `shared`、`weapon1`、`weapon2`、`weapon3`、`ascendancy`。专用点按对应武器组比较。升华需要已有升华职业。沿途属性可用 `attribute` 指定力量、敏捷或智慧。单个节点用 `choices` 传节点 ID 到选项 ID 的映射。属性选项 0、1、2 分别对应力量、敏捷、智慧。
+- 珠宝插槽与基石只能分配给 `shared`。武器组可从已有共享节点继续加点。指定不合法的目标时，`pob_tree` 跳过目标并在 `notes` 中说明。使用 `pob_simulate` 或 `pob_save_plan` 替换独立天赋树时，所有启用组必须保留同一条连通的共享路径，沿途的属性选择也须一致。
 - 普通天赋的 `available` 等于本阶段填写的 `points`，升华另受剩余点数限制。`steps` 列出完整顺序，前 `availableSteps` 步是本阶段路线，收益见 `stage`。点数不足时还会返回缺少的点数 `shortfall` 和完整路线收益 `full`。两者均相对原方案计算。

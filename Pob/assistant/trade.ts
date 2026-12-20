@@ -25,6 +25,8 @@ import {restoreFocus} from '../src/encounter.ts'
 import {defaultRate,emptySlots,optimizeOutfit,outfitNeeds,outfitChoices,dimensions} from '../src/outfit.ts'
 import {collectOutfit,outfitRounds} from '../src/outfitSearch.ts'
 import {shoppingLink} from '../src/purchase.ts'
+import {jewelNotice,jewelSearch,rankJewels} from '../src/jewelTrade.ts'
+import {jewelStats} from '../src/jewelStats.ts'
 
 const origin='http://127.0.0.1:18742'
 const settings=origin+'/#trade'
@@ -47,6 +49,9 @@ async function post<T>(schema:z.ZodType<T>,signal:AbortSignal,body?:object):Prom
     })
     const data=await response.json()
     if(!response.ok){
+      if(response.status===400&&data?.error==='请检查市集筛选条件或会话格式。'&&body&&'query' in body&&
+        (body.query as ReturnType<typeof itemSearch>['primary']).filters.type_filters.filters.category.option==='jewel')
+        throw new MarketFailure(400,'本机服务未接受珠宝查询，请从装备解析器托盘菜单重启服务。')
       if(response.status===400&&data?.error==='请检查市集筛选条件或会话格式。'&&body&&'query' in body&&
         (body.query as ReturnType<typeof itemSearch>['primary']).stats.some(g=>g.type==='and'))
         throw new MarketFailure(400,'本机服务未接受必选词条，请从装备解析器托盘菜单重启服务。')
@@ -71,12 +76,12 @@ async function post<T>(schema:z.ZodType<T>,signal:AbortSignal,body?:object):Prom
 }
 
 function resolveRequired(part:string,values?:Record<string,number>){
-  const stats=marketStats(part)
+  const stats=part==='珠宝'?jewelStats:marketStats(part)
   const required:Record<string,number>={}
   for(const [key,min] of Object.entries(values??{})){
     const label=key==='移速'||key==='移动速度'?'移动速度提高':key==='攻速'?'攻击速度提高':key
     const matches=stats.filter(s=>s.id===key||s.id.startsWith('explicit.')&&
-      (s.text===label||s.text.replace(/[+#%\s-]/g,'')===label))
+      (s.text===label||s.text.replace(/[+#%\s-]/g,'')===label||part==='珠宝'&&s.text.replace(/提高 #%$/,'')===label))
     if(matches.length!==1)throw Error('无法唯一匹配必选词条「'+key+'」，请核对部位或使用市集编号。')
     const id=matches[0].id
     if(Object.hasOwn(required,id))throw Error('重复的必选词条「'+key+'」')
@@ -104,7 +109,7 @@ async function collectMarket(options:Omit<Parameters<typeof autoSearch>[0],'prog
 
 const input={
   weaponSort:z.enum(['dps','pdps','edps']).optional().describe('只看装备时按武器总、物理或元素 DPS 取样和排名，同分低价优先。'),
-  searchMode:z.enum(['character','item','outfit']).optional().describe('默认 character 角色试穿。item 只看装备。outfit 按总预算搜索整套，默认补空缺防具和首饰，校验全部武器组、技能、精魂及四抗。'),
+  searchMode:z.enum(['character','item','outfit','jewel']).optional().describe('默认 character 角色试穿。item 只看装备。outfit 按总预算搜索整套。jewel 按一个共享空孔试算非传奇珠宝，无需 slot，默认 30 崇高石。'),
   slots:z.array(z.enum(tradeSlots)).min(1).max(10).optional().describe('outfit 需要购买的部位，未选部位锁定。主副手沿用已有类型。'),
   rate:z.number().positive().optional().describe('outfit 每神圣石折算崇高石数量，默认手填参考值 380。'),
   perItem:z.number().positive().optional().describe('outfit 每件附加限价，单位崇高石。'),
@@ -157,6 +162,32 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
   const currency=args.currency??'exalted'
   const unit=catalog.currencies.find(c=>c.id===currency||c.text===currency)
   if(!unit)throw Error('未知通货，请用 action=status 查看可选通货。')
+  if(args.searchMode==='jewel'){
+    const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','price','currency',
+      'scope','limit','raw','weights','goal','base','maxLevel','requiredAffixes','skill','part','combo','minGain']
+    const extra=Object.keys(args).filter(k=>!allowed.includes(k))
+    if(extra.length)throw Error('珠宝不接受这些参数 '+extra.join('、'))
+    const {skill,part,combo,goal='score'}=args
+    const before=skill!=null||part!=null||combo?{skill,part,combo}:undefined
+    const {start,summary,info}=tradeContext({...args,before})
+    const required=resolveRequired('珠宝',args.requiredAffixes)
+    const level=args.maxLevel===undefined?start.plan.skills?.level:args.maxLevel??undefined
+    const price=args.price===undefined?30:args.price??undefined
+    const {search,rows:weights}=await jewelSearch(start,info.weights,{level,price,currency:unit.id,
+      base:args.base,status:args.status??'securable',required},goal,signal)
+    const mode=scope==='adaptive'?'normal':scope
+    const header={searchMode:'jewel',source:summary.source,scene:info.scene,goal,league,leagueSource,scope:mode,
+      note:jewelNotice(start),price,currency:unit.text,issues:summary.issues}
+    if(action==='preview')return {...header,weights,rounds:[{query:search.primary,url:await tradeLink(league,search.primary)}]}
+    const {items,...result}=await collectMarket({league,mode,part:'珠宝',search,signal,score:async()=>[]})
+    const ranked=await rankJewels(start,info.weights,items,goal,signal)
+    return {...header,...result,rows:ranked.filter(r=>args.minGain==null||(r.rating[goal]??-Infinity)>=args.minGain)
+      .slice(0,limit).map(({listing:l,known,unknown,corrupted,rating,mapping,boss,issues})=>({
+        name:l.item.name,base:l.item.base,price:l.price,url:link(league,l.queryId),known,unknown,corrupted,issues,
+        score:rating.score,output:rating.output,defence:rating.defence,travel:rating.travel,missing:rating.missing,
+        mappingDps:mapping?.percent,bossDps:boss?.percent,mappingArea:mapping?.area.percent,raw:args.raw?l.item.raw:undefined
+      }))}
+  }
   if(args.searchMode==='outfit'){
     const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','slots','rate','perItem',
       'price','currency','minResists','minSpeed','scope','limit','raw','weights','weaponBudget','keepWeapons']

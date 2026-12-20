@@ -3,6 +3,7 @@
 export const defaultTreeBudget=123
 export const giantsBloodNode=32349
 export const weaponMasterNode=50042
+export const aspectOfTheSistersNode=48549
 export const supportMilestones={
   node:32976,threshold:10,bonus:5,
   entries:[['红','red','生命上限'],['绿','green','移动速度'],['蓝','blue','魔力上限']]

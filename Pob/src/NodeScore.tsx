@@ -2,11 +2,14 @@ import {createContext,useContext,useEffect,useMemo,useState,type ReactNode} from
 import {Scenario} from './BattlePanel'
 import {useRating} from './GlobalRating'
 import {round} from './character'
-import type {Library} from './plans'
+import {switchWeaponSet,type Library} from './plans'
+import {weaponLabel,type WeaponSet} from './equipment'
+import {node,sharedOnly} from './passives'
+import {occupied,type CombinedTree} from './weaponTrees'
 import {nodeScorer} from './treePlanning'
 
 type Scorer=ReturnType<typeof nodeScorer>
-const Scores=createContext<{score:Scorer,attr:number,picked?:number,option?:number}|null>(null)
+const Scores=createContext<{scorer:(owner?:WeaponSet)=>Scorer,shared:boolean,combined:CombinedTree,set:WeaponSet,attr:number,picked?:number,option?:number}|null>(null)
 
 // Yield between batches so opening a long list doesn't block map interaction.
 const pending=new Set<()=>void>()
@@ -20,17 +23,21 @@ function flush(){
   if(pending.size)setTimeout(flush,0)
 }
 
-export function NodeScores({library,attr,picked,option,children,shared}:{
-  library:Library,attr:number,picked?:number,option?:number,children:ReactNode,shared:boolean
+export function NodeScores({library,attr,picked,option,children,shared,combined}:{
+  library:Library,attr:number,picked?:number,option?:number,children:ReactNode,shared:boolean,combined:CombinedTree
 }){
   const {c,group,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
-  const score=useMemo(()=>{
-    let calculate:Scorer|undefined
-    return (id:number,attr?:number,option?:number)=>
-      (calculate??=nodeScorer(library,c,opts,group,choice,combo,shared))(id,attr,option)
+  const scorer=useMemo(()=>{
+    const cache=new Map<WeaponSet|undefined,Scorer>()
+    return (owner?:WeaponSet)=>{
+      if(!cache.has(owner))cache.set(owner,nodeScorer(owner?switchWeaponSet(library,owner):library,
+        c,opts,group,choice,combo,shared&&!owner))
+      return cache.get(owner)!
+    }
   },[library,c,opts,group,choice,combo,shared])
-  return <Scores.Provider value={{score,attr,picked,option}}>{children}</Scores.Provider>
+  const set=library.plans[library.active].skills?.mode??1
+  return <Scores.Provider value={{scorer,shared,combined,set,attr,picked,option}}>{children}</Scores.Provider>
 }
 
 function delta(value:number|null,omitted=false){
@@ -40,13 +47,26 @@ function delta(value:number|null,omitted=false){
   return (round(value)>0?'+':'')+round(value)+'%'
 }
 
-export function NodeScore({id,compact=false,detail=false}:{id:number,compact?:boolean,detail?:boolean}){
-  const context=useContext(Scores),score=context?.score,attr=context?.attr
-  const option=context?.picked===id?context.option:undefined
-  const calculate=useMemo(()=>score?()=>score(id,attr,option):null,[score,id,attr,option])
+type ScoreProps={id:number,compact?:boolean,detail?:boolean}
+export function NodeScore(props:ScoreProps){
+  const context=useContext(Scores)
+  if(!context)return null
+  if(!context.shared&&sharedOnly(node(props.id)))return props.compact?<small>仅限共享天赋</small>:null
+  if(!context.shared&&occupied(context.combined,context.set,props.id))return props.compact?<small>其他武器组已点亮</small>:null
+  // The shared route omits paid specialisations. Show their actual refund
+  // impact, without switching the active set or adding the node again.
+  const owners=context.shared&&context.combined.owners.get(props.id)
+  if(owners&&owners[0])return <>{owners.map(owner=>owner?
+    <ScoreFor key={owner} {...props} owner={owner}/>:null)}</>
+  return <ScoreFor {...props}/>
+}
+
+function ScoreFor({id,compact=false,detail=false,owner}:ScoreProps&{owner?:WeaponSet}){
+  const context=useContext(Scores)!,{scorer,attr}=context
+  const option=context.picked===id?context.option:undefined
+  const calculate=useMemo(()=>()=>scorer(owner)(id,attr,option),[scorer,owner,id,attr,option])
   const [result,set]=useState<{calculate:typeof calculate,value:ReturnType<Scorer>|null}>()
   useEffect(()=>{
-    if(!calculate)return
     const run=()=>{
       try{set({calculate,value:calculate()})}
       catch{set({calculate,value:null})}
@@ -56,16 +76,16 @@ export function NodeScore({id,compact=false,detail=false}:{id:number,compact?:bo
     pending.add(run)
     return ()=>{pending.delete(run)}
   },[calculate,compact])
-  if(!calculate)return null
   if(result?.calculate!==calculate)return <small>正在试算评分…</small>
   if(!result.value)return <small>无法试算评分</small>
   const {single,total,count,removing}=result.value
   const partial=single.missing||total?.missing
   const incomplete=(r:typeof single)=>!!(r.omitted.length||r.trials.length)
   const action=removing?'退回':'点亮',related=removing?'依赖':'前置'
-  if(compact)return <small className="nodeScore">{action}单点 {delta(single.score,incomplete(single))} · 含{related} {total?delta(total.score,incomplete(total)):'未解锁'}{partial?' *':''}{single.trials.length?' · 含独立试算':single.omitted.length?' · 有未计入效果':''}</small>
+  const label=owner?'武器组 '+weaponLabel(owner)+' · ':''
+  if(compact)return <small className="nodeScore">{label}{action}单点 {delta(single.score,incomplete(single))} · 含{related} {total?delta(total.score,incomplete(total)):'未解锁'}{partial?' *':''}{single.trials.length?' · 含独立试算':single.omitted.length?' · 有未计入效果':''}</small>
   return <div className="nodeScore">
-    <b>{action}后综合评分变化</b>
+    <b>{label}{action}后综合评分变化</b>
     <div>仅本节点 <b>{delta(single.score,incomplete(single))}</b></div>
     {single.rows.slice(0,detail?single.rows.length:3).map(r=><small key={r.name}>{r.name} {r.from}{r.unit} → {r.to}{r.unit}</small>)}
     {single.inactive.map((line,i)=><small key={'weapon'+i}>当前武器不满足条件 · {line}</small>)}

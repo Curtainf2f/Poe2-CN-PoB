@@ -12,7 +12,7 @@ import {character,round} from '../src/character.ts'
 import {emptyLoadout,isMulti,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
 import {giantsBlood,restore,weaponSets,type WeaponPair} from '../src/equipment.ts'
 import {setWeaponLinks,weaponSkills} from '../src/weaponSkills.ts'
-import {checkTrees,editTree,pointWarnings,splitTrees,treeFor} from '../src/weaponTrees.ts'
+import {checkTrees,editTree,pointWarnings,projectTree,splitTrees,treeFor} from '../src/weaponTrees.ts'
 import {counts,readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
 import {measures,movementKey,movementSkills,preferences,scenePreferences,rate} from '../src/rating.ts'
@@ -37,7 +37,7 @@ const routeInput=z.strictObject({ids:z.array(integer),choices:z.record(z.string(
   jewels:z.record(z.string(),z.string()).optional(),asc:z.string().optional(),role:name.optional()})
 const simulation={...input,target:rotationScenario.target,conditions:rotationScenario.conditions,weights:weightInput,
   before:attack.optional().describe('原方案输出选择，省略沿用同步设置'),after:attack.optional().describe('新方案输出选择，重排或换主技能时指定'),
-  treeSet:setNumber.optional().describe('单独替换一棵普通天赋树，其余组保留。职业、升华和预算共享'),
+  treeSet:setNumber.optional().describe('单独替换一棵普通天赋树，其余组保留。职业、升华、预算、珠宝插槽和基石共享，必须保留共享路径'),
   route:routeInput.optional()
     .describe('完整替换路线。属性节点 choices 为 0 力量、1 敏捷、2 智慧，其他选项用效果 ID'),
   route2:routeInput.optional().describe('同时替换双树时，route 为Ⅰ组、route2 为Ⅱ组，勿传 treeSet。两树共用职业、升华、预算'),
@@ -130,14 +130,13 @@ function candidate(opened:Opened,args:Args){
       ...original,choices:{},weapons:{},jewels:{},...route,budget:args.budget??original.budget})
     plan.route=read(base.route,args.route)
     plan.route2=read(base.route2,args.route2)
-    checkTrees(plan.route,plan.route2)
     if(args.route3){
       if(!weaponSets(plan).includes(3))throw Error('武器组 Ⅲ 需要多面大师')
       plan.route3=read(base.route3??plan.route,args.route3)
-      checkTrees(plan.route,plan.route3)
     }else if(base.route3){
-      plan.route3=editTree(base,1,plan.route).route3
+      plan.route3=projectTree(base,1,plan.route).route3
     }
+    checkTrees(plan.route,plan.route2,plan.route3)
   }else if(args.route||args.budget){
     const next=readRoute({...r,...(args.route?{choices:{},weapons:{},jewels:{},...args.route}:{}),budget:args.budget??r.budget})
     Object.assign(plan,editTree(plan,mode,next))
@@ -231,6 +230,7 @@ function simulate(args:Args,root:string,path:string){
     ...s,ordinary:budget.ordinary,weapon:budget.weapon,used:counts(treeFor(next.plan,s.mode)),
     over:!!s.over||s.total>budget.ordinary})):undefined
   const pointNotes=pointWarnings(budget)
+  if(budget.conflicts.length)issues.push(...pointNotes.filter(note=>!issues.includes(note)))
   if(budget.total>(args.budget==null?budget.ordinary:args.budget+budget.granted)||budget.asc>8)issues.push('天赋点数超出预算')
   if((args.route2||args.weapon3||args.weaponLinks||args.treeSet===3)&&next.plan.skills){
     const library={...next.library,plans:[...next.library.plans]}

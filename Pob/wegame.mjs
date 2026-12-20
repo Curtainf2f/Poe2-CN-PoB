@@ -87,9 +87,9 @@ function readTrees(role,tree,warnings,read){
       for(const mode of weaponSets(trees).slice(1)){
         if(mode===3&&!sets.includes(3))continue
         const other=build(mode)
-        checkTrees(route,other)
         trees['route'+mode]=other
       }
+      checkTrees(route,trees.route2,trees.route3)
       if(sets.includes(3)&&!trees.route3)warnings.push('未解锁武器组 Ⅲ，未采用该组天赋')
     }
     if(missing.size)warnings.push('未计入天赋编号 '+[...missing].join('、'))

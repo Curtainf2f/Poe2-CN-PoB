@@ -1,5 +1,5 @@
 import {campaignBonus,elementalResists} from './campaign.ts'
-import type {Library} from './plans.ts'
+import type {Library,Plan} from './plans.ts'
 import {gearFor,slots,weapons,weaponSets,type WeaponSet,type Gear,type Slot,type Item} from './equipment.ts'
 import {combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
@@ -10,6 +10,8 @@ import {weaponSkills,supportCounts} from './weaponSkills.ts'
 import {attributeRequirement,emptyLoadout,spiritBudget} from './gems.ts'
 
 export const round=(v:number)=>Math.round(v*100)/100
+// A market trial only. Neither stored socket notes nor JSON imports can set this.
+export const trialJewel=Symbol('trialJewel')
 export function resistanceCap(p:{skillStats:Map<string,number>},type:string){
   const stats=p.skillStats
   const elemental=type==='混沌'?0:stats.get('元素抗性上限%')??0
@@ -176,6 +178,8 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   const giant=giantsBlood(plan,mode)
   const hands=weapons(library.items,worn,giant)
   const {totals,extra,inactive,trials,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors)
+  const jewel=(plan as Plan&{[trialJewel]?:ReadonlyMap<string,number>})[trialJewel]
+  if(jewel)for(const [key,value] of jewel)totals.set(key,(totals.get(key)??0)+value)
   const get=(key:string)=>totals.get(key)??0
   const minionAmulet=get('项链作用召唤生物')&&worn.项链!=null?summarize(library.items,{项链:worn.项链}):null
   const equipment=summarize(library.items,minionAmulet?{...worn,项链:undefined}:worn,bondedActive(route,mode),totals)

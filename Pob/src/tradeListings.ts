@@ -8,7 +8,7 @@ import type {Query} from './tradeSearch.ts'
 export type Listing={item:Item,price:string,occupied?:number,unknownSockets?:boolean,marketDps?:number,source?:string,queryId?:string,travelId?:string,travelSupported?:boolean}
 export const listingLimit=1200
 export const listingKey=(l:Listing)=>l.item.raw.replaceAll('\r','')+'\n'+l.price
-const categories:Record<string,string>=catalog.categories
+const categories:Record<string,string>={...catalog.categories,珠宝:'jewel'}
 const marketPart=(name:string)=>name==='胸甲'?'护甲':canonicalPart(name)
 // Magic listings can have an affix and base on the same line. Prefer the
 // longest known suffix for that slot, never the full generated magic name.

@@ -163,7 +163,7 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
   </section>
 }
 
-export function useMarketResults(league:string,slot:TradeSlot,evaluate?:InspectTrade){
+export function useMarketResults(league:string,slot?:TradeSlot,evaluate?:InspectTrade){
   const [copied,mark]=useState('')
   const [listings,setListings]=useState<Listing[]>([])
   const [all,showAll]=useState(false)
@@ -193,7 +193,7 @@ export function useMarketResults(league:string,slot:TradeSlot,evaluate?:InspectT
         {localService&&listing.travelSupported&&id&&<button className="goHideout"
           disabled={busy||!!traveling||status?.done} onClick={()=>void travel(id)}>
           {traveling===id?'正在前往…':status?.done===false?'重试前往藏身处':'前往藏身处'}</button>}
-          {evaluate&&<button className="primary" onClick={()=>evaluate(listing.item,destination)}>{projected?'按挂牌原件评估':'装备评估'} ↗</button>}
+          {evaluate&&destination&&<button className="primary" onClick={()=>evaluate(listing.item,destination)}>{projected?'按挂牌原件评估':'装备评估'} ↗</button>}
         {listing.queryId&&<a href={marketURL+encodeURIComponent(league)+'/'+encodeURIComponent(listing.queryId)}
           target="_blank" rel="noreferrer">查看市集 ↗</a>}
         {!localService&&<button onClick={async()=>{

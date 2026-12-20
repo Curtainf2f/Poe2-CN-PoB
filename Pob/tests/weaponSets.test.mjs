@@ -69,7 +69,7 @@ test('同一技能由对应组的双手、盾牌、局部面板和分组天赋�
   assert.equal(market.start.before.alternate().hands.main,items[0])
 })
 
-test('同一方案保存两棵普通树，同一节点可选不同属性，旧分组按原节点分开，独立退点',()=>{
+test('同一节点不能分组选不同属性，旧分组按原节点分开，不同节点可独立选属性和退点',()=>{
   const {library,plan}=sample()
   plan.route=allocate(allocate(emptyRoute(),59915),7741,2,1)
   plan.route=allocate(plan.route,59779,1)
@@ -79,7 +79,8 @@ test('同一方案保存两棵普通树，同一节点可选不同属性，旧�
   assert.equal(pair.route2.choices[7741],1)
   assert.equal(pair.route.choices[7741],undefined)
   assert.deepEqual(plan.route.weapons,{59779:1,7741:2})
-  Object.assign(plan,editTree(pair,1,allocate(emptyRoute(),7741,0,0)))
+  assert.throws(()=>editTree(pair,1,allocate(emptyRoute(),7741,0,0)),/#7741.*共享/)
+  Object.assign(plan,editTree(pair,1,allocate(pair.route,42350,0,0)))
   const raw=encode(library),restored=decode(raw)
   assert.equal(JSON.parse(raw).version,8)
   const p=character(restored)
@@ -87,7 +88,7 @@ test('同一方案保存两棵普通树，同一节点可选不同属性，旧�
   assert.equal(row(p.alternate(),'敏捷')-row(p,'敏捷'),5)
   const copied=copyTreePlan(restored,emptyRoute(),2,'复核')
   assert.deepEqual(copied.plans[1].route2.ids,[])
-  assert.deepEqual(copied.plans[1].route.choices,{7741:0})
+  assert.deepEqual(copied.plans[1].route.choices,{42350:0})
   assert.deepEqual(restored.plans[0].route2.choices,{7741:1})
   const broken=JSON.parse(raw)
   broken.plans[0].route2.budget++

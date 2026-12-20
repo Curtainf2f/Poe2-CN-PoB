@@ -1,6 +1,7 @@
 import {localService,staticLabel} from './runtime'
 import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
 import {copyPlan,newPlanId,decode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
+import {WeaponTreeError} from './passives'
 import {equippedIds} from './equipment'
 import {passiveBudget} from './weaponTrees'
 import {NumberBox} from './NumberBox'
@@ -46,7 +47,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       bindCurrent(false)
       notify(report)
       setUrl('');openImport(false)
-    }catch{
+    }catch(error){
+      if(error instanceof WeaponTreeError||error instanceof SnapshotMismatch)return notify(error.message+' 现有方案已保留。')
       notify('连接超时或响应异常，请重试。若服务已停止，请重新打开装备解析器.exe。现有方案已保留。')
     }finally{busy(false)}
   }

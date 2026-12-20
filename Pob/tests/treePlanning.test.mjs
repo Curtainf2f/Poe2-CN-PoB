@@ -509,6 +509,71 @@ async function openTree(t,l){
   return {d,button,click,fill,read}
 }
 
+test('离线手动加点在武器组锁定珠宝和基石，切回共享可分配，改前置属性不能破坏共享路径',async t=>{
+  const l=library(emptyRoute())
+  const {d,click,fill,read}=await openTree(t,l)
+  await click('[aria-label="武器组 Ⅰ 天赋树"]')
+  for(const id of [33420,11753]){
+    await fill('搜索天赋',String(id))
+    await click('[data-node="'+id+'"]')
+    assert.equal(d.querySelector('.nodeApply.primary'),null)
+    assert.match(d.querySelector('.nodeActions').textContent,/共享路径/)
+  }
+  await click('切换到共享天赋')
+  await click('点亮路线 · +12 点')
+  const before=read().plans[0]
+  assert.ok(before.route.ids.includes(11753)&&before.route2.ids.includes(11753))
+  await click('[aria-label="武器组 Ⅰ 天赋树"]')
+  assert.equal(d.querySelector('.nodeApply.loss'),null)
+  await fill('搜索天赋','42350')
+  await click('[data-node="42350"]')
+  await click('智慧')
+  assert.match(d.querySelector('.allocation [role=alert]').textContent,/#11753.*共享路径/)
+  assert.deepEqual(read().plans[0].route,before.route)
+})
+
+test('三组手动加点禁止重复和整组复制，切换到共享后可统一分配',async t=>{
+  const base=allocate(allocate(changeAsc(emptyRoute(),'Duelist1'),50042),59779)
+  const l=library(allocate(base,97))
+  Object.assign(l.plans[0],{route2:base,route3:base,skills:{...emptyLoadout(),level:36}})
+  const {d,click,fill,read}=await openTree(t,l)
+  await click('[aria-label="武器组 Ⅱ 天赋树"]')
+  await fill('搜索天赋','97')
+  await click('[data-node="97"]')
+  assert.match(d.querySelector('.nodeActions').textContent,/武器组 Ⅰ 已点亮.*共享天赋/)
+  assert.equal(d.querySelector('.nodeApply.primary'),null)
+  await click('从武器组 Ⅰ复制天赋')
+  assert.match(d.querySelector('.allocation [role=alert]').textContent,/同一节点/)
+  assert.deepEqual(read().plans[0].route2.ids,base.ids)
+  await click('切换到共享天赋')
+  await click('转为共享 · 路线共 1 点')
+  const p=read().plans[0]
+  for(const r of [p.route,p.route2,p.route3])assert.ok(r.ids.includes(97))
+  await click('[aria-label="武器组 Ⅲ 天赋树"]')
+  assert.equal(d.querySelector('.nodeApply.loss'),null)
+  assert.match(d.querySelector('.nodeActions').textContent,/#97.*重复/)
+})
+
+test('共享视图的列表、悬浮和详情按实际所属组显示退点评分，查看不会切换当前组',async t=>{
+  const l=sample('双持测试'),plan=l.plans[l.active]
+  plan.route2=emptyRoute()
+  plan.skills.mode=2
+  const {d,click,fill,read}=await openTree(t,l)
+  await fill('搜索天赋','2455')
+  await click('[data-node="2455"]')
+  const text=()=>d.querySelector('.nodeActions .nodeScore').textContent
+  const shared=text()
+  assert.match(shared,/武器组 Ⅰ · 退回后综合评分变化.*仅本节点 -[\d.]+%/)
+  assert.match(d.querySelector('[data-node="2455"] .nodeScore').textContent,/武器组 Ⅰ · 退回单点 -/)
+  const w=d.defaultView
+  d.querySelector('canvas').dispatchEvent(new w.MouseEvent('pointermove',{clientX:350,clientY:325,bubbles:true}))
+  for(let i=0;i<50&&!d.querySelector('.treeTip .nodeScore');i++)await new Promise(r=>setTimeout(r,20))
+  assert.match(d.querySelector('.treeTip').textContent,/武器组已点亮.*武器组 Ⅰ · 退回后综合评分变化/)
+  assert.deepEqual(read().plans[l.active],plan)
+  await click('[aria-label="武器组 Ⅰ 天赋树"]')
+  assert.equal(shared,'武器组 Ⅰ · '+text())
+})
+
 test('解锁第三组只继承共享路线，切组和撤销重做后存档仍能重读',async t=>{
   const base=allocate(changeAsc(emptyRoute(),'Duelist1'),59779)
   const l=library(allocate(base,97))

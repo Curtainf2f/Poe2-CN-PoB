@@ -1,0 +1,51 @@
+// 国服 trade2/data/stats 的全局词条。相同文本的武器、护甲局部编号不能用于珠宝。
+const rows:[number,string,string?,number?][]=[
+  [1002362373,'近战伤害'],[83050999,'剑类伤害'],[2843214518,'攻击伤害'],
+  [1310194496,'全局物理伤害','物理伤害'],[1509134228,'物理伤害'],[2154246560,'伤害'],
+  [681332047,'攻击速度',undefined,4],[1181501418,'锤类的伤害','锤类伤害'],
+  [387439868,'攻击技能的元素伤害','攻击元素伤害'],[3141070085,'元素伤害'],
+  [2231156303,'闪电伤害'],[3291658075,'冰霜伤害'],[3962278098,'火焰伤害'],
+  [736967255,'混沌伤害'],[1839076647,'投射物伤害'],[2974417149,'法术伤害'],
+  [2891184298,'施法速度',undefined,4],[3556824919,'暴击伤害加成'],
+  [2194114101,'攻击暴击率'],[3714003708,'攻击伤害的暴击伤害加成','攻击暴击伤害加成'],
+  [280731498,'效果区域'],[1840985759,'攻击技能的效果区域','攻击范围效果'],
+  [2866361420,'护甲'],[2106365538,'闪避值'],[2482852589,'能量护盾上限'],
+  [983749596,'生命上限'],[789117908,'魔力再生率'],[624954515,'命中值'],[680068163,'晕眩阈值'],
+  [4159248054,'战吼冷却回复速度'],[1316278494,'战吼速度'],[970213192,'技能速度',undefined,4],
+  [1967040409,'法术技能的效果区域','法术范围效果'],[859094198,'穿刺强度']
+]
+export const jewelStats=[
+  ...rows.map(([id,label,key=label,sample=12])=>({id:'explicit.stat_'+id,text:label+'提高 #%',key:key+'%',sample})),
+  {id:'explicit.stat_1181501418',text:'+# 怒火上限',key:'怒火上限',sample:2},
+  {id:'explicit.stat_2709367754',text:'近战击中时获得 # 怒火',key:'近战击中获得怒火',sample:1},
+  {id:'explicit.stat_2480498143',text:'技能的魔力消耗的 #% 转化为生命消耗',key:'魔力消耗转生命%',sample:4},
+  {id:'explicit.stat_3771516363',text:'#% 额外物理伤害减免',key:'额外物理减免%',sample:1},
+  ...['火焰','冰霜','闪电'].map((e,i)=>({id:'explicit.stat_'+[2653955271,3417711605,818778753][i],
+    text:'伤害穿透 #% '+(i===2?'的':'')+e+'抗性',key:e+'穿透%',sample:6})),
+  ...['火焰','冰霜','闪电','混沌','元素','全部'].map((e,i)=>({
+    id:'explicit.stat_'+[4095671657,3676141501,1011760251,1301765461,1978899297,569299859][i],
+    text:'+#% '+e+'抗性上限',key:e+'抗性上限%',sample:1}))
+]
+
+export function jewelEffects(lines:string[]){
+  const values=new Map<string,number>(),known:string[]=[],unknown:string[]=[]
+  const compact=(s:string)=>s.replace(/[\s+]/g,'')
+  for(const line of lines){
+    const number=line.match(/[+-]?\d+(?:\.\d+)?/)
+    const label=compact(line.replace(/[+-]?\d+(?:\.\d+)?/,'#'))
+    const stat=number&&jewelStats.find(s=>compact(s.text)===label)
+    if(!number||!stat){unknown.push(line);continue}
+    values.set(stat.key,(values.get(stat.key)??0)+Number(number[0]))
+    known.push(line)
+  }
+  return {values,known,unknown}
+}
+
+// The existing socket field also stores free-form notes. Only an explicit
+// opt-in with a name and individual roll lines participates in calculations.
+export function socketJewel(note?:string){
+  if(!note?.startsWith('计入珠宝｜'))return
+  const [,name,...lines]=note.split('｜').map(s=>s.trim())
+  if(!name||!lines.length)return
+  return {name,...jewelEffects(lines.filter(Boolean))}
+}

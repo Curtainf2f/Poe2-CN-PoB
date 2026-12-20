@@ -2,24 +2,34 @@ import {planTree,type TreeRequest} from './treePlanning.ts'
 import {baseline,currentRequirements} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
+import type {WeaponSet} from './equipment.ts'
 import type {Link} from './gems.ts'
 import type {Library} from './plans.ts'
 import {removalRatings,type Preferences} from './rating.ts'
+import {supportRatings,type SupportTarget} from './supportRatings.ts'
 import {tradeGains,type Goal,type TradeSlot} from './tradeGains.ts'
 import type {Listing} from './tradeListings.ts'
 import type {TrialRules} from './tradeScoring.ts'
 import {probeBases} from './tradeStrategy.ts'
 import {scoredTrials} from './tradeWeapons.ts'
+import {optimizeOutfit,outfitChoices,type OutfitOptions} from './outfit.ts'
 
 type Setup={library:Library,c:Conditions,group?:Link,choice:number,combo:Combo,opts:Preferences}
 type Market=Setup&{slot:TradeSlot,rules:TrialRules}
-function start({library,c,group,choice,combo}:Setup){
-  return baseline(library.items,library.plans[library.active],c,group,choice,undefined,combo,'cycles',library)
+function start({library,c,group,choice,combo}:Setup,mode?:WeaponSet){
+  return baseline(library.items,library.plans[library.active],c,group,choice,mode,combo,'cycles',library)
 }
 
 // Send plain inputs together so the selected skill keeps its identity within
 // the loadout. Profiles have lazy alternate() functions and stay in the worker.
 export const calculations={
+  outfit(input:Setup&{options:OutfitOptions,listings:Listing[]}){
+    const {rows,...stats}=optimizeOutfit(start(input),input.opts,input.listings,input.options,input)
+    return {...stats,rows:outfitChoices(rows),feasible:rows.length}
+  },
+  supports(input:Setup&SupportTarget&{mode:WeaponSet}){
+    return supportRatings(start(input,input.mode),input.opts,input)
+  },
   tree({library,c,group,choice,options}:{library:Library,c:Conditions,group?:Link,choice:number,options:TreeRequest}){
     return planTree(library,c,options,group,choice)
   },
@@ -29,10 +39,10 @@ export const calculations={
   },
   prepare(input:Market&{weaponType:string,level?:number}){
     const {library,slot,level,opts,rules}=input
-    const {part,blocked,rows,trialRows,gaps,resists,removedOffhand,start:base}=tradeGains(library,slot,input)
+    const {part,blocked,rows,trialRows,gaps,resists,removedOffhand,start:base,attributeShift}=tradeGains(library,slot,input)
     const references=part&&!blocked?probeBases(start(input),slot,part,level,opts,rules):[]
     const {target,before,active,rotation,notice,dps}=base
-    return {rows,trialRows,gaps,resists,blocked,removedOffhand,references,
+    return {rows,trialRows,gaps,resists,blocked,removedOffhand,references,attributeShift,
       summary:{target,mode:before.loadout.mode,active:active&&{id:active.g.id,selected:active.selected},rotation:!!rotation,notice,dps}}
   },
   trials(input:Market&{items:Listing[],goal?:Goal}){

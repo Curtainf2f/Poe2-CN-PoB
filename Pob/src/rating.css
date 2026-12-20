@@ -83,7 +83,27 @@
 .estimate strong{font-size:21px}
 .estimate>div+div{margin-top:6px}
 .pricePanel form{display:grid;gap:9px}
+.diagContent,.diagScene,.diagHistory{display:grid;gap:7px;min-width:0;overflow-wrap:anywhere}
+.diagContent{margin-top:12px;font-size:13px}
+.diagActions{display:flex;gap:6px}
+.diagActions :is(input,select){flex:1}
+.diagHistory,.diagScene{padding:12px;background:#151d24;border-radius:6px}
+.diagHistory{border:1px solid #587674;background:#1a2a30}
+.diagHistory button{justify-self:end}
+.diagContent details{padding:5px 0;border-top:1px solid #303d48}
+.diagContent details small{padding-left:12px}
+.diagScene b{color:#ccd9e4}
 .ratingPage .pricePanel details{padding:7px 0 0;border-top:1px solid #36404a}
+.onlinePrice{min-width:0;overflow-wrap:anywhere}
+.onlinePrice .quoteActions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.onlinePrice .quoteActions button{flex:auto;white-space:normal;overflow-wrap:anywhere}
+.onlinePrice input[type=checkbox]{width:auto;accent-color:#dabe83}
+.onlinePrice details{padding:6px 0}
+.onlinePrice .estimate{display:grid;gap:6px}
+.onlinePrice .estimate>b,.onlinePrice details b{color:#aadae1}
+.onlinePrice .templates{border-top:1px solid #374453}
+.templates .diagActions,.templates textarea,.templates .quoteActions{margin-top:8px}
+.templates pre{font-size:12px;max-height:210px;white-space:pre-wrap;overflow:auto}
 .pricePanel input[type=file]{margin-top:6px}
 .pricePanel details button{margin-top:10px}
 .travelData .ratingPad div{display:flex;align-items:baseline;font-size:13px;gap:8px;flex-wrap:wrap;color:#a8b6c5}

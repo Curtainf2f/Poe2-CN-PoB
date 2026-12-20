@@ -14,7 +14,8 @@ test('剧情固定值及提高、精魂总量优先、方案隔离和存档校�
   assert.equal(value(a,'冰霜抗性'),15)
   assert.equal(value(a,'混沌抗性'),0)
   assert.equal(a.spirit.left,30)
-  assert.equal(a.campaign.notes.length,1)
+  assert.equal(a.campaign.notes.length,0)
+  assert.equal(a.skillStats.get('元素异常阈值%'),30)
   restored.plans[0].skills={...emptyLoadout(),spirit:50}
   assert.equal(character(restored).spirit.left,50)
   for(const bad of [{mist:2},{unknown:1},{beira:'1'},null,[]]){

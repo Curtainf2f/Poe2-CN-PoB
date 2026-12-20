@@ -1,5 +1,6 @@
 import data from '../data/filterBases.json' with {type:'json'}
 import {gearRequirements} from './assessment.ts'
+import {baseAttributeCost,fitAttributes} from './attributePoints.ts'
 import {row} from './battleRules.ts'
 import {character,resistanceCap} from './character.ts'
 import {defaultCombo,resolveStep,utility,type Combo} from './comboSteps.ts'
@@ -76,7 +77,9 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
       notes.push(base.name+'已装备，仅显示更高阶和传奇'+slot+'。')
     }else notes.push(slot+'未装备或无法确认实物基底，保留该类全部掉落。')
   }
+  const shifts=new Map<FilterBase,number>()
   const add=(base:FilterBase|undefined,topic:Topic,reason:string)=>{
+    if(base&&shifts.get(base))reason+=' · 需切换 '+shifts.get(base)+' 个过路属性点'
     if(base&&!suggestions.some(s=>s.base===base))suggestions.push({base,topic,reason})
   }
   const attacking=groups.filter(g=>g.enabled&&(!g.weaponSet||g.weaponSet===mode)&&!utility(g.id)&&skills.get(g.id)!.types.some(t=>t==='Attack'||t==='Spell'))
@@ -135,9 +138,16 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
       const gear={...p.gear}
       delete gear[slot]
       if(['双手剑','双手锤','战弩','节杖','长杖','魔符','弓类'].includes(type)&&!(type==='弓类'&&off==='箭袋'))delete gear.副手
-      const bare=character({items,plans:[withGear(plan,gear)],active:0})
+      const stripped=withGear(plan,gear)
+      const bare=character({items,plans:[stripped],active:0})
       const str=row(bare,'力量'),dex=row(bare,'敏捷'),int=row(bare,'智慧')
-      return (byCategory.get(type)??[]).filter(b=>b.level<=level&&b.str<=str&&b.dex<=dex&&b.int<=int)
+      const cost=baseAttributeCost(items,stripped,bare,Object.hasOwn(weaponTypes,type))
+      return (byCategory.get(type)??[]).filter(b=>{
+        if(b.level>level)return false
+        const count=cost(b)
+        if(count)shifts.set(b,count)
+        return count!=null
+      })
         .sort((a,b)=>b.level-a.level||(b.str-a.str)*str+(b.dex-a.dex)*dex+(b.int-a.int)*int)
     }
     for(const type of types){
@@ -148,7 +158,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo){
         type==='箭袋'?'配合弓类':selected.some(s=>s.types.includes('Spell'))?'施法备选':'技能适用'
       for(const b of choices.slice(0,2))add(b,'weapon',(names||'当前穿戴')+' · '+why+' · '+type)
     }
-    const gaps=gearRequirements(items,plan,p).gaps
+    const gaps=gearRequirements(items,plan,fitAttributes(items,plan,p).profile).gaps
     for(const [key,en] of [['力量','Amber Amulet'],['敏捷','Jade Amulet'],['智慧','Lapis Amulet']]){
       const b=byEnglish.get(en)!
       if(gaps[key]&&b.level<=level)add(b,'gap',key+'需求差 '+gaps[key]+'，留意固有属性')

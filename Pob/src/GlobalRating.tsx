@@ -1,6 +1,6 @@
 import {affixLabels,affixWeight,corrections} from './affixWeights'
 import {speedId} from './tradeScoring'
-import {createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
+import {createContext,useContext,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {Scenario} from './BattlePanel'
 import {baseline,outputChange} from './assessment'
 import {elements} from './affixes'
@@ -109,7 +109,7 @@ function Settings({initial,hit,loadout,apply,close}:{initial:Preferences,hit:num
     o.mappingShare<100&&output.scenes.boss==null?'首领战':''
   ].filter(Boolean):[]
   const dialog=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const el=dialog.current!
     if(el.showModal)el.showModal()
     else el.open=true
@@ -129,7 +129,7 @@ function Settings({initial,hit,loadout,apply,close}:{initial:Preferences,hit:num
         onFocus={e=>e.target.select()} onChange={e=>update(+e.target.value)}/>
     </div>
   }
-  return <dialog ref={dialog} className="ratingDialog" aria-labelledby="ratingTitle" onCancel={close}
+  return <dialog ref={dialog} className="ratingDialog" aria-labelledby="ratingTitle" onCancel={e=>{e.preventDefault();close()}}
     onClick={e=>{if(e.target===dialog.current)close()}}>
     <form onSubmit={e=>{e.preventDefault();if(total&&(!o.travel||travel))apply(o)}}>
       <div className="weightHeading">

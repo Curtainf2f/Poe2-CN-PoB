@@ -21,7 +21,7 @@ export function daggerCombo(c:Conditions,automatic:boolean,notes:Set<string>){
   const triggers=new WeakMap<Action,ReturnType<typeof previewHit>>()
   function edgeStat(profile:Profile,key:string){
     const edge=equipped(profile,dagger.edge)
-    return edge?skillValue(edge,mechanics[edge.id].sets[0],effectiveLevel(edge,profile.skillStats),'skill_buff_grants_'+key):0
+    return edge?skillValue(edge,mechanics[edge.id].sets[0],effectiveLevel(edge,profile.skillStats),'skill_buff_grants_'+key,profile.skillStats):0
   }
   let stealth=false,darkness=0,alertUntil=0,brokenUntil=0,melee=-Infinity,impaleUntil=0,stage=0,bursts=0
   function phase(g:Link,now:number){
@@ -91,7 +91,7 @@ export function daggerCombo(c:Conditions,automatic:boolean,notes:Set<string>){
         const dashes=Math.min(count,shadeHits||count)
         trigger(dashes)
         label+=(stage===3?' · 追加末击':' · 末击')+'，幽影冲刺 ×'+dashes
-        stage=stage!==3&&repeatFinal(g)?3:0
+        stage=stage!==3&&(repeatFinal(g)||profile.skillStats.get('最终打击最大连续次数')===2)?3:0
       }else label+=' · 第 '+(++stage)+' 击'
     }
     if(id===viper){
@@ -101,7 +101,7 @@ export function daggerCombo(c:Conditions,automatic:boolean,notes:Set<string>){
         if(!ambush)bursts--
       }
       if(ambush)bursts=skillValue(g,partsOf(id)[0].set,action.hit.level,
-        'viper_strike_on_first_hit_from_stealth_empower_the_next_X_melee_attacks_to_trigger_poison_nova')
+        'viper_strike_on_first_hit_from_stealth_empower_the_next_X_melee_attacks_to_trigger_poison_nova',profile.skillStats)
     }
     if(first.connected>0)melee=now
     if(extractions>0){

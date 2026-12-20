@@ -80,7 +80,16 @@ export function ItemInput({items,id,inspect,children}:{items:Item[],id:number,in
     return ()=>{ctrl.abort();window.removeEventListener('pagehide',stop)}
   },[listening,inspect])
 
+  const generation=useRef(0)
+  async function readOnce(){
+    const n=++generation.current
+    try{
+      const text=await navigator.clipboard.readText()
+    if(n===generation.current)paste(text)
+    }catch{if(n===generation.current)warn('未能读取剪贴板，请在下方按 Ctrl+V 粘贴。')}
+  }
   function paste(raw:string){
+    generation.current++
     const item=readCandidate(raw)
     if(!item){warn('未识别，请一次粘贴一件含物品类别和稀有度的完整装备。');return}
     warn('')
@@ -92,9 +101,20 @@ export function ItemInput({items,id,inspect,children}:{items:Item[],id:number,in
       const raw=e.clipboardData?.getData('text/plain')
       if(raw){e.preventDefault();paste(raw)}
     }
+    function shortcut(e:KeyboardEvent){
+      if(listening||e.repeat||e.defaultPrevented||e.isComposing||e.code!=='KeyV'||!e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+      if((e.target as Element)?.closest?.('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return
+      e.preventDefault()
+      void readOnce()
+    }
+    document.addEventListener('keydown',shortcut)
     document.addEventListener('paste',onPaste)
-    return ()=>document.removeEventListener('paste',onPaste)
-  },[inspect])
+    return ()=>{
+      generation.current++
+      document.removeEventListener('paste',onPaste)
+      document.removeEventListener('keydown',shortcut)
+    }
+  },[inspect,listening])
 
   return <section className="ratingInput">
     <nav><h2>实时反馈</h2><span className={ready?'liveOn':'liveOff'}>{ready?'监听中':listening?'连接中':local?'未监听':staticLabel}</span>
@@ -103,10 +123,12 @@ export function ItemInput({items,id,inspect,children}:{items:Item[],id:number,in
     <div className="ratingPad">
       {local?<><button className={listening?'':'primary'} onClick={()=>{mark(false);set(!listening);warn('')}}>
         {listening?'暂停监听':'开启剪贴板监听'}</button>
-        <small>开启后，在游戏内悬停装备并按 Ctrl+C。仅本机处理，离开本页停止。</small></>:
+        <small>开启后，在游戏内悬停装备并按 Ctrl+C。离开本页停止，自动补样需另行开启。</small></>:
         <small>用「装备解析器.exe」打开可监听游戏复制。此处支持手动粘贴。</small>}
+      {!listening&&<button aria-keyshortcuts="Alt+V" onClick={readOnce}>读取一次剪贴板 · Alt+V</button>}
       <textarea aria-label="粘贴装备原文" rows={2} placeholder="Ctrl+V 粘贴单件装备" value="" onChange={e=>paste(e.target.value)}/>
       <select aria-label="从装备库评估" value={id>=0&&id<items.length?id:''} onChange={e=>{
+        generation.current++
         warn('')
         inspect(e.target.value===''?undefined:{item:items[+e.target.value],source:'装备库'})
       }}>

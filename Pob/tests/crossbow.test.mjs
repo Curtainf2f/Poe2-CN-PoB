@@ -16,20 +16,7 @@ import {ignites} from '../src/ignite.ts'
 import {incendiary,rapid,oil} from '../src/crossbow.ts'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' ≠ '+b)
-const settings={...defaults,distance:2,seconds:15,rounds:12,evasion:0,armour:500,threshold:1000}
-function setup({mods=[],nodes=[],reload=true,crit=0,lightning=false}={}){
-  const main=parseItem(['物品类别: 战弩','稀有度: 稀有','样本','合金战弩','--------','物理伤害: 33-86',
-    '火焰伤害: 11-24',...lightning?['闪电伤害: 1-9']:[],'暴击率: '+crit+'%','每秒攻击次数: 1.65',
-    ...reload?['装填时间: 0.70']:[],'--------','{ 传奇属性 }',...mods].join('\n'))
-  const groups=[incendiary,oil,rapid].map(id=>({...link(skills.get(id)),level:10}))
-  const [shot,grenade,fast]=groups
-  const plan={name:'地炼',gear:{主手:0},route:{...emptyRoute(),ids:nodes},skills:{...emptyLoadout(),level:43,groups}}
-  const p=character({active:0,items:[main],plans:[plan]})
-  const fire=(c={},g=shot)=>battle(g,p,{...settings,...c})
-  const combo=(steps,c={},timing='rounds')=>simulateCombo(p,{...settings,...c},
-    {enabled:true,steps:steps.map(([g,repeat=1])=>({...makeStep(groups,g),repeat}))},timing)
-  return {p,shot,grenade,fast,fire,combo,groups,library:{active:0,items:[main],plans:[plan]}}
-}
+import {settings,setup} from '../scripts/accuracyFixtures.mjs'
 
 test('燃烧射击按融合后的一次击中计算护甲、易燃、点燃强度和时长，保留单碎片面板',()=>{
   const {p,shot,fire}=setup()

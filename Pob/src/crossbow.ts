@@ -5,10 +5,10 @@ import {clamp,factor,mod,type Profile} from './battleRules.ts'
 
 export const incendiary='IncendiaryShotAmmoPlayer',rapid='RapidShotAmmoPlayer',oil='OilGrenadePlayer'
 const bases=new Map(data.bases.filter(b=>b.category==='战弩'&&b.weapon?.reload).map(b=>[b.name,b.weapon!]))
-export function fragments(g:Link,set:StatSet,level:number){
+export function fragments(g:Link,set:StatSet,level:number,mods?:Profile['skillStats']){
   if(!skills.get(g.id)?.tags.includes('融合')||!set.flags.includes('projectiles_can_shotgun'))return 0
   const extra=socketed(g).reduce((n,s)=>n+at(mechanics[s.id].sets[0].stats.number_of_additional_projectiles,1),0)
-  return Math.max(1,Math.floor(skillValue(g,set,level,'base_number_of_projectiles')+extra))
+  return Math.max(1,Math.floor(skillValue(g,set,level,'base_number_of_projectiles',mods)+extra))
 }
 
 // The granted attack's speed multiplier (notably Rapid Shot's 550% of base)
@@ -18,7 +18,7 @@ export function magazine(g:Link,p:Profile,level:number,shot:number,speed:number,
   const panel=parseFloat(weapon.panel.装填时间)
   const local=base&&weapon.attacksPerSecond?weapon.attacksPerSecond/base.attacksPerSecond:1
   const seconds=panel>0?panel:(base?.reload??0.8)/local
-  const stat=(key:string)=>skillValue(g,mechanics[g.id].sets[0],level,key)
+  const stat=(key:string)=>skillValue(g,mechanics[g.id].sets[0],level,key,p.skillStats)
   let count=stat('base_number_of_crossbow_bolts')+mod(p,'额外装填弩箭')
   let inc=speed+mod(p,'战弩装填速度%')
   more*=factor(stat('active_skill_reload_speed_+%_final'))
@@ -31,7 +31,8 @@ export function magazine(g:Link,p:Profile,level:number,shot:number,speed:number,
   }
   const capacity=Math.max(1,Math.floor(count))
   const reload=seconds*clamp(1-mod(p,'立即装填几率%')/100)/Math.max(0.01,factor(inc)*more)
-  return {capacity,reload,shot,rate:capacity/(capacity*shot+reload),estimated:!(panel>0)&&!base}
+  const spend=1-clamp(mod(p,'弹药免耗%')/100)
+  return {capacity,reload:reload*spend,shot,rate:capacity/(capacity*shot+reload*spend),estimated:!(panel>0)&&!base}
 }
 type Magazine=ReturnType<typeof magazine>
 
@@ -59,8 +60,8 @@ export function clips(){
 
 export function heatPool(){
   let heat=0,last=-Infinity
-  return (g:Link,set:StatSet,level:number,now:number)=>{
-    const value=(key:string)=>skillValue(g,set,level,key)
+  return (g:Link,set:StatSet,level:number,now:number,mods?:Profile['skillStats'])=>{
+    const value=(key:string)=>skillValue(g,set,level,key,mods)
     if(g.id===rapid){
       const remaining=Math.max(0,heat-Math.floor(Math.max(0,now-last-4)*10))
       heat=Math.min(Math.floor(value('maximum_number_of_crossbow_heat_stacks')),remaining+1)

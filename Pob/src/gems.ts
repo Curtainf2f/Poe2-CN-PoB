@@ -7,13 +7,19 @@ type Gem={id:string,name:string,en:string,path:string,color:number,tier:number,t
 export type Skill=Gem&{support?:false,types:string[],minions:string[],time:number,weapon:string,req:number[],attributes:[number,number,number],
   efficiency:number,spirit?:number[],mana?:number[],crit?:number[],element?:string,hits?:[number,number,number][]}
 const attributeNames=['力量','敏捷','智慧'] as const
+export function attributeRequirement(base:number,stats?:ReadonlyMap<string,number>,martial=false){
+  const reduction=(stats?.get('装备与技能宝石属性需求降低%')??0)+(martial?stats?.get('战斗武器属性需求降低%')??0:0)
+  return Math.floor(base*Math.max(0,100-reduction)/100)
+}
 // Gems.lua supplies percentages. Use the base gem's required character level,
 // including zero for tier 1. Keep the low-level 4 and 7 shown by PoE2DB.
-export function skillRequirements(s:Skill,level:number){
+export function skillRequirements(s:Skill,level:number,stats?:ReadonlyMap<string,number>){
   const required=s.req[level-1]
   return attributeNames.flatMap((name,i)=>{
     const weight=s.attributes[i]
-    return weight?[{name,value:4+Math.round((5+(required-3)*1.7)*(weight/100)**0.9)}]:[]
+    if(!weight)return []
+    const base=4+Math.round((5+(required-3)*1.7)*(weight/100)**0.9)
+    return [{name:attributeNames[stats?.get('最高属性索引')??i]??name,value:attributeRequirement(base,stats)}]
   })
 }
 export type Support=Gem&{support:true,need:string[],ban:string[],add:string[],ignore:boolean,family:string[],
@@ -79,13 +85,33 @@ export function conflict(g:Pick<Link,'id'|'supports'>,candidate:Support,main:Sup
   }
   return g.supports.length>=limit?'已有 '+limit+' 个辅助':''
 }
+
+// Check in save-file order. A replacement may keep a dependent gem working,
+// but must never silently drop it or move it ahead of its prerequisite.
+export function supportChange(g:Link,s:Support,replace?:number,main?:SupportTarget,limit=5){
+  const slot=replace??g.supports.length
+  if(replace!=null&&(!g.supports[slot]||slot>=limit))return {reason:'孔位未解锁'}
+  if(g.supports.includes(s.id))return {reason:'已连接'}
+  const next={...g,supports:g.supports.slice(0,slot)}
+  const reason=conflict(next,s,main,limit)
+  if(reason)return {reason}
+  next.supports.push(s.id)
+  for(const id of g.supports.slice(slot+1)){
+    const rest=supports.get(id)!
+    const error=conflict(next,rest,main)
+    if(error)return {reason:'会令「'+rest.name+'」失效 · '+error}
+    next.supports.push(id)
+  }
+  if(!canReserve(next))delete next.override
+  return {reason:'',next}
+}
 export function detach(g:Link,id:string,main?:SupportTarget){
   const next:Link={...g,supports:[]}
   for(const s of socketed(g)) if(s.id!==id&&!conflict(next,s,main)) next.supports.push(s.id)
   if(!canReserve(next)) delete next.override
   return next
 }
-export function reservation(g:Link,level=g.level,bonusEfficiency=0){
+export function reservation(g:Link,level=g.level,bonusEfficiency=0,discount=0){
   const skill=skills.get(g.id)!, links=socketed(g)
   const extraLevels:Record<string,number[]>=summons.spirit
   const base=level>20&&skill.spirit?extraLevels[g.id]?.[level-21]:skill.spirit?.[level-1]
@@ -93,7 +119,7 @@ export function reservation(g:Link,level=g.level,bonusEfficiency=0){
   const multiplier=Math.floor(links.reduce((n,s)=>n*(1+s.reserve/100),1)*10000+1e-7)/10000
   const efficiency=Math.trunc(skill.efficiency*g.quality)+bonusEfficiency
   const each=base===undefined&&skill.types.includes('HasReservation')?null:
-    Math.round(((base??0)+extra)*multiplier/(1+efficiency/100))
+    Math.round(((base??0)+extra)*multiplier*(1-discount/100)/(1+efficiency/100))
   const estimate=each===null?null:each*(isMulti(skill)?g.count:1)
   return {base,extra,multiplier,efficiency,each,estimate,total:g.override??estimate}
 }

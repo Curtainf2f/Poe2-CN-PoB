@@ -7,7 +7,8 @@ import {Client} from '@modelcontextprotocol/sdk/client/index.js'
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js'
 import {search,detail} from '../assistant/reference.ts'
 import {build,items} from '../assistant/saves.ts'
-import {battle,gains} from '../assistant/combat.ts'
+import {battle,gains,list} from '../assistant/combat.ts'
+import {compareTool} from '../assistant/compare.ts'
 import {swap,upgrades} from '../assistant/gear.ts'
 import {links} from '../assistant/supports.ts'
 import {planning} from '../assistant/tree.ts'
@@ -52,6 +53,7 @@ test('只打开项目存档，方案、装备编号从 1 开始，旧方案不�
   assert.equal(run(items,{file,item:4}).slot,'右戒')
   const old=run(swap,{file:'Pob/examples/手套对比示例.json',item:2})
   assert.equal(old.skill,null)
+  assert.ok(old.results[0].diagnostics.every(s=>s.findings.some(v=>v.reason.includes('仍可核对防御'))))
   assert.equal(old.attributeGaps,null)
   assert.equal(old.results[0].changes.find(r=>r.name==='生命上限').delta,8)
   assert.match(old.results[0].notes.join(' '),/等级未设置/)
@@ -85,8 +87,25 @@ test('辅助试算排除同组冲突，单独替换与原组对比',()=>{
   assert.equal(next.replacing,'快速施法 I')
   assert.equal(next.rows[0].name,'快速施法 II')
   assert.equal(next.rows[0].delta,next.rows[0].dps-add.skill.dps)
+  const {rating}=next.rows[0]
+  assert.ok(rating.recommended&&rating.score>0)
+  assert.ok(rating.scenes.mapping>0&&rating.scenes.boss>0)
+  assert.equal(rating.boss.from,add.skill.dps)
+  const defence=run(links,{...args,replace:1,weights:{dps:0,defence:100,travel:0}})
+  assert.equal(defence.rows[0].rating.score,0)
+  assert.equal(defence.rows[0].rating.recommended,false)
+  assert.equal(defence.rows[0].dps,next.rows[0].dps)
   assert.throws(()=>run(links,{...args,replace:2}),/找不到/)
   assert.deepEqual(run(build,{file:example}).skills[0].supports,['快速施法 I'])
+})
+
+test('辅助查询可按方案综合分推荐，同时保留单技能输出排序',()=>{
+  const args={file,skill:'沙暴斩',query:'范围',weights:{area:0}}
+  const single=run(links,args),global=run(links,{...args,sort:'score'})
+  assert.equal(single.rows[0].name,'范围集中')
+  assert.equal(global.rows[0].name,'范围扩大 II')
+  assert.ok(global.rows[0].rating.recommended)
+  assert.deepEqual(global.rows.find(r=>r.name==='范围集中'),single.rows[0])
 })
 
 test('试穿原文逐槽重算，保留装备需求、评分、冲突与连带变化，不改库和存档',()=>{
@@ -159,6 +178,54 @@ test('规划按武器组、技能形态和本阶段预算筛选，目标支持�
   assert.equal(read(),original)
 })
 
+test('助手只查指定栏目，按中文条件、目标或方案名筛选，方案编号不重排',()=>{
+  const saves=run(list,{sections:['saves'],query:'电弧 精准破坏'})
+  assert.deepEqual(Object.keys(saves),['saves'])
+  assert.equal(saves.saves.find(s=>s.file===example).plans[1].plan,2)
+  const targets=run(list,{sections:['targets'],query:'剧情 亚曼拉'})
+  assert.deepEqual(targets.targets.map(t=>t.key),['PerennialKing'])
+  const found=run(list,{sections:['conditions'],query:'高度戒备'})
+  assert.equal(found.conditions.highAlert,false)
+  assert.match(found.passiveLabels.highAlert,/高度戒备/)
+  assert.ok(!('ambush' in found.conditions))
+  assert.throws(()=>run(list,{sections:['other']}))
+})
+
+test('方案对照复用两个战斗场景，固定跨文件目标，候选互不影响',()=>{
+  const tool=compareTool()
+  const args={file:example,plan:1,candidates:[2,{mode:2},{file},'电弧 · 护盾与精准破坏'],
+    boss:{target:'剧情 亚曼拉'},mapping:{conditions:{targets:7}},weights:{mappingShare:70}}
+  const {targets,base,rows}=run(tool,args)
+  assert.equal(targets.boss.level,31)
+  assert.equal(targets.mapping.level,14)
+  assert.equal(targets.mapping.targets,7)
+  assert.equal(base.source.mode,1)
+  assert.deepEqual(rows[0],rows[3])
+  assert.equal(rows[1].source.mode,2)
+  assert.equal(rows[1].rating.score,0)
+  assert.equal(rows[2].source.level,25)
+  assert.equal(rows[2].mapping.dps,run(battle,{file,scene:'mapping',conditions:{level:14,targets:7}}).combo.dps)
+  assert.equal(rows[2].boss.dps,run(battle,{file,scene:'boss',target:'剧情 亚曼拉'}).combo.dps)
+  const {output,scenes}=rows[2].rating
+  assert.ok(Math.abs(output-(scenes.boss*0.3+scenes.mapping*0.7))<1e-8)
+  assert.throws(()=>run(tool,{...args,candidates:[2,{file:'../outside.json'}]}),/候选 2.*pob_list/)
+  assert.throws(()=>run(tool,{...args,boss:{target:'普通怪物'}}),/场景不匹配/)
+  assert.throws(()=>run(tool,{...args,candidates:[{}]}))
+  assert.throws(()=>run(tool,{...args,candidates:[{mode:3}]}),/多面大师/)
+})
+
+test('无输出的方案保留生存与缺项，不能作为零秒伤参与排名',()=>{
+  const tool=compareTool()
+  const r=run(tool,{file:example,details:true,candidates:[{file:'Pob/examples/手套对比示例.json'}]})
+  const [row]=r.rows
+  assert.equal(row.boss.dps,null)
+  assert.equal(row.rating.output,null)
+  assert.equal(row.rating.missing,true)
+  assert.ok(row.survival.limit>0)
+  assert.ok(row.mapping.findings.some(f=>f.kind==='数据缺失'&&f.metric==='输出'))
+  assert.equal(run(tool,{file}).base.mapping.findings,undefined)
+})
+
 test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin 一致',async()=>{
   const client=new Client({name:'pob-query-tests',version:'1'})
   const args={file:example,plan:1,skill:'电弧'}
@@ -167,11 +234,20 @@ test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin
   try{
     await client.connect(new StdioClientTransport({command:process.execPath,args:[script,'--mcp']}))
     const {tools}=await client.listTools()
-    assert.equal(tools.length,17)
+    assert.equal(tools.length,18)
     assert.deepEqual(tools.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name),['pob_save_plan','pob_save_weights'])
     assert.ok(tools.find(t=>t.name==='pob_simulate').inputSchema.properties.route2)
     assert.deepEqual(tools.filter(t=>t.annotations.openWorldHint).map(t=>t.name),['pob_trade'])
     const call=(name,args)=>client.callTool({name:'pob_'+name,arguments:args})
+    const short=await call('context',{file,sections:[]})
+    assert.equal(short.structuredContent.source.file,file)
+    assert.ok(!('conditions' in short.structuredContent))
+    const compareArgs={file:example,candidates:[2]}
+    const report=await call('compare',compareArgs)
+    const cli=spawnSync(process.execPath,[script,'compare','-'],{input:JSON.stringify(compareArgs),encoding:'utf8',windowsHide:true})
+    assert.equal(cli.status,0,cli.stderr)
+    assert.deepEqual(report.structuredContent,JSON.parse(cli.stdout))
+    assert.ok(report.structuredContent.rows[0].rating.defence>0)
     const trade=await call('trade',{file,action:'preview',slot:'主手',scope:'quick',price:3,goal:'dps',floors:{pdps:18}})
     assert.equal(trade.structuredContent.rounds[0].query.filters.equipment_filters.filters.pdps.min,18)
     assert.equal(trade.structuredContent.perRound,10)

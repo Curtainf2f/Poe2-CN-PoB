@@ -1,5 +1,6 @@
 import type {Potential} from './tradePotential'
-import {rankItems} from './itemTrade'
+import {dpsFields} from './tradeSearch'
+import {rankItems,type ItemOptions} from './itemTrade'
 import {useContext,useMemo,useState,type ReactNode} from 'react'
 import type {baseline} from './assessment'
 import {Scenario} from './BattlePanel'
@@ -9,6 +10,7 @@ import {skills} from './gems'
 import {RatingSummary,SceneGains,useRating} from './GlobalRating'
 import {partsOf} from './mechanics'
 import type {Library} from './plans'
+import {comparisonText,weaponComparison} from './weaponComparison'
 import {titleOf} from './RatingInputs'
 import {goals,handLabel,type Goal,type TradeSlot} from './tradeGains'
 import {listingKey,type Listing} from './tradeListings'
@@ -115,12 +117,13 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
         {rows.some(r=>r.preference!=null)&&<small>按偏好分排序。偏好分根据移除各词条后测得的增幅差和自定义倍率计算。</small>}
       </div>
       {!!visible.length&&<div className="rankLine rankHead"><span>装备 / 挂牌价</span><span>{weapon?adjusted?'计分 DPS':'武器 DPS':'需求等级'}</span><span>{adjusted?'计分秒伤':'换后秒伤'}</span><span>{goals[goal]}增幅</span></div>}
-      {visible.map(({listing,projection,panel,dps,cycle,actualDps,actualRating,issues,notes,gaps,rating,gain,preference},i)=>
+      {visible.map(({listing,projection,panel,dps,cycle,actualDps,actualRating,issues,notes,gaps,rating,gain,preference,attributeShift},i)=>
         <RankItem key={listingKey(listing)} index={i} summary={
           <summary className="rankLine">
             <span><strong>{gain!=null&&gain>0?(i+1)+'. ':''}{titleOf(listing.item)}</strong>
               <small>{listing.price||'未标价'} · {issues[0]??(gain==null?'缺少评分基准':rating?.verdict)}</small>
               {rules.ignoreLevel&&(listing.item.requiredLevel??0)>start.before.loadout.level&&<em>需 {listing.item.requiredLevel} 级 · 仅模拟</em>}
+              {attributeShift&&<em>{attributeShift.note}</em>}
               <Highlights item={projection?.item??listing.item}/>
               {projection&&<small className="projectionNote">潜力 · {projection.note}</small>}
             </span>
@@ -160,7 +163,7 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
   </section>
 }
 
-function useMarketResults(league:string,slot:TradeSlot,evaluate:InspectTrade){
+export function useMarketResults(league:string,slot:TradeSlot,evaluate?:InspectTrade){
   const [copied,mark]=useState('')
   const [listings,setListings]=useState<Listing[]>([])
   const [all,showAll]=useState(false)
@@ -182,7 +185,7 @@ function useMarketResults(league:string,slot:TradeSlot,evaluate:InspectTrade){
       if(e instanceof MarketFailure&&e.status===401)reset(v=>v+1)
     }finally{send('')}
   }
-  const actions=(listing:Listing,projected=false)=>{
+  const actions=(listing:Listing,projected=false,destination=slot,remove=()=>setListings(listings.filter(l=>l!==listing)))=>{
     const id=listing.travelId,status=id?travelStatus[id]:undefined
     const key=listingKey(listing),name=listing.item.name||listing.item.base
     return <>
@@ -190,14 +193,14 @@ function useMarketResults(league:string,slot:TradeSlot,evaluate:InspectTrade){
         {localService&&listing.travelSupported&&id&&<button className="goHideout"
           disabled={busy||!!traveling||status?.done} onClick={()=>void travel(id)}>
           {traveling===id?'正在前往…':status?.done===false?'重试前往藏身处':'前往藏身处'}</button>}
-        <button className="primary" onClick={()=>evaluate(listing.item,slot)}>{projected?'按挂牌原件评估':'装备评估'} ↗</button>
+          {evaluate&&<button className="primary" onClick={()=>evaluate(listing.item,destination)}>{projected?'按挂牌原件评估':'装备评估'} ↗</button>}
         {listing.queryId&&<a href={marketURL+encodeURIComponent(league)+'/'+encodeURIComponent(listing.queryId)}
           target="_blank" rel="noreferrer">查看市集 ↗</a>}
         {!localService&&<button onClick={async()=>{
           try{await navigator.clipboard.writeText(name);mark(key)}
           catch{mark('manual'+key)}
         }}>{copied===key?'名称已复制':'复制名称'}</button>}
-        <button className="removeListing" disabled={busy||!!traveling} onClick={()=>setListings(listings.filter(l=>l!==listing))}>移除</button>
+          {evaluate&&<button className="removeListing" disabled={busy||!!traveling} onClick={remove}>移除</button>}
       </div>
       {copied==='manual'+key&&<input readOnly aria-label="手动复制装备名称" autoFocus value={name} onFocus={e=>e.currentTarget.select()}/>}
       {status&&<small role="status">{status.message}</small>}
@@ -206,28 +209,39 @@ function useMarketResults(league:string,slot:TradeSlot,evaluate:InspectTrade){
   return {listings,setListings,all,showAll,version,reset,busy,setBusy,traveling,report,actions}
 }
 
-export function ItemRanking({slot,part,league,search,error,evaluate,potential}:Pick<Props,'slot'|'part'|'league'|'search'|'error'|'evaluate'>&{potential?:Potential}){
+export function ItemRanking({library,slot,part,league,search,error,evaluate,potential,weaponSort,floors}:Pick<Props,'library'|'slot'|'part'|'league'|'search'|'error'|'evaluate'>&ItemOptions&{potential?:Potential}){
+  const [compare,setCompare]=useState(false)
   const {listings,setListings,all,showAll,version,reset,busy,setBusy,traveling,report,actions}=useMarketResults(league,slot,evaluate)
-  const rows=useMemo(()=>rankItems(part,listings,potential),[part,listings,potential])
+  const label=weaponSort?dpsFields[weaponSort]:'装备分'
+  const rows=useMemo(()=>rankItems(part,listings,potential,{weaponSort,floors}),[part,listings,potential,weaponSort,floors])
+  const comparisons=useMemo(()=>{
+    if(!compare||!(slot==='主手'||slot==='副手'))return []
+    const check=weaponComparison(library,slot)
+    return (all?rows:rows.slice(0,10)).map(r=>comparisonText(check(r.listing.item)))
+  },[compare,slot,library,all,rows])
   return <section className="weaponRank">
     {localService?<AutoTrade key={JSON.stringify([version,potential])} {...{league,part,search,error,busy,setBusy}} traveling={!!traveling}
-      update={setListings} score={async items=>rankItems(part,items,potential)}/>:
+      update={setListings} score={async items=>rankItems(part,items,potential,{weaponSort,floors})}/>:
       <TradeGuide key={version} {...{league,part,search,error,rows,listings}} pending={false} goal="score" update={setListings}/>}
     <nav><h2>③ 装备排名</h2><strong>{handLabel(part)} · {rows.length} 件</strong>
+      {(slot==='主手'||slot==='副手')&&<label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/>对照当前{slot}和装备缺口（挂牌原件）</label>}
       <button disabled={busy||!!traveling||!listings.length} onClick={()=>{setListings([]);report({});reset(v=>v+1);showAll(false)}}>清空候选</button>
     </nav>
-    <details className="rankContext listingExtra"><summary>装备分说明</summary>
+    {listings.length>rows.length&&<small>按挂牌当前品质复核，已排除 {listings.length-rows.length} 件低于下限或面板不完整的武器。</small>}
+    <details className="rankContext listingExtra"><summary>{label}说明</summary>
+      {weaponSort?<small>以武器平均每击伤害乘每秒攻击次数，按所选伤害类型排名。暴击率和角色加成不计入。缺失面板按零计。</small>:<>
       <small>每 1% 移速 4 分，每点生命 0.45 分，每 1% 元素抗性 1 分，每 1% 混沌抗性 1.5 分。全元素抗性按三项计算。</small>
-      <small>{part==='鞋子'?'鞋子只计以上四项，含符文。':'另计部分属性、技能与防御面板，攻击武器按面板 DPS 计分。'}展开查看分数明细，未列出的属性不计分。</small>
+      <small>{part==='鞋子'?'鞋子只计以上四项，含符文。':'另计部分属性、技能与防御面板，攻击武器按面板 DPS 计分。'}展开查看分数明细，未列出的属性不计分。</small></>}
     </details>
     {rows.length>10&&<div className="guideBar"><button onClick={()=>showAll(!all)}>{all?'只看前十':'查看全部 '+rows.length+' 件'}</button></div>}
-    {!!rows.length&&<div className="rankLine rankHead"><span>装备 / 挂牌价</span><span>需求等级</span><span>基底</span><span>装备分</span></div>}
+    {!!rows.length&&<div className="rankLine rankHead"><span>装备 / 挂牌价</span><span>需求等级</span><span>基底</span><span>{label}</span></div>}
     {(all?rows:rows.slice(0,10)).map(({listing,projection,itemScore,breakdown},i)=>
         <RankItem key={listingKey(listing)} index={i} summary={
         <summary className="rankLine">
           <span><strong>{i+1}. {listing.item.name||listing.item.base}</strong><small>{listing.price||'未标价'}</small><Highlights item={projection?.item??listing.item}/>
+              {comparisons[i]&&<small>{comparisons[i]}</small>}
               {projection&&<small className="projectionNote">潜力 · {projection.note}</small>}</span>
-          <span data-label="需求等级">{listing.item.requiredLevel??'—'}</span><span data-label="基底">{listing.item.base}</span><span data-label="装备分" className="rankUp">{itemScore}</span>
+          <span data-label="需求等级">{listing.item.requiredLevel??'—'}</span><span data-label="基底">{listing.item.base}</span><span data-label={label} className="rankUp">{itemScore}</span>
           </summary>}>
           {()=><div className="rankDetail">
             {actions(listing,!!projection)}
@@ -257,10 +271,12 @@ function Highlights({item}:{item:Item}){
   }
   const labels=Object.keys(featured).filter(id=>sums[id]).map(id=>
     featured[id]+' '+(sums[id]>0?'+':'')+sums[id]+(id==='maximum_life'?'':'%'))
+  const panel=panelDps(item)
+  if(panel)labels.unshift('物理 '+number(panel.pdps)+' · 元素 '+number(panel.edps)+' · 攻速 '+item.attacksPerSecond+' · 暴击 '+(item.criticalChance==null?'—':item.criticalChance+'%'))
   return labels.length?<small className="listingHighlights">{labels.join(' · ')}</small>:null
 }
 
-function RawItem({item}:{item:Item}){
+export function RawItem({item}:{item:Item}){
   return <details className="listingExtra"><summary>装备原文</summary><pre>{item.raw}</pre></details>
 }
 

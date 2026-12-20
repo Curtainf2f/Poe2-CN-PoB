@@ -1,4 +1,4 @@
-import {weaponMasterNode} from './passiveRules.ts'
+import {giantsBloodNode,weaponMasterNode} from './passiveRules.ts'
 import type {Plan} from './plans.ts'
 import type {parseItem} from './parser'
 import type {Simulation} from './craft.ts'
@@ -55,27 +55,34 @@ export const weaponTypes:Record<string,string>={
   单手斧:'One Hand Axe',双手斧:'Two Hand Axe',节杖:'Quarterstaff',战矛:'Spear',匕首:'Dagger',爪类:'Claw',
   弓:'Bow',弓类:'Bow',战弩:'Crossbow',魔符:'Talisman',连枷:'Flail'
 }
+export function giantsBlood(plan:Plan,mode=plan.skills?.mode??1){
+  const route=(mode===3?plan.route3:mode===2?plan.route2:undefined)??plan.route
+  return !!route?.ids.includes(giantsBloodNode)&&(!route.weapons[giantsBloodNode]||route.weapons[giantsBloodNode]===mode)
+}
+const heavyTypes=['双手剑','双手锤','双手斧']
 const dualTypes=['单手剑','单手锤','单手斧','匕首','爪类','连枷']
 export const twoHanded=['双手剑','双手斧','双手锤','节杖','弓','弓类','战弩','魔符','长杖']
 for(const name of [...twoHanded,'战矛','法杖'])byCategory.set(name,['主手'])
 // A sceptre can occupy either slot, but never supplies a dual-wield attack.
 for(const name of [...dualTypes,'权杖'])byCategory.set(name,['主手','副手'])
 for(const name of ['塔盾','圆盾','轻盾','纹章盾','法器','箭袋'])byCategory.set(name,['副手'])
-export function weapons(items:Item[],gear:Gear){
+export function weapons(items:Item[],gear:Gear,giant=false){
   const main=items[gear.主手!],off=items[gear.副手!]
-  const dual=dualTypes.includes(main?.category)&&dualTypes.includes(off?.category)
+  const eligible=(it?:Item)=>!!it&&(dualTypes.includes(it.category)||giant&&heavyTypes.includes(it.category))
+  const dual=eligible(main)&&eligible(off)
   return {main,off:dual?off:undefined,dual,parryingShield:off?.category==='轻盾',shield:!!off&&['塔盾','圆盾','轻盾','纹章盾','盾牌'].includes(off.category),
     oneHand:dualTypes.includes(main?.category)||main?.category==='战矛',
     twoHand:twoHanded.includes(main?.category)&&!['弓','弓类','战弩','长杖'].includes(main?.category)}
 }
-export function targets(item:Item) {
+export function targets(item:Item,giant=false):Slot[] {
+  if(giant&&heavyTypes.includes(item.category)&&(item.name||item.base))return ['主手','副手']
   return item.name || item.base ? byCategory.get(item.category) ?? [] : []
 }
-export function tryEquip(gear:Gear, items:Item[], slot:Slot, id?:number):{next:Gear,blocked?:string} {
+export function tryEquip(gear:Gear, items:Item[], slot:Slot, id?:number, giant=false):{next:Gear,blocked?:string} {
   const next = {...gear}
   if (id === undefined) delete next[slot]
   else {
-    if (!items[id] || !targets(items[id]).includes(slot)) return {next:gear,blocked:'此装备不适用于该槽位'}
+    if (!items[id] || !targets(items[id],giant).includes(slot)) return {next:gear,blocked:'此装备不适用于该槽位'}
     for (const key of slots) if (next[key] === id) delete next[key]
     const main=items[slot==='主手'?id:next.主手!]?.category
     const off=items[slot==='副手'?id:next.副手!]?.category
@@ -83,7 +90,7 @@ export function tryEquip(gear:Gear, items:Item[], slot:Slot, id?:number):{next:G
       if(slot==='副手')return {next:gear,blocked:'不能同时装备两把权杖'}
       if(slot==='主手')delete next.副手
     }
-    if(main&&off&&(twoHanded.includes(main)||off==='箭袋')&&!(off==='箭袋'&&['弓','弓类'].includes(main))){
+    if(main&&off&&(twoHanded.includes(main)&&!(giant&&heavyTypes.includes(main))||off==='箭袋')&&!(off==='箭袋'&&['弓','弓类'].includes(main))){
       if(slot==='副手')return {next:gear,blocked:off==='箭袋'?'箭袋需要搭配弓，当前主手为'+main:main+'无法搭配此副手'}
       if(slot==='主手')delete next.副手
     }
@@ -91,14 +98,14 @@ export function tryEquip(gear:Gear, items:Item[], slot:Slot, id?:number):{next:G
   }
   return {next}
 }
-export function equip(gear:Gear, items:Item[], slot:Slot, id?:number):Gear {
-  return tryEquip(gear,items,slot,id).next
+export function equip(gear:Gear, items:Item[], slot:Slot, id?:number, giant=false):Gear {
+  return tryEquip(gear,items,slot,id,giant).next
 }
-export function restore(items:Item[], saved:Gear) {
+export function restore(items:Item[], saved:Gear,giant=false) {
   let gear:Gear = {}
   for (const slot of slots) {
     const id = saved[slot]
-    if (typeof id==='number' && Number.isInteger(id)) gear = equip(gear,items,slot,id)
+    if (typeof id==='number' && Number.isInteger(id)) gear = equip(gear,items,slot,id,giant)
   }
   return gear
 }

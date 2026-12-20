@@ -82,9 +82,9 @@ export function tradeTrials(start:Start,slot:TradeSlot,listings:Listing[],opts:P
   return listings.map(listing=>{
     const {item}=listing
     const pool=[...items,item]
-    const {next,blocked}=tryEquip(gear,pool,slot,items.length)
+    const {next,blocked}=tryEquip(gear,pool,slot,items.length,start.before.giant)
     const common={listing,panel:panelDps(item)}
-    if(blocked)return {...common,issues:[blocked],rating:undefined,dps:undefined,cycle:undefined,notes:[],gaps:[],resists:undefined}
+    if(blocked)return {...common,issues:[blocked],rating:undefined,dps:undefined,cycle:undefined,notes:[],gaps:[],resists:undefined,attributeShift:undefined}
     const result=assessSwap({...start,items:pool},next)
     const after=measures(result.after,next,pool,start,opts)
     const rating=rateSwap({...start,items:pool},next,before,after,result,opts)
@@ -101,7 +101,7 @@ export function tradeTrials(start:Start,slot:TradeSlot,listings:Listing[],opts:P
     const gaps=after.survival.lines.flatMap(l=>l.resist!=null&&l.resist<l.maxRes?
       [l.type+' '+(l.maxRes-l.resist)+'%']:[])
     const resists=Object.fromEntries(after.survival.lines.flatMap(l=>l.resist==null?[]:[[l.type,l.resist] as const]))
-    return {...common,issues,notes:[...notes],gaps,resists,rating,dps:result.damage?.to,cycle:result.rotation?.cycle}
+    return {...common,issues,notes:[...notes],gaps,resists,rating,dps:result.damage?.to,cycle:result.rotation?.cycle,attributeShift:result.attributeShift}
   })
 }
 export type TradeLimits={

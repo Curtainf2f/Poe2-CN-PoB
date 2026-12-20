@@ -1,7 +1,9 @@
+import {CalculationNotes} from './CalculationNotes'
 import {comparisons} from './comparison'
 import {useContext,useMemo} from 'react'
 import {Scenario} from './BattlePanel'
 import {assessSwap,baseline,type Assessment} from './assessment'
+import type {AttributeShift} from './attributePoints'
 import type {Plan} from './plans'
 import {round} from './character'
 import {areaText} from './output'
@@ -43,16 +45,16 @@ function CharacterChanges({result:r}:{result:Assessment}){
         <th>{name}</th><td>{from}{unit}</td><td>{to}{unit}</td>
         <td className={delta>0?'gain':'loss'}>{signed(delta)}{unit}</td>
       </tr>)}</tbody></table>}
-    {r.notes.map((s,i)=><small className="swapNote" key={i}>{s}</small>)}
+    <CalculationNotes notes={r.notes}/>
   </div>
 }
 
 export function Comparison({items,gear,id,apply,draft=false,original=false,plan}:{
-  items:Item[],gear:Gear,id:number,apply?:(next:Gear)=>void,draft?:boolean,original?:boolean,plan?:Plan
+  items:Item[],gear:Gear,id:number,apply?:(next:Gear,shift?:AttributeShift)=>void,draft?:boolean,original?:boolean,plan?:Plan
 }){
   const {c,group,choice,notice,combo,settings}=useContext(Scenario)
   const start=useMemo(()=>plan?baseline(items,plan,c,group,choice,undefined,combo,'cycles',settings):null,[settings,items,plan,c,group,choice,combo])
-  const choices=useMemo(()=>comparisons(items,gear,id,start?.before.equipment.bonded).filter((_,i)=>!original||i===0).map(option=>({
+  const choices=useMemo(()=>comparisons(items,gear,id,start?.before.equipment.bonded,start?.before.giant).filter((_,i)=>!original||i===0).map(option=>({
     ...option,result:start&&!option.blocked?assessSwap(start,option.next):null
   })),[items,gear,id,original,start])
   if(!choices.length) return <div className="choice"><em>尚未适配此类别</em></div>
@@ -63,12 +65,13 @@ export function Comparison({items,gear,id,apply,draft=false,original=false,plan}
       <div className="choice" key={slot} data-slot={slot}>
         <div className="line"><strong>{original?'原件 → 目标草稿':apply ? slot : action+" · "+slot}</strong>
           {apply && <button className={action==='卸下'?'':'primary'} disabled={!!blocked} title={blocked}
-            onClick={()=>apply(next)}>{action!=='卸下'&&!!result?.issues.length?'规划'+action:action} · {slot}</button>}
+            onClick={()=>apply(next,result?.attributeShift)}>{action!=='卸下'&&!!result?.issues.length?'规划'+action:action}{result?.attributeShift&&'并调点'} · {slot}</button>}
         </div>
         {blocked?<em role="status">{blocked}</em>:<>
-        {!original&&affected.map(s=><small key={s}>{s}　{describe(items,gear[s])} → {draft?'目标草稿':describe(items,next[s])}</small>)}
+        {!original&&affected.map(s=><small key={s}>{s}　{describe(items,gear[s])} → {draft&&next[s]===id?'目标草稿':describe(items,next[s])}</small>)}
         {result&&<CharacterChanges result={result}/>}
-        {changes.length||panel.length ? <table aria-label={slot+'属性变化'}>
+        {changes.length||panel.length ? <details className="itemChanges" open={original||!result||undefined}>
+          <summary>单件属性变化 · {changes.length+panel.length} 项</summary><table aria-label={slot+'属性变化'}>
           <thead><tr><th>装备属性</th><th>{original?'原件':'当前'}</th><th>{original?'草稿':'换装后'}</th><th>变化</th></tr></thead>
           <tbody>{changes.map(({key,from,to,delta})=><tr key={key} data-change={key}>
             <th>{labels[key]}</th><td>{display(key,from).replace(/^\+/,'')}</td>
@@ -82,7 +85,7 @@ export function Comparison({items,gear,id,apply,draft=false,original=false,plan}
               <td className={delta>0?'gain':'loss'}>{delta>0?'+':''}{delta}{unit}</td>
             </tr>)}
           </tbody>}
-        </table> : <div className="unchanged">已统计的装备属性无变化</div>}
+        </table></details> : <div className="unchanged">已统计的装备属性无变化</div>}
         {!!excluded.length && <details><summary>未计入属性合计 · {excluded.length} 条</summary>
           {excluded.map((e,i)=><small key={i}>{e.slot}　{e.raw}（{e.reason}）</small>)}
         </details>}

@@ -4,6 +4,7 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {planTools} from '../assistant/plans.ts'
+import {compareTool} from '../assistant/compare.ts'
 import {hash,syncSnapshot} from '../assistant/snapshot.ts'
 import {decode,encode,readWeights,storageKey} from '../src/plans.ts'
 import {JSDOM} from 'jsdom'
@@ -34,8 +35,83 @@ function fixture(t,extraInt=0){
   library.plans[0].route.budget=26
   const snapshot={file:'测试.json',original:hash(raw),library:encode(library),weights:{dps:73,travel:2,defence:25},
     conditions:{...defaults,model:'map',grade:3,seconds:18},skill:6,part:1,combo:defaultCombo(library.plans[0].skills.groups)}
-  return {file,disk,path,raw,snapshot,...planTools(root,path)}
+  return {file,disk,path,raw,snapshot,compare:compareTool(root,path),...planTools(root,path)}
 }
+
+test('按栏目读草稿或磁盘，磁盘版本和权重不受同名草稿影响',t=>{
+  const {context,path,file,snapshot,raw}=fixture(t)
+  syncSnapshot(snapshot,path)
+  const short=run(context,{sections:[]})
+  assert.equal(short.origin,'snapshot')
+  assert.ok(!('conditions' in short)&&!('gear' in short)&&!('diskRevision' in short))
+  const data=run(context,{file,sections:['weights','skills']})
+  assert.equal(data.origin,'disk')
+  assert.equal(data.diskRevision,hash(raw))
+  assert.deepEqual(data.diskWeights,readWeights(decode(raw).weights))
+  assert.equal(data.weights.dps,snapshot.weights.dps)
+  assert.notEqual(data.weights.dps,data.diskWeights.dps)
+  assert.ok(data.skills.length>0&&!('passives' in data))
+  const full=run(context,{file})
+  const all=run(context,{file,sections:['tree','skills','weights','gear','stats','combat','issues']})
+  assert.deepEqual(all,full)
+})
+
+test('试算未给完整的宝石名称时提示候选 ID，不擅自选阶级或列出全库',t=>{
+  const {simulate,file}=fixture(t)
+  assert.throws(()=>run(simulate,{file,links:{1:['快速施法']}}),err=>
+    err.message.includes('快速施法 I (SupportRapidCastingPlayer)')&&err.message.includes('pob_search')&&err.message.length<400)
+})
+
+test('只有一套方案启用闪现时不混算冷却回复与位移速度',t=>{
+  const {compare,file,disk,raw}=fixture(t)
+  const library=decode(raw)
+  const next=structuredClone(library.plans[0])
+  delete next.wegame
+  next.name='闪现'
+  next.skills.groups.push(link(skills.get('BlinkReservationPlayer')))
+  library.plans.push(next)
+  writeFileSync(disk,encode(library))
+  const r=run(compare,{file,candidates:[2],weights:{walk:0,dash:0,blink:100}})
+  assert.notEqual(r.base.travel.blinkUnit,r.rows[0].travel.blinkUnit)
+  assert.equal(r.rows[0].rating.travel,null)
+  assert.equal(r.rows[0].rating.missing,true)
+})
+
+test('对照读取实时连招和草稿的独立编排，磁盘候选使用原文件，试算不写盘',t=>{
+  const {compare,context,simulate,path,disk,raw,snapshot,file}=fixture(t)
+  const library=decode(snapshot.library)
+  library.scene='mapping'
+  const combo={enabled:true,steps:[snapshot.combo.steps[0]]}
+  library.plans[0].combat={boss:{combo:snapshot.combo},mapping:{combo:snapshot.combo}}
+  syncSnapshot({...snapshot,library:encode(library),combo,conditions:{...defaults,grade:0,targets:4,rounds:3}},path)
+  const r=run(compare,{candidates:[{mode:2},1,{file}],weights:{mappingShare:80}})
+  assert.equal(r.origin,'snapshot')
+  assert.equal(r.targets.mapping.targets,4)
+  assert.equal(r.targets.mapping.rounds,3)
+  assert.equal(r.weights.mappingShare,80)
+  assert.equal(r.base.mapping.dps,run(simulate,{scene:'mapping'}).before.dps)
+  assert.equal(r.base.boss.dps,run(simulate,{scene:'boss'}).before.dps)
+  assert.equal(r.rows[0].source.mode,2)
+  assert.equal(r.rows[1].source.mode,1)
+  assert.equal(r.rows[1].rating.score,0)
+  assert.equal(r.rows[1].origin,'snapshot')
+  assert.equal(r.rows[2].origin,'disk')
+  assert.notEqual(r.rows[2].mapping.skill,r.base.mapping.skill)
+  assert.equal(readFileSync(disk,'utf8'),raw)
+  assert.notEqual(run(context).weights.mappingShare,80)
+})
+
+test('改变角色等级时两场景均固定原怪物等级，不受查看场景影响',t=>{
+  const {simulate,file}=fixture(t)
+  for(const scene of ['mapping','boss']){
+    const result=run(simulate,{file,scene,level:50})
+    const other=scene==='mapping'?'boss':'mapping'
+    const reference=run(simulate,{file,scene:other,level:50})
+    assert.equal(result.after.target.level,result.before.target.level)
+    assert.equal(result.rating.scenes[other],reference.rating.scenes[other])
+    assert.equal(result.rating.score,reference.rating.score)
+  }
+})
 
 test('构建后的本机页面自动同步浏览器中的权重、战斗条件和方案',async t=>{
   const {context,raw,path}=fixture(t)

@@ -1,7 +1,7 @@
 import {Fragment,type ReactNode} from 'react'
 import {reservation,skills,socketed,type Link} from './gems'
 import {type character,round} from './character'
-import {at,mechanics,minionAttack,statLines,partsOf,effectiveLevel,skillValue} from './mechanics'
+import {at,mechanics,minionAttack,statLines,partsOf,effectiveLevel,effectiveQuality,extraQuality,skillValue} from './mechanics'
 import {previewHit} from './damage'
 import {unmodelled} from './totals'
 import {skillProfile} from './battleRules'
@@ -77,11 +77,11 @@ const parameters:[string,string,number,string][]=[
   ['blade_pillar_number_of_beams_to_create','电击目标数',1,''],
   ['blade_pillar_beam_frequency_ms','电击间隔',1000,' 秒']
 ]
-function Parameters({g,index,level}:{g:Link,index:number,level:number}){
+function Parameters({g,index,level,profile}:{g:Link,index:number,level:number,profile:Profile}){
   const part=partsOf(g.id)[index],set=part.set
   const values=parameters.flatMap(([key,label,scale,unit])=>{
     if(set.flags.includes('never_shock')&&key.includes('shock'))return []
-    const n=skillValue(g,set,level,key)
+    const n=skillValue(g,set,level,key,profile.skillStats)
     if(!n)return []
     return [<Row key={key} label={label}>{round(n/scale)}{unit}</Row>]
   })
@@ -93,7 +93,8 @@ const handledQuality=new Set(['active_skill_bleeding_effect_+%_final','active_sk
   'ignite_duration_+%_per_shotgun_pellet_hit','maximum_number_of_crossbow_heat_stacks','base_number_of_crossbow_bolts',
   'active_skill_base_all_damage_%_to_gain_as_chaos','active_skill_base_physical_damage_%_to_gain_as_cold',
   'shock_effect_+%','number_of_chains','base_reservation_efficiency_+%','base_skill_area_of_effect_+%',
-  'base_cooldown_speed_+%','attack_speed_+%','active_skill_cast_speed_+%_final','dummy_stat_display_nothing'])
+  'base_cooldown_speed_+%','attack_speed_+%','active_skill_cast_speed_+%_final','dummy_stat_display_nothing',
+  'eviscerate_number_of_flickers_per_frenzy_charges_consumed','base_frenzy_charge_skip_consume_chance_%'])
 function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof previewHit>}){
   const items:string[]=[]
   if(hit?.reason===null){
@@ -104,7 +105,7 @@ function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof p
     if(hit.attack)items.push('实际走位、动作中断、敌人格挡与晕眩积蓄衰减。')
     else items.push('敌人格挡和移动导致的未命中。')
   }else if(g.id!=='WarBannerReservationPlayer')items.push(hit?.reason??'此技能的实际战斗效果')
-  if(g.quality)for(const k of Object.keys(mechanics[g.id].quality)){
+  if(effectiveQuality(g,profile.skillStats))for(const k of Object.keys({...mechanics[g.id].quality,...extraQuality(g,profile.skillStats)})){
     if(!handledQuality.has(k)&&!/^active_skill_(physical|fire|cold|lightning|chaos)_damage_/.test(k))
       items.push('未完整换算品质属性　'+k)
   }
@@ -117,7 +118,7 @@ function Pending({g,profile,hit}:{g:Link,profile:Profile,hit:ReturnType<typeof p
       {equipment.map((e,i)=><small key={i}>{e.slot} · {e.raw}（{e.reason}）</small>)}
     </details>}
     {!items.length&&!passives.length&&!equipment.length&&<small>当前方案未发现额外遗漏。战斗结果依赖上方条件。</small>}
-    <small>单次击中计入「战斗设置 → 天赋条件」，不含多段重叠、点燃或流血持续伤害。</small>
+    <small>单次击中按常驻属性计算。条件增益、多段命中和持续伤害见「战斗设置」。</small>
   </details>
 }
 
@@ -175,7 +176,7 @@ export function HitCard({g,profile:origin,choice,choose}:{g:Link,profile:Profile
       </Usage>
       {s.types.includes('CrossbowAmmoSkill')&&part.set.stats.base_number_of_projectiles!=null&&<div className="breakdown">
         <h4>投射物</h4>
-        <Row label="基础投射物数量">{skillValue(g,part.set,level,'base_number_of_projectiles')}</Row>
+        <Row label="基础投射物数量">{skillValue(g,part.set,level,'base_number_of_projectiles',profile.skillStats)}</Row>
         <Row label="弩箭速度提高">{profile.skillStats.get('弩箭速度%')??0}%</Row>
       </div>}
       <div className="breakdown critical">
@@ -208,7 +209,7 @@ export function HitCard({g,profile:origin,choice,choose}:{g:Link,profile:Profile
         <h4>击败效果</h4>
         <Row label="击败的怪物掉落物品的稀有度修正">{round(hit.rarity)}%</Row>
       </div>}
-      <Parameters g={g} index={choice} level={level}/>
+      <Parameters g={g} index={choice} level={level} profile={profile}/>
       {!!hit.ignored.length&&<small className="pending">未完整计入的辅助　{hit.ignored.join('、')}</small>}
       <small>技能面板只按常驻属性估算直接击中。移动、用药、怒火等条件仅计入实战模拟。{showDps?'每秒伤害未扣除敌人防御、命中损失及冷却时间。':''}</small>
       <details><summary>查看计算过程</summary>

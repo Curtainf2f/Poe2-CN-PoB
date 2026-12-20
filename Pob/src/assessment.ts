@@ -1,4 +1,5 @@
 import {battle} from './battle.ts'
+import {fitAttributes,type AttributeShift} from './attributePoints.ts'
 import {enemy,row,withPassives,type Conditions,type Profile} from './battleRules.ts'
 import {character,round} from './character.ts'
 import {simulateCombo,tryCadence,type ComboTiming} from './combo.ts'
@@ -91,6 +92,7 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile,deficits?:Defi
   // One attribute increase counts towards all slots. Only the largest deficit matters.
   const gaps:Record<string,number>={力量:0,敏捷:0,智慧:0}
   const gear=p.gear
+
   if(gear.头盔!=null&&gear.胸甲!=null&&p.skillStats.has('不能使用胸甲'))report('头盔限制，不能使用胸甲')
   if(gear.左戒!=null&&gear.右戒!=null&&p.skillStats.has('不能使用其他戒指'))report('戒指限制，不能使用其他戒指')
   if(!plan.skills)notes.push('角色等级未设置，穿戴需求需核对。')
@@ -109,15 +111,19 @@ export function gearRequirements(items:Item[],plan:Plan,p:Profile,deficits?:Defi
   return {issues,notes,gaps}
 }
 
-function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,steps?:NonNullable<Baseline['rotation']>['rows'],deficits?:Deficit[]){
+type Steps=NonNullable<Baseline['rotation']>['rows']
+function usedBy(steps:Steps|undefined,g:Link,index:number,mode:WeaponSet){
+  return !steps||!!minionAttack(g.id)||steps.some(s=>s.enabled&&s.group===index+1&&(s.mixed||s.mode===mode))
+}
+export function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,steps?:Steps,deficits?:Deficit[]){
   const {issues,notes,gaps}=gearRequirements(items,plan,p,deficits)
   const report=reporter(issues,deficits)
   for(const [index,g] of p.loadout.groups.entries()){
     if(!enabledIn(g,p.loadout.mode))continue
-    if(steps&&!minionAttack(g.id)&&!steps.some(s=>s.enabled&&s.group===index+1&&(s.mixed||s.mode===p.loadout.mode)))continue
+    if(!usedBy(steps,g,index,p.loadout.mode))continue
     const s=skills.get(g.id)!,level=s.req[g.level-1]
     if(level>p.loadout.level)report(s.name+'需要角色等级 '+level)
-    for(const {name,value} of skillRequirements(s,g.level)){
+    for(const {name,value} of skillRequirements(s,g.level,p.skillStats)){
       const available=row(p,name)
       if(available<value){
         report(s.name+'需要'+name+' '+value+'，当前 '+available,'skill:'+index+':'+name,value-available)
@@ -145,7 +151,11 @@ function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Profile,ste
 }
 
 export function assessSwap(start:Baseline,next:Gear){
-  return assessPlan(start,withGear(start.plan,next,start.before.loadout.mode))
+  const candidate=withGear(start.plan,next,start.before.loadout.mode)
+  // A no-op is also used to inspect the saved build. Keep those diagnostics exact.
+  if(!slots.some(s=>next[s]!==start.before.gear[s]))return assessPlan(start,candidate)
+  const fit=fitSwap(start,candidate)
+  return evaluatePlan(start,fit.plan,withPassives(fit.profile,start.c),fit.shift)
 }
 
 export function otherModes(start:Baseline){
@@ -154,10 +164,23 @@ export function otherModes(start:Baseline){
     view?.active?.sim.mode===mode||view?.rotation?.rows.some(s=>s.enabled&&s.mode===mode)||view?.rotation?.timeline.some(s=>s.mode===mode)))
 }
 
+function rotationSteps(start:Baseline){
+  return start.rotation?.rows&&start.other?.rotation?.rows?
+    [...start.rotation.rows,...start.other.rotation.rows]:start.other?.active?undefined:start.rotation?.rows
+}
+
+export function fitSwap(start:Baseline,candidate:Plan){
+  const mode=start.before.loadout.mode,others=otherModes(start)
+  const steps=others.length?rotationSteps(start):undefined
+  const current=candidate===start.plan?start.before.passiveState?.base??start.before:profile(start.items,candidate,mode)
+  return fitAttributes(start.items,candidate,current,{
+    modes:[mode,...others],useSkill:(g,i,m)=>usedBy(steps,g,i,m)
+  })
+}
+
 function requirements(start:Baseline,candidate:Plan,after:Profile,deficits:Deficit[]){
   const {items,c,before}=start
-  const steps=start.rotation?.rows&&start.other?.rotation?.rows?
-    [...start.rotation.rows,...start.other.rotation.rows]:start.other?.active?undefined:start.rotation?.rows
+  const steps=rotationSteps(start)
   const others=otherModes(start)
   const mixed=others.length>0
   const {issues,notes,gaps}=checkRequirements(items,candidate,after,before,mixed?steps:undefined,deficits)
@@ -181,12 +204,18 @@ export function currentRequirements(start:Baseline){
   return deficits
 }
 
-export function assessPlan(start:Baseline,candidate:Plan){
-  const {items,c,before,target,notice}=start
+export function assessPlan(start:Baseline,candidate:Plan,rebind?:(combo:Combo)=>Combo){
+  const {items,c,before}=start
   const mode=weaponSets(candidate).includes(before.loadout.mode)?before.loadout.mode:1
   const after=withPassives(profile(items,candidate,mode),c)
+  return evaluatePlan(start,candidate,after,undefined,rebind)
+}
+
+function evaluatePlan(start:Baseline,candidate:Plan,after:Profile,attributeShift?:AttributeShift,rebind?:(combo:Combo)=>Combo){
+  const {c,before,target,notice}=start
   const deficits:Deficit[]=[]
   const {issues,notes,gaps}=requirements(start,candidate,after,deficits)
+  if(attributeShift)notes.unshift(attributeShift.note)
   if(notice)notes.push(notice)
   const rows=before.rows.flatMap(r=>{
     const to=row(after,r.name),delta=round(to-r.value)
@@ -195,31 +224,32 @@ export function assessPlan(start:Baseline,candidate:Plan){
   if(before.spirit.left!==after.spirit.left){
     rows.push({name:'剩余精魂',from:before.spirit.left,to:after.spirit.left,delta:after.spirit.left-before.spirit.left,unit:''})
   }
-  const {damage,rotation,reference}=evaluateDamage(start,after,notes)
+  const {damage,rotation,reference}=evaluateDamage(start,after,notes,rebind)
   const otherNotes:string[]=[]
-  const alternate=start.other&&evaluateDamage(start.other,withPassives(after.passiveState?.base??after,start.other.c),otherNotes).damage
+  const alternate=start.other&&evaluateDamage(start.other,withPassives(after.passiveState?.base??after,start.other.c),otherNotes,rebind).damage
   const otherLabel=c.scene==='mapping'?'首领战':'刷图'
   notes.push(...otherNotes.map(note=>otherLabel+' · '+note))
   const dual=start.settings&&{mapping:c.scene==='mapping',bossArea:start.settings.weights?.area,alternate}
-  return {after,rows,deficits,issues,notes,gaps,damage,dual,rotation,reference,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
+  return {after,rows,deficits,issues,notes,gaps,attributeShift,damage,dual,rotation,reference,target,mode:before.loadout.mode,seconds:rotation?.seconds??c.seconds}
 }
 
-function evaluateDamage(start:Preview,after:Profile,notes:string[]){
+function evaluateDamage(start:Preview,after:Profile,notes:string[],rebind?:(combo:Combo)=>Combo){
   const {before,c,active,notice}=start
   let damage
-  let rotation=start.combo?.enabled?simulateCombo(after,c,start.combo,start.timing):undefined
+  const combo=start.combo?.enabled&&rebind?rebind(start.combo):start.combo
+  let rotation=combo?.enabled?simulateCombo(after,c,combo,start.timing):undefined
   let reference=start.rotation
-  if(rotation&&reference&&start.combo){
+  if(rotation&&reference&&start.combo&&combo){
     if(start.timing==='cycles'){
       const original=reference
       reference=tryCadence(before,c,start.combo,original,rotation)
-      rotation=tryCadence(after,c,start.combo,rotation,original)
+      rotation=tryCadence(after,c,combo,rotation,original)
     }
     const from=reference.dps,to=rotation.dps
     if(rotation.error&&rotation.error!==notice)notes.push('试穿后 · '+rotation.error)
     notes.push(...new Set([...reference.notes,...rotation.notes]))
     const part=reference.rows.filter(r=>r.enabled).map(r=>r.name).join(' → ')
-    if(from!==null)damage={name:'技能连招',part,index:-1,from,to,area:areaChange(reference.area,rotation.area),
+    if(from!==null)damage={efficiency:rotation.efficiency/reference.efficiency,name:'技能连招',part,index:-1,from,to,area:areaChange(reference.area,rotation.area),
       minions:reference.minions.length||rotation.minions.length?{from:reference.minionDamage/reference.seconds,
         to:to===null?null:rotation.minionDamage/rotation.seconds}:undefined,
       percent:to!==null&&from>0?(to-from)*100/from:null}
@@ -231,7 +261,7 @@ function evaluateDamage(start:Preview,after:Profile,notes:string[]){
     const part=partsOf(g.id)[selected]?.name
     const ignored=result.base?.hit.ignored
     if(ignored?.length)notes.push('辅助未完整计入 · '+ignored.join('、'))
-    damage={name,part,index:active.index,from:sim.total,to,area:areaChange(start.area,result.area),
+    damage={efficiency:result.efficiency/sim.efficiency,name,part,index:active.index,from:sim.total,to,area:areaChange(start.area,result.area),
       minions:sim.minions.length||result.minions.length?{from:sim.minionDps,to:to===null?null:result.minionDps}:undefined,
       percent:to!=null&&sim.total>0?(to-sim.total)*100/sim.total:null}
   }

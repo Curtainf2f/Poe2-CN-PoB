@@ -10,7 +10,7 @@ import {movementSkills} from '../src/rating.ts'
 import {active,nodeText,resolve as passive} from '../src/passives.ts'
 import {combinedTree,passiveBudget} from '../src/weaponTrees.ts'
 import {weaponSkills} from '../src/weaponSkills.ts'
-import {gearFor,slots,targets,weaponSlots,weaponSets,type Item,type WeaponSet} from '../src/equipment.ts'
+import {giantsBlood,gearFor,slots,targets,weaponSlots,weaponSets,type Item,type WeaponSet} from '../src/equipment.ts'
 import {skillProfile} from '../src/battleRules.ts'
 import {unmodelled} from '../src/totals.ts'
 import {character,round} from '../src/character.ts'
@@ -68,13 +68,17 @@ export function openSave(args:Selection,root=projectRoot){
 }
 export function selectPlan(args:Selection,library:Library,source:{file:string,modified:string},revision:string){
   const index=args.plan==null?library.active:select(library.plans,args.plan,'方案',p=>[p.name])
-  const plan=library.plans[index]
+  let plan=library.plans[index]
+  // A comparison can select multiple plans or modes from one decoded library.
+  // Keep its original selection and starting weapon sets intact.
+  library={...library,active:index}
   if(args.mode){
     if(!plan.skills)throw Error('方案未设置角色和武器组')
     if(!weaponSets(plan).includes(args.mode))throw Error('武器组 Ⅲ 需要武器大师点出多面大师')
-    plan.skills={...plan.skills,mode:args.mode}
+    plan={...plan,skills:{...plan.skills,mode:args.mode}}
+    library.plans=library.plans.slice()
+    library.plans[index]=plan
   }
-  library.active=index
   return {library,plan,revision,source:{...source,plan:index+1,name:plan.name,level:plan.skills?.level??null,mode:plan.skills?.mode??1}}
 }
 
@@ -141,7 +145,7 @@ export const items=tool('按关键词搜装备库。指定 item 返回单件原�
   if(args.item!=null){
     const i=args.item-1,it=library.items[i]
     if(!it)throw Error('找不到装备 #'+args.item)
-    return {source,...itemInfo(it,i),slot:equipped(i),targets:targets(it),damage:it.damage,defences:it.defences,
+    return {source,...itemInfo(it,i),slot:equipped(i),targets:targets(it,giantsBlood(plan)),damage:it.damage,defences:it.defences,
       raw:it.raw,unmatched:it.unmatched,unknownElements:it.unknownElements,review:it.simulation?.review}
   }
   const tokens=args.query?.toLowerCase().split(/\s+/)??[]

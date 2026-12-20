@@ -10,13 +10,13 @@ import {captureFocus,restoreFocus} from '../src/encounter.ts'
 import {defaultCombo,readCombo,utility} from '../src/comboSteps.ts'
 import {character,round} from '../src/character.ts'
 import {emptyLoadout,isMulti,link,readLoadout,skills,supports,socketed} from '../src/gems.ts'
-import {restore,weaponSets,type WeaponPair} from '../src/equipment.ts'
+import {giantsBlood,restore,weaponSets,type WeaponPair} from '../src/equipment.ts'
 import {setWeaponLinks,weaponSkills} from '../src/weaponSkills.ts'
 import {checkTrees,editTree,pointWarnings,splitTrees,treeFor} from '../src/weaponTrees.ts'
 import {counts,readRoute} from '../src/passives.ts'
 import {treeBudget} from '../src/treePlanning.ts'
 import {measures,movementKey,movementSkills,preferences,scenePreferences,rate} from '../src/rating.ts'
-import {name,numberOrName,select,tool} from './common.ts'
+import {name,numberOrName,tool} from './common.ts'
 import {buildInput,setNumber,describeBuild,openSave,projectRoot,saveFiles,selectPlan,stats} from './saves.ts'
 import {chosenScene,conditions,context,rotationScenario} from './combat.ts'
 import {weightInput} from './weights.ts'
@@ -53,7 +53,7 @@ const simulation={...input,target:rotationScenario.target,conditions:rotationSce
 type Args=z.output<z.ZodObject<typeof simulation>>
 type Opened=ReturnType<typeof openSave>
 
-function load(args:Args,root:string,path:string){
+export function load(args:Args,root:string,path:string){
   const snap=latest(path)
   const useDraft=snap&&!args.file
   const matches=snap?.file?saveFiles(root).all.filter(f=>basename(f)===snap.file):[]
@@ -62,37 +62,56 @@ function load(args:Args,root:string,path:string){
   const opened=draft?selectPlan(args,draft,{file:bound??'本机草稿',modified:snap!.time},hash(snap!.library)):openSave(args,root)
   const {plan,library}=opened
   const synced=snap&&(useDraft||bound===opened.source.file)?snap:undefined
-  const current=synced&&decode(synced.library)
+  const current=draft??(synced&&decode(synced.library))
   const active=current?.plans[current.active]
-  const same=active&&(active.uid?active.uid===plan.uid:active.wegame?active.wegame.id===plan.wegame?.id:active.name===plan.name)
+  const matchesActive=(p:Plan)=>!!active&&(active.uid?active.uid===p.uid:active.wegame?active.wegame.id===p.wegame?.id:active.name===p.name)
+  const same=matchesActive(plan)
   const source=current??library
   const scene=chosenScene(args,source)
-  const live=synced&&scene===(source.scene??'boss')?synced:undefined
-  const base=live?readConditions(live.conditions,live.conditions,scene):sceneConditions(source,scene)
-  const settings=conditions(args,base)
+  const liveScene=source.scene??'boss'
+  const live=synced&&readConditions(synced.conditions,synced.conditions,liveScene)
   const raw=synced?preferences({...source.weights,...synced.weights,...(source.scene==='mapping'?{area:source.weights?.area}:{})}):library.weights
+  const syncedLibrary=synced?{...library,weights:raw,conditions:liveScene==='boss'?live:source.conditions,
+    mappingConditions:liveScene==='mapping'?live:source.mappingConditions}:library
+  const settings=conditions(args,sceneConditions(syncedLibrary,scene))
   const weights=scenePreferences(raw,scene,args.weights)
-  const selectedPlan=same?active:plan
+  const selectedPlan=same?active!:plan
   if(!same&&args.weights?.attackSkill===undefined)weights.attackSkill=plan.attackSkill??''
   if(selectedPlan.skills)weights.attackSkill=movementKey(selectedPlan.skills,weights.attackSkill)
-  const choice=selectedPlan.combat?.[scene]
+  function combatFor(p:Plan){
+    if(!synced||!active||!matchesActive(p))return p.combat
+    const groups=active.skills?.groups??[]
+    const selected=synced.skill?groups[synced.skill-1]:undefined
+    return {...active.combat,[liveScene]:{focus:selected?captureFocus(groups,selected,synced.part-1):undefined,
+      combo:readCombo(synced.combo,groups)}}
+  }
+  const choice=combatFor(plan)?.[scene]
   const groups=selectedPlan.skills?.groups??[]
-  const selected=same&&live?.skill?groups[live.skill-1]:undefined
-  const savedFocus=same&&live?(selected?captureFocus(groups,selected,live.part-1):undefined):choice?.focus
+  const savedFocus=choice?.focus
   const focus=settings.simple&&utility(savedFocus?.id)?undefined:savedFocus
-  const combo=same&&live?readCombo(live.combo,groups):choice?.combo??
+  const combo=choice?.combo??
     (args.scene||source.scene||source.mappingConditions||selectedPlan.combat?defaultCombo(groups):undefined)
   const info={origin:useDraft?'snapshot':'disk',syncedAt:synced?.time??null,
     settings:synced?'同步配置':library.conditions||library.weights?'存档配置':'默认配置',boundFile:useDraft?bound:opened.source.file,
     originalFile:useDraft?snap.file:undefined,scene,conditions:settings,weights,
     focus,combo,plans:library.plans.map(p=>p.name)}
-  const syncedLibrary=synced?{...library,weights:raw,conditions:source.conditions,mappingConditions:source.mappingConditions}:library
-  return {opened:{...opened,library:syncedLibrary},info,original:useDraft?snap.original:opened.revision}
+  return {opened:{...opened,library:syncedLibrary},info,combatFor,diskWeights:args.file?readWeights(library.weights):undefined,
+    original:useDraft?snap.original:opened.revision}
 }
 
-function gem<T extends {id:string,name:string,en:string}>(map:Map<string,T>,value:string){
-  const list=[...map.values()]
-  return map.get(value)??list[select(list,value,'宝石',g=>[g.name,g.en,g.id])]
+function gem<T extends {id:string,name:string,en:string,support?:boolean}>(map:Map<string,T>,value:string){
+  const direct=map.get(value)
+  if(direct)return direct
+  const query=value.toLowerCase(),list=[...map.values()]
+  const keys=(g:T)=>[g.name,g.en,g.id].map(s=>s.toLowerCase())
+  const exact=list.filter(g=>keys(g).includes(query))
+  if(exact.length===1)return exact[0]
+  // Trial inputs take IDs or names, never the ordinal in the gem catalogue.
+  const choices=exact.length?exact:list.filter(g=>keys(g).some(k=>k.includes(query)))
+  const hint=choices.slice(0,6).map(g=>g.name+' ('+g.id+')').join('、')
+  const category=list[0]?.support?'support':'skill'
+  throw Error((exact.length?'宝石同名':'找不到宝石')+'「'+value+'」，请用完整名称或 ID。'+
+    (hint?'相关宝石有 '+hint+'。':'')+'可用 pob_search 查询 '+category+'。')
 }
 function candidate(opened:Opened,args:Args){
   const plan={...opened.plan}
@@ -138,7 +157,7 @@ function candidate(opened:Opened,args:Args){
     if(!third)throw Error('武器组 Ⅲ 需要多面大师')
     const pair:WeaponPair={}
     for(const slot of ['主手','副手'] as const)if(args.weapon3[slot])pair[slot]=args.weapon3[slot]-1
-    const valid=restore(opened.library.items,pair)
+    const valid=restore(opened.library.items,pair,giantsBlood(plan,3))
     if(valid.主手!==pair.主手||valid.副手!==pair.副手)throw Error('武器组 Ⅲ 装备编号或搭配无效')
     plan.weapon3=valid
   }
@@ -193,6 +212,11 @@ function simulate(args:Args,root:string,path:string){
   const {opened,info,original}=load(args,root,path)
   const next=candidate(opened,args)
   const a=evaluate(opened,args.before,info)
+  // Changing the player's level must not also change the other scene's enemy.
+  if(a.other){
+    const key=info.scene==='mapping'?'conditions':'mappingConditions'
+    next.library[key]={...a.other.c,level:a.other.target.level}
+  }
   const b=evaluate(next,args.after??args.before,{...info,conditions:{...info.conditions,level:a.summary.target.level}})
   // The appended plan should open with the action that was actually evaluated.
   // Keep shared conditions and the other scene's selection untouched.
@@ -241,12 +265,27 @@ function inventory({library}:Opened){
 }
 
 export function planTools(root=projectRoot,path=snapshotPath){
-  const current=tool('读取最近同步的角色、方案、天赋、技能、权重、战斗条件和连招。指定 file 从磁盘读取。',input,args=>{
-    const {opened,info}=load(args,root,path)
+  const current=tool('读取同步草稿或指定 file 的磁盘方案。sections:[] 只查来源与方案，省略返回完整角色。',{
+    ...input,sections:z.array(z.enum(['stats','gear','skills','tree','combat','weights','issues'])).optional()
+      .describe('按需读取属性、装备、技能、天赋、战斗、权重、问题。指定 file 时始终返回 diskRevision。')
+  },args=>{
+    const {opened,info,diskWeights}=load(args,root,path)
+    const {conditions:c,weights,focus,combo,...source}=info
+    const header={...source,source:opened.source,...(args.file?{diskRevision:opened.revision}:{})}
+    const include=(part:NonNullable<typeof args.sections>[number])=>!args.sections||args.sections.includes(part)
+    const score=include('weights')?{weights,diskWeights}:{}
+    if(args.sections?.every(part=>part==='weights'))return {...header,...score}
     const p=withPassives(character(opened.library),info.conditions)
-    return {...info,...(args.file?{diskRevision:opened.revision,diskWeights:readWeights(opened.library.weights)}:{}),...describeBuild(opened,true),...stats(p),lifeRegen:round(p.regen),route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined,loadout:p.loadout,campaign:opened.plan.campaign,
-      passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,info.conditions)})),
-      target:resolveMonster(p.loadout.level,info.conditions)}
+    const {role,ascendancy,gear,weaponSets,skills,weaponSkills,independentTrees,points,passives,gearIssues,attributeGaps,omitted,notes}=
+      describeBuild(opened,include('tree'))
+    return {...header,...score,
+      ...(include('stats')&&{role,ascendancy,...stats(p),lifeRegen:round(p.regen),campaign:opened.plan.campaign}),
+      ...(include('gear')&&{gear,weaponSets}),
+      ...(include('skills')&&{skills,weaponSkills,loadout:p.loadout}),
+      ...(include('tree')&&{independentTrees,points,passives,route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined}),
+      ...(include('combat')&&{conditions:c,focus,combo,target:resolveMonster(p.loadout.level,c),
+        passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,c)}))}),
+      ...(include('issues')&&{gearIssues,attributeGaps,omitted,notes})}
   })
   const trial=tool('只读试算整套 BD，支持三组天赋和武器自带技能的辅助。保存需保留参数和 validation。',simulation,
     args=>simulate(args,root,path).result)

@@ -1,9 +1,9 @@
-import {checkTrees,editTree,passiveBudget,pointWarnings,splitTrees} from './weaponTrees.ts'
+import {checkTrees,combinedTree,editTree,passiveBudget,pointWarnings,splitTrees} from './weaponTrees.ts'
 import {readCampaign,type Campaign} from './campaign.ts'
 import {parseItem} from './parser.ts'
-import {equippedIds,restore,slots,weaponSlots,weaponSets,weaponLabel,weaponPair,type WeaponSet,type WeaponPair,type Gear,type Item} from './equipment.ts'
+import {giantsBlood,equippedIds,restore,slots,weaponSlots,weaponSets,weaponLabel,weaponPair,type WeaponSet,type WeaponPair,type Gear,type Item} from './equipment.ts'
 import {findBase,mods,preview,sourceVersion,validate,type Simulation} from './craft.ts'
-import {readRoute,treeVersion,type Route} from './passives.ts'
+import {prune,readRoute,treeVersion,type Route} from './passives.ts'
 
 import {canReserve,emptyLoadout,readLoadout,weaponKey,type Loadout} from './gems.ts'
 
@@ -213,8 +213,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
     if(typeof p?.name!=='string'||!p.name.trim()||names.has(p.name.trim())||
       !p.gear||typeof p.gear!=='object'||Array.isArray(p.gear)) invalid()
     names.add(p.name.trim())
-    const gear=restore(items,p.gear)
-    if(Object.keys(gear).length!==Object.keys(p.gear).length) invalid()
+    const gear:Gear={}
     if((p.route!==undefined&&version<3)||(p.skills!==undefined&&version<4)||(p.campaign!==undefined&&version<5)) invalid()
     const w=p.wegame
     if(w!==undefined){
@@ -233,8 +232,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       if(pair===undefined)continue
       if(version<(field==='weapon3'?9:7)||!pair||typeof pair!=='object'||Array.isArray(pair)||
         Object.keys(pair).some(k=>!weaponSlots.some(s=>s===k)))invalid()
-      plan[field]=restore(items,pair)
-      if(Object.keys(plan[field]).length!==Object.keys(pair).length)invalid()
+      plan[field]=pair
     }
     if(version<9&&p.skills?.weaponLinks!==undefined)invalid()
     if(typeof p.attackSkill==='string'&&p.attackSkill)plan.attackSkill=p.attackSkill
@@ -283,6 +281,13 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
         continue
       }
       report.migrated.push(label)
+    }
+    // Slot eligibility depends on the restored tree for this set.
+    for(const [field,mode] of [['gear',1],['weapon2',2],['weapon3',3]] as const){
+      if(p[field]===undefined)continue
+      const worn=restore(items,p[field],giantsBlood(plan,mode))
+      if(Object.keys(worn).length!==Object.keys(p[field]).length)invalid()
+      plan[field]=worn
     }
     const combat=readCombat(p.combat,plan)
     if(combat)plan.combat=combat
@@ -339,7 +344,7 @@ export function merge(state:Library,incoming:Library):Library{
   return {...state,items,plans,active:state.plans.length+incoming.active}
 }
 
-type ReadStatus={gear:boolean,weapon2?:boolean,weapon3?:boolean,route:boolean,treeSets?:WeaponSet[],unknownNodes?:boolean,
+type ReadStatus={gear:boolean,weapon2?:boolean,weapon3?:boolean,route:boolean,treeSets?:WeaponSet[],sharedIds?:number[],unknownNodes?:boolean,
   groups:boolean,weaponLinks?:string[],spirit:boolean}
 
 // Unknown hashes are common across catalogue versions. Only accept such a
@@ -406,9 +411,21 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
         const tree=incoming[field]
         const reported=read.treeSets?.includes(mode)??(!!fresh[field]||mode===2&&!!Object.keys(r.weapons).length)
         if(mode===3&&!reported){
-          // editTree materializes a third tree for manual editing. Missing import
-          // data must neither create it nor overwrite an existing allocation.
+          // Missing set3 says nothing about the shared hashes. Only replace the
+          // old shared path when all local nodes remain connected.
           if(!old.route3)delete plan.route3
+          else if(plan.route3&&read.route&&read.sharedIds&&weaponSets(plan).includes(3)){
+            const previous=new Set(combinedTree(old).shared.ids)
+            const local=plan.route3.ids.filter(id=>!previous.has(id))
+            const shared=prune({...r,ids:r.ids.filter(id=>read.sharedIds!.includes(id))})
+            const third=prune({...plan.route3,ids:[...new Set([...shared.ids,...local])],
+              choices:{...plan.route3.choices,...shared.choices}})
+            if(local.every(id=>third.ids.includes(id))){
+              plan.route3=readRoute(third)
+              notes.push('未提供武器组 Ⅲ 专属天赋，已同步共享路线并保留专属天赋')
+              continue
+            }
+          }
           if(weaponSets(plan).includes(3))notes.push(old.route3?'未提供武器组 Ⅲ 专属天赋，保留原配置':'未提供武器组 Ⅲ 专属天赋，已跳过该组天赋导入')
           continue
         }

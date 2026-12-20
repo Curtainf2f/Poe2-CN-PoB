@@ -2,6 +2,9 @@ import {randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {z} from 'zod'
 import catalog from './data/trade.json' with {type:'json'}
+import {readCandidate} from './src/rating.ts'
+import {priceDraft,comparableItem} from './src/priceDraft.ts'
+import {priceGroups,lifetime} from './src/valuation.ts'
 
 const origin='https://poe.game.qq.com'
 const categories=new Map(Object.entries(catalog.categories).map(([key,id])=>[id,key]))
@@ -37,6 +40,10 @@ const command=z.discriminatedUnion('action',[
   object({action:z.literal('disconnect')}),
   object({action:z.literal('search'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
     query:querySchema,sort:z.enum([...panels,'sum','price']),limit:z.literal([10,30,100])}),
+  object({action:z.literal('quote'),league:z.string().trim().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
+    raw:z.string().min(1).max(32768),relaxed:z.boolean()}),
+  object({action:z.literal('uniqueOffers'),league:z.string().trim().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
+    raw:z.string().min(1).max(32768),budget:positive}),
   object({action:z.literal('next'),cursor:z.uuid()}),
   object({action:z.literal('travel'),travelId:z.uuid()})
 ])
@@ -51,7 +58,11 @@ const panelsCN=/^(品质|物理伤害|元素伤害|火焰伤害|冰霜伤害|闪
 export function marketItem(row,league,query){
   const i=row?.item
   if(!i||!row.listing||i.identified===false||i.league&&i.league!==league)return
-  const rarity=rarities[i.frameType]??({Normal:'普通',Magic:'魔法',Rare:'稀有'})[i.rarity]
+  const kind=query.filters.type_filters.filters.rarity.option
+  const unique=i.frameType===3||i.rarity==='Unique'||i.rarity==='传奇'
+  if(unique!==(kind==='unique')||unique&&plain(i.name)!==query.name)return
+  const rarity=unique?'传奇':rarities[i.frameType]??({Normal:'普通',Magic:'魔法',Rare:'稀有'})[i.rarity]
+  if(kind==='rare'&&rarity!=='稀有')return
   const part=categories.get(query.filters.type_filters.filters.category.option)
   const base=plain(i.baseType||i.typeLine)
   if(!part||!rarity||!base||query.type&&base!==query.type||!Number.isInteger(i.ilvl))return
@@ -59,7 +70,7 @@ export function marketItem(row,league,query){
   const amount=price?.amount,unit=plain(price?.currency)
   const priced=Number.isFinite(amount)&&amount>0&&unit
   if(limit&&(!priced||limit.option!=='exalted_divine'&&unit!==limit.option||amount>limit.max))return
-  const title=rarity==='稀有'?[plain(i.name),base]:[plain(i.typeLine)||base]
+  const title=rarity==='稀有'||unique?[plain(i.name),base]:[plain(i.typeLine)||base]
   const lines=['物品类别: '+part,'稀有度: '+rarity,...title,'--------']
   for(const prop of i.properties??[]){
     const key=plain(prop.name),values=prop.values??[]
@@ -85,13 +96,18 @@ export function marketItem(row,league,query){
   for(const [key,kind] of [['implicitMods','基底词缀'],['runeMods','符文'],['enchantMods','显式词缀'],
     ['fracturedMods','显式词缀'],['explicitMods','显式词缀'],['craftedMods','显式词缀'],['desecratedMods','显式词缀']]){
     for(const m of i[key]??[]){
-      const line=plain(m.description??m)
+      const description=m.description??m
+      // Keep multi-line unique effects separate, just like copied game text.
+      const parts=unique?String(description).split(/\r\n?|\n/).map(plain).filter(Boolean):[]
+      const line=parts.length>1&&parts.every(s=>!/^({|---)/.test(s))?parts.join('\n'):plain(description)
       if(!line||/^羁绊\s*[:：]/.test(line))continue
       const affix=m.mods?.[0],tier=/^([PS])(\d+)$/.exec(affix?.tier)
       const header=tier&&kind==='显式词缀'?(tier[1]==='P'?'前缀':'后缀')+' “'+plain(affix.name)+'” (等阶: '+tier[2]+')':kind
-      lines.push('{ '+header+' }',line)
+      const special={enchantMods:'附魔属性',desecratedMods:'渎灵词缀',fracturedMods:'破碎的 '+(tier?header:'前缀')}
+      lines.push('{ '+(kind==='nonunique'?header:special[key]??header)+' }',line)
     }
   }
+  if(i.split)lines.push('--------','分裂之物')
   if(i.mirrored||i.duplicated)lines.push('--------','已镜像')
   if(i.corrupted)lines.push('--------','已腐化')
   const raw=lines.join('\n')
@@ -117,6 +133,7 @@ export function createMarket(request=fetch,interval=2200,store){
   // Only a hideout token from this session's fetched listings can be used.
   // The regular whisper token would contact the seller and is never accepted.
   const destinations=new Map()
+  const quotes=new Map()
   function destination(token,league,queryId){
     if(typeof token!=='string'||!token.trim()||token.length>8192)return
     const now=Date.now()
@@ -132,6 +149,7 @@ export function createMarket(request=fetch,interval=2200,store){
     active?.abort()
     pending=undefined
     destinations.clear()
+    quotes.clear()
     session=''
     verified=false
   }
@@ -180,6 +198,114 @@ export function createMarket(request=fetch,interval=2200,store){
     verified=true
     return data
   }
+  // Read the lowest identified instant listing independently of roll and quality filters.
+  async function uniqueOffers(league,query,signal,budget){
+    const floorQuery={...query,status:{option:'securable'},stats:[],filters:{
+      type_filters:query.filters.type_filters,trade_filters:{filters:{price:{option:'exalted',...budget&&{max:budget}}}}}}
+    const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query:floorQuery,sort:{price:'asc'}})
+    const ids=search.result.slice(0,budget?60:10)
+    if(!ids.every(validId)||ids.length&&!validId(search.id))throw badData()
+    const prices=[],offers=[],seen=new Set()
+    for(let n=0;n<ids.length;n+=10){
+      const batch=ids.slice(n,n+10)
+      const data=await call('fetch/'+batch.join(',')+'?query='+search.id,signal)
+      for(const row of data.result){
+      const i=row?.item,p=row?.listing?.price
+      if(!batch.includes(row?.id)||seen.has(row.id)||!i||i.league!==league||i.identified===false||
+        !(i.frameType===3||i.rarity==='Unique'||i.rarity==='传奇')||
+        plain(i.name)!==query.name||plain(i.baseType||i.typeLine)!==query.type||
+        p?.currency!=='exalted'||!Number.isFinite(p.amount)||p.amount<=0)continue
+      seen.add(row.id)
+      prices.push(p.amount)
+      if(budget&&p.amount<=budget){
+        const item=marketItem(row,league,floorQuery)
+        if(item)offers.push({raw:item.raw,price:p.amount})
+      }
+      }
+    }
+    if(budget)return {offers,requested:ids.length,total:search.total,queryId:validId(search.id)?search.id:undefined}
+    return prices.length?{price:Math.min(...prices),queryId:search.id,requested:ids.length}:null
+  }
+  // Quote searches never touch the purchase cursor, create travel tokens or forward item text.
+  async function quote({league,raw,relaxed},signal){
+    const target=readCandidate(raw)
+    let draft
+    try{draft=target&&priceDraft(target)}catch{}
+    if(!draft||draft.blocked||relaxed&&!draft.optional.length)
+      throw new MarketError(400,draft?.blocked||'请核对估价物品和可放宽的属性。')
+    const query=draft.query(relaxed)
+    const key=JSON.stringify([league,raw,relaxed])
+    const prior=quotes.get(key)
+    if(prior&&prior.expires>Date.now())return {...prior.result,cached:true}
+    const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:{price:'asc'}})
+    const ids=search.result.slice(0,30)
+    if(!ids.every(validId)||ids.length&&!validId(search.id))throw badData()
+    const rows=[]
+    for(let start=0;start<ids.length;start+=10){
+      const slice=ids.slice(start,start+10)
+      const data=await call('fetch/'+slice.join(',')+'?query='+search.id,signal)
+      rows.push(...data.result.slice(0,slice.length))
+    }
+    const collected=Date.now(),excluded={},listed=new Map()
+    function omit(reason,n=1){excluded[reason]=(excluded[reason]??0)+n}
+    if(rows.length<ids.length)omit('挂牌已失效',ids.length-rows.length)
+    for(const row of rows){
+      if(!row?.item||!row.listing||!validId(row.id)||!ids.includes(row.id)){omit('挂牌标识缺失或不符');continue}
+      if(row.item.league!==league){omit('交易区不符或缺失');continue}
+      const date=row.listing.indexed
+      const at=typeof date==='string'&&/(Z|[+-]\d{2}:\d{2})$/.test(date)?Date.parse(date):NaN
+      if(!Number.isFinite(at)||at>collected){omit('挂牌时间无效');continue}
+      if(collected-at>lifetime){omit('超过 48 小时');continue}
+      if(listed.has(row.id)){
+        omit('重复挂牌')
+        if(listed.get(row.id).at>=at)continue
+      }
+      listed.set(row.id,{row,at})
+    }
+    const sellers=new Map()
+    for(const [id,{row,at}] of listed){
+      const {amount:price,currency:unit}=row.listing.price??{}
+      if(!Number.isFinite(price)||price<=0||typeof unit!=='string'||!/^[a-z0-9_-]{1,64}$/i.test(unit)){
+        omit('无有效标价');continue
+      }
+      const item=marketItem(row,league,query)
+      const candidate=item&&readCandidate(item.raw)
+      if(!candidate){omit('名称、基底、稀有度不符或无法解析');continue}
+      const reason=comparableItem(target,candidate,draft,relaxed)
+      if(reason){omit(reason);continue}
+      const seller=plain(row.listing.account?.name).toLowerCase()
+      const sellerKey=JSON.stringify([unit,seller?'account':'listing',seller||id])
+      const prev=sellers.get(sellerKey)
+      if(prev){
+        omit('同卖家同币种')
+        if(prev.price<=price)continue
+      }
+      sellers.set(sellerKey,{price,at,unit,byListing:!seller})
+    }
+    const byCurrency=new Map()
+    for(const {unit,...sample} of sellers.values()){
+      if(!byCurrency.has(unit))byCurrency.set(unit,[])
+      byCurrency.get(unit).push(sample)
+    }
+    const groups=priceGroups(byCurrency).map(group=>{
+      const samples=byCurrency.get(group.currency)
+      if(group.excluded)omit('异常价格',group.excluded)
+      return {...group,unit:group.currency,currency:currencies.get(group.currency)??group.currency,
+        byListing:samples.filter(r=>r.byListing).length,samples:samples.map(({price,at})=>({price,at}))}
+    })
+    let floor
+    if(draft.unique)try{floor=await uniqueOffers(league,query,signal)}catch(e){
+      if(signal.aborted||e.status===401||e.status===403)throw e
+      floor={error:'同名低价查询暂不可用，以下保留严格估价。'}
+    }
+    const result={league,relaxed,query,floor,queryId:validId(search.id)?search.id:undefined,
+      total:Number.isSafeInteger(search.total)?search.total:ids.length,requested:ids.length,collected,groups,excluded}
+    const expires=Math.min(collected+120000,...[...sellers.values()].map(r=>r.at+lifetime))
+    for(const [k,v] of quotes)if(v.expires<=collected)quotes.delete(k)
+    if(quotes.size>=32)quotes.delete(quotes.keys().next().value)
+    quotes.set(key,{result,expires})
+    return result
+  }
   async function batch(input,signal){
     let state=pending
     pending=undefined
@@ -219,7 +345,7 @@ export function createMarket(request=fetch,interval=2200,store){
       clear()
       if(input.action==='connect')session=input.session
     }
-    if(!['search','next','travel'].includes(input.action))return [200,{connected:!!session,verified}]
+    if(!['search','next','travel','quote','uniqueOffers'].includes(input.action))return [200,{connected:!!session,verified}]
     if(!session)return [401,{error:login().message}]
     if(active)return [409,{error:'已有市集请求正在运行，请稍后重试。'}]
     if(input.action==='next'&&pending?.cursor!==input.cursor)return [409,{error:'上一次查询已结束，请重新搜索。'}]
@@ -227,6 +353,14 @@ export function createMarket(request=fetch,interval=2200,store){
     active=new AbortController()
     const signal=AbortSignal.any([active.signal,clientSignal])
     try{
+      if(input.action==='uniqueOffers'){
+        const target=readCandidate(input.raw)
+        let draft
+        try{draft=target&&priceDraft(target)}catch{}
+        if(!draft?.unique)throw new MarketError(400,'请选择已鉴定的传奇装备。')
+        return [200,await uniqueOffers(input.league,draft.query(false),signal,input.budget)]
+      }
+      if(input.action==='quote')return [200,await quote(input,signal)]
       if(input.action==='travel'){
         const entry=destinations.get(input.travelId)
         if(!entry||entry.expires<=Math.max(Date.now(),nextAt))throw expired()

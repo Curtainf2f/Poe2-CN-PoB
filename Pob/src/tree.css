@@ -32,7 +32,9 @@
 .treeResults button:hover,.routeList button:hover,.otherEffects button:hover{background:#222e39}
 .treeResults button[aria-pressed=true]{box-shadow:inset 3px 0 #e9c48a;background:#302e2b;color:#f6d199}
 .treeResults button>div{min-width:0;flex:1}
-.treeResults button small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.treeResults button small{display:block;margin-top:2px}
+.treeResults .nodeText{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#b2c0ce}
+.treeResults button:is(:focus-visible,[aria-pressed=true]) .nodeText{display:block;overflow:visible}
 .treeResults button span{font:600 14px Consolas,monospace;color:#92dfc9}
 .treeResults .more{justify-content:center;color:#e9c48a}
 .marker{width:10px;height:10px;border:1px solid #90adcb;border-radius:50%;flex-shrink:0;background:#283749;margin-left:1px}

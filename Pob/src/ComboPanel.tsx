@@ -4,8 +4,9 @@ import {ids} from './battleRules'
 import {weaponLabel,type WeaponSet} from './equipment'
 import {round} from './character'
 import {skills,type Link} from './gems'
-import {availablePresets,channel,cooldownTargets,dagger,defaultCombo,effects,makeStep,maxSteps,resolveStep,selectable,utility,type ComboStep} from './comboSteps'
+import {availablePresets,channel,cooldownTargets,dagger,defaultCombo,effects,ferociousRoar,makeStep,maxSteps,resolveStep,selectable,supportStep,utility,type ComboStep} from './comboSteps'
 import type {simulateCombo} from './combo'
+import {CalculationNotes} from './CalculationNotes'
 import './combo.css'
 
 type Result=ReturnType<typeof simulateCombo>
@@ -106,7 +107,7 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
               {[...targets].map(target=><option key={target} value={target}>直到{skills.get(target)?.name}可用</option>)}
             </select>
           </label>}
-          {id&&!utility(id)&&!s.untilReady&&<Amount label="连续次数" value={s.repeat} change={repeat=>patch({repeat})} min={1} max={20}/>}
+          {id&&!supportStep(id)&&!s.untilReady&&<Amount label="连续次数" value={s.repeat} change={repeat=>patch({repeat})} min={1} max={20}/>}
           {c.rounds>1&&<Amount label="每几轮使用" value={s.every} change={every=>patch({every})} min={1} max={20}/>}
           {id===dagger.shroud&&<label><input type="checkbox" checked={!!s.resetOnKill}
             onChange={e=>patch({resetOnKill:e.target.checked})}/>脱离潜行后击杀重置冷却</label>}
@@ -124,6 +125,7 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
           </>}
           {id===ids.banner&&<small>荣耀满且光环结束后放置</small>}
           {id===ids.cry&&<small>冷却结束后尝试使用，保留就绪</small>}
+          {id===ferociousRoar&&<small>需要魔符，冷却中跳过。开启动态怒火时按范围内敌人威力回怒。</small>}
           {id===ids.charged&&<small>就绪时自动回旋并发射投射物</small>}
         </div>
       </div>
@@ -133,9 +135,11 @@ export function ComboEditor({groups,sets}:{groups:Link[],sets:readonly WeaponSet
       <option value="" disabled>{steps.length>=maxSteps?'已达 16 步上限':'＋ 添加技能或增减益'}</option>
       {choices()}
     </select><button onClick={()=>write(preset.steps)}>恢复默认顺序</button></div>
+    <details className="comboHelp"><summary>重复、换组与保存规则</summary>
     <small>按顺序执行一遍启用的步骤算一轮，连续次数在轮内完成。{c.rounds>1&&'每 2 轮使用表示第 1、3、5 轮尝试施放。'}同名自定义效果持续期间跳过，施放耗时大于 0 会打断就绪。</small>
     <small>限定武器组的技能会自动切组，优先于步骤设置。未限定的技能默认沿用上一步实际使用的武器组，可在「面板」选择起手组。切换耗时默认 0，可按实测填写。</small>
     <small>{scene==='mapping'?'刷图':'首领战'}顺序随方案独立保存。{groups.some(g=>g.enabled&&utility(g.id))&&(c.simple?'战旗与威吓由「战斗设置」开关控制，已跳过这两类步骤。':'战旗与威吓按连招步骤施放。')}</small>
+    </details>
   </div>
 }
 
@@ -171,7 +175,7 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
             <small>{support?'覆盖 '+display(percent(before,i),usable&&percent(usable,i),'%'):
               s.skill?.id===ids.charged?'回旋 '+display(r.spins,next?.spins,' 次'):
               '用时 '+display(r.elapsed,next?.elapsed,' 秒')}</small>
-            {r.cooldown>0&&<small>冷却 {display(r.cooldown,next?.cooldown,' 秒')} · 共等 {display(r.cooldownWait,next?.cooldownWait,' 秒')}</small>}
+            {r.cooldown>0&&<small>冷却 {display(r.cooldown,next?.cooldown,' 秒')}{(r.cooldownWait>0||!!next?.cooldownWait)&&<> · 等待 {display(r.cooldownWait,next?.cooldownWait,' 秒')}</>}</small>}
             {r.reloadSeconds>0&&<small>含装填 {display(r.reloads,next?.reloads,' 次')} · {display(r.reloadSeconds,next?.reloadSeconds,' 秒')}</small>}
             {r.heated>0&&<small>消耗热度 {display(r.heated,next?.heated,' 次')}</small>}
           </div>
@@ -185,13 +189,13 @@ export function ComboPanel({before,after,compact=false}:{before?:Result,after?:R
           来源点燃 {display(before.oilBurn.connectedFirstIgnite.sourceRawDps,usable?.oilBurn.connectedFirstIgnite.sourceRawDps)}　
           油面附伤 {display(before.oilBurn.connectedFirstIgnite.bonusRawDps,usable?.oilBurn.connectedFirstIgnite.bonusRawDps)}　
           合计 {display(before.oilBurn.connectedFirstIgnite.totalRawDps,usable?.oilBurn.connectedFirstIgnite.totalRawDps)} 秒伤</small>}
-        {before.cycle&&<>
+        {!compact&&before.cycle&&<>
           <small>每轮平均伤害 {display(before.cycle.averageDamage,usable?.cycle?.averageDamage)}　平均耗时 {display(before.cycle.averageSeconds,usable?.cycle?.averageSeconds,' 秒')}</small>
           {before.cycle.afterSeconds!=null&&<small>其中收招后自动结算 {display(before.cycle.afterSeconds,usable?.cycle?.afterSeconds,' 秒')}</small>}
-          <small>循环秒伤按总伤害 ÷ 总耗时计算。总耗时 {display(before.seconds,usable?.seconds,' 秒')}，包含冷却、回蓝等待和切换武器组。</small>
+          <small>总耗时 {display(before.seconds,usable?.seconds,' 秒')}（含冷却、回蓝和换组）</small>
         </>}
         <small>总伤害 {display(before.damage,usable?.damage)}　{c.manaLimited?'剩余魔力':'魔力充足模式 · 模拟余量'} {display(before.mana,usable?.mana)}　等待 {display(before.wait,usable?.wait,' 秒')}</small>
-        {notes.map(s=><small key={s}>{s}</small>)}
+        <CalculationNotes notes={notes}/>
       </div>}
         {!!before.minions.length&&<div className="minionSummary">
           <strong>召唤物 {display(before.minionDamage/before.seconds,usable&&usable.minionDamage/usable.seconds)} 秒伤</strong>

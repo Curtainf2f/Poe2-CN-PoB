@@ -18,10 +18,25 @@ import {snapshots} from './reference.ts'
 import {buildInput,groupInfo,listSaves,omissions,openSave,stats} from './saves.ts'
 
 const named=bosses.map(b=>({key:b.key,name:b.stage+' · '+bossName(b),level:b.level}))
-export const list=tool('列出磁盘 JSON 存档和方案编号、怪物预设、快照及可覆盖的战斗条件。不读取浏览器草稿。',{},()=>{
+export const list=tool('按需列出磁盘存档和方案编号、怪物、资料版本、战斗条件和评分权重。只找存档用 sections:["saves"]。',{
+  sections:z.array(z.enum(['saves','targets','conditions','weights','snapshots'])).min(1).optional()
+    .describe('只返回指定栏目，默认全部。不读取浏览器草稿。'),
+  query:name.optional().describe('空格分词匹配文件或方案名、怪物名称或编号、条件键或中文标签。权重和版本不筛选。')
+},({sections,query})=>{
   const {model,grade,scene,...conditions}=defaults
-  return {saves:listSaves(),snapshots,targets:[levelBoss,...models,...named],conditions,ranges,ratingDefaults,passiveLabels,
-    note:'scene 可选 boss 或 mapping，刷图默认命中 5 个目标。首领默认单轮，刷图默认 10 轮，收招后自动结算余伤。默认同级首领。简化模式 banner 0/2 关闭/常驻，intimidate 开启威吓，empowered 为震波强化占比。rageEnabled 开启怒火，dynamicRage 开启连招动态回怒，rage 为初始值。simple=false 恢复按连招步骤施放，单技能 banner=1 满荣耀放置。'}
+  const include=(part:NonNullable<typeof sections>[number])=>!sections||sections.includes(part)
+  const tokens=query?.toLowerCase().split(/\s+/)??[]
+  const matches=(value:string)=>tokens.every(t=>value.toLowerCase().includes(t))
+  const filter=(values:object)=>Object.fromEntries(Object.entries(values).filter(([key])=>
+    matches(key+' '+(passiveLabels[key as keyof typeof passiveLabels]??''))))
+  return {
+    ...(include('saves')&&{saves:listSaves().filter(s=>matches('plans' in s?[s.file,...s.plans.map(p=>p.name)].join(' '):s.file))}),
+    ...(include('snapshots')&&{snapshots}),
+    ...(include('targets')&&{targets:[levelBoss,...models,...named].filter(t=>matches(typeof t==='string'?t:t.key+' '+t.name))}),
+    ...(include('conditions')&&{conditions:filter(conditions),ranges:filter(ranges),passiveLabels:filter(passiveLabels),
+      note:'scene 可选 boss 或 mapping，刷图默认命中 5 个目标。首领默认单轮，刷图默认 10 轮，收招后自动结算余伤。默认同级首领。简化模式 banner 0/2 关闭/常驻，intimidate 开启威吓，empowered 为震波强化占比。rageEnabled 开启怒火，dynamicRage 开启连招动态回怒，rage 为初始值。simple=false 恢复按连招步骤施放，单技能 banner=1 满荣耀放置。'}),
+    ...(include('weights')&&{ratingDefaults})
+  }
 })
 
 function targetPreset(value= models[0]){
@@ -83,7 +98,7 @@ export function conditions(args:Options,base:Conditions=sceneDefaults(chosenScen
   return normalizePassiveOptions(c,changes)
 }
 
-export function selection(args:RotationOptions,opened=openSave(args),base?:Conditions){
+export function selection(args:RotationOptions,opened=openSave(args),base?:Conditions,allowPartial=false){
   const {source,library,plan}=opened
   const groups=plan.skills?.groups??[]
   const scene=chosenScene(args,library)
@@ -92,13 +107,13 @@ export function selection(args:RotationOptions,opened=openSave(args),base?:Condi
   const saved=!base&&args.skill==null&&!args.combo&&(args.scene||library.scene||library.mappingConditions||plan.combat)
     ?{focus:choiceForScene?.focus,combo:choiceForScene?.combo??defaultCombo(groups)}:undefined
   const focused=restoreFocus(groups,!saved?.combo?.enabled?saved?.focus:undefined)
-  if(focused.notice)throw Error(focused.notice)
+  if(focused.notice&&!allowPartial)throw Error(focused.notice)
   const selected=c.simple&&utility(focused.group?.id)?undefined:focused.group
   const g=args.skill==null?selected:groups[select(groups,args.skill,'技能组',g=>{
     const s=skills.get(g.id)!
     return [s.name,s.en,s.id]
   })]
-  if(g&&!g.enabled)throw Error('该技能组未启用')
+  if(g&&!g.enabled&&!allowPartial)throw Error('该技能组未启用')
   if(!g&&args.part!=null)throw Error('选择形态时必须指定 skill')
   const choice=g&&args.part!=null?select(partsOf(g.id),args.part,'技能形态',p=>[p.name,p.set.label]):focused.choice
   const settings={seconds:c.seconds,distance:c.distance,targets:c.targets,moving:c.moving,electrocuted:c.electrocuted,banner:c.banner,parry:c.parry,
@@ -110,7 +125,10 @@ export function selection(args:RotationOptions,opened=openSave(args),base?:Condi
 }
 
 export function context(args:RotationOptions,purpose:false|'gear'|'trade'|'simulate'=false,opened=openSave(args),base?:Conditions,savedCombo?:Combo){
-  const {library,plan,source,g,choice,c,settings,scene,saved}=selection(args,opened,base)
+  // An unusable saved rotation need not block a defence-only gear comparison.
+  // Explicit skill/step requests still require a valid match.
+  const partial=purpose==='gear'&&args.skill==null&&args.part==null&&!args.combo
+  const {library,plan,source,g,choice,c,settings,scene,saved}=selection(args,opened,base,partial)
   const groups=plan.skills?.groups??[]
   let combo:Combo|undefined=savedCombo??(saved?.combo?.enabled?saved.combo:undefined)
   if(purpose==='gear'&&!g&&!args.combo&&!saved?.combo){
@@ -132,9 +150,9 @@ export function context(args:RotationOptions,purpose:false|'gear'|'trade'|'simul
     }
   }
   const start=baseline(library.items,plan,c,g,choice,undefined,combo,purpose==='gear'||purpose==='trade'?'cycles':'rounds',purpose?library:undefined)
-  if(start.rotation?.error)throw Error(start.rotation.error)
+  if(start.rotation?.error&&!partial)throw Error(start.rotation.error)
   const {target:t,before,active}=start
-  if(g&&(active?.g!==g||active.selected!==choice))
+  if(!partial&&g&&(active?.g!==g||active.selected!==choice))
     throw Error(previewHit(g,before,choice)?.reason||'该技能或形态没有可计算的输出循环，请查看 pob_build')
   const {issues,notes,gaps}=assessSwap(start,before.gear)
   if(!g&&!combo)notes.push(active?'未指定 skill，优先采用第一个可计算的角色技能组。':'无可计算输出，仅比较角色属性。')

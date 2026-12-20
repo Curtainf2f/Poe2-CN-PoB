@@ -1,4 +1,23 @@
 .morePages,.planManage{padding:0}
+.plans .planStats{margin:0;color:#acbfce;font-variant-numeric:tabular-nums}
+.treePage .plans #plan{flex:1 1 240px;max-width:620px;min-width:0;text-overflow:ellipsis}
+.treePage :is(button,summary,input,select,a):focus-visible{outline:2px solid #f0ca8f;outline-offset:-2px}
+.sectionLinks{display:none}
+.sectionLinks button{flex:1;background:none;border:0;color:#b5d3e4}
+.sectionLinks button+button{border-left:1px solid #384654;border-radius:0}
+.treePage .calculationNotes,.treePage .comboHelp{padding:8px 0 0;border:0}
+.treePage .calculationNotes summary,.treePage .comboHelp summary{color:#e5c48f;margin:0}
+.treePage .calculationNotes small,.treePage .comboHelp small{display:block;margin-top:6px;line-height:1.65}
+.treePage .comboFoot .swapNote{color:#ffb890}
+@media(max-width:840px){
+  .plans .planStats{display:none}
+}
+@media(max-width:780px){
+  .sectionLinks{display:flex;position:sticky;top:0;z-index:9;gap:2px;margin:0 0 10px;padding:4px;background:#121c25;border:1px solid #394c5a;border-radius:8px;box-shadow:0 4px 12px #090f1655}
+  .treePage .sectionLinks button{padding:5px 2px;font-size:13px}
+  .treePage section,.treePage .tradeSide,.treePage .tradeResults,.monsterCombo,.rotationList,.ratingMain,.ratingSide{scroll-margin-top:52px}
+  .treePage section:focus-visible{outline:2px solid #ecc889;outline-offset:-2px}
+}
 .morePages{position:relative;flex:1}
 .morePages summary,.planManage summary{padding:5px 10px;margin:0;border-radius:6px;border:1px solid transparent;color:#c8d3dd;text-align:center;white-space:nowrap;font-weight:600}
 .morePages summary:hover,.planManage summary:hover,.planManage[open]>summary{background:#25343e;color:#d6ecff}
@@ -41,7 +60,7 @@
   main.treePage .plans #plan{flex:1 0 calc(100% - 72px);width:auto}
   .plans .planManage{margin-left:auto}
   .summary .summaryPanel{padding:9px 12px}
-  .summaryPanel>summary .summaryValues{display:block;margin-left:0}
+  .summaryPanel>summary .summaryValues{display:flex;margin:4px 0 0}
   .groupList button.gemRow,.skillPage .weaponSkillRow{width:100%}
   .emptyInventory{margin:10px 12px}
 }

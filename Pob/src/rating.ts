@@ -1,12 +1,12 @@
 import {assessSwap,baseline,currentRequirements,type Assessment} from './assessment.ts'
 import {elements,type Element} from './affixes.ts'
-import {mitigatedPhysical} from './battle.ts'
-import {resistanceCap} from './character.ts'
-import {clamp,cooldownRecovery,equipped,factor,lifeDelaySeconds,mod,row,skillProfile,withPassives,type Profile} from './battleRules.ts'
+import {survival} from './survival.ts'
+export {physicalThreshold,deflectChance,survival} from './survival.ts'
+import {cooldownRecovery,equipped,factor,mod,skillProfile,withPassives,type Conditions,type Profile} from './battleRules.ts'
 import {previewHit} from './damage.ts'
 import {skills,type Loadout} from './gems.ts'
 import {slots,targets,tryEquip,type Gear,type Item,type Slot} from './equipment.ts'
-import {at,combat,effectiveLevel,mechanics} from './mechanics.ts'
+import {at,effectiveLevel,mechanics} from './mechanics.ts'
 import {parseItem} from './parser.ts'
 import {outputGain,percent,weighted} from './output.ts'
 import {corrections,readAffixWeights} from './affixWeights.ts'
@@ -53,63 +53,13 @@ export const unidentified=(item:Item)=>/^\s*未鉴定\s*$/m.test(item.raw)
 export function trials(start:ReturnType<typeof baseline>,id:number){
   const {items,before:{gear}}=start
   if(unidentified(items[id]))return []
-  return targets(items[id]).map(slot=>{
+  return targets(items[id],start.before.giant).map(slot=>{
     // A library item stays a single object. Moving a worn ring vacates the old slot.
-    const {next,blocked}=tryEquip(gear,items,slot,id)
+    const {next,blocked}=tryEquip(gear,items,slot,id,start.before.giant)
     const affected=slots.filter(s=>next[s]!==gear[s])
     const result=blocked?null:assessSwap(start,next)
     return {slot,next,affected,blocked,result}
   })
-}
-
-// Solve x * (1 - min(cap, A / (A + 10x))) = pool. A fixed reduction
-// derived from the average test hit would overstate survival against heavy hits.
-export function physicalThreshold(pool:number,armour:number,extra=0,cap=combat.playerPhysicalCap/100){
-  const remaining=1-extra/100
-  if(remaining<=0)return pool/(1-cap)
-  const b=pool+armour*extra/1000
-  return Math.min(pool/(1-cap),(b+Math.sqrt(b*b+0.4*armour*pool*remaining))/(2*remaining))
-}
-export function deflectChance(rating:number,accuracy:number){
-  if(rating<1)return 0
-  return clamp(100-Math.round(150*accuracy/(accuracy+0.12*rating)-50),0,95)
-}
-export function survival(p:Profile,offhand:Item|undefined,level:number,o:Preferences){
-  const life=row(p,'生命上限'),shield=row(p,'能量护盾上限')
-  const delayedLifePercent=mod(p,'击中生命损失延后%'),delay=delayedLifePercent/100
-  const armour=Math.max(0,row(p,'护甲')),evasion=Math.max(0,row(p,'闪避值'))
-  const accuracy=combat.monsterAccuracy[level-1],hit=o.hit||combat.monsterDamage[level-1]
-  const chance=mod(p,'无法闪避')?0:Math.min(p.skillStats.get('固定闪避上限%')??95,100-Math.round(100*(1-0.95*evasion/(evasion+4*accuracy))))
-  const evade=mod(p,'闪避不幸')?chance*chance/100:chance
-  const panel=offhand?.panel.格挡率??offhand?.panel.格挡几率??''
-  const block=mod(p,'无法格挡')?0:clamp((parseFloat(panel)||0)*factor(mod(p,'格挡率%')),0,Math.min(90,combat.playerBlockCap+mod(p,'格挡率上限%')))
-  const deflection=row(p,'偏转值'),baseChance=deflectChance(deflection,accuracy)
-  const deflect=mod(p,'必定偏转%')?100:mod(p,'偏转幸运%')?baseChance*(2-baseChance/100):baseChance
-  const elementalArmour=mod(p,'护甲作用于元素%')+Math.floor(baseChance/5)*mod(p,'每5%偏转元素护甲%')
-  const prevented=clamp(40+mod(p,'偏转阻挡%'),0,100)
-  const deflectReduction=deflect*prevented/100
-  const through=o.avoid?(1-evade/100)*(1-block/100)*(1-deflectReduction/100):1
-  const lines=elements.map(type=>{
-    const shieldPool=shield*(type==='混沌'?0.5:1),pool=life+shieldPool
-    const elemental=type!=='物理'&&type!=='混沌'
-    const maxRes=resistanceCap(p,type)
-    const resist=type==='物理'?null:Math.min(maxRes,row(p,type+'抗性'))
-    const fraction=1-(resist??0)/100
-    const applied=type==='物理'?armour:armour*(mod(p,'护甲作用于'+type+'%')+(elemental?elementalArmour:0))/100
-    const extra=type==='物理'?mod(p,'额外物理减免%'):0
-    const cap=(type==='物理'?p.skillStats.get('固定物理减免上限%')??combat.playerPhysicalCap:combat.playerPhysicalCap)/100
-    // Only the life portion can be deferred. The full loss still enters the mean.
-    const limit=physicalThreshold(life/(1-delay)+shieldPool,applied,extra,cap)/fraction
-    const taken=mitigatedPhysical(hit*fraction,applied,extra,cap)
-    const lifeLoss=Math.max(0,taken-shieldPool),delayedLife=lifeLoss*delay
-    return {type,limit,taken,resist,maxRes,pool,instantLife:lifeLoss-delayedLife,delayedLife,
-      delayedPerSecond:delayedLife/lifeDelaySeconds,included:o.element==='全部'||o.element===type}
-  })
-  const used=lines.filter(r=>r.included)
-  const weakest=used.reduce((a,b)=>a.limit<=b.limit?a:b)
-  // Model independent equal-probability pure hits, not five fragments of one hit.
-  const meanLoss=through*used.reduce((total,line)=>total+line.taken/line.pool,0)/used.length
-  return {life,shield,armour,accuracy,hit,evade,block,deflection,deflect,prevented,deflectReduction,delayedLifePercent,lines,weakest,mean:hit/meanLoss}
 }
 
 export function movementSkills(loadout:Loadout){
@@ -126,7 +76,7 @@ export function movementKey(loadout:Loadout,key=''){
   const same=choices.filter(s=>s.g.id===key.replace(/^\d+-/,''))
   return same.length===1?same[0].key:key
 }
-export function travel(p:Profile,attackSkill=''){
+export function travel(p:Profile,attackSkill='',conditions?:Conditions){
   const walk=Math.max(0,100+p.movement.value)
   const {main,off}=p.hands
   const aps=main?.attacksPerSecond,other=off?.attacksPerSecond
@@ -136,10 +86,10 @@ export function travel(p:Profile,attackSkill=''){
   const chosen=movementSkills(p.loadout).find(s=>s.key===key)
   let dash:number|null=(weapon??1)*speed
   if(chosen){
-    const g=chosen.g,hit=previewHit(g,p)
+    const g=chosen.g,cast=skillProfile(g,p,conditions),hit=previewHit(g,cast)
     if(hit?.reason===null&&hit.panelRate>0){
       const effect=mechanics[g.id]
-      const cd=at(effect.cooldown,hit.level)/cooldownRecovery(g,skillProfile(g,p))
+      const cd=at(effect.cooldown,hit.level)/cooldownRecovery(g,cast)
       const minimum=at(effect.sets[0].stats.skill_minimum_use_time_ms,hit.level)/1000
       dash=1/Math.max(1/hit.panelRate,cd,minimum)
     }else dash=null
@@ -163,14 +113,17 @@ export function measures(profile:Profile,_gear:Gear,items:Item[],target:number|R
   const alternate=other&&withPassives(profile.passiveState?.base??profile,other.c)
   const boss=alternate&&other?.c.scene==='boss'?alternate:profile
   const mapping=alternate&&other?.c.scene==='mapping'?alternate:profile
-  return {survival:survival(boss,items[boss.activeGear.副手!],level,o),travel:travel(mapping,o.attackSkill)}
+  // The active weapon set can have no conditional passives of its own.
+  // Pass the scene explicitly so a movement skill on another set gets its buffs.
+  const scene=typeof target==='number'?undefined:other?.c.scene==='mapping'?other.c:target.c
+  return {survival:survival(boss,items[boss.activeGear.副手!],level,o),travel:travel(mapping,o.attackSkill,scene)}
 }
 type Measures=ReturnType<typeof measures>
 export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,current=currentRequirements(start)){
   const existing=new Map(current.map(d=>[d.key,d.amount]))
   const {items,before:{gear}}=start
   const before=measures(start.before,gear,items,start,o)
-  const ratings=new Map<Slot,{rating:ReturnType<typeof rate>,issues:string[],single:boolean,weaponError?:string}>()
+  const ratings=new Map<Slot,{rating:ReturnType<typeof rate>,issues:string[],single:boolean,weaponError?:string,attributeShift?:Assessment['attributeShift']}>()
   for(const slot of slots){
     if(gear[slot]==null)continue
     const {next}=tryEquip(gear,items,slot)
@@ -195,11 +148,11 @@ export function removalRatings(start:ReturnType<typeof baseline>,o:Preferences,c
     const rating=weaponError&&!result.dual?rate(before,after,{issues:result.issues,weaponBlocked:true},o):
       rateSwap(start,next,before,after,result,o)
     const issues=result.deficits.filter(d=>d.amount>(existing.get(d.key)??0)).map(d=>d.message)
-    ratings.set(slot,{rating,issues,single,weaponError})
+    ratings.set(slot,{rating,issues,single,weaponError,attributeShift:result.attributeShift})
   }
   return ratings
 }
-type DamageChange=Pick<NonNullable<Assessment['damage']>,'to'|'percent'|'area'>
+type DamageChange=Pick<NonNullable<Assessment['damage']>,'to'|'percent'|'area'>&{efficiency?:number}
 type RatingInput={issues:Assessment['issues'],weaponBlocked?:boolean,damage?:DamageChange,
   dual?:{mapping:boolean,bossArea?:number,alternate?:DamageChange}}
 
@@ -220,8 +173,8 @@ function outputRisks({damage,dual}:RatingInput,o:Preferences){
 export function combinedOutput(r:Pick<RatingInput,'damage'|'dual'>,o:Preferences){
   const {damage,dual}=r
   const gain=(d:DamageChange|undefined,weight:number)=>d?.to===null?-100:
-    outputGain(d?.percent??null,d?.area.percent??null,weight)
-  if(!dual)return {output:outputGain(damage?.percent??null,damage?.area.percent??null,o.area),scenes:undefined,partial:false}
+    outputGain(d?.percent==null?null:!d.efficiency||d.efficiency===1?d.percent:(100+d.percent)*d.efficiency-100,d?.area.percent??null,weight)
+  if(!dual)return {output:damage?.to===null?outputGain(damage.percent,damage.area.percent,o.area):gain(damage,o.area),scenes:undefined,partial:false}
   const mapping=dual.mapping?gain(damage,o.area):gain(dual.alternate,o.mappingArea)
   const boss=dual.mapping?gain(dual.alternate,dual.bossArea??ratingDefaults.area):gain(damage,o.area)
   const share=o.mappingShare
@@ -284,7 +237,8 @@ export function rate(before:Measures,after:Measures,r:RatingInput,o:Preferences,
   const affixAdjustment=standard!=null&&score!=null?score-standard:0
   const lost=b.lines.filter((v,i)=>v.included&&v.limit<a.lines[i].limit-1e-6)
   const lethal=lost.filter(v=>v.limit<=b.hit&&a.lines.find(l=>l.type===v.type)!.limit>a.hit)
-  const missing=(o.dps>0&&(output==null||partial||!scenes&&dps==null&&o.area<100))||(o.travel>0&&(travel==null||dash==null&&o.dash>0||blink==null&&o.blink>0||walk==null&&o.walk>0))
+  const missing=(o.defence>0&&(defence==null||mean==null&&o.oneShot<100||limit==null&&o.oneShot>0))||
+    (o.dps>0&&(output==null||partial||!scenes&&dps==null&&o.area<100))||(o.travel>0&&(travel==null||dash==null&&o.dash>0||blink==null&&o.blink>0||walk==null&&o.walk>0))
   const {unavailable,losses}=outputRisks(r,o)
   const tradeoff=lost.length>0||losses.length>0||[defence,travel,mean].some(n=>n!=null&&n< -0.005)
   const verdict=r.issues.length?'暂不可用':score==null||unavailable.length>0?'资料不足':

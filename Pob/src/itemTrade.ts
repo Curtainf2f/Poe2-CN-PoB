@@ -3,7 +3,7 @@ import {weaponTypes} from './equipment.ts'
 import {marketStats} from './tradeGains.ts'
 import {effectOf} from './tradeScoring.ts'
 import {itemPanel} from './tradeStrategy.ts'
-import {tradeQuery,panelFields,type Filters,type PanelField} from './tradeSearch.ts'
+import {tradeQuery,dpsFields,panelFields,type Filters,type PanelField} from './tradeSearch.ts'
 import {priceAmount,type Listing} from './tradeListings.ts'
 import type {Round,Search} from './tradeRounds.ts'
 
@@ -35,7 +35,11 @@ function factor(part:string,id:string):Factor|undefined{
 }
 const attackWeapon=(part:string)=>Object.hasOwn(weaponTypes,part)
 
-export function itemSearch(part:string,filters:Filters,potential?:Potential):Search{
+export type WeaponSort=keyof typeof dpsFields
+export type ItemOptions={weaponSort?:WeaponSort,floors?:Filters['floors']}
+
+export function itemSearch(part:string,filters:Filters,potential?:Potential,weaponSort?:WeaponSort):Search{
+  if(weaponSort&&!attackWeapon(part))throw Error('仅攻击武器支持 DPS 排序')
   const rounds:Round[]=[]
   const stats=marketStats(part).flatMap(s=>{
     const effect=effectOf(s.text),f=factor(part,effect)
@@ -50,7 +54,14 @@ export function itemSearch(part:string,filters:Filters,potential?:Potential):Sea
     const query=tradeQuery(filters,rows)
     if(!rounds.some(r=>JSON.stringify(r.query)===JSON.stringify(query)))rounds.push({name,query,sort:'sum'})
   }
-  if(attackWeapon(part))rounds.push({name:'武器 DPS',query:basic,sort:'dps'})
+  if(attackWeapon(part)){
+    const primary=weaponSort??'dps'
+    rounds.push({name:weaponSort?dpsFields[primary]:'武器 DPS',query:basic,sort:primary})
+    // Alternate samples can surface weapons that rank higher after quality and runes.
+    if(weaponSort)for(const sort of Object.keys(dpsFields) as WeaponSort[]){
+      if(sort!==primary)rounds.push({name:dpsFields[sort],query:basic,sort})
+    }
+  }
   add('装备综合',stats)
   if(potential)add('不计符文取样',stats.filter(s=>!s.id.startsWith('rune.')))
   if(part==='鞋子'){
@@ -68,9 +79,19 @@ export function itemSearch(part:string,filters:Filters,potential?:Potential):Sea
   return {primary:basic,attack:attackWeapon(part),itemRounds:rounds}
 }
 
-export function rankItems(part:string,listings:Listing[],potential?:Potential){
-  return listings.map(listing=>{
+export function rankItems(part:string,listings:Listing[],potential?:Potential,{weaponSort,floors}:ItemOptions={}){
+  const minimum=(Object.keys(dpsFields) as WeaponSort[]).filter(k=>(floors?.[k]??0)>0)
+  // Market panels can include projected quality. Check the listed weapon before projecting upgrades.
+  return listings.filter(({item})=>{
+    if(!minimum.length)return true
+    const panel=itemPanel(item)
+    return minimum.every(k=>(panel[k]??0)+1e-8>=floors![k]!)
+  }).map(listing=>{
     const projection=projectListing(listing,potential),item=projection?.item??listing.item
+    if(weaponSort){
+      const itemScore=Number((itemPanel(item)[weaponSort]??0).toFixed(2))
+      return {listing,projection,itemScore,breakdown:[dpsFields[weaponSort]+' '+itemScore],gain:itemScore}
+    }
     const points:Record<string,number>={}
     function add([label,weight]:Factor,value:number){
       points[label]=(points[label]??0)+weight*value

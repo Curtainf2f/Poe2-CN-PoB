@@ -1,6 +1,8 @@
 import {z} from 'zod'
-import {equippedIds,slots,targets} from '../src/equipment.ts'
+import {giantsBlood,equippedIds,slots,targets} from '../src/equipment.ts'
 import {combat} from '../src/mechanics.ts'
+import {diagnostics} from '../src/diagnostics.ts'
+import {resistanceCap} from '../src/character.ts'
 import {measures,rateSwap,scenePreferences,readCandidate,trials,unidentified} from '../src/rating.ts'
 import {context,rotationScenario} from './combat.ts'
 import {page,paging,tool} from './common.ts'
@@ -23,7 +25,7 @@ function prepare(args:Options){
   const ordinal=(id?:number)=>id==null?null:id<savedCount?id+1:'候选'
   function gaps(p:typeof before){
     return Object.fromEntries(p.rows.filter(r=>r.name.endsWith('抗性'))
-      .map(r=>[r.name,Math.max(0,goal-r.value)]))
+      .map(r=>[r.name,Math.max(0,(args.resistGoal??resistanceCap(p,r.name.slice(0,2)))-r.value)]))
   }
   function evaluate(id:number,verbose:boolean){
     return trials(start,id).filter(t=>!args.slot||args.slot===t.slot).map(t=>{
@@ -38,6 +40,7 @@ function prepare(args:Options){
         output,scenes,dps,area,defence,travel,unavailable,losses,speedAdjustment,affixAdjustment,missing,lost:lost.map(x=>x.type),lethal:lethal.map(x=>x.type)}
       const damage=r.damage&&{from:r.damage.from,to:r.damage.to,minions:r.damage.minions,percent:r.damage.percent,area:r.damage.area,cycle:r.rotation?.cycle}
       return {...base,rating,damage,changes:r.rows,issues:r.issues,notes:r.notes,gaps:gaps(r.after),attributeGaps:plan.skills?r.gaps:null,
+        attributeShift:r.attributeShift,diagnostics:verbose?diagnostics(start,r):undefined,
         combo:verbose?r.rotation?.rows:undefined,omitted:verbose?omissions(r.after):undefined,measures:verbose?after:undefined}
     })
   }
@@ -50,7 +53,7 @@ export const swap=tool('逐槽试穿一件装备。item 与 raw 二选一。返�
   raw:z.string().min(1).max(32768).optional().describe('游戏复制的一件完整装备原文')
 },args=>{
   if((args.item!=null)===(args.raw!=null))throw Error('请在 item 与 raw 中选择一项')
-  const {items,evaluate,header,current}=prepare(args)
+  const {items,plan,evaluate,header,current}=prepare(args)
   if(args.raw){
     const parsed=readCandidate(args.raw)
     if(!parsed)throw Error('需要一件完整的国服装备原文')
@@ -60,7 +63,7 @@ export const swap=tool('逐槽试穿一件装备。item 与 raw 二选一。返�
   if(!item)throw Error('找不到装备 #'+args.item)
   if(unidentified(item))throw Error('未鉴定装备无法评分')
   const results=evaluate(id,true)
-  if(!results.length)throw Error('不支持该装备或槽位，可选 '+targets(item).join('、'))
+  if(!results.length)throw Error('不支持该装备或槽位，可选 '+targets(item,giantsBlood(plan)).join('、'))
   return {...header,current,candidate:{...itemInfo(item,args.item?id:undefined),unmatched:item.unmatched,
     unknownElements:item.unknownElements},results}
 })
@@ -74,7 +77,7 @@ export const upgrades=tool('扫描当前方案未穿戴的库存，按综合分�
   const skipped={unavailable:0,incomplete:0,lethal:0,noGain:0}
   const rows=[]
   for(const [id,item] of items.entries()){
-    if(worn.has(id)||args.slot&&!targets(item).includes(args.slot))continue
+    if(worn.has(id)||args.slot&&!targets(item,giantsBlood(plan)).includes(args.slot))continue
     if(unidentified(item)||!targets(item).length){skipped.incomplete++;continue}
     for(const result of evaluate(id,false)){
       const r=result.rating

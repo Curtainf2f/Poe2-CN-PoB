@@ -10,7 +10,7 @@ export const Summary=memo(function Summary({items,gear,bonded}:{items:Item[],gea
       <span>{Object.keys(gear).length} 件生效</span>
       {pending.length>0&&<em>待核对 {pending.length} 条</em>}
       <span className="summaryValues">{groups.flatMap(([,keys])=>keys).filter(key=>totals[key]!==0&&/抗性|生命上限/.test(labels[key]))
-        .map(key=>labels[key]+' '+display(key,totals[key])).join('　')}</span>
+        .map(key=><i key={key}>{labels[key]} {display(key,totals[key])}</i>)}</span>
     </summary><small>仅统计已穿戴装备 · 不含角色基础值、天赋和药剂使用效果</small>
     <div className="totals" aria-live="polite">
       {groups.map(([title,keys])=><div key={title}>

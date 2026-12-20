@@ -1,4 +1,6 @@
-import {useContext,useEffect,useMemo,useState} from 'react'
+import {useContext,useMemo,useState} from 'react'
+import {SectionLinks} from './SectionLinks'
+import {useLeagues} from './useLeagues'
 import catalog from '../data/trade.json' with {type:'json'}
 import {Scenario} from './BattlePanel'
 import {useRating} from './GlobalRating'
@@ -6,42 +8,23 @@ import {skills} from './gems'
 import {partsOf} from './mechanics'
 import type {Library} from './plans'
 import {localService} from './runtime'
-import {marketStats,handLabel,handOptions,tradeTarget,tradeSlots,goals,defaultTradeGoal,excludedStats,tradePolicy,type Goal,type TradeSlot} from './tradeGains'
+import {marketStats,handLabel,handChoices,tradeTarget,tradeSlots,goals,defaultTradeGoal,excludedStats,tradePolicy,type Goal,type TradeSlot} from './tradeGains'
 import {capacity,defaultMinimum,dpsFields,panelFields,scale,validLeague,type Filters,type Floors,type PanelField} from './tradeSearch'
 import {baseChoices,makeSearch,suggestPanel,panelOptions} from './tradeStrategy'
 import {useGearCalculation} from './useGearCalculation'
 import {baseline} from './assessment'
+import {attributePoints} from './attributePoints'
 import {panelDps,type TradeLimits} from './tradeWeapons'
 import {speedId,trialItem} from './tradeScoring'
 import {upgradeOptions,type Potential} from './tradePotential'
-import {itemSearch} from './itemTrade'
+import {itemSearch,type WeaponSort} from './itemTrade'
 import {ItemRanking,TradeRanking,type InspectTrade} from './TradeRanking'
+import {OutfitPanel} from './OutfitPanel'
 import {TradeWeights,tradeWeights,useTradeSettings} from './TradeWeights'
-import {weaponTypes,weaponLabel} from './equipment'
+import {giantsBlood,weaponTypes,weaponLabel} from './equipment'
 import type {Search} from './tradeRounds'
 import './trade.css'
 
-const savedLeague='pob.cn.trade.league'
-function useLeagues(){
-  const [online,load]=useState<string[]>()
-  const [chosen,select]=useState(()=>{
-    try{return localStorage.getItem(savedLeague)??''}catch{return ''}
-  })
-  useEffect(()=>{
-    if(!localService||!window.fetch)return
-    const controller=new AbortController()
-    fetch('/api/trade-leagues',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal})
-      .then(r=>r.json()).then(({leagues})=>{
-        if(Array.isArray(leagues)&&leagues.length&&leagues.every(l=>typeof l==='string'&&validLeague(l)))load(leagues)
-      }).catch(()=>{})
-    return ()=>controller.abort()
-  },[])
-  const leagues=online??catalog.leagues
-  return {leagues,online,league:chosen||leagues[0],choose:(value:string)=>{
-    select(value)
-    try{localStorage.setItem(savedLeague,value)}catch{}
-  }}
-}
 
 export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTrade}){
   const {planKey,c,group,choice,combo,notice}=useContext(Scenario)
@@ -51,6 +34,9 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const hand=slot==='主手'||slot==='副手'
   const [weaponType,setWeaponType]=useState('')
   const [standalone,setStandalone]=useState(false)
+  const [outfit,setOutfit]=useState(false)
+  const [sortWeapon,setSortWeapon]=useState<WeaponSort>()
+  const [itemFloors,setItemFloors]=useState<Floors>({})
   const [itemLevel,setItemLevel]=useState('')
   const [boost,setBoost]=useState(false)
   const [rune,chooseRune]=useState<Potential['rune']>()
@@ -70,6 +56,8 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
     chooseField(undefined)
     tune('')
     setFloors({})
+    setItemFloors({})
+    setSortWeapon(undefined)
     setExtraMin('')
     enableExtras(false)
   }
@@ -79,9 +67,10 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const [minimum,setMinimum]=useState('')
   const [currency,setCurrency]=useState('exalted')
   const [status,setStatus]=useState<Filters['status']>('securable')
-  const {leagues,league,choose,online}=useLeagues()
+  const region=useLeagues()
+  const {leagues,league,choose,online}=region
   const baseLevel=hand&&level?+level:undefined
-  const {category,part,worn,current,base}=tradeTarget(library,slot,{weaponType,level:baseLevel})
+  const {category,part,worn,current,base}=tradeTarget(library,slot,{weaponType,level:baseLevel,standalone})
   const settings=useTradeSettings(planKey,slot,part,worn?.attacksPerSecond??base?.weapon?.attacksPerSecond??1)
   const upgrades=upgradeOptions(part)
   const selectedRune=upgrades.choices.find(n=>n===rune)??upgrades.choices[0]
@@ -95,7 +84,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const inputs=useMemo(()=>({library,slot,c,group,choice,combo,opts,weaponType,level:level?+level:undefined,
     rules:{effects:rules.effects,fixedRate:rules.fixedRate}}),
     [library,slot,c,group,choice,combo,opts,weaponType,level,effects,rules.fixedRate])
-  const prepared=useGearCalculation('prepare',inputs,!standalone)
+  const prepared=useGearCalculation('prepare',inputs,!standalone&&!outfit)
   const {rows=[],trialRows=[],summary:start,gaps={},resists=[],blocked,removedOffhand,references=[]}=prepared?.value??{}
   const weapon=hand&&category?.startsWith('weapon.')
   const attack=!!weapon&&Object.hasOwn(weaponTypes,part)
@@ -113,7 +102,8 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   const reference=field?(best?.panel[field]?best:choices.find(b=>b.panel[field])):undefined
   const threshold=weapon?extraMin:minimum
   const panel=weapon&&part===current?panelDps(worn):undefined
-  const floors:Floors=attack&&!standalone?customFloors:{}
+  const weaponSort=attack&&standalone?sortWeapon:undefined
+  const floors:Floors=attack?(standalone?itemFloors:customFloors):{}
   const exclude=useMemo(()=>standalone||!rules.excluded?.size?undefined:excludedStats(part,rules),[standalone,part,rules])
   const filters:Filters={category,status,currency,level:level?+level:undefined,price:price?+price:undefined,floors,exclude}
   const required=settings.settings.required??{}
@@ -132,7 +122,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
   else if(!category)error=slot==='副手'?'请选择副手类型。':'请选择武器类型。'
   else if(!validLeague(league)||online&&!leagues.includes(league))error='请核对当前国服交易区。'
   else try{
-    if(standalone)search=itemSearch(part,filters,potential)
+    if(standalone)search=itemSearch(part,filters,potential,weaponSort)
     else{
       search=makeSearch({filters,ignoredEffects,rows:selected,minimum:selected.length&&threshold?+threshold:defaultMinimum,requireStats:extras,
         field,base:best,reference,worn:original,custom:customFloor?+customFloor:undefined,attack,forceBase:!!manual,
@@ -150,30 +140,37 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
     resetType()
   }
   const active=start?.active
+  const points=origin&&attributePoints(origin.before.route,origin.before.loadout.mode).length
   const skill=start?.rotation?'技能连招':active?skills.get(active.id)!.name+' · '+partsOf(active.id)[active.selected]?.name:'无输出技能'
   const issues=Object.entries(gaps).filter(([,n])=>n>0).map(([label,n])=>label+'缺 '+n)
-  return <div className="tradePage">
+  const modes=<div className="tradeWide guidePresets" role="group" aria-label="搜索模式">
+    <button aria-pressed={!outfit&&!standalone} onClick={()=>{setOutfit(false);setStandalone(false)}}>角色试穿</button>
+    <button aria-pressed={!outfit&&standalone} onClick={()=>{setOutfit(false);setStandalone(true)}}>只看装备</button>
+    <button aria-pressed={outfit} onClick={()=>setOutfit(true)}>整套选装</button>
+  </div>
+  if(outfit)return <OutfitPanel key={league} {...{library,region,evaluate,modes}}/>
+  return <>
+    <SectionLinks sections={[['搜索条件','.tradeSide'],['排名与试穿','.tradeResults']]}/>
+    <div className="tradePage">
     <div className="tradeSide">
       <section>
         <nav><h2>① 选装备和预算</h2><small>国服 · 非传奇</small></nav>
         <div className="tradeFields">
-          <div className="tradeWide guidePresets" role="group" aria-label="搜索模式">
-            <button aria-pressed={!standalone} onClick={()=>setStandalone(false)}>角色试穿</button>
-            <button aria-pressed={standalone} onClick={()=>setStandalone(true)}>只看装备</button>
-          </div>
-          {standalone&&<small className="tradeWide">按同部位装备分排名。不检查角色穿戴需求，不使用当前装备、战斗设置或角色评分权重。</small>}
+          {modes}
+          {standalone&&<small className="tradeWide">按装备本身排名，不使用角色评分权重。武器可在排名区对照当前方案，穿戴缺口不影响排序。</small>}
           <div className="tradeWide slotButtons" role="group" aria-label="装备部位">
             {tradeSlots.map(v=><button key={v} aria-pressed={slot===v} onClick={()=>chooseSlot(v)}>{v}</button>)}
           </div>
           {hand&&<label>{slot==='主手'?'武器类型':'副手类型'}
             <select value={part} onChange={e=>{setWeaponType(e.target.value===current?'':e.target.value);resetType()}}>
               {!part&&<option value="" disabled>请选择</option>}
-              {handOptions[slot].map(g=><optgroup key={g.name} label={g.name}>
+              {handChoices(standalone||giantsBlood(plan))[slot].map(g=><optgroup key={g.name} label={g.name}>
                 {g.parts.map(p=><option key={p} value={p}>{handLabel(p)}{p===current?'（已装备）':''}</option>)}
               </optgroup>)}
             </select>
           </label>}
           {!standalone&&<>
+          {!!points&&<small className="tradeWide">本组有 {points} 个可切换的过路属性点。试穿缺属性时按需调整，每点 5 属性，排名计入调整后的收益和损失。</small>}
           <label className={hand?undefined:'tradeWide'}>换装排序<select aria-label="换装排序" value={metric} onChange={e=>{
             sortBy(e.target.value as Goal)
             filter({...limits,minGain:undefined})
@@ -194,6 +191,18 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
               {leagues.map(l=><option key={l}>{l}</option>)}</select></label>
           <label>交易状态<select value={status} onChange={e=>setStatus(e.target.value as Filters['status'])}>
             <option value="securable">立即购买</option><option value="any">不限</option></select></label>
+          {standalone&&attack&&<>
+            <label>武器排名<select value={weaponSort??''} onChange={e=>setSortWeapon(e.target.value as WeaponSort||undefined)}>
+              <option value="">综合装备分</option>
+              {(Object.keys(dpsFields) as WeaponSort[]).map(k=><option key={k} value={k}>{dpsFields[k]}</option>)}
+            </select></label>
+            <div className="tradeWide dpsFloors">
+              <small>下限按挂牌当前品质核对。选择 DPS 排名时，优先搜索该项，同分低价优先。启用潜力后按预测值排名。</small>
+              <div>{(Object.keys(dpsFields) as WeaponSort[]).map(k=>
+                <label key={k}>{dpsFields[k]} 下限<input type="number" min={0} step="any" placeholder="不限" value={itemFloors[k]??''}
+                  onChange={e=>setItemFloors({...itemFloors,[k]:+e.target.value||undefined})}/></label>)}</div>
+            </div>
+          </>}
           <label>需求等级上限<input type="number" min={1} max={100} value={level} placeholder="不限" onChange={e=>(standalone?setItemLevel:setLevel)(e.target.value)}/></label>
           {!standalone&&<>
           <div className="tradeWide guidePresets">
@@ -268,6 +277,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
         <strong>白装试算参考 · {best.name} <small>Lv.{best.level}</small></strong>
         <span>{Object.entries(best.panel).filter(([,v])=>v>0).map(([k,v])=>panelFields[k as PanelField]+' '+Number(v.toFixed(2))+(k==='block'?'%':'')).join(' · ')}</span>
         {best.implicit&&<small>{best.implicit}</small>}
+        {best.attributeShift&&<small>{best.attributeShift.note}</small>}
         <small>{manual?'已手动追加此基底。':'已试算 '+choices.length+' 种白装。'}{field&&search?.mixed?'传统搜索综合轮带入'+panelFields[field]+' ≥ '+search.threshold+'。':!field?'没有独立面板可筛，按固有属性和词缀搜索。':''}{discovery?'自适应搜索按实物反馈选取下一轮条件。':'补搜基底由前几轮的换装收益决定。'}</small>
       </section>}
       {!standalone&&start&&(!weapon||!!rows.length)&&<section><details className="guideHelp"><summary>查看词缀试算基准</summary>
@@ -276,6 +286,7 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
           <strong>{slot} · {hand&&part!==current?handLabel(part)||'空位':worn?.base||worn?.name||part||'空位'}</strong>
           {base&&!blocked&&<small>按 {base.level} 级「{base.name}」的无词缀面板估算，仅作参考。</small>}
           {removedOffhand&&<small>本次试算已卸下不兼容的副手。</small>}
+          {prepared?.value?.attributeShift&&<small>词缀试算基准 · {prepared.value.attributeShift.note}</small>}
           <span>{skill} · {start.target.name} Lv.{start.target.level}</span>
           <small>保留面板，移除本槽原词缀后独立试算。为减小取整误差，闪避值和命中值试加 25、50、100、150 点，攻速、闪避提高和偏转值相关比例试加 5%、10%、15%、20%，用总增幅除以总点数。其他属性加 1 点，伤害区间两端各加 1。</small>
           {(notice||start.notice)&&<em>{notice||start.notice}</em>}
@@ -287,11 +298,11 @@ export function TradePage({library,evaluate}:{library:Library,evaluate:InspectTr
       </details></section>}
     </div>
     <div className="tradeResults">
-    {!origin?<ItemRanking key={JSON.stringify([league,slot,part,filters])} {...{slot,part,league,search,error,evaluate,potential}}/>:<>
+    {!origin?<ItemRanking key={JSON.stringify([league,slot,part,filters,weaponSort])} {...{library,slot,part,league,search,error,evaluate,potential,weaponSort,floors}}/>:<>
     <TradeWeights key={JSON.stringify([slot,part,metric])} {...weights} goal={metric} slot={slot} cap={cap} attack={attack} preparing={!prepared}/>
     <TradeRanking key={JSON.stringify([league,slot,part,status,price,currency,level,floors,required])} library={library} slot={slot} start={origin} limits={limits} filter={filter}
       league={league} search={search} discovery={discovery} error={error} preparing={!prepared} weapon={attack} part={part} goal={metric} rules={rules} evaluate={evaluate}/>
     </>}
     </div>
-  </div>
+  </div></>
 }

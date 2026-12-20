@@ -1,3 +1,4 @@
+import alternate from '../data/passiveQuality.json' with {type:'json'}
 import raw from '../data/mechanics.json' with {type:'json'}
 import {reservation,skills,socketed,type Link} from './gems.ts'
 import summons from '../data/minions.json' with {type:'json'}
@@ -12,20 +13,42 @@ export const mechanics=raw.gems as unknown as Record<string,GemInfo>
 export const combat=raw.combat
 export const minionAttack=(id:string)=>Object.hasOwn(summons.attacks,id)?summons.attacks[id as keyof typeof summons.attacks]:undefined
 export function groupReservation(g:Link,mods:Map<string,number>){
-  return skills.get(g.id)!.types.includes('Minion')?
-    reservation(g,effectiveLevel(g,mods),mods.get('召唤生物保留效能%')??0):reservation(g)
+  const minion=skills.get(g.id)!.types.includes('Minion')
+  const efficiency=(skills.get(g.id)!.types.includes('Meta')?mods.get('元技能保留效能%')??0:0)+(mods.get('精魂保留效能%')??0)+(minion?mods.get('召唤生物保留效能%')??0:0)+
+    (skills.get(g.id)!.types.includes('Herald')?mods.get('捷技能保留效能%')??0:0)
+  const quality=qualityStat(g,'base_reservation_efficiency_+%',mods)
+  const baseEfficiency=Math.trunc(skills.get(g.id)!.efficiency*g.quality)
+  const less=minion?0:(mods.get('非召唤保留效能总降%')??0)/100
+  const types=skills.get(g.id)!.types
+  const companion=types.includes('Companion')||types.includes('CreatesCompanion')
+  const rate=(1-less)*(1+(mods.get(companion?'伙伴保留效能总增%':'非伙伴保留效能总增%')??0)/100)
+  const discount=types.includes('Buff')&&types.includes('Persistent')?mods.get('持续增益保留总降%')??0:0
+  return reservation(g,minion?effectiveLevel(g,mods):g.level,(Math.trunc(quality)+efficiency)*rate-baseEfficiency,discount)
 }
 export function at(s:Series|undefined,level:number){return (Array.isArray(s)?s[level-1]:s)??0}
-export function qualityStat(g:Link,key:string){
-  return (mechanics[g.id].quality[key]??0)*g.quality
+const qualityTable:Record<string,Record<string,number>>=alternate.quality
+type Modifiers=ReadonlyMap<string,number>
+// The saved group is the key for reservations, duplicate skills and rotations.
+// Resolve bonuses on the casting set without changing that key or its gem.
+export function effectiveQuality(g:Link,mods?:Modifiers){
+  return g.quality+(mods?.get('技能品质')??0)
 }
-export function skillValue(g:Link,set:StatSet,level:number,key:string){
-  const total=at(set.stats[key],level)+qualityStat(g,key)
+export function extraQuality(g:Link,mods?:Modifiers){
+  return mods?.has('技能额外品质')?qualityTable[g.id]:undefined
+}
+export function qualityStat(g:Link,key:string,mods?:Modifiers){
+  const per=(mechanics[g.id]?.quality[key]??0)+(extraQuality(g,mods)?.[key]??0)
+  return per*effectiveQuality(g,mods)
+}
+export function skillValue(g:Link,set:StatSet,level:number,key:string,mods?:Modifiers){
+  const total=at(set.stats[key],level)+qualityStat(g,key,mods)
   return key==='number_of_chains'?Math.floor(total):total
 }
 export function effectiveLevel(g:Link,mods:Map<string,number>){
   const s=skills.get(g.id)!
   let level=g.level+(mods.get('技能等级:')??0)
+  for(const [i,key] of ['Strength','Dexterity','Intelligence'].entries())
+    if(s.attributes[i]>0)level+=mods.get('需求技能等级:'+key)??0
   if(!s.tags.includes('元素')&&s.tags.some(t=>['火焰','冰霜','闪电'].includes(t)))level+=mods.get('技能等级:元素')??0
   for(const tag of s.tags){
     level+=mods.get('技能等级:'+tag)??0

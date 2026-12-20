@@ -4,7 +4,7 @@ import {socketed,type Link} from './gems.ts'
 
 export function igniteStats(g:Link,p:Profile,set:StatSet,level:number,links:{faster:number,more:number,chance:number},
   pellets=1,heated=false){
-  const value=(key:string)=>skillValue(g,set,level,key)
+  const value=(key:string)=>skillValue(g,set,level,key,p.skillStats)
   const speed=Math.max(0.01,factor(mod(p,'伤害型异常加速%')+mod(p,'点燃加速%')+links.faster)*
     factor(value('active_skill_faster_burn_%_final')))
   let durationInc=0,durationMore=1,ailmentMore=1

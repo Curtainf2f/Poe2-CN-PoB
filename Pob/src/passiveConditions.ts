@@ -3,6 +3,61 @@ import type {Conditions} from './battleRules.ts'
 // Match the complete suffix of a stat, never a word in the node's name or flavour text.
 // A condition is offered only when we also know how to evaluate its effect.
 const flags={
+  lowShield:['自身处于低护盾'],
+
+  shieldSacrifice:['本次施法完整献祭了 5% 最大护盾'],
+  activeBlock:['正使用格挡技能'],
+  readyForMove:['处于就绪状态'],
+  onTerrain:['投射物可从地形连锁到目标'],
+  enteredPresence:['首次进入在场范围后 8 秒内'],
+  embankmentAura:['在选定图腾的堤防光环内'],
+  markConsumed:['消耗印记后的暴击弱点有效期内'],
+  nightguardReady:['夜卫未保留，可抵挡整次伤害'],
+  bloodChampion:['切入血姿态后的 8 秒内'],
+  sandChampion:['切入沙姿态后的 8 秒内'],
+  arenaMaster:['双冠军转化后的 20 秒内'],
+  intimidateShift:['变形重晕后 6 秒内'],
+  intimidateLock:['定身后 4 秒内'],
+  secondShock:['目标已受第二层同等感电'],
+  totemFed:['图腾击中后的贪食生效（8 秒）'],
+  overgrownTotem:['近战图腾已过度生长'],
+  shadeHaunt:['敌人在幽影 2 米内'],
+  defilerBone:['骨骸法术本次消耗亵渎者'],
+  shieldRecharging:['护盾重新开始充能并获得执政官'],
+  incomingCrit:['承受暴击（按输入的暴击前伤害）'],
+  incomingProjectile:['承受投射物攻击'],
+  archonActive:['元素执政官增益生效'],
+  warcryActive:['战吼已使目标衰弱'],
+  notLowShield:['自身不处于低护盾'],
+  flaskStrike:['使用生命药剂后的下一次打击'],
+  manaAboveLife:['当前魔力高于当前生命'],
+  unbrokenStrike:['本次击中造成重晕'],
+  meleeEmpowered:['满足先祖加持触发条件'],
+  hitByFire:['近期受到火焰击中'],
+  hitByCold:['近期受到冰霜击中'],
+  hitByLightning:['近期受到闪点击中'],
+  boostedKill:['过去 8 秒用加持技能击杀'],
+  lifeFlask10s:['过去 10 秒使用生命药剂'],
+  glory20s:['过去 20 秒使用消耗荣耀的技能'],
+  noRecentFragment:['近期未触发碎片'],
+  reloadedRecently:['近期已装填'],
+  flaskOnslaught:['药剂触发的猛攻生效中'],
+  bannerPresent:['处于已放置的旗帜内'],
+  playerDefiler:['自身有亵渎者可消耗'],
+
+  enemyOnShockGround:['敌人站在感电地面'],
+
+  maxSatiated:['自身饱足已达上限'],
+  totemMature:['图腾在场至少 4 秒且自身在范围内'],
+  markedBeast:['伙伴在场且目标是野兽'],
+  wardActive:['巫术屏障已充满且本次受击可用'],
+  inStealthEntry:['刚进入潜行'],
+  bleedOld:['流血已超过 4 秒且攻击命中'],
+  axeOnslaught:['斧击杀触发的猛攻生效中'],
+  ancestralBoost:['当前技能已受先祖加持'],
+  rollingNow:['正在闪避翻滚'],
+  spentFrenzyRecently:['近期消耗过狂怒球'],
+  enemyBloodGround:['敌人在鲜血地面上'],
   stealth:['处于潜行','while in Stealth'],
   notDeflected:['近期没有偏转'],
   ambush:['从潜行发动伏击','with Ambushing Skills'],
@@ -13,6 +68,7 @@ const flags={
   highAlert:['敌人高度戒备','against High Alert Enemies','on kill from High Alert Enemies'],
   enemyLowLife:['敌人低血','against Enemies that are on Low Life','against targets that are on Low Life'],
   fullLife:['自身满血','while on Full Life','when on Full Life'],
+  notFullLife:['自身未满血','when not on Full Life'],
   lowLife:['自身低血','while on Low Life','when on Low Life'],
   lowLife20s:['过去 20 秒内曾达到低血'],
   bleedEntered:['敌人流血期间进入在场范围'],
@@ -129,6 +185,44 @@ const flags={
   lowHit8s:['过去 8 秒低血时被敌人击中','for 8 seconds when you are Hit by an Enemy when on Low Life'],
 }
 const counters={
+  totemBaseLife:['图腾基础生命，未计天赋'],
+  minionBaseLife:['召唤生物基础生命，未计天赋'],
+  companionBaseLife:['伙伴基础生命，未计天赋'],
+  shadeBaseLife:['幽影基础生命，未计天赋'],
+  offeringBaseLife:['奉献基础生命，未计天赋'],
+  flamePractice:['守焰者授予的火焰训练层数（最多 5）'],
+  witheredStacks:['敌人死亡凋零层数（最多 10）'],
+  idolsEquipped:['当前装备中的偶像数量'],
+  otherAugments:['非偶像强化物数量'],
+  sandsPhase:['时之沙周期当前秒数（0–20）'],
+  manaSpentPct:['本轮已消耗魔力占上限的百分比'],
+  blockedAmount:['过去 4 秒格挡的伤害量'],
+  activeImpales:['目标当前穿刺层数'],
+  necroticPoisons:['目标坏死中毒层数'],
+  recentPoisons:['近期施加的中毒次数'],
+  enemyIgniteTime:['目标累计被点燃的秒数'],
+  grenadeTypes8s:['过去 8 秒发射的不同榴弹种类'],
+  lifeMissingPct:['未保留生命损失百分比'],
+  manaMissingPct:['已损失魔力百分比'],
+  concentrationMissing:['敌人已损失专注百分比'],
+  tailwindStacks:['使用技能获得的顺风层数'],
+  armedSeconds:['危害已部署秒数'],
+  rareNear:['在场稀有和传奇敌人数'],
+  trapOrder:['脱离潜行触发陷阱的次序（1–3）'],
+  rageSpent:['近期消耗怒火总数'],
+  recentMinionKinds:['在场永久召唤物种类'],
+  boostedUses:['观察期内加持技能使用次数'],
+  killsCrit:['观察期内暴击击杀数'],
+  fireAdapt:['火焰适应层数'],
+  coldAdapt:['冰霜适应层数'],
+  lightningAdapt:['闪电适应层数'],
+  corpseLife:['附近单具灵柩生命，未填则不计战吼爆炸'],
+  nearbyCorpses:['每次战吼爆炸的灵柩数'],
+  impalesRemoved:['过去 8 秒拔除穿刺数'],
+
+  percentTotemLife:['最近图腾可用生命占单次击中的百分比'],
+  percentShadeLife:['最近幽影可用生命占单次击中的百分比'],
+  percentCompanionLife:['伙伴可用生命占单次击中的百分比'],
   pierces:['投射物已穿透次数','for each time they have Pierced'],
   glory6s:['过去 6 秒消耗的荣耀','per Glory consumed for 6 seconds'],
   animalSeconds:['过去 8 秒变回人形前的变形秒数','per second you were Shapeshifted'],
@@ -176,12 +270,16 @@ export const passiveDefaults={
 export const passiveLabels=Object.fromEntries(Object.entries(definitions).map(([k,[label]])=>[k,label])) as Record<PassiveKey,string>
 export const passiveCounters=Object.keys(counters) as Counter[]
 export const automaticKey=(key:PassiveKey):key is keyof typeof automatic=>Object.hasOwn(automatic,key)
-export const incompatible:Flag[][]=[['fullLife','lowLife'],['fullMana','lowMana'],['notLowMana','lowMana'],
+export const incompatible:Flag[][]=[['lowShield','notLowShield'],['lowShield','fullShield'],['fullLife','lowLife'],['fullLife','notFullLife'],['fullMana','lowMana'],['notLowMana','lowMana'],
   ['playerMoving','stationary'],['sprinting','stationary'],['beenHit','notHit'],['beenStunned','notStunned'],
   ['critRecently','noCritRecently'],['enemyDemon','enemyUndead']]
 
 export function normalizePassiveOptions(c:Conditions,changes:Record<string,unknown>={}){
-  for(const k of passiveCounters)c[k]=Math.max(0,Math.min(1000,Math.round(c[k])))
+  for(const k of passiveCounters)c[k]=Math.max(0,Math.min(k.endsWith('BaseLife')||k==='blockedAmount'||k==='corpseLife'?1e9:1000,Math.round(c[k])))
+  let left=3
+  for(const key of ['fireAdapt','coldAdapt','lightningAdapt'] as const){
+    c[key]=Math.min(left,c[key]);left-=c[key]
+  }
   for(const pair of incompatible){
     if(pair.every(k=>c[k])){
       const keep=pair.find(k=>changes[k]===true)??pair[0]
@@ -203,7 +301,10 @@ const stats:Record<string,string>={
   'Chaos Damage':'混沌伤害','Elemental Damage':'元素伤害','Elemental Damage with Attack Skills':'攻击元素伤害',
   'Skill Speed':'技能速度','Attack Speed':'攻击速度','Cast Speed':'施法速度','Attack and Cast Speed':'攻击速度/施法速度',
   'Critical Hit Chance':'暴击率','Critical Damage Bonus':'暴击伤害加成','Accuracy Rating':'命中值',
-  'Stun Buildup':'眩晕积累','Stun Threshold':'眩晕门槛','Electrocute Buildup':'触电积蓄','Shock Chance':'感电几率',
+  'Stun Buildup':'眩晕积累','Stun Threshold':'晕眩阈值','Electrocute Buildup':'触电积蓄','Shock Chance':'感电几率',
+  'Slowing Potency of Debuffs on You':'受到减速强度',
+  'Energy Shield Recharge Rate':'护盾充能速度','amount of Life Leeched':'生命偷取量',
+  'Ailment and Stun Threshold':'异常阈值/晕眩阈值',
   'Area of Effect':'范围效果','Area of Effect for Attacks':'攻击范围效果','Skill Effect Duration':'技能效果持续时间',
   'chance to inflict Ailments':'异常几率','Movement Speed':'移动速度','Armour':'护甲','Evasion Rating':'闪避值',
   'Deflection Rating':'偏转值',
@@ -244,7 +345,33 @@ export function passiveEffect(line:string,id:number,name:string):PassiveEffect|u
   if(!key)return
   const base=split[1]
   const make=(stat:string,value:number):PassiveEffect=>({id,name,key,stat,value,also,min,cap:cap?+cap[1]:undefined})
+  const maxRes=base.match(/^\+(\d+)% to Maximum (Cold|Fire|Lightning|Elemental) Resistances?$/)
+  if(maxRes)return make(elements[maxRes[2]]+'抗性上限',+maxRes[1])
+  const convert=base.match(/^(\d+)% of Skill Mana costs Converted to Life Costs$/)
+  if(convert)return make('魔力消耗转生命',+convert[1])
+  const bonus=base.match(/^Gain (\d+)% of Damage as Extra Damage of a random Element$/)
+  if(bonus)return make('全部额外随机元素',+bonus[1])
+  const faster=base.match(/^Your Heavy Stun buildup empties (\d+)% faster$/)
+  if(faster)return make('重晕清空速度',+faster[1])
+  const thorns=base.match(/^Gain Physical Thorns damage equal to (\d+)% of maximum Life$/)
+  if(thorns)return make('生命提供物理荆棘',+thorns[1])
+  if(base==='Damage with Hits is Lucky')return make('击中幸运',100)
+  if(base==='Cannot be Blinded')return make('自身免疫致盲',100)
+  if(base==='Immune to Maim')return make('条件免疫瘫痪',100)
+  if(base==='Immune to Bleeding')return make('条件免疫流血',100)
+  const share=base.match(/^(\d+)% of Damage is taken from Mana before Life$/)
+  if(share)return make('魔力先于生命',+share[1])
+  const attackCost=base.match(/^(\d+)% increased Mana Cost Efficiency of Attacks$/)
+  if(attackCost)return make('攻击魔力消耗效能',+attackCost[1])
+  const rage=base.match(/^Gain (\d+) Rage on Melee Hit$/)
+  if(rage)return make('条件近战击中怒火',+rage[1])
   const flat=base.match(/^\+(\d+) to Armour$/)
+  const recharge=base.match(/^(\d+)% faster start of Energy Shield Recharge$/)
+  if(recharge)return make('护盾充能提前',+recharge[1])
+  const recoup=base.match(/^(\d+)% of Damage taken Recouped as Life$/)
+  if(recoup)return make('吸纳为生命',+recoup[1])
+  const applied=base.match(/^\+?(\d+)% of Armour also applies to Elemental Damage$/)
+  if(applied)return make('护甲作用于元素',+applied[1])
   if(flat)return make('固定护甲',+flat[1])
   const regen=base.match(/^Regenerate ([\d.]+)% of maximum Life$/)
   if(regen)return make('每秒再生生命上限',+regen[1])
@@ -273,7 +400,7 @@ export function passiveValue(e:PassiveEffect,c:Conditions){
   if((e.key==='enemyBlinded'||e.also==='enemyBlinded')&&blindImmune(c))return 0
   if(e.also&&!c[e.also])return 0
   const k=e.key
-  const value=e.afterLowLife&&c.lowLife20s?true:k==='near2m'?c.distance<=2:k==='far6m'?c.distance>6:
+  const value=e.afterLowLife&&c.lowLife20s?true:k==='notFullLife'?c.notFullLife||c.lowLife:k==='near2m'?c.distance<=2:k==='far6m'?c.distance>6:
     k==='exposureActive'?c.exposeCold||c.exposeFire||c.exposeLightning:c[k]
   const count=e.min?Number(Number(value)>=e.min):Number(value)
   return Math.min(e.cap??Infinity,e.value*count)

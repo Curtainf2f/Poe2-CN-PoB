@@ -1,5 +1,5 @@
 import './style.css'
-import {version} from '../package.json'
+import pkg from '../package.json' with {type:'json'}
 import {CampaignPage} from './CampaignPage'
 import {SkillPlanner} from './SkillPlanner'
 import {Scenario,useBattleState} from './BattlePanel'
@@ -9,6 +9,7 @@ import {EquipmentPage} from './EquipmentPage'
 import {RatingPage,type Candidate} from './RatingPage'
 import {FilterPage} from './FilterPage'
 import {TradePage} from './TradePage'
+import {PurchasePage} from './PurchasePage'
 import {RatingButton,RatingProvider} from './GlobalRating'
 import {localService} from './runtime'
 import {AssistantSync} from './AssistantSync'
@@ -24,7 +25,8 @@ import {createRoot} from 'react-dom/client'
 import batch from './batch.txt?raw'
 import sample from './gloves.txt?raw'
 import {parseItems} from './parser'
-import {withGear,type Item} from './equipment'
+import {withGear,restore as restoreGear,giantsBlood,type Item} from './equipment'
+import {applyAttributeShift} from './attributePoints'
 import {Icon} from './Icon'
 import {newPlanId,normalizeSets,switchWeaponSet} from './plans'
 import {TreePlanner} from './TreePlanner'
@@ -110,7 +112,15 @@ function App(){
   const scenario=useBattleState(()=>navigate('monster'),state,files.target?.token??'local',!files.target,update,
     conditions=>set(s=>s.scene==='mapping'?{...s,mappingConditions:conditions}:{...s,conditions}))
   function update(change:Partial<Plan>){
-    set(s=>({...s,plans:s.plans.map((p,i)=>i===active?normalizeSets({...p,...change}):p)}))
+    function updatedPlan(p:Plan){
+      const next=normalizeSets({...p,...change})
+      for(const [field,mode] of [['gear',1],['weapon2',2],['weapon3',3]] as const){
+        const gear=next[field]
+        if(gear&&giantsBlood(p,mode)&&!giantsBlood(next,mode))next[field]=restoreGear(items,gear)
+      }
+      return next
+    }
+    set(s=>({...s,plans:s.plans.map((p,i)=>i===active?updatedPlan(p):p)}))
   }
   function open(original?:Item){
     start({draft:original?copyDraft(original,parseItems(batch.trim()+'\n'+sample)):blank(),original})
@@ -143,8 +153,8 @@ function App(){
       case 'trade':return null
       case 'filter':return <FilterPage key={scenario.planKey} library={state}/>
       case 'rating':return <RatingPage library={state} candidate={candidate} inspect={inspect}
-        equip={(items,gear,id)=>{
-          set({...state,items,plans:plans.map((p,i)=>i===active?withGear(p,gear):p)})
+        equip={(items,gear,id,shift)=>{
+          set({...state,items,plans:plans.map((p,i)=>i===active?applyAttributeShift(withGear(p,gear),shift):p)})
           search('')
           choose(id)
         }} quotes={quotes} setQuotes={setQuotes}/>
@@ -162,7 +172,7 @@ function App(){
       case 'skills':return <SkillPlanner key={key+page+scenario.scene} library={state} panel={page==='panel'}
         initialGroup={destination.group??plan.skills?.groups.findIndex(g=>g===scenario.group)}
         equip={n=>{set(s=>switchWeaponSet(s,n));navigate('equipment')}}
-        update={skills=>update({skills})}/>
+        update={(skills,combat=plan.combat)=>update({skills,combat})}/>
       case 'tree':return <TreePlanner key={key} initialNode={destination.node} query={treeQuery} setQuery={searchTree} library={state} update={update}
         switchSet={mode=>set(s=>switchWeaponSet(s,mode))}
         saveCopy={next=>{
@@ -181,7 +191,7 @@ function App(){
     {localService&&!files.busy&&<AssistantSync library={files.text} state={state} target={files.target}/>}
     {work?<Workshop initial={work.draft} original={work.original} items={items} plan={plan} cancel={()=>start(null)} save={saveItem}/>:
     <main className="treePage">
-      <header><div className="brand"><Icon slot="胸甲"/><div><small>POE 2　/　国服 PoB　·　v{version}</small><h1>{pages[page][1]}</h1></div></div>
+      <header><div className="brand"><Icon slot="胸甲"/><div><small>POE 2　/　国服 PoB　·　v{pkg.version}</small><h1>{pages[page][1]}</h1></div></div>
       {!importing&&<div className="pageTabs">
         {primaryPages.map(p=><button key={p} aria-pressed={page===p} onClick={()=>navigate(p)}>{pages[p][0]}</button>)}
         <details className="morePages" ref={more} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}}
@@ -208,4 +218,4 @@ function App(){
     </main>}
   </RatingProvider></Scenario.Provider>
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(location.hash.startsWith('#buy=')?<PurchasePage/>:<App/>)

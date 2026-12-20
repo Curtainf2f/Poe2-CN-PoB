@@ -15,8 +15,11 @@ export type ComboStep={
 export type Combo={enabled:boolean,steps:ComboStep[]}
 export const maxSteps=16
 export const utility=(id?:string)=>id===ids.banner||id===ids.cry
+// Only Banner and Intimidate have fixed-effect replacements in simple mode.
+export const ferociousRoar='FerociousRoarMetaPlayer'
+export const supportStep=(id?:string)=>utility(id)||id===ferociousRoar
 export const channel=(id?:string)=>id===ids.sand||id===ids.blood
-export const selectable=(g:Link)=>g.enabled&&!minionAttack(g.id)&&(utility(g.id)||partsOf(g.id).some(part=>!part.triggered))
+export const selectable=(g:Link)=>g.enabled&&!minionAttack(g.id)&&(supportStep(g.id)||partsOf(g.id).some(part=>!part.triggered))
 export const dagger={shroud:'ShroudPlayer',knives:'EtherealKnivesPlayer',blade:'BladeOfNightPlayer',
   assault:'ShadowAssaultPlayer',viper:viperStrike,edge:'JaggedEdgePlayer'}
 export const usesShroud=(steps:ComboStep[])=>steps.some(s=>s.enabled&&s.skill?.id===dagger.shroud)
@@ -32,7 +35,7 @@ export function makeStep(groups:Link[],action:Link|Effect):ComboStep{
 // repeating action on every round where that action is scheduled.
 export function cooldownTargets(steps:ComboStep[],index:number,simple:boolean,single=false){
   const current=steps[index],targets=new Set<string>()
-  if(!current.skill||utility(current.skill.id))return targets
+  if(!current.skill||supportStep(current.skill.id))return targets
   for(const s of steps.slice(0,index)){
     const id=s.skill?.id
     if(!s.enabled||!id||id===current.skill.id||!single&&current.every%s.every||simple&&utility(id))continue
@@ -64,7 +67,7 @@ export function availablePresets(groups:Link[]){
 export function defaultCombo(groups:Link[]):Combo{
   const preset=availablePresets(groups)[0]
   if(preset)return {enabled:true,steps:preset.steps}
-  const attack=groups.find(g=>selectable(g)&&!utility(g.id))
+  const attack=groups.find(g=>selectable(g)&&!supportStep(g.id))
   return {enabled:false,steps:attack?[makeStep(groups,attack)]:[]}
 }
 

@@ -2,10 +2,10 @@ import catalog from '../data/trade.json' with {type:'json'}
 import bases from '../data/filterBases.json' with {type:'json'}
 import {affixWeight,corrections} from './affixWeights.ts'
 import {parseStat} from './affixes.ts'
-import {assessPlan,baseline,gearRequirements} from './assessment.ts'
+import {assessPlan,baseline,fitSwap,gearRequirements} from './assessment.ts'
 import {type Conditions} from './battleRules.ts'
 import type {Combo} from './comboSteps.ts'
-import {gearFor,withGear,targets,tryEquip,weaponTypes,type Item} from './equipment.ts'
+import {giantsBlood,gearFor,withGear,targets,tryEquip,weaponTypes,type Item} from './equipment.ts'
 import type {Link} from './gems.ts'
 import {parseItem} from './parser.ts'
 import {sceneConditions,type Library} from './plans.ts'
@@ -51,11 +51,12 @@ export const canonicalPart=(part:string)=>Object.hasOwn(aliases,part)?aliases[pa
 const labels:Record<string,string>={弓类:'弓',爪类:'爪',权杖:'权杖（短杖）',盾牌:'盾'}
 export const handLabel=(part:string)=>labels[part]??part
 const choices=Object.entries(handTypes).map(([name,parts])=>({name,parts:parts.filter(p=>categories[p])}))
-export const handOptions={
+export function handChoices(giant=false){return {
   主手:choices.filter(g=>g.name!=='副手装备'),
   副手:choices.map(({name,parts})=>({name,parts:parts.filter(category=>
-    targets({...parseItem(''),name:'市集试算',category}).includes('副手'))})).filter(g=>g.parts.length)
-}
+    targets({...parseItem(''),name:'市集试算',category},giant).includes('副手'))})).filter(g=>g.parts.length)
+}}
+export const handOptions=handChoices()
 
 function referenceBase(part:string,level:number){
   return bases.bases.filter(b=>b.weapon&&b.category===part&&b.level<=level)
@@ -112,13 +113,13 @@ function onWeaponPanel(text:string){
   return stat.scope==='weapon'||['attack_speed_increased','mod:物理伤害提高#%','critical_chance_increased','critical_chance_flat'].includes(stat.statId??'')
 }
 
-type Scenario={c?:Conditions,group?:Link,choice?:number,combo?:Combo,opts?:Preferences,weaponType?:string,level?:number,extrasOnly?:boolean,rules?:TrialRules}
+type Scenario={standalone?:boolean,c?:Conditions,group?:Link,choice?:number,combo?:Combo,opts?:Preferences,weaponType?:string,level?:number,extrasOnly?:boolean,rules?:TrialRules}
 export function tradeTarget(library:Library,slot:TradeSlot,scenario:Scenario={}){
   const plan=library.plans[library.active],equipped=gearFor(plan),worn=library.items[equipped[slot]!]
   const hand=slot==='主手'||slot==='副手'
   const current=canonicalPart(worn?.category??'')
   const requested=scenario.weaponType||current
-  const part=hand?(handOptions[slot].some(g=>g.parts.includes(requested))?requested:''):
+  const part=hand?(handChoices(scenario.standalone||giantsBlood(plan))[slot].some(g=>g.parts.includes(requested))?requested:''):
     slot==='左戒'||slot==='右戒'?'戒指':slot==='胸甲'?'护甲':slot
   const category=categories[part]
   const same=!hand||part===current
@@ -139,9 +140,13 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     attacksPerSecond:reference.attacksPerSecond,criticalChance:reference.criticalChance,panel:{格挡率:reference.panel.格挡率??reference.panel.格挡几率}})
   if(shell.attacksPerSecond&&scenario.rules?.fixedRate)shell.attacksPerSecond=scenario.rules.fixedRate
   const items=[...library.items,shell]
-  const {next:gear,blocked}=tryEquip(equipped,items,slot,library.items.length)
+  const {next:gear,blocked}=tryEquip(equipped,items,slot,library.items.length,giantsBlood(plan))
   const removedOffhand=slot==='主手'&&equipped.副手!=null&&gear.副手==null
-  const start=baseline(items,withGear(plan,gear),c,scenario.group,scenario.choice,undefined,scenario.combo,'cycles',library)
+  const stripped=withGear(plan,gear)
+  const initial=baseline(items,stripped,c,scenario.group,scenario.choice,undefined,scenario.combo,'cycles',library)
+  // Keep a single feasible distribution for the marginal affix probes.
+  const fit=fitSwap(initial,stripped)
+  const start=fit.shift?baseline(items,fit.plan,c,scenario.group,scenario.choice,undefined,scenario.combo,'cycles',library):initial
   const {before,target}=start
   const original=measures(before,gear,start.items,start,opts)
   const {gaps}=gearRequirements(start.items,start.plan,before)
@@ -195,6 +200,6 @@ export function tradeGains(library:Library,slot:TradeSlot,scenario:Scenario={}){
     const result=sample(text)
     if(result)trialRows.push({id:'trial.critical_chance_increased',text,effect:effectOf(text),...result})
   }
-  return {start,worn,category,rows,trialRows,gaps,resists,part,current,base,blocked,removedOffhand}
+  return {start,worn,category,rows,trialRows,gaps,resists,part,current,base,blocked,removedOffhand,attributeShift:fit.shift}
 }
 export type TradeRow=ReturnType<typeof tradeGains>['rows'][number]

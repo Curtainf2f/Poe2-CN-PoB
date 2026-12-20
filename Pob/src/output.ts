@@ -6,17 +6,22 @@ import {factor,mod,type Profile} from './battleRules.ts'
 // travel distance does not determine the area it covers.
 export function skillArea(g:Link,p:Profile,index:number,level:number,ready:boolean){
   const skill=skills.get(g.id)!,part=partsOf(g.id)[index]
-  const radius=skillValue(g,part.set,level,'active_skill_base_area_of_effect_radius')
+  const radius=skillValue(g,part.set,level,'active_skill_base_area_of_effect_radius',p.skillStats)
   if(!skill.types.includes('Area')&&!part.set.flags.includes('is_area_damage'))return null
   let inc=minionAttack(g.id)?mod(p,'召唤生物效果区域%'):mod(p,'范围效果%')+mod(p,'效果区域%')+mod(p,part.attack?'攻击范围效果%':'法术范围效果%')+
-    skillValue(g,part.set,level,'base_skill_area_of_effect_+%')
+    skillValue(g,part.set,level,'base_skill_area_of_effect_+%',p.skillStats)
   if(skill.types.includes('Slam'))inc+=mod(p,'猛击范围效果%')
+  if(part.attack&&mod(p,'先祖加持%'))inc+=mod(p,'先祖加持攻击范围%')+(skill.types.includes('Strike')?0:25)
   if(skill.types.includes('Grenade'))inc+=mod(p,'榴弹范围效果%')
+  if(skill.types.includes('Detonator'))inc+=mod(p,'引爆技能范围效果%')
+  if(skill.tags.includes('碎片'))inc+=mod(p,'碎片范围%')
+  if(skill.tags.includes('图腾'))inc+=mod(p,'图腾范围效果%')
   if(skill.tags.includes('剑类'))inc+=mod(p,'剑类范围效果%')
   if(skill.types.includes('Warcry'))inc+=mod(p,'战吼范围效果%')
   if(part.set.label==='Sand Disks')inc+=mod(p,'沙盘范围效果%')
   if(skill.tags.includes('旗帜'))inc+=mod(p,'旗帜范围效果%')
   if(skill.tags.includes('诅咒'))inc+=mod(p,'诅咒范围效果%')
+  if(skill.tags.includes('危害'))inc+=mod(p,'危害范围效果%')
   if(ready&&skill.types.includes('ReadiedSkill'))inc+=mod(p,'就绪范围效果%')
   let more=1
   for(const s of socketed(g)){
@@ -31,7 +36,7 @@ export function skillArea(g:Link,p:Profile,index:number,level:number,ready:boole
     s.label==='Ignited Ground'&&(g.id!=='BallLightningPlayer'||part.set.label==='Fire-Infused'))
   const scale=ground?hitScale*factor(mod(p,'地面效果区域总增%')):hitScale
   const base=ground?skillValue(g,ground,level,g.id==='BallLightningPlayer'?
-    'active_skill_base_tertiary_area_of_effect_radius':'active_skill_base_area_of_effect_radius'):radius
+    'active_skill_base_tertiary_area_of_effect_radius':'active_skill_base_area_of_effect_radius',p.skillStats):radius
   return {scale,hitScale,ground:!!ground,radius:base>0?areaRadius(base,scale):null}
 }
 export const areaRadius=(base:number,scale:number)=>Math.floor(base*Math.sqrt(scale)+1e-8)/10

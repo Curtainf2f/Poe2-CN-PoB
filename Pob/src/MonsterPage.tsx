@@ -1,4 +1,5 @@
 import {useContext,useMemo,useState} from 'react'
+import {SectionLinks} from './SectionLinks'
 import {encounter} from './encounter'
 import type {Library} from './plans'
 import {character,round} from './character'
@@ -207,7 +208,9 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
     ...part,available:i===active.selected||!!battle(active.g,p,c,i).base
   })):[],[active,p,c])
   const excluded=p.loadout.groups.filter(g=>g.enabled&&!(c.simple&&utility(g.id))&&!results.some(r=>r.g===g))
-  return <div className="monsterPage">
+  return <>
+    <SectionLinks sections={[[mapping?'刷图设置':'首领设置','.targetControls'],['输出估算','.monsterReport'],[rotation?'连招':'技能',rotation?'.monsterCombo':results.length?'.rotationList':'.monsterReport'],['词条收益','.monsterGains']]}/>
+    <div className="monsterPage">
     <TargetControls p={rotation?p:cast} target={t} active={active?.g} choice={active?.selected}/>
     <section className="monsterReport">
       <nav><h2>输出估算</h2><OutputModes/></nav>
@@ -268,7 +271,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
         <small>范围衡量相对自身基础的效果区域，不能直接比较不同技能的覆盖大小。未折算投射物飞行、连锁距离、打击距离和敌人分布。</small>
       </details>
     </section>
-    {source&&dps!=null?<Gains library={library} p={p} g={source.g} sim={source.sim} choice={source.selected}/>:<section><nav><h2>词条收益</h2></nav>
+    {source&&dps!=null?<Gains library={library} p={p} g={source.g} sim={source.sim} choice={source.selected}/>:<section className="monsterGains"><nav><h2>词条收益</h2></nav>
       <footer>选择有输出技能的方案后，可查看已装备词条的贡献，或试加伤害、攻速和穿透等属性。</footer></section>}
-  </div>
+  </div></>
 }

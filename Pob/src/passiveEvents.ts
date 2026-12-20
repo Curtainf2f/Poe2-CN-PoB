@@ -1,0 +1,286 @@
+import {grantParams} from './passiveExpansion.ts'
+import type {Profile} from './battleRules.ts'
+import type {Trial} from './passiveTrials.ts'
+
+// These rules require events which the current rotation may never produce.
+// A quantity is always an explicit input. Do not convert eligibility, an
+// unlock, a possible target or the number of rolls into unconditional DPS.
+type Answer=[string,number,string?]
+type Rule=(x:number,p?:Profile,choice?:number)=>Answer
+const count=Math.floor
+const pct=(x:number)=>Math.min(100,x)
+const stat=(p:Profile|undefined,name:string)=>p?.skillStats.get(name)??0
+const row=(p:Profile|undefined,name:string)=>p?.rows.find(r=>r.name===name)?.value??0
+const clean=(when:string):Rule=>x=>[when+'，现有对应异常层数 → 剩余',0,'移除 '+count(x)+' 层']
+const grant=(name:string,condition:string):Rule=>(x,p)=>{
+  const skill=grantParams(name,p?.loadout.level??76)
+  const cd=skill?.values.get('基础冷却（秒）')??0
+  const mana=skill?.values.get('基础魔力消耗')??0
+  const n=count(x)
+  return [condition+'次数 → 最多触发次数',n,'冷却就绪、资源足够时。'+(cd?'基础冷却 '+cd+' 秒，':'')+(mana?'累计基础消耗 '+mana*n+' 魔力':'未推定触发伤害')]
+}
+const thrown=(type:string):Rule=>x=>['投掷武器'+type+'伤害 → 附加同属性攻击伤害',x*0.3]
+const slot=(item:string,n=1):Rule=>x=>['已有可用槽位 → 新上限',count(x)+n,'仅限'+item]
+const fourSeconds=(target:string):Rule=>x=>[target+'已存在秒数 → 剩余保护秒数',Math.max(0,4-x),'近期按 4 秒计算']
+const elemental:Rule=x=>['本武器 15 秒内消耗能量球事件数 → 各元素涌动层数',Math.min(6,count(x)),'火、冰、电各自最多 6 层，期间未使用']
+const unarmed=[
+ [11,17],[18,27],[27,41],[37,55],[47,70],[57,86],[67,100],[78,117],[88,132],[99,148],
+ [109,164],[114,171],[118,177],[128,192],[138,207],[146,219],[155,233],[164,245],[172,258],[180,270],
+ [187,281],[194,291],[200,300],[207,310],[213,320],[219,329],[226,339],[232,348],[239,358],[245,367],
+ [251,377],[258,387],[264,396],[270,405],[276,415],[283,424],[289,434],[295,443],[302,452],[308,462]
+]
+export function hollowPalm(level:number,evasion:number,shield:number){
+  const [min,max]=unarmed[Math.max(0,Math.min(39,Math.floor(level)-1))]
+  return {min,max,speed:Math.floor(evasion/75),crit:Math.floor(shield/10)/10}
+}
+
+type Definition={lines:string[],calc:Rule}
+const events:Record<number,Definition>={
+  34313:{lines:["Enemy Critical Hit Chance against you is Unlucky","Damage of Enemies Hitting you is Unlucky"],
+    calc:x=>['敌人原暴击率 % → 不幸后暴击率 %',pct(x)**2/100,'若单次伤害在 0 到基数之间均匀分布，两次取低的均值为 '+Number((x/3).toFixed(3))]},
+  39411:{lines:["Trigger Ancestral Spirits when you Summon a Totem"],
+    calc:grant('Ancestral Spirits','召唤图腾')},
+  60634:{lines:["Carry a Chest which adds 20 Inventory Slots"],
+    calc:slot('背包',20)},
+  54603:{lines:["Your Molten Fissures Aftershock every 4 seconds"],
+    calc:x=>['熔火裂缝存在秒数 → 周期余震次数',count(x/4)]},
+  23630:{lines:["Ignites you cause are reflected back to you"],
+    calc:(x,p)=>['施加点燃强度 → 反射到自身的强度',stat(p,'免疫点燃')||stat(p,'免疫伤害型异常')?0:x*(1+((p?stat(p,'承受点燃强度%'):-40)/100))]},
+  23557:{lines:["Your Melee Totems can be Overgrown","Skills used by Overgrown Totems have:","•Fissures Branch an additional time","•Strikes deal Splash Damage","•Slams have 25% chance to cause an additional Aftershock"],
+    calc:x=>['蔓生近战图腾猛击次数 → 期望余震数',count(x)*0.25,'相同次数的裂缝额外分支 '+count(x)+' 次，打击溅射覆盖其他目标']},
+  11645:{lines:["Fragment Skills have 10% increased Area of Effect per second of Detonation Time"],
+    calc:x=>['碎片引爆秒数 → 范围效果增幅 %',x*10]},
+  61942:{lines:["You can equip a non-Unique Sceptre while wielding a Talisman"],
+    calc:x=>['主手为魔符，副手权杖稀有度（0 普通、1 魔法、2 稀有、3 传奇）→ 可装备',Number(x<3)]},
+  5660:{lines:["Your Totems cannot die if they have been Summoned Recently"],
+    calc:fourSeconds('图腾')},
+  28408:{lines:["Consume all Rage when Shapeshifting to Human form to recover 1% of maximum life per Rage Consumed"],
+    calc:(x,p)=>['变回人形消耗怒火 → 回复生命',row(p,'生命上限')*count(x)/100,'按消耗层数的 '+count(x)+'% 最大生命']},
+  55450:{lines:["Companions in your Presence have Onslaught while you are Shapeshifted"],
+    calc:x=>['变形时在场伙伴基础每秒动作 → 猛攻后',x*1.2,'无其他速度修正时，移动速度另加 10%']},
+  60955:{lines:["Your Warcries cause your Molten Fissures to Aftershock"],
+    calc:x=>['战吼范围内有效熔火裂缝数 → 引发余震次数',count(x)]},
+  56112:{lines:["Remove Ignite when you Warcry"],
+    calc:clean('战吼解除点燃')},
+  40926:{lines:["Fissures created by Empowered Attacks create Jagged Ground with a radius of 2 metres at the end of the Fissures"],
+    calc:x=>['强化攻击裂缝数量 → 崎岖地面合计面积（平方米）',count(x)*Math.PI*4,'每块半径 2 米，不扣重叠']},
+  1502:{lines:["Remove a Curse after Channelling for 2 seconds"],
+    calc:x=>['引导秒数 → 满足本次移除一个诅咒的数量',Number(x>=2)]},
+  14540:{lines:["Hits taken while Sprinting only cause 35% Heavy Stun buildup","Movement Speed bonus from Sprinting is halved"],
+    calc:x=>['冲刺受击原重晕积累 → 实际积累',0.35*x,'同基数的冲刺移速额外加成为 '+x/2]},
+  51820:{lines:["Totems' Action Speed cannot be modified to below base value"],
+    calc:x=>['受减速后图腾动作速度百分比 → 应用下限',Math.max(100,x)]},
+  12964:{lines:["Your Aura Buffs do not affect Allies"],
+    calc:x=>['光环本可影响的友军数 → 实际影响友军数',0,'排除 '+count(x)+' 名友军，自身保留']},
+  54838:{lines:["Projectile Damage builds Pin","Pinned enemies cannot perform actions"],
+    calc:x=>['投射物伤害 → 可用于禁锢积累的伤害基数',x,'完全禁锢期间敌人可行动次数为 0']},
+  37078:{lines:["10% chance for Enemies you Kill to Explode, dealing 100%","of their maximum Life as Physical Damage","Chance is doubled against Undead and Demons"],
+    calc:x=>['击杀敌人生命上限 → 物理爆炸期望基础伤害',x*0.1,'不死或恶魔为 '+Number((x*0.2).toFixed(3))]},
+  55958:{lines:["Your Blood Ground applies Blood Fever on enemies, causing them to gain 2% of their maximum Life as Corrupted Blood per second"],
+    calc:x=>['敌人生命上限 → 血热每秒施加腐化之血',x*0.02]},
+  53187:{lines:["Allies in your Presence Regenerate 5 Rage per second if you have gained Rage Recently"],
+    calc:x=>['近期获得怒火条件持续秒数 → 每名在场友军回复怒火',5*x]},
+  37523:{lines:["Totems only use Skills when you fire an Attack Projectile"],
+    calc:x=>['玩家发射攻击投射物次数 → 图腾可响应次数上限',count(x),'还受图腾动作速度与技能冷却限制']},
+  46742:{lines:["Create Lightning Infusion Remnants instead of Fire","Create Cold Infusion Remnants instead of Lightning","Create Fire Infusion Remnants instead of Cold"],
+    calc:x=>['每种来源的残留数量 → 轮换后每种数量',count(x),'火转电、电转冰、冰转火，共 '+3*count(x)+' 个']},
+  12882:{lines:["Trigger Elemental Storm on Critical Hit with Spells"],
+    calc:grant('Elemental Storm','法术暴击')},
+  18849:{lines:["All Damage from Hits Contributes to Chill Magnitude"],
+    calc:x=>['全属性击中总伤害 → 冰缓强度计算基数',x]},
+  39935:{lines:["All bonuses from Equipped Amulet apply to your Minions instead of you"],
+    calc:x=>['项链某项加成 → 每个召唤物获得',x,'角色该项变为 0，需按词缀分别输入']},
+  21206:{lines:["Burning Enemies you kill have a 5% chance to Explode, dealing a","tenth of their maximum Life as Fire Damage"],
+    calc:x=>['燃烧敌人生命上限 → 每次击杀火焰爆炸期望基础伤害',x*0.05*0.1]},
+  20701:{lines:["You can equip a Focus while wielding a Staff"],
+    calc:x=>['持长杖时副手法器原加成 → 剩余加成',x*0.5,'每项可缩放加成单独折算']},
+  56388:{lines:["Remove all Damaging Ailments on you when you place a Banner"],
+    calc:clean('放置旗帜清除伤害型异常')},
+  62455:{lines:["Banner Buffs linger on you for 2 seconds after you leave the Area"],
+    calc:x=>['离开旗帜区域秒数 → 剩余增益秒数',Math.max(0,2-x)]},
+  9290:{lines:["Increases and reductions to Magnitude of Bleeding also apply to Blood Ground damage over time"],
+    calc:(x,p)=>['血地基础每秒伤害 → 叠加流血强度词缀后',x*(1+stat(p,'流血强度%')/100)]},
+  61267:{lines:["Demonflame has no maximum"],
+    calc:x=>['累积魔焰层数 → 无上限时保留',count(x)]},
+  11376:{lines:["Enemies your Undead Minions Critically Hit have 75% reduced Life Regeneration Rate for 4 seconds"],
+    calc:x=>['不死召唤物暴击后敌人基础每秒再生 → 4 秒内再生',x/4]},
+  14460:{lines:["When you become Honourbound, gain a random non-damaging Shrine buff for 20 seconds"],
+    calc:x=>['受誓后已过秒数 → 随机非伤害神殿剩余秒数',Math.max(0,20-x)]},
+  52449:{lines:["Molten Eruptions grant Redblade-Forged on Hit"],
+    calc:x=>['熔火喷发有效击中数 → 红刃锻造获取事件数',count(x)]},
+  15479:{lines:["Consuming Redblade-Forged causes a Forged Mirage to Echo the Strike"],
+    calc:x=>['消耗红刃锻造次数 → 幻影回响打击次数',count(x)]},
+  29066:{lines:["Ignites you inflict spread to other Enemies that","stay within 1.5 metres for 0.5 seconds"],
+    calc:x=>['1.5 米内停留秒数 → 是否满足扩散条件',Number(x>=0.5)]},
+  15234:{lines:["Gain added Fire Attack damage equal to 30% of thrown weapon's Fire damage"],
+    calc:thrown('火焰')},
+  40578:{lines:["Create 3 Tempests with 40% less Durability","Tempests no longer copy Projectiles"],
+    calc:x=>['单个风暴基础耐久 → 三个新风暴总耐久',1.8*x,'每个 '+0.6*x+'，复制投射物数为 0']},
+  26959:{lines:["Tempests destroyed by Projectiles Trigger Icy Slam under enemies within their radius"],
+    calc:grant('Icy Slam','风暴被投射物摧毁时范围内敌人')},
+  38214:{lines:["Gain added Cold Attack damage equal to 30% of thrown weapon's Cold damage"],
+    calc:thrown('冰霜')},
+  2349:{lines:["Brinerot Arc Chains an additional time","Conduit of the Stormy Seas creates two Conduits"],
+    calc:x=>['海盗电弧原连锁次数 → 新连锁次数',count(x)+1,'每次创造 2 条导管']},
+  5252:{lines:["Conduit of the Stormy Seas also Triggers Brinerot Arc when you use a Strike within its radius"],
+    calc:grant('Brinerot Arc','导管范围内使用打击')},
+  62321:{lines:["Gain added Lightning Attack damage equal to 30% of thrown weapon's Lightning damage"],
+    calc:thrown('闪电')},
+  143:{lines:["Remove Ignite on you when you use a Mana Flask"],
+    calc:clean('魔力药剂解除点燃')},
+  33420:{lines:["You can use Grenade Skills with any Main Hand Martial Weapon","Grenade Skills require consuming 10 Mana Flask charges"],
+    calc:x=>['使用任意主手军用武器，魔力药剂充能 → 可投榴弹次数',count(x/10),'剩余 '+count(x)%10+' 点充能']},
+  11230:{lines:["Invocation Skills instead Trigger Spells every 2 seconds","Invocation Skills cannot gain Energy while Triggering Spells"],
+    calc:x=>['祈愿持续秒数 → 每两秒触发次数',count(x/2),'触发期间获得能量 0']},
+  14799:{lines:["Enemies you Kill inflict 20% of their Decay on another enemy within 3 metres"],
+    calc:x=>['击杀目标腐化量 → 转给 3 米内另一目标',x*0.2]},
+  12906:{lines:["Enemies are Maimed for 4 seconds after becoming Unpinned"],
+    calc:x=>['解除禁锢后已过秒数 → 剩余瘫痪秒数',Math.max(0,4-x)]},
+  33255:{lines:["Your Companions use your Life Flasks when reaching Low Life"],
+    calc:x=>['伙伴进入低血次数 → 所需生命药剂使用次数',count(x),'充能充足时']},
+  17600:{lines:["Leeching Life from your Hits causes your Companion to also Leech the same amount of Life"],
+    calc:x=>['自身击中生命偷取量 → 伙伴同时偷取量',x]},
+  14343:{lines:["Damaging Ailments Cannot Be inflicted on you while you already have one"],
+    calc:x=>['当前伤害型异常数量 → 能否再受一种',Number(x<1)]},
+  41033:{lines:["Offerings cannot be damaged if they have been created Recently"],
+    calc:fourSeconds('奉献')},
+  58932:{lines:["Sacrificing Energy Shield does not interrupt Recharge","Sacrifice 5% of maximum Energy Shield when you Cast a Spell"],
+    calc:(x,p)=>['施放法术次数 → 累计牺牲护盾需求',count(x)*row(p,'能量护盾上限')*0.05,'每次 5% 上限，不打断充能']},
+  7782:{lines:["Physical Spell Critical Hits build Pin"],
+    calc:x=>['物理法术暴击伤害 → 可用于禁锢积累的伤害基数',x]},
+  4810:{lines:["Every 3 seconds, Consume a Corpse in your Presence to gain 1 Defiler"],
+    calc:x=>['场内尸体充足时经过秒数 → 消耗尸体及获得亵渎者数量',count(x/3)]},
+  33229:{lines:["Lose 1 Defiler when you take Physical Damage from a Hit"],
+    calc:x=>['原有亵渎者数量 → 一次物理受击后',Math.max(0,count(x)-1)]},
+  56156:{lines:["Remove Ignite on you when you use a Mana Flask"],
+    calc:clean('魔力药剂解除点燃')},
+  60267:{lines:["Mana Flask Effects are not removed when Unreserved Mana is Filled if used while on Low Mana","Mana Flasks gain 0.5 charges per Second while they have less than 10 charges"],
+    calc:x=>['空瓶经过秒数 → 自充能数量',Math.min(10,x/2),'低魔时使用，回满后保留效果']},
+  4914:{lines:["Remove Chill on you when you use a Mana Flask"],
+    calc:clean('魔力药剂解除冰缓')},
+  20677:{lines:["Collect all Remnants in your Presence when Stealth breaks"],
+    calc:x=>['在场残留数量 → 潜行打破时收集',count(x)]},
+  19195:{lines:["Remove Shock on you when you use a Mana Flask"],
+    calc:clean('魔力药剂解除感电')},
+  17788:{lines:["Can Socket a non-Unique Basic Jewel into the Phylactery"],
+    calc:x=>['非传奇基本珠宝加成 → 命匣插入后',2*x,'限定一颗']},
+  26085:{lines:["Skeletal Minions you would create instead grant you Umbral Souls for each Minion you would have created"],
+    calc:x=>['原应召唤的骷髅数量 → 幽影之魂数量',count(x),'实际骷髅数量 0']},
+  2877:{lines:["Your Offerings can target Enemies in Culling range","Your Offerings affect you instead of your Minions","Offerings created by Culling Enemies have 1% increased Effect per Power of Culled Enemy"],
+    calc:x=>['扑杀范围内奉献目标的威力 → 作用于角色的效果百分比',100+x,'召唤物获得 0']},
+  28431:{lines:["Your Life cannot change while you have Energy Shield"],
+    calc:x=>['有护盾期间生命原本变化量 → 实际变化量',0,'阻止 '+x+' 点变化']},
+  33755:{lines:["10% chance to Wither on Hit for 4 seconds per Necrotic Poison on targets"],
+    calc:x=>['目标腐化毒素数 → 本次击中施加 4 秒凋零概率 %',pct(count(x)*10)]},
+  61197:{lines:["Gain 1 Satiated each second while standing on Blood Ground"],
+    calc:x=>['站在血地的秒数 → 获得饱足数量',count(x)]},
+  23685:{lines:["Remove Corrupted Blood from you when you use a Life Flask","Remove Bleeding on you when you use a Life Flask"],
+    calc:clean('生命药剂解除流血与腐化之血')},
+  55208:{lines:["You can equip a Wand while wielding a Bow"],
+    calc:x=>['持弓时可同时装备的候选魔杖数 → 实际可用副手数',Math.min(1,count(x))]},
+  2516:{lines:["Damaging Spells consume a Power Charge if able to trigger Abyssal Apparition"],
+    calc:grant('Abyssal Apparition','消耗暴击球的伤害型法术')},
+  29726:{lines:["10% chance per Ailment on Enemies you kill to gain a Cooldown use of your Traps"],
+    calc:x=>['被击败目标的异常种数 → 恢复一次陷阱冷却次数的概率 %',pct(count(x)*10)]},
+  36776:{lines:["Your Shades are Spectral"],
+    calc:x=>['幽影物理伤害 → 转化后混沌伤害',x,'剩余物理 0']},
+  47418:{lines:["Remove a Curse on you when you use a Mana Flask"],
+    calc:x=>['自身诅咒数 → 使用魔力药剂后',Math.max(0,count(x)-1)]},
+  64601:{lines:["Can Attack as though using a Quarterstaff while both of your hand slots are empty","Unarmed Attacks that would use an Equipped Quarterstaff's damage have:","• Base Unarmed Physical damage replaced with damage based on their Skill Level","• 1% more Attack Speed per 75 Item Evasion on Equipped Armour Items","• +0.1% to Critical Hit Chance per 10 Item Energy Shield on Equipped Armour Items"],
+    calc:(x,p)=>{const h=hollowPalm(x,stat(p,'装备防具闪避值'),stat(p,'装备防具护盾'));return ['双手空置，输入长杖技能等级（1–40）→ 平均基础物理',(h.min+h.max)/2,h.min+'–'+h.max+'，攻速总增 '+h.speed+'%，基础暴击率 +'+h.crit+'%']}},
+  1594:{lines:["Overgrow allied Plants in your Presence when you use a Flask"],
+    calc:x=>['在场友方植物数 → 使用药剂时过度生长数量',count(x)]},
+  60992:{lines:["Life Recovery from your Flasks also applies to your Companions"],
+    calc:x=>['自身生命药剂回复量 → 每名伙伴同时回复量',x]},
+  27512:{lines:["Remove Poison on you when you use a Life Flask"],
+    calc:clean('生命药剂解除中毒')},
+  37688:{lines:["Traps Triggered by breaking Stealth gain bonuses based on order Triggered:","•First Trap: +10% Surpassing chance to Rearm","•Second Trap: +20% Surpassing chance to Rearm","•Third Trap: +40% Surpassing chance to Rearm"],
+    calc:x=>['脱离潜行触发陷阱的次序 → 额外重置期望次数',[0,0.1,0.2,0.4][count(x)]??0,'依次为 10%、20%、40%，第 4 个起无加成']},
+  27417:{lines:["Traps Triggered by breaking Stealth grant bonuses to the skills they Trigger based on order Triggered:","•First Trap: 11% chance for Damage with Hits to be Lucky","•Second Trap: 33% chance for Damage with Hits to be Lucky","•Third Trap: 66% chance for Damage with Hits to be Lucky"],
+    calc:x=>['脱离潜行触发陷阱的次序 → 击中伤害幸运概率 %',[0,11,33,66][count(x)]??0,'依次为 11%、33%、66%']},
+  47994:{lines:["Traps Triggered by breaking Stealth grant bonuses to the skills they Trigger based on order Triggered:","•First Trap: 50% increased Damage","•Second Trap: 50% increased Immobilisation Buildup","•Third Trap: 50% increased Magnitude of Non-Damaging Ailments"],
+    calc:x=>['脱离潜行触发陷阱的次序 → 对应属性增幅 %',count(x)>=1&&count(x)<=3?50:0,['无','伤害','定身积累','非伤害异常强度'][count(x)]??'仅前 3 个有效']},
+  42151:{lines:["Grants Item: Maligaro's Perfection"],
+    calc:x=>['获得并装备马雷葛萝的完美，原拔除穿刺上限 → 新上限',count(x)+1]},
+  37514:{lines:["Knocks Back Enemies if you get a Critical Hit with a Quarterstaff"],
+    calc:x=>['长杖暴击次数 → 击退事件数',count(x)]},
+  52001:{lines:["Non-Persistent Area Fire Skills are Detonators"],
+    calc:x=>['不持续的范围火焰技能数量 → 可引爆技能数量',count(x)]},
+  29322:{lines:["You discovered Maligaro's Workshop and stole the Black Venom, granting:","• Impales inflicted are Spectral","• Chaos area damage dealt when Extracting Impales inflicts Neurotoxin"],
+    calc:x=>['拔除幽灵穿刺的混沌范围伤害占异常阈值 % → 神经毒素积累 %',Math.min(100,x/5),'满 100% 时定身，效果结束后免疫 12 秒']},
+  38263:{lines:["You secretly entered the Lord's Labyrinth, taking its defences for your own:","• Trigger Dart Traps when one of your Hazards detonate"],
+    calc:grant('Dart Traps','危害引爆')},
+  31129:{lines:["Minions Revive 35% faster if all your Minions are Companions"],
+    calc:x=>['召唤物全部为伙伴，原复活秒数 → 新耗时',x/1.35]},
+  22050:{lines:["Cannot inflict non-Necrotic Poison on targets already inflicted with non-Necrotic Poison","Non-Necrotic Poison you inflict has 50% chance to be re-inflicted as Necrotic Poison after expiring, with an unscalable duration of 16 seconds"],
+    calc:x=>['普通毒到期次数 → 期望腐化毒素总层秒',count(x)*0.5*16,'同一目标同时只可有 1 层普通毒，腐化毒素固定 16 秒']},
+  1053:{lines:["Unlocks: Soul Contracts","Unique Bosses drop Prospero's Coins when slain","You can equip up to 2 Prospero's Coins"],
+    calc:x=>['解锁灵魂契约后获得的普洛斯彼罗硬币数 → 可装备数量',Math.min(2,count(x)),'来源为击败传奇首领']},
+  11312:{lines:["Deflected Hits do not break Stealth"],
+    calc:x=>['偏转击中次数 → 打破潜行次数',0,'避免 '+count(x)+' 次打破']},
+  25344:{lines:["Enemies within 10 metres have 15% reduced Stealth detection range"],
+    calc:x=>['10 米内敌人的原侦测距离 → 新侦测距离',x*0.85]},
+  23587:{lines:["On Freezing Enemies create Chilled Ground"],
+    calc:x=>['冻结敌人次数 → 创建冰缓地面次数',count(x)]},
+  52448:{lines:["Trigger Elemental Expression on Melee Critical Hit"],
+    calc:grant('Elemental Expression','近战暴击')},
+  39552:{lines:["Can tattoo Runes onto your body, gaining","additional Rune-only sockets:","• 1 Helmet socket","• 2 Body Armour sockets","• 1 Gloves socket","• 1 Boots socket"],
+    calc:x=>['原符文槽数 → 加上纹身槽位',count(x)+5,'头 1、胸 2、手 1、鞋 1，仅符文']},
+  51546:{lines:["100% Surpassing chance per enemy Power to gain Mountain's Teachings on Immobilising an enemy, up to a maximum of 30","Lose a Mountain's Teaching when you are Hit, or when you use or Sustain an Attack that benefits from Mountain's Teachings"],
+    calc:x=>['定身目标的威力 → 从零获得教诲层数',Math.min(30,count(x)),'随后受击或使用一次受益攻击剩 '+Math.max(0,Math.min(30,count(x))-1)+' 层']},
+  39595:{lines:["Gloves you equip have their Base Type transformed to Fists of Stone while equipped, and","their Explicit Modifiers are transformed into more powerful related Modifiers","Ignore Attribute Requirements to equip Gloves"],
+    calc:x=>['角色等级 → 石拳手套基础闪避与护盾各增加',count(Math.min(100,x)/2),'属性需求归零，具体显式词缀变换另核对']},
+  61991:{lines:["Cannot be Heavy Stunned while Sprinting"],
+    calc:x=>['冲刺中原本重晕次数 → 实际重晕次数',0,'避免 '+count(x)+' 次']},
+  41619:{lines:["Life Flask Effects are not removed when Unreserved Life is Filled","Life Flask Effects do not Queue"],
+    calc:x=>['满血时原剩余药剂秒数 → 保留秒数',x,'效果不排队，多次使用不累加持续时间']},
+  46454:{lines:["Attribute Passive Skills can instead grant 5% increased Damage","Attribute Passive Skills can instead grant 5% increased Armour, Evasion and Energy Shield","Attribute Passive Skills can instead grant 5% increased Cost Efficiency"],
+    calc:x=>['分配到同一替代效果的属性点数 → 该项增幅 %',5*count(x),'三选一，伤害、防御三项或消耗效能，放弃原属性 '+5*count(x)+' 点']},
+  3781:{lines:["Grants Unravelling"],
+    calc:x=>['混沌击中基数 → 当前选中异常的贡献基数',x,'每次随机只作用于冻结、点燃或感电之一']},
+  52395:{lines:["All Flames of Chayula that you manifest are Purple","All Flames of Chayula that you manifest are Blue","All Flames of Chayula that you manifest are Red"],
+    calc:(x,p,choice)=>['原火焰数量 → 全部转换为'+({664:'紫色',26283:'蓝色',56331:'红色'}[choice??0]??'选定颜色'),count(x),'其他两种数量归零']},
+  42441:{lines:["When you Consume a Charge, Trigger Elemental Surge to gain 1 Fire Surge","When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge","When you Consume a Charge, Trigger Elemental Surge to gain 1 Lightning Surge"],
+    calc:elemental},
+  41401:{lines:["Gain a Vivid Wisp for every 10 metres you move, up to a maximum of 3","Expend all Vivid Wisps to trigger Vivid Stampede when you Attack"],
+    calc:x=>['移动米数 → 下次攻击触发奔袭消耗的灵火数',Math.min(3,count(x/10)),'攻击后归零']},
+  27773:{lines:["Gain a Vivid Wisp when Vivid Stampede ends","Stags deal 20% more damage per leap","Stags have 20% more Shock Magnitude per leap"],
+    calc:x=>['雄鹿跳跃次数 → 对应伤害与感电强度倍率',1.2**Math.min(count(x),100),'结束获得 1 灵火，预览至 100 次']},
+  46070:{lines:["Gain a Primal Owl Feather every 4 seconds, up to a maximum of 3","Expend an Owl Feather when you Dodge to trigger Primal Bounty"],
+    calc:x=>['未闪避秒数 → 猫头鹰羽毛数量',Math.min(3,count(x/4)),'下次闪避可消费 '+Math.min(1,count(x/4))+' 根']},
+  4367:{lines:["Dodging can expend up to 3 Owl Feathers, granting Primal Bounty 100% more","Empowerment effect per additional Feather expended","Gain Owl Feathers 50% faster"],
+    calc:x=>{const n=Math.min(3,count(1.5*x/4));return ['未闪避秒数 → 闪避时强化效果倍率',n,'每 8/3 秒获得一根，消耗 '+n+' 根']}},
+  39887:{lines:["Tame Beast can capture Unique Beasts","Can have up to one Unique Tamed Beast summoned","Unique Tamed Beasts have 30% increased movement speed","Unique Tamed Beasts are Possessed by random Azmeri Spirits, changing every 20 seconds"],
+    calc:x=>['唯一传奇驯兽在场秒数 → 随机附身更换次数',count(x/20),'同时最多 1 只，移动速度提高 30%']},
+  28254:{lines:["Bear Spirit gains Embrace of the Wild","Vivid Stags leap towards enemies","Central Projectile of Owl Feather-Empowered Skills leaves a trail of Soaring Ground"],
+    calc:x=>['受羽毛强化且有中央投射物的攻击数 → 翱翔地面轨迹数',count(x),'雄鹿跳向目标，熊灵解锁荒野之拥']},
+  55796:{lines:["Reveal Weaknesses against Rare and Unique enemies"],
+    calc:x=>['遇到敌人的稀有度（0–3）→ 能否揭示弱点',Number(x===2||x===3),'仅稀有、传奇可揭示，是否命中开放区间另设']},
+  7979:{lines:["When you Consume a Charge, Trigger Elemental Surge to gain 1 Fire Surge","When you Consume a Charge, Trigger Elemental Surge to gain 1 Cold Surge","When you Consume a Charge, Trigger Elemental Surge to gain 1 Lightning Surge"],
+    calc:elemental},
+  34785:{lines:["+1 Ring Slot"],
+    calc:slot('戒指')},
+  18280:{lines:["Can instead consume 20% of maximum Mana to trigger Charms with insufficient charges"],
+    calc:x=>['咒符充能不足时最大魔力 → 每次替代消耗',x*0.2]},
+}
+
+export function eventTrial(id:number,choice:number|undefined,english:string[],cn:string[]):Trial|undefined{
+  const d=events[id]
+  if(!d)return
+  const lines=id===52395?d.lines.filter(t=>english.includes(t)):d.lines
+  const start=english.indexOf(lines[0])
+  const indices=lines.map((_,i)=>id===23685?2*i:start+i)
+  if(!lines.length||start<0||!lines.every((t,i)=>english[indices[i]]===t))return
+  // CN condenses the explosion onto one line, and wraps the power gain
+  // over two. Only match the specific occurrence and its translated span.
+  const span=id===51546?3:id===21206?1:lines.length
+  const covered=id===23685?indices.map(i=>cn[i]):cn.slice(start,start+span)
+  if(covered.length!==span)return
+  return {id,choice,kind:'event',key:'event/'+id+'/'+(choice??0),amount:0,line:covered.join(' / '),covered,
+    indices}
+}
+export function evaluateEvent(t:Trial,x:number,p?:Profile){
+  const [label,n,detail]=events[t.id].calc(Math.max(0,x),p,t.choice)
+  const result=Number(n.toFixed(4))
+  return {result,summary:label+'　'+result+(detail?'。'+detail:'')}
+}

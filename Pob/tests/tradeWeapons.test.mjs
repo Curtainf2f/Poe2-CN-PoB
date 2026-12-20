@@ -15,8 +15,21 @@ import {panelDps,rankTrials as rankWeapons,scoredTrials,tradeTrials as weaponTri
 import {speedId,trialItem} from '../src/tradeScoring.ts'
 import {makeSearch} from '../src/tradeStrategy.ts'
 import {baseRound,searchRounds} from '../src/tradeRounds.ts'
+import {weaponComparison,comparisonText} from '../src/weaponComparison.ts'
 
 const example=()=>decode(readFileSync('examples/双持测试.json','utf8'))
+test('只看装备对照两手的最大缺口，未达需求仍能比较原件物理面板',()=>{
+  const lib=example(),[main,off]=lib.items
+  main.requirements={敏捷:500}
+  off.requirements={敏捷:400,力量:600}
+  const saved=encode(lib),check=weaponComparison(lib,'主手')
+  const result=check({...main,requirements:{敏捷:300},attacksPerSecond:main.attacksPerSecond*0.95})
+  assert.equal(result.previousGaps.敏捷-result.gaps.敏捷,100)
+  assert.equal(result.previousGaps.力量,result.gaps.力量)
+  assert.match(comparisonText(result),/-5.00%/)
+  assert.equal(check(off).matchesOtherHand,true)
+  assert.deepEqual(encode(lib),saved)
+})
 const opts=preferences({})
 const dagger={category:'weapon.dagger',level:50,status:'securable',price:1,currency:'exalted'}
 

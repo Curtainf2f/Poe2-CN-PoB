@@ -43,6 +43,26 @@ test('市集 MCP 不接收会话、URL、游标或写操作，预览独立于本
   assert.equal(calls.mock.callCount(),0)
 })
 
+test('市集 MCP 将调点后可穿的挂牌纳入排名，并告知调整方向及节点',async t=>{
+  const items=[17,33].map(v=>{
+    const listing=item('智慧 '+v)
+    listing.raw=listing.raw.replace('等级: 15','等级: 15\n智慧: '+v)
+    return listing
+  })
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    if(JSON.parse(body).action==='status')return Response.json({connected:true,verified:true})
+    return Response.json({total:items.length,requested:items.length,items})
+  })
+  const result=await run({...ring,action:'search'})
+  assert.equal(result.rows.length,1)
+  const [row]=result.rows
+  assert.equal(row.attributeShift.count,1)
+  assert.equal(row.attributeShift.changes[0].to,'智慧')
+  assert.equal(row.attributeShift.changes[0].ids.length,1)
+  assert.ok(row.notes.includes(row.attributeShift.note))
+})
+
 test('市集默认按综合提升排主副手，攻速权重为零时各轮跳过攻速和自动 DPS 筛选',async()=>{
   const params={file,action:'preview',weights:{attackSpeedAffix:0}}
   for(const slot of ['主手','副手']){
@@ -323,4 +343,33 @@ test('只看装备不读存档，按装备分排名，保留高等级高需求�
   await assert.rejects(run({...params,minDpsGain:0}),/换装门槛/)
   const weapon=await run({searchMode:'item',action:'preview',slot:'主手',weaponType:'战弩'})
   assert.equal(weapon.rounds[0].sort,'dps')
+})
+
+test('双手剑按物理 DPS 取样和排名，挂牌下限先于潜力，同分低价优先',async t=>{
+  const params={searchMode:'item',slot:'主手',weaponType:'双手剑',weaponSort:'pdps',price:50,scope:'quick'}
+  const sword=(name,price,phys,speed,fire)=>({price:price+' 崇高石',raw:['物品类别: 双手剑','稀有度: 稀有',name,'双手巨剑','--------',
+    '物理伤害: '+phys,'火焰伤害: '+fire,'每秒攻击次数: '+speed,'暴击率: 11.4%','物品等级: 81','等级: 77'].join('\n')})
+  const items=[sword('高元素',30,'180-420',1.25,'200-300'),sword('精魂 锐刃',50,'202-387',1.36,'4-60'),
+    sword('高价',50,'204-479',1.19,'48-64'),sword('咒缚 锐刃',20,'204-479',1.19,'48-64')]
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    if(JSON.parse(body).action==='status')return Response.json({connected:true,verified:true})
+    assert.equal(JSON.parse(body).sort,'pdps')
+    return Response.json({total:items.length,requested:items.length,items})
+  })
+  assert.equal((await run({...params,action:'preview',slot:'副手'})).rounds[0].sort,'pdps')
+  const result=await run({...params,floors:{pdps:400}})
+  assert.equal(result.belowFloor,1)
+  assert.deepEqual(result.rows.map(r=>r.name),['咒缚 锐刃','高价','精魂 锐刃'])
+  assert.equal(result.rows[0].criticalChance,11.4)
+  assert.equal(result.rows[2].itemScore,400.52)
+  const projected=await run({...params,potential:true,floors:{pdps:400}})
+  assert.equal(projected.belowFloor,1)
+  assert.ok(projected.rows[0].itemScore>result.rows[0].itemScore)
+  for(const weaponSort of ['dps','edps','pdps']){
+    const preview=await run({...params,action:'preview',scope:'normal',weaponSort})
+    assert.equal(preview.rounds[0].sort,weaponSort)
+    assert.ok(preview.rounds.every(r=>r.query.filters.trade_filters.filters.price.max===50))
+  }
+  await assert.rejects(run({...params,action:'preview',slot:'鞋子',weaponType:undefined}),/攻击武器/)
 })

@@ -66,12 +66,60 @@ export function tradeQuery(f:Filters,rows:Weighted[]|null,min=defaultMinimum){
   }}
 }
 export type Query=ReturnType<typeof tradeQuery>
-export async function tradeLink(league:string,query:Query){
+export async function tradeLink(league:string,query:object){
   if(!validLeague(league))throw Error('请核对交易区名称')
   // Like PoB's B64GzipEncode, encode the filters alone. The query/sort
   // envelope belongs to the POST endpoint and would clear the site's filters.
+  return marketURL+encodeURIComponent(league)+'/'+await packTradeData(query)
+}
+export async function packTradeData(query:object){
   const stream=new Blob([JSON.stringify(query)]).stream().pipeThrough(new CompressionStream('gzip'))
   const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
   const data=btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-  return marketURL+encodeURIComponent(league)+'/'+data
+  return data
+}
+
+// Only self-contained CN searches are replayable offline. Keep the original
+// object so additional filters, grouping and disabled flags survive a round trip.
+export async function readTradeLink(link:string){
+  if(link.length>32768)throw Error('链接过长')
+  const url=new URL(link)
+  if(!url.href.startsWith(marketURL)||url.search||url.hash)throw Error('请粘贴含完整条件的国服链接')
+  const [region,code,...rest]=url.href.slice(marketURL.length).split('/')
+  const league=decodeURIComponent(region)
+  if(!validLeague(league)||!code?.startsWith('H4sI')||rest.length||!/^[\w-]+={0,2}$/.test(code))
+    throw Error('此链接没有内嵌条件。短查询编号请在国服市集打开核对。')
+  const q=await unpackTradeData(code)
+  return describeQuery(league,q)
+}
+export async function unpackTradeData(code:string){
+  if(code.length>32768||!/^H4sI[\w-]+={0,2}$/.test(code))throw Error('链接格式或长度无效')
+  const compressed=Uint8Array.from(atob(code.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
+  const reader=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
+  const decoder=new TextDecoder('utf-8',{fatal:true})
+  let text='',size=0
+  for(;;){
+    const {value,done}=await reader.read()
+    if(done)break
+    if((size+=value.length)>131072){await reader.cancel();throw Error('条件数据过大')}
+    text+=decoder.decode(value,{stream:true})
+  }
+  return JSON.parse(text+decoder.decode())
+}
+function describeQuery(league:string,q:ReturnType<typeof JSON.parse>){
+  if(!q||typeof q.status?.option!=='string'||!Array.isArray(q.stats)||q.stats.length>36)
+    throw Error('不是可回读的国服筛选条件')
+  const lines:string[]=[]
+  const category=q.filters?.type_filters?.filters?.category?.option
+  const labels:Record<string,string>={and:'必须',not:'排除',weight:'加权',count:'计数',if:'如果'}
+  for(const group of q.stats){
+    if(!Array.isArray(group?.filters)||!Object.hasOwn(labels,group.type))throw Error('无法核对的条件组，未删除任何条件。')
+    for(const f of group.filters){
+      const stat=catalog.stats.find(s=>s.id===f?.id)
+      if(!stat||category&&!stat.parts.some(p=>(catalog.categories as Record<string,string>)[p]===category))
+        throw Error('未知或不适用的'+labels[group.type]+'词缀 '+String(f?.id)+'，已停止生成。')
+      lines.push((group.disabled||f.disabled?'停用 · ':'')+labels[group.type]+' · '+stat.text+' '+JSON.stringify(f.value??{}))
+    }
+  }
+  return {league,query:q as object,lines}
 }

@@ -8,9 +8,9 @@
 
 在线静态版和离线网页都支持手动粘贴装备、读写 JSON 存档、比较配装和规划天赋。**WeGame 角色导入与更新、剪贴板监听、向本机助手同步草稿**需要启动本机服务。想在网页上使用 WeGame 角色，可先在本机版导入角色，点「导出全部方案」，再到网页点「打开存档」。
 
-下载 [纯离线版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.16.1/Poe2-CN-PoB-v0.16.1-offline.zip)，解压后双击 **装备解析器.html**。此包不含 Node.js，无需启动本机服务。
+下载 [纯离线版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.17.0/Poe2-CN-PoB-v0.17.0-offline.zip)，解压后双击 **装备解析器.html**。此包不含 Node.js，无需启动本机服务。
 
-下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.16.1/Poe2-CN-PoB-v0.16.1-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
+下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.17.0/Poe2-CN-PoB-v0.17.0-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
 
 | 使用方式 | 启动步骤 | 适合的场景 |
 | --- | --- | --- |
@@ -22,12 +22,12 @@ GitHub 的 **Code → Download ZIP** 提供源码，包含离线网页。要从�
 
 ## 第一次比较两件装备
 
-1. 点击「导入方案」，选择 [手套对比示例.json](Pob/examples/手套对比示例.json)。导入会把方案追加到当前方案库。
+1. 点击「方案管理 → 导入方案」，选择 [手套对比示例.json](Pob/examples/手套对比示例.json)。导入会把方案追加到当前方案库。
 2. 选择「手套对比 · 原件」，在装备库选中「暴风 灵掌 · 生命与火抗」。查看换装差值，生命上限应增加 8 点。
 3. 换成自己的装备时，在游戏中悬停物品并按 **Ctrl+C**，回到「装备评估」按 **Ctrl+V**。预览不会自动换装。
 4. 比较输出前先确认角色等级、武器组、技能形态和目标。留意穿戴条件、抗性缺口及未计入的词条。
 
-也可以在本机服务中打开「WeGame 导入」，粘贴完整的公开分享链接，点击「导入角色」。此操作需要联网访问 WeGame。导入后核对技能、天赋和精魂。
+也可以在本机服务中打开「方案管理 → WeGame 导入」，粘贴完整的公开分享链接，点击「导入角色」。此操作需要联网访问 WeGame。导入后核对技能、天赋和精魂。
 
 ## 按属性收益搜市集
 

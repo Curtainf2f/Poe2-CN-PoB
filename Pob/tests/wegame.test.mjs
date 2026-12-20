@@ -307,10 +307,10 @@ test('轻盾和权杖的无位置技能按装备匹配，灵体和升华镶嵌�
   assert.doesNotMatch(warnings.join(),/未匹配|未导入|仅入库/)
 })
 
-test('WeGame 缺失或空的第三组不覆盖已有第三棵树，即使原来只点了共享点',()=>{
+test('WeGame 缺失或空的第三组同步共享路线，保留第三组专精',()=>{
   const input=weaponMaster(),added=input.tree.hashes.pop()
   const previous=convert(input),p=previous.plans[0]
-  p.route3={...structuredClone(p.route),ids:[...input.tree.hashes]}
+  p.route3={...structuredClone(p.route),ids:[...input.tree.hashes,8478]}
   input.tree.hashes.push(added)
   for(const third of [undefined,[]]){
     input.tree.specialisations.set3=third
@@ -318,10 +318,10 @@ test('WeGame 缺失或空的第三组不覆盖已有第三棵树，即使原来�
     assert.equal(fresh.plans[0].route3,undefined)
     const {library,notes}=syncRole(previous,fresh,read)
     const q=decode(encode(library)).plans[0]
-    assert.deepEqual(q.route3,p.route3)
+    assert.deepEqual(q.route3.ids,[...input.tree.hashes,8478])
     assert.ok(q.route.ids.includes(added)&&q.route2.ids.includes(added))
     assert.deepEqual(q.skills.weaponLinks,p.skills.weaponLinks)
-    assert.match(notes.join(),/Ⅲ 专属天赋，保留原配置/)
+    assert.match(notes.join(),/Ⅲ 专属天赋，已同步共享路线/)
     assert.equal(encode(syncRole(library,fresh,read).library),encode(library))
   }
 })

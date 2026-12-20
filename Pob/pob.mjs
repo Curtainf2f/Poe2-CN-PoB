@@ -9,9 +9,10 @@ import {links} from './assistant/supports.ts'
 import {planning} from './assistant/tree.ts'
 import {filter} from './assistant/filter.ts'
 import {planTools} from './assistant/plans.ts'
+import {compareTool} from './assistant/compare.ts'
 import {trade} from './assistant/trade.ts'
 
-const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,trade,...planTools()}
+const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,trade,compare:compareTool(),...planTools()}
 const entries=Object.entries(tools)
 
 // Keep CLI and stdio results identical. Preserve integers (including IDs)

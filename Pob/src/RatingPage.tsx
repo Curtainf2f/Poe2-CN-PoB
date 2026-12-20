@@ -2,8 +2,10 @@ import {useContext,useMemo} from 'react'
 import type {Library} from './plans'
 import {targets,weaponLabel,type Gear,type Item,type Slot} from './equipment'
 import {Scenario} from './BattlePanel'
+import {SectionLinks} from './SectionLinks'
 import {ComboPanel} from './ComboPanel'
 import {baseline,type Assessment} from './assessment'
+import type {AttributeShift} from './attributePoints'
 import {lifeDelaySeconds} from './battleRules'
 import {skills} from './gems'
 import {partsOf} from './mechanics'
@@ -16,6 +18,8 @@ import {Card} from './Card'
 import {ItemInput,titleOf,type Candidate,type Inspect} from './RatingInputs'
 import {RatingSummary,SceneGains,useRating} from './GlobalRating'
 import {PricePanel,useValuation,type Prices} from './PricePanel'
+import {ComparisonPanel} from './ComparisonPanel'
+import {OnlinePrice,useOnlinePrice} from './OnlinePrice'
 import './rating.css'
 
 export type {Candidate}
@@ -23,7 +27,7 @@ type Stats=ReturnType<typeof measures>
 type Rating=ReturnType<typeof rateSwap>
 const direction=(delta:number)=>round(delta)>0?'gain':round(delta)<0?'loss':'same'
 const signed=(v:number)=>(round(v)>0?'+':'')+round(v)
-const fmt=(v?:number|null)=>v!=null&&Number.isFinite(v)?String(round(v)):'—'
+const fmt=(v?:number|null)=>v===Infinity?'∞':v!=null&&Number.isFinite(v)?String(round(v)):'—'
 function Delta({value}:{value?:number|null}){
   return value==null?<span className="same">—</span>:<span className={direction(value)}>{signed(value)}%</span>
 }
@@ -33,7 +37,8 @@ function Pair({a,b,unit=''}:{a?:number|null,b?:number|null,unit?:string}){
 
 function Defence({before,after,rating,opts}:{before:Stats,after?:Stats,rating?:Rating,opts:Preferences}){
   const a=before.survival,b=after?.survival
-  const peak=Math.max(...a.lines.map(l=>l.limit),...b?.lines.map(l=>l.limit)??[])
+  const peak=Math.max(1,...[...a.lines,...b?.lines??[]].map(l=>l.limit).filter(Number.isFinite))
+  const position=(n:number)=>Math.min(100,n*100/peak)+'%'
   const weak=b?.weakest??a.weakest
   return <section className="survival">
     <nav><h2>防御与一击线</h2><small>单击原伤 {a.hit} · {opts.element==='全部'?'五类等概率':opts.element}</small></nav>
@@ -49,10 +54,10 @@ function Defence({before,after,rating,opts}:{before:Stats,after?:Stats,rating?:R
           <span><i/>{l.type}</span><Pair a={l.taken} b={next?.taken}/>
           <div className="limitBar">
             <Pair a={l.limit} b={next?.limit}/>
-            <div><div style={{width:(line.limit*100/peak)+'%'}}/>
-              {next&&<i style={{left:(l.limit*100/peak)+'%'}}/>}</div>
+            <div><div style={{width:position(line.limit)}}/>
+              {next&&<i style={{left:position(l.limit)}}/>}</div>
           </div>
-          {line.limit<=a.hit?<em className="loss">可致命</em>:next?<Delta value={percent(l.limit,next.limit)}/>:<span>{signed(l.limit-a.hit)}</span>}
+          {line.limit===Infinity?<span className="gain">{line.immune?'免疫':'无上限'}</span>:line.limit<=a.hit?<em className="loss">可致命</em>:next?<Delta value={percent(l.limit,next.limit)}/>:<span>{signed(l.limit-a.hit)}</span>}
         </div>
       })}
     </div>
@@ -109,7 +114,7 @@ function AttributeChanges({start,result}:{start:ReturnType<typeof baseline>,resu
   </section>
 }
 
-type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,equip:(items:Item[],gear:Gear,id:number)=>void}
+type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,equip:(items:Item[],gear:Gear,id:number,shift?:AttributeShift)=>void}
 export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Props){
   const {items,plans,active}=library,plan=plans[active]
   const scenario=useContext(Scenario)
@@ -138,16 +143,19 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
     title={selected.blocked||(idx<0?'加入装备库并装备到当前方案':'装备到当前方案')}
     onClick={()=>{
       inspect({...candidate,source:'装备库',slot:selected.slot})
-      equip(pool,selected.next,itemId)
-    }}>{worn?'已装备':result?.issues.length?'规划装备':'装备'} · {selected.slot}</button>
+      equip(pool,selected.next,itemId,result?.attributeShift)
+    }}>{worn?'已装备':result?.issues.length?'规划装备':'装备'}{result?.attributeShift&&'并调点'} · {selected.slot}</button>
   const notice=rotation?start.notice:scenario.notice||start.notice
   const cols=[['输出',rating?.output,o.dps],['生存',rating?.defence,o.defence],['跑图',rating?.travel,o.travel]] as const
   const nameOf=(id?:number)=>id==null?'空位':'#'+(id+1)+' '+(pool[id].base||pool[id].name)
   const gaps=rating?.lethal.map(l=>l.type)
   const pricing=useValuation(quotes,item)
+  const live=useOnlinePrice(item)
   const scoreLabel=rating?.verdict==='推荐换上'&&(!plan.skills||notice||item?.unmatched.length||item?.unknownElements.length)?
     '需复核':rating?.verdict
-  return <div className="ratingPage">
+  return <>
+    <SectionLinks sections={[['装备输入','.ratingInput'],['评分','.ratingMain'],['防御','.survival'],['估价','.ratingSide']]}/>
+    <div className="ratingPage">
     <ItemInput items={items} id={idx} inspect={inspect}>
       <small>　{target.name} Lv.{target.level}{rotation?' · 技能连招':skill?' · '+skills.get(skill.g.id)!.name:''}</small>
       <h2>{item?titleOf(item):'等待复制装备'}</h2>
@@ -155,8 +163,9 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
         <div>{cols.map(([title,value])=><span key={title}>{title} <Delta value={value}/></span>)}</div>
         <div>最低一击线 · {after.survival.weakest.type} <Pair a={before.survival.weakest.limit} b={after.survival.weakest.limit}/></div>
         {result?.issues.length?<em>{result.issues.join('，')}</em>:!!gaps?.length&&<em>{gaps.join('、')} 新增致命风险</em>}
+        {result?.attributeShift&&<em>{result.attributeShift.note}</em>}
       </>:item&&<em>{selected?.blocked||'此装备无法评估'}</em>}
-      <small>国服参考挂牌 · {pricing.summary||'暂无估价'}</small>
+      <small>{live.summary?'国服严格挂牌 · '+live.summary:pricing.summary?'手填挂牌 · '+pricing.summary:'国服参考挂牌 · 暂无估价'}</small>
     </ItemInput>
     <div className="ratingOverview">
       <section><RatingSummary/></section>
@@ -188,6 +197,7 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           {!!rating?.affixAdjustment&&<small>词条修正 · 综合评分调整 {signed(rating.affixAdjustment)} 个百分点</small>}
           {result&&<small>{selected.affected.length?selected.affected.map(slot=>slot+' '+nameOf(p.gear[slot])+' → '+
             (selected.next[slot]==null?'空位':item?.base||item?.name)).join('　·　'):'当前已穿戴在此槽位'}</small>}
+          {result?.attributeShift&&<strong>{result.attributeShift.note}。已按调整后评分，点击装备时同步修改当前方案。</strong>}
           {!item&&<small>粘贴一件装备或从装备库选择，查看各槽位的换装收益。试穿不会入库或改动方案。</small>}
           {!!result?.issues.length&&<div className="ratingAlert">仅供规划 · {result.issues.join('，')}</div>}
           {!!gaps?.length&&<div className="ratingAlert">换装后 {gaps.join('、')} 一击线降至测试伤害以内，可能被秒杀。</div>}
@@ -210,11 +220,13 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
           </div>
         </div>
       </section>
+      <ComparisonPanel library={library} item={item} params={[start,o,selected]}/>
       <ComboPanel before={rotation} after={result?.rotation}/>
       <Defence before={before} after={after} rating={rating} opts={o}/>
       <AttributeChanges start={start} result={result}/>
     </div>
     <div className="ratingSide">
+      <OnlinePrice library={library} item={item} slot={selected?.slot} live={live}/>
       {item&&<section className="ratingCard">
         <Card item={item} plan={plan}/>
         <details><summary>装备原文</summary><pre>{item.raw}</pre></details>
@@ -222,9 +234,9 @@ export function RatingPage({library,candidate,inspect,equip,quotes,setQuotes}:Pr
       <PricePanel item={item} quotes={quotes} setQuotes={setQuotes} pricing={pricing}/>
       <section><details><summary>计算方法与限制</summary>
         <small>综合变化按输出、防御、跑图的相对变化加权。刷图与首领战各自计算范围和秒伤提升，再加权合并。防御使用首领战条件，跑图使用刷图条件。防御按平均承伤量和所选类型中最低的一击线加权。</small>
-        <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，护甲按击中大小计算。计入已识别的抗性上限、闪避与格挡限制，未计回复和特殊承伤转移。</small>
+        <small>平均承伤量按每次单击消耗的生命与护盾比例估算。混沌按一半护盾计算，护甲按击中大小计算。计入已识别的抗性上限、闪避与格挡限制，按各部分实际承受的伤害类型计算转伤，不包含持续回复。</small>
         <small>跑图基于移速、攻击频率和冷却回复的相对变化。双持取平均攻击间隔，没有武器面板时仅比较全局攻速。设置按本机方案保存。</small>
       </details></section>
     </div>
-  </div>
+  </div></>
 }

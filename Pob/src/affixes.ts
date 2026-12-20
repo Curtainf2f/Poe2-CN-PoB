@@ -81,6 +81,7 @@ const templates=new Map<string,[string,string]>([
   ['药剂魔力回复速度提高#%',['flask_mana_speed_increased','药剂魔力回复速度提高']],
   ['药剂生命回复速度提高#%',['flask_life_speed_increased','药剂生命回复速度提高']],
   ['被招架减益额外持续#秒',['parry_duration','被招架减益额外持续（秒）']],
+  ['被招架额外持续#秒',['parry_duration','被招架减益额外持续（秒）']],
   ['伤害在低血时提高#%',['low_life_damage','低血时伤害提高']],
 ])
 for(const el of elements.slice(1))templates.set(el+'抗性#%',[damageIds[el]+'_resistance',el+'抗性'])

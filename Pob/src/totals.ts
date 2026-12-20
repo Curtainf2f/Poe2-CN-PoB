@@ -114,7 +114,7 @@ export function affectsDamage(s:Stat){
 export function bondedStat(s:Stat){
   return {...parseStat(s.raw.replace(/^\s*羁绊\s*[:：]\s*/,'').replace(/\s*[(（]rune[)）]\s*$/i,'')),raw:s.raw}
 }
-export function summarize(items:Item[],gear:Gear,bonded=false){
+export function summarize(items:Item[],gear:Gear,bonded=false,slotModifiers?:ReadonlyMap<string,number>){
   const bonuses=new Map<string,number>()
   const weaponAccuracy={主手:0,副手:0}
   const weaponStun={主手:0,副手:0}
@@ -143,6 +143,8 @@ export function summarize(items:Item[],gear:Gear,bonded=false){
     const id=gear[slot]
     if(id===undefined) continue
     const item=items[id]
+    const scaleKey=['左戒','右戒','项链'].includes(slot)?'首饰加成%':item.category+'加成%'
+    const increased=slotModifiers?.get(scaleKey)??0
     const condition=(key:PassiveKey,stat:string,value:number)=>{
       conditional.push({id:-(id+1),name:slot+' · '+(item.name||item.base),key,stat,value,slot})
     }
@@ -159,7 +161,7 @@ export function summarize(items:Item[],gear:Gear,bonded=false){
     }
     for(const [name,value] of Object.entries(item.defences)){
       const key=defences.get(name)
-      if(key) add(key,value)
+      if(key) add(key,increased?Math.trunc(value*(100+increased)/100):value)
     }
     if(item.panel.精魂&&/^\+?\d+$/.test(item.panel.精魂)){bonus('精魂',+item.panel.精魂);details.push({slot,raw:'精魂 '+item.panel.精魂})}
     if(item.panel.偏转值&&/^\+?\d+$/.test(item.panel.偏转值)){
@@ -173,7 +175,13 @@ export function summarize(items:Item[],gear:Gear,bonded=false){
         const original=mod.stats[index]
         const status=modStatus(mod,original.raw)
         const enabled=bonded&&status==='bonded'
-        const stat=enabled?bondedStat(original):original
+        let stat=enabled?bondedStat(original):original
+        if(increased){
+          const scale=(v:number)=>Math.trunc(v*(100+increased)/100)
+          stat={...stat,value:stat.value==null?undefined:scale(stat.value),
+            low:stat.low&&{...stat.low,value:scale(stat.low.value)},high:stat.high&&{...stat.high,value:scale(stat.high.value)},
+            values:stat.values?.map(v=>({...v,value:scale(v.value)}))}
+        }
         const key=stat.statId
         const text=key==='low_life_damage'?'伤害在低血时提高#%':key?.startsWith('mod:')?key.slice(4):''
         const value=stat.value
@@ -187,6 +195,10 @@ export function summarize(items:Item[],gear:Gear,bonded=false){
         else if(item.category.endsWith('药剂')) skip(stat,'flask')
         else if(key==='spirit'&&item.panel.精魂)skip(stat,'spirit')
         else if(mod.type==='other') skip(stat,'unverified')
+        else if(text==='副手装备时,迅猛突刺击中时会施加被招架'||text==='主手装备时,击中时不会移除被招架减益'){
+          if(text.startsWith(slot))bonus(slot==='主手'?'保留被招架':'迅猛突刺施加被招架',1)
+          details.push({slot,raw:stat.raw})
+        }
         else if(text==='属性需求降低#%'&&Object.keys(item.requirements).length)skip(stat,'requirement')
         else if(key==='mod:无视护甲所带来的移动速度降低效果'||key==='mod:你无法提高物品稀有度'){
           if(key==='mod:无视护甲所带来的移动速度降低效果')ignoreArmourPenalty=true

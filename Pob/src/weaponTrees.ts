@@ -129,6 +129,8 @@ export function editTree(plan:Trees,mode:WeaponSet,next:Route):Trees{
   const route2=mode===2?next:syncTree(trees.route2,next)
   // A newly unlocked set starts on the shared path, without spending I's
   // specialisation points. An existing (possibly parked) III keeps its choices.
-  const third=trees.route3??(weaponSets({route}).includes(3)?combinedTree(trees).shared:undefined)
+  const unlocking=weaponSets({route}).includes(3)&&!weaponSets(trees).includes(3)
+  const third=unlocking&&!trees.route3?.ids.some(id=>!node(id).branch)
+    ?combinedTree(trees).shared:trees.route3
   return {route,route2,...(third?{route3:mode===3?next:syncTree(third,next)}:{})}
 }

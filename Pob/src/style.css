@@ -71,8 +71,13 @@ label.row[data-locked=false]:hover{filter:brightness(1.18)}
 .weaponSets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:8px;padding:12px 14px 8px}
 .weaponSets button{min-width:0;text-align:left;display:grid;gap:4px;padding:8px 10px}
 .weaponSets button[aria-pressed=true]{color:#ffd99b;border-color:#ba995f;background:#362e23}
-.weaponSets small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.weaponHint{display:block;margin:0 14px 10px}
+.weaponSets small{overflow-wrap:anywhere;line-height:1.5}
+.weaponCopy{padding:2px 14px 10px}
+.weaponCopy summary{color:#bfd1df}
+.weaponHint{margin:8px 6px 0 0}
+small.weaponHint{display:block}
+.summaryValues{display:inline-flex;flex-wrap:wrap;gap:2px 14px}
+.summaryValues i{font-style:normal;white-space:nowrap}
 .slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:16px;background:radial-gradient(ellipse,#303541,#141a20)}
 .slots button{display:grid;justify-items:center;align-content:center;gap:7px;background:#191f28;min-height:120px;padding:5px;font-size:13px}
 .slots svg{width:43px;height:43px}
@@ -135,6 +140,15 @@ summary{margin-bottom:10px}
 .unchanged{color:#b2c0cb;margin-top:8px;font-size:13px}
 .choice details{padding:8px 0 0}
 .choice summary{color:#dbb681;margin:0}
+.choice .itemChanges{margin-top:6px;border-top:1px solid #303c49}
+.choice td{white-space:nowrap}
+@media(max-width:480px){
+  .choice{padding:10px}
+  .choice table{font-size:12px}
+  .choice th,.choice td{padding:5px 2px}
+  .choice .swapResult{padding:9px}
+  .choice .swapTitle small{margin:0}
+}
 .swapResult{margin:10px 0 14px;background:#141b22;border:1px solid #334454;border-radius:8px;padding:10px 12px}
 .swapTitle,.swapDps{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .swapTitle{font-weight:600;margin-bottom:4px;color:#ecd1a3}

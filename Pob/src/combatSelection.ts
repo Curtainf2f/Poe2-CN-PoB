@@ -41,7 +41,8 @@ export function combatSelection(p:Profile,c:Conditions,combo:Combo,active?:Link,
   for(const g of actions){
     const hit=part(g)
     if(!hit||!skills.get(g.id)!.tags.includes('融合'))continue
-    const n=fragments(g,hit.set,effectiveLevel(g,skillProfile(g,p,c).skillStats))
+    const {skillStats}=skillProfile(g,p,c)
+    const n=fragments(g,hit.set,effectiveLevel(g,skillStats),skillStats)
     if(n>1)pellets.set(g.id,Math.max(n,pellets.get(g.id)??0))
   }
   const manual=[...new Set(available.map(g=>g.id))].flatMap(id=>{

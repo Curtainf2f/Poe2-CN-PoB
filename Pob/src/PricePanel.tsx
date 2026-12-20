@@ -52,7 +52,7 @@ export function PricePanel({quotes,setQuotes,item,pricing}:{item?:Item,pricing:R
   }
   const stats=item?.mods.flatMap(m=>m.stats).map(s=>s.raw.trim())??[]
   return <section className="pricePanel">
-    <nav><h2>国服估价</h2><a href={marketURL} target="_blank" rel="noreferrer">市集比价 ↗</a></nav>
+    <nav><h2>手填与导入挂牌</h2><a href={marketURL} target="_blank" rel="noreferrer">市集比价 ↗</a></nav>
     <div className="ratingPad">
       <div className="marketScope">
         <input aria-label="国服赛季" placeholder="输入国服赛季" maxLength={80} value={market.league} onChange={e=>{enter('');report('');change({league:e.target.value})}}/>

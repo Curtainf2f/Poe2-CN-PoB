@@ -13,7 +13,7 @@ export function importedMinion(r:SkillReference,p:Profile){
   if(!isMagus(r)&&!isZealot(r)||r.count===0)return
   const count=r.count??1
   const stat=(key:string)=>mod(p,'召唤生物'+key+'%')
-  const speed=factor(stat('施法速度'))
+  const speed=factor(stat('施法速度')+mod(p,'在场友军施法速度%'))
   const crit=(base:number)=>1+Math.min(100,base*factor(stat('暴击率')))*summons.critBonus*factor(stat('暴击伤害加成'))/10000
   const result={name:r.name,level:r.level,count,hits:0,raw:0,reason:'',ignored:[] as string[],
     element:isMagus(r)?'混沌' as const:'闪电' as const}
@@ -30,7 +30,7 @@ export function importedMinion(r:SkillReference,p:Profile){
     const base=3.885209*2.8499999046326*(1+0.10000000149012*n)*1.017500000074506**n
     const mean=(Math.round(base*0.5)+Math.round(base*1.5))/2
     const hits=count*(r.hits??1)/Math.max(0.2,1.2/speed)
-    const raw=mean*scaling[level-1]*factor(stat('伤害')+stat('闪电伤害'))*crit(7)*hits
+    const raw=mean*scaling[level-1]*factor(stat('伤害')+stat('闪电伤害')+mod(p,'在场友军伤害%'))*factor(mod(p,'巨型召唤物总增%'))*crit(7)*hits
     result.ignored=r.sockets.filter(s=>s!=='狂野碎片 I'&&s!=='穿透 I')
     return {...result,level,hits,raw,reason:'连续电火花，每次对首个目标命中 '+(r.hits??1)+' 次，未计新星与其他动作'}
   }
@@ -53,6 +53,6 @@ export function importedMinion(r:SkillReference,p:Profile){
   }
   const more=factor(15*dots.size)
   const dot=[...dots.values()].reduce((sum,d)=>sum+d.damage*Math.min(1,d.seconds/time),0)
-  const raw=(hit/time+dot)*factor(stat('伤害')+stat('混沌伤害'))*more
+  const raw=(hit/time+dot)*factor(stat('伤害')+stat('混沌伤害')+mod(p,'在场友军伤害%'))*factor(mod(p,'巨型召唤物总增%'))*more
   return {...result,raw,hits:casts/time,reason:'轮流施放，含击中及不叠加的持续伤害，假定魔力充足，未计扩散和腐蚀'}
 }

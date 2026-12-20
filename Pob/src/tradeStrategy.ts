@@ -69,11 +69,11 @@ export function probeBases(start:Start,slot:TradeSlot,part:string,level:number|u
   const items=candidates.map(whiteItem)
   const trials=scoredTrials(start,slot,items.map(item=>({item,price:''})),opts,rules)
   return candidates.flatMap((b,i)=>{
-    const {rating,issues}=trials[i]
+    const {rating,issues,attributeShift}=trials[i]
     // Ignore deficits on other slots here. Actual affixes may restore those attributes.
     if(!rating||issues.some(s=>s.startsWith(slot+'需要')))return []
     return [{name:b.name,level:b.level,item:items[i],panel:itemPanel(trialItem(items[i],rules)),implicit:implicits.get(b.name)?.join(' · '),
-      worn:worn?.base===b.name||!!worn?.name?.endsWith(b.name),rating}]
+      worn:worn?.base===b.name||!!worn?.name?.endsWith(b.name),rating,attributeShift}]
   })
 }
 type Reference=ReturnType<typeof probeBases>[number]

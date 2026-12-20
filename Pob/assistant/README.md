@@ -14,9 +14,29 @@
 
 本地计算无需联网或登录。只有 `pob_trade` 的状态与实时查询会使用本机市集服务。写入个人存档的工具有 `pob_save_plan` 和 `pob_save_weights`。
 
+单件 `pob_swap` 的 `results[].diagnostics` 和「装备评估 → 计算核对」按相同逻辑列出刷图与首领战的目标、技能、武器组、秒伤和提示。缺少有效的已存输出技能时仍可查看防御。明确指定技能、形态或连招时仍会校验输入。默认按角色各自的抗性上限计算缺口，传入 resistGoal 可改为统一目标。在线挂牌估价在「装备评估」使用，独立于买入搜索与评分。
+
 ## 搜索国服市集
 
+`pob_trade` 的 `searchMode:"outfit"` 按整套试穿。先用 `action:"status"` 核对区服，再预览。以下示例在项目根目录执行。
+
+```powershell
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","price":2,"currency":"divine","rate":380,"minSpeed":30}'
+node Pob/pob.mjs trade '{"action":"search","searchMode":"outfit","price":2,"currency":"divine","rate":380,"minSpeed":30,"limit":3}'
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主手","副手"],"mode":1,"price":100,"currency":"exalted","keepWeapons":true}'
+```
+
+省略 `slots` 时补空缺防具与首饰。未选槽位锁定。预算 `price` 必填，默认单位 E，`rate` 是手动汇率，默认 380。附加限制 `perItem`、`weaponBudget` 分别按每件 E 和两把武器合计 E。勾选双手时 `keepWeapons:true` 可保留已有武器，保留部分不计支出。默认各组四抗封顶，可用 `minResists` 覆盖个别下限。快速取样用 `scope:"quick"`，其余模式多轮补搜。各轮按顺序请求，限流时会保留已取回的结果。
+
+`need` 按 `dimensions` 顺序列出预估所需固定值。最终以 `rows[].modes` 为准，含未截断抗性、上限及剩余精魂。原装备失效时，`referenceCost` 表示评分所用首套可穿方案的价格。未达标的双持样本只列缺口，不计入输出排名。`rows[].shopping` 是本机购买清单链接，含装备原文与标价。重新定位、传送由用户在网页点击，MCP 不接收传送参数。
+
+市集角色试穿、整套选装、`pob_swap` 和 `pob_upgrades` 会在属性不足时尝试切换已点亮的过路属性点，每点 5 属性。结果有 `attributeShift` 时，评分已包含调整，向玩家说明 `note` 中的方向和数量。`changes` 逐组列出 `from`、`to` 和节点 `ids`，`mode` 为 0 表示共享，1 至 3 表示各组专属。试穿不写存档，单件建议不能叠加。读取当前角色和校验指定天赋方案仍按原分配。
+
 只看装备可用 `node Pob/pob.mjs trade '{"searchMode":"item","slot":"鞋子","price":30,"requiredAffixes":{"移速":30}}'`。不读取角色，主副手需传 `weaponType`，默认不限等级。用 `itemScore` 和 `breakdown` 查看总分和明细。默认分轮各取 30 件，快速只取前 10 件。省略 `searchMode` 时使用角色试穿。两种模式均可传 `"potential":true` 模拟满品质并补孔，或传 `"potential":"冰川"` 等指定符文。原始挂牌和预测面板分别返回，预算不计材料。
+
+物理剑示例 `node Pob/pob.mjs trade '{"searchMode":"item","slot":"主手","weaponType":"双手剑","price":50,"weaponSort":"pdps","floors":{"pdps":400}}'`。预算按单件计算。`weaponSort` 支持 dps、pdps、edps，优先按所选面板取样和排名，同分低价优先。省略时沿用综合装备分。DPS 下限按挂牌当前品质复核，`belowFloor` 统计低于下限或面板不完整的候选，开启潜力时按预测值排名。`attacksPerSecond` 和 `criticalChance` 为原始挂牌值。
+
+双持换剑时可加 `"compareWeapon":true`，按需指定 file、plan、mode。此时读取角色，仍按装备本身排名。先按现有单把物理 DPS 和可接受降幅设下限，再比较不同基底的价格和整套装备缺口。comparison 用挂牌原件与当前武器组比较，即便未满足穿戴也保留面板差值。另一手可能决定属性下限，单把降低需求未必能减少整套缺口。matchesOtherHand 仅提示原文相同，需核对是否有两件。最后另用角色试穿核对技能、攻速与整轮输出。
 
 传 `"maxLevel":null` 同时取消市集和试穿的候选装备等级限制，保留原角色数值与属性要求。返回的 `requiredLevel` 仍是实际穿戴等级。省略时按当前等级筛选。
 
@@ -44,6 +64,33 @@ node Pob/pob.mjs trade '{"slot":"鞋子","minTravelGain":0,"noLethal":true,"limi
 - `scope` 默认 `adaptive`，按[实际试穿反馈](../README.md#自适应搜索)选择下一轮，最多 5 轮各 30 件。传统策略 `quick`、`normal`、`deep` 每轮最多读取 10、30、100 件。快速上限 10 件，其余模式合计最多 150 件或 15 批，重复与跳过也占用名额。深搜可能需数分钟，客户端超时较短时改用快速或自适应。遇限流停止，已收到的条目保留并标注 `partial`。
 - `goal` 支持 `dps`、`output`、`score`、`defence`、`travel`。`minGain` 和各项 `min…Gain` 是百分比，0 表示不允许下降。`minResists` 是换装后的整套面板底线。只返回符合全部限制且目标有正收益的装备，`limit` 默认 5。查看 `excluded` 了解各项首个排除原因。
 - `rows[].source` 对应 `rounds[].name`，`rounds[].url` 为该轮查询链接。重开市集时需按名称、基底、属性和价格复核。装备原文用 `raw:true` 获取。对照 `pob_swap` 时需显式对齐磁盘角色、条件、技能与连招。结果为单件换装模型估算，挂牌会变化。
+
+## 按需查询与方案对照
+
+只想确认当前方案或找存档时，可以缩小返回范围。旧调用省略 `sections` 时仍返回全部栏目。
+
+```powershell
+node Pob/pob.mjs context '{"sections":[]}'
+node Pob/pob.mjs context '{"sections":["skills","weights","issues"]}'
+node Pob/pob.mjs list '{"sections":["saves"],"query":"电弧"}'
+node Pob/pob.mjs list '{"sections":["targets"],"query":"剧情 亚曼拉"}'
+node Pob/pob.mjs list '{"sections":["conditions"],"query":"高度戒备"}'
+```
+
+- `pob_context` 始终返回来源、同步时间、方案列表、选中方案和场景。可选 `stats` 属性、`gear` 装备、`skills` 技能、`tree` 天赋、`combat` 战斗、`weights` 权重和 `issues` 需求与遗漏。指定文件后始终返回 `diskRevision`。权重栏目中的 `diskWeights` 取自磁盘，`weights` 为本次试算使用的配置，可能来自同步草稿。
+- `pob_list` 可选 `saves`、`targets`、`conditions`、`weights`、`snapshots`。前三项支持 `query`，空格分隔的关键词须全部匹配。命中文件或方案名会返回该文件的完整方案列表，保留原编号。
+
+`pob_compare` 只读对照已有方案。只传基准时返回该方案两场景的计算核对。下例分别对照同一存档里的方案、另一武器组和另一存档。
+
+```powershell
+node Pob/pob.mjs compare '{"file":"Pob/examples/技能对比示例.json","plan":1,"candidates":[2]}'
+node Pob/pob.mjs compare '{"file":"Pob/examples/双持测试.json","candidates":[{"mode":2}],"details":true}'
+node Pob/pob.mjs compare '{"file":"Pob/examples/双持测试.json","candidates":[{"file":"Pob/examples/技能对比示例.json","plan":2}],"boss":{"target":"剧情 亚曼拉"},"mapping":{"conditions":{"targets":7}},"weights":{"mappingShare":70}}'
+```
+
+- 基准的 `file`、`plan` 与 `pob_context` 一致，省略文件优先读取草稿。一次可传 1 至 10 个候选。编号或完整名称从同一方案库选择，`{"mode":2}` 仅改变基准方案的起手武器组。候选显式传 `file` 时使用该磁盘文件及其技能编排，省略方案取文件选中项。可据此对照草稿和磁盘版本。
+- 两个场景分别固定基准的怪物等级与条件，保留各方案角色等级、技能选择和连招。可用 `boss` 与 `mapping` 分别覆盖 `target` 和 `conditions`。连招从首轮开始计算，生存取首领战，跑图取刷图。所有方案共用基准评分权重，临时覆盖时 `area` 用于首领战，`mappingArea` 用于刷图。整套比较不调整单件换装的词条贡献。
+- `base` 为基准，`rows` 按传入顺序逐个与基准相比。`rating.dps` 是两场景秒伤变化百分比，`rating.scenes` 另计范围，`rating.score` 综合输出、生存、跑图。无法计算的场景留空，缺项时总分可能只含部分指标。先检查 `issues`、`rating.missing`、`rating.lethal` 和场景内的 `reason`、`counts`。传 `details:true` 展开条件和 `findings`，核对条件未满足、数据缺失、手填及尚未模拟的效果。
 
 ## 规划整套 BD
 
@@ -80,6 +127,7 @@ node Pob/pob.mjs help swap
 | 命令 | 用途 |
 | --- | --- |
 | `context` | 读取最近同步的方案和配置，指定 file 可读磁盘 |
+| `compare` | 对照已有方案、武器组或不同存档，固定刷图与首领战条件，列出分项变化和缺项 |
 | `trade` | 查询国服挂牌，按当前 BD 逐件试穿并筛选升级 |
 | `simulate` | 在内存中替换天赋和技能，比较两套 BD 并返回校验值 |
 | `save_plan` | 复核试算，追加命名方案 |
@@ -92,7 +140,7 @@ node Pob/pob.mjs help swap
 | `filter` | 按磁盘方案生成物品过滤器。`text` 是完整的 UTF-8 文件内容，`targets` 是推荐理由。传 `preview: true` 附带模拟命中，不写文件 |
 | `battle` | `panel` 对应单个形态，`rotation` 对应主目标实战循环，`phase` 给出分段伤害与魔力。默认按魔力充足估算输出，传入 `conditions.manaLimited=true` 可计入缺蓝影响 |
 | `gains` | `kind` 选 `trial` 试加单条属性或 `equipped` 反推当前词条贡献。各行独立计算，不可相加 |
-| `supports` | 指定 `skill`，试加一个辅助或用 `replace` 指定要替换的辅助序号。支持 `maxTier`。传入 `query` 还会列出匹配但被排除的辅助及原因 |
+| `supports` | 指定 `skill`，试加一个辅助或用 `replace` 指定要替换的辅助序号。`sort: "score"` 按方案综合分推荐，默认按单技能输出排序。支持 `weights`、`maxTier` 和起手武器组 `mode`（1、2、3）。传入 `query` 还会列出匹配但被排除的辅助及原因 |
 | `swap` | 传 `item` 或一件装备的完整 `raw` 原文，逐槽比较。对已穿戴物品执行移位会腾空原槽 |
 | `upgrades` | 逐槽扫描未穿戴的库存，按综合分列出单件正收益候选。过滤需求不满足、评分缺项和新增一击风险，保留有取舍的选项 |
 | `tree` | 传入点数 `points`，默认推荐加点或比较指定路线。用 `action: "rank"` 比较核心和基石，或用 `action: "refund"` 比较退点损失。只预览，不写入方案 |
@@ -146,7 +194,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - 试算时 `weights.area` 覆盖当前场景的范围权重，取 0 到 100 的整数。`save_weights` 中 `area` 表示首领战范围权重（默认 10），`mappingArea` 表示刷图范围权重（默认 60）。填 0 只看秒伤，填 100 只看范围。`battle` 的 `area` 是相对基础效果区域的倍率，1 表示 100%。换装的 `rating.area` 和 `rating.dps` 为当前场景的百分比变化。`rating.scenes.mapping`、`rating.scenes.boss` 分别为刷图和首领战输出收益。`weights.mappingShare` 设定刷图在综合输出中的占比（默认 60，取 0–100 的整数），余下为首领战。`rating.output` 仅合并两项输出。缺项时由有权重且有数据的一项计分。
 - `swap` 和 `upgrades` 沿用装备评估模型。默认输出、防御、跑图权重为 50、35、15。`resistGoal` 只影响四抗缺口显示。评分不代表价格。检查 `issues`、`notes`、`omitted` 及连带卸下的物品。旧存档未设置等级时只能做假设试穿。
 - `detail` 的 `requiredAttributes` 列出指定等级的技能三维需求。`simulate` 校验原始宝石等级对应的属性需求，缺口见 `attributeGaps`。`battle` 的单技能结果在 `rotation.poison` 列出蝮蛇打击的中毒秒伤。
-- `supports` 一次只改变一个连接，按原组的范围和循环秒伤计算输出收益。受当前模型覆盖范围限制，未完整计入的候选不参加排名。已有辅助、装备和天赋中未算全的效果仍会影响结论。实际孔位、需求、宝石来源和游戏机制需另行确认。详见[计算范围](../README.md#计算边界)与[数据说明](../data/README.md)。
+- `supports` 每次只改变一个连接。`rating.score` 是方案综合分变化百分比，`rating.scenes` 分别给出刷图和首领输出收益，`rating.recommended` 表示是否推荐。使用 `sort: "score"` 时优先列出推荐项。指定的 `skill` 决定修改哪个技能组，综合分保留两套场景各自的单技能或连招。`dps`、`output` 和耗魔单独描述所选技能与形态。解锁第三组后可传 `mode: 3`，技能限定组仍优先。单技能试算未完整计入的候选不参加排名。已有辅助、装备和天赋中未算全的效果仍会影响结论。实际孔位、需求、宝石来源和游戏机制需另行确认。详见[计算范围](../README.md#计算边界)与[数据说明](../data/README.md)。
 
 ## 预览接下来几步天赋
 

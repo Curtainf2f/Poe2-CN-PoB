@@ -221,6 +221,9 @@ def detail():
         info = fields(levels(body), ['Mana', 'ManaPerMinute', 'Life', 'Rage', 'RagePerMinute', 'cooldown',
                                      'storedUses', 'attackTime', 'attackSpeedMultiplier', 'baseMultiplier', 'critChance'])
         info['sets'] = stat_sets(body)
+        if key == 'WolfPouncePlayer':
+            # https://poe2db.tw/us/Pounce — added before attack speed.
+            next(s for s in info['sets'] if s['label'] == 'Pounce')['addedAttackTimeMs'] = 350
         if key == 'ChannelledSandScourPlayer':
             # https://poe2db.tw/us/Sand_Scour — added before attack speed, strike only.
             strike = next(s for s in info['sets'] if s['label'] == 'Strike')

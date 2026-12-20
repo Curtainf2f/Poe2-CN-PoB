@@ -1,5 +1,16 @@
 .tradePage{display:grid;grid-template-columns:minmax(345px,32%) minmax(0,1fr);gap:16px;align-items:start;font-variant-numeric:tabular-nums}
 .tradeSide,.tradeResults{display:grid;gap:14px;min-width:0}
+.tradeFields.outfitFields{margin:0;min-width:0;border:0;border-bottom:1px solid #343c46}
+.outfitRow>summary{cursor:pointer;line-height:1.8}
+.outfitRow>.rankDetail{padding:8px 0}
+.shopping{display:grid;gap:1px;background:#34424f;border:1px solid #34424f;border-radius:8px;overflow:hidden}
+.shoppingItem{display:grid;gap:8px;background:#161e26;padding:14px 18px}
+.shoppingItem .listingExtra{padding:0}
+.shoppingItem .listingActions{margin:0;gap:8px}
+.shoppingItem b,.shoppingItem [role=status]{color:#8adac4}
+.purchasePage{max-width:860px}
+.purchasePage .shopping{border:none}
+.purchasePage .listingExtra pre{white-space:pre-wrap}
 .dpsFloors{display:grid;gap:8px;padding-top:12px;border-top:1px solid #343c46}
 .dpsFloors>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tradeFields .dpsFloors>label{display:flex;gap:8px;align-items:center;cursor:pointer}

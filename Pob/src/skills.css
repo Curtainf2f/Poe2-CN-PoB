@@ -68,8 +68,6 @@
 .skillData details{margin:8px 0}
 .skillData summary{cursor:pointer}
 .skillPage section,.refDetail{min-width:0}
-main.treePage .plans select{width:min(400px,32vw);min-width:0}
-@media(max-width:840px){main.treePage .plans select{width:min(300px,70vw)}}
 .hitCard details{padding:11px 0 0}
 .hitCard summary,.skillPage summary{margin:0;color:#d7b87f}
 .skillPage .dbLink{display:inline-block;font-size:13px;background:none;border:0;padding:0;color:#a5c8e4}
@@ -82,6 +80,32 @@ main.treePage .plans select{width:min(400px,32vw);min-width:0}
 .groupList nav{background:#191f26;position:sticky;top:0;z-index:1}
 .gemFinder nav{padding:12px 15px;gap:6px}
 .gemFinder nav small{margin-left:auto}
+.linkedSupport>div{display:flex;flex-wrap:wrap;gap:5px;max-width:108px;justify-content:end}
+.linkedSupport button,.supportTitle button{padding:4px 9px;font-size:13px}
+.skillPage .linkedSupport[data-selected=true]{background:#302b24;box-shadow:inset 3px 0 #e7c07a}
+.supportTarget{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:11px 15px;background:#1b2731}
+.supportTarget select{font-size:13px;min-width:0}
+.supportTarget select:first-child{flex:1 1 135px}
+.supportTarget small:last-child{width:100%;font-size:12px}
+.supportApplied{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;background:#203732;color:#c0edda}
+.supportApplied small{display:block;color:#aec4c1}
+.supportApplied button{flex:none;font-size:13px}
+.supportRank{padding:9px 16px;background:#202b34;border-bottom:1px solid #37434d}
+.supportRank .line{justify-content:space-between;font-size:13px}
+.supportRank small{display:block;font-size:12px;margin-top:4px}
+.skillPage .gemRow.supportRow{display:grid;grid-template-columns:minmax(0,1fr);padding:11px 16px;gap:5px}
+.skillPage .supportRow[data-recommended=true]{background:linear-gradient(105deg,#192b2e,#17212a);box-shadow:inset 3px 0 #5fae99}
+.skillPage .supportRow>small{max-width:none;font-size:12px}
+.supportTitle,.skillPage .supportDetail{display:flex;align-items:center;gap:9px}
+.supportTitle>span:nth-child(2){flex:1;min-width:0}
+.supportTitle strong{font-size:16px;color:#a8b5c2;white-space:nowrap}
+.skillPage .gemRow .supportTitle small{display:inline;margin:0;white-space:nowrap;font-size:12px}
+.skillPage .supportDetail{border:0;padding:2px 0;color:#afbdca;background:none;font-size:12px;width:100%;flex-wrap:wrap}
+.supportDetail>span:last-child{margin-left:auto;color:#e5c184}
+.supportText{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.supportBreakdown{display:grid;gap:6px;background:#10181f;padding:10px 12px;border-radius:6px;color:#ccd9e2;font-size:13px}
+.supportBreakdown small{font-size:12px}
+@media(max-width:1180px){.linkedSupport>div{max-width:50px}}
 .panelGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .damageOverview,.damageNumbers{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px}
 .damageOverview{padding:14px 18px;justify-content:space-between}
@@ -109,7 +133,16 @@ main.treePage .plans select{width:min(400px,32vw);min-width:0}
 .characterStats th,.characterStats td{font-weight:400;padding:8px 12px;border-bottom:1px solid #2c3541}
 .characterStats th:first-child,.characterStats td:first-child{text-align:left;padding-left:18px}
 .characterStats th,.characterStats tr:nth-child(2n){color:#b8c7d4;background:#151b22}
-.statScroll{overflow-x:auto}
+.statScroll{overflow-x:auto;scrollbar-color:#516476 #121921}
+.panelGrid section>small{display:block;padding:6px 18px}
+.characterStats :is(th,td):first-child{position:sticky;left:0;background:#19232d;box-shadow:2px 0 0 #344350}
+.characterStats tr:nth-child(2n) td:first-child,.characterStats th:first-child{background:#151b22}
+.skillHelp{padding:12px 4px}
+@media(max-width:740px){
+  .characterStats :is(th,td){padding:7px 9px}
+  .characterStats :is(th,td):nth-child(8){position:sticky;right:0;background:#19232d;box-shadow:-1px 0 0 #344350}
+  .characterStats:has(th:nth-child(9)) :is(th,td):nth-child(8){position:static}
+}
 @media(max-width:1060px){
  .skillGrid{grid-template-columns:1fr 1fr}
  .groupList{grid-column:1/-1;max-height:196px}

@@ -31,12 +31,12 @@ function itemMetrics(item?:Item){
   return metrics
 }
 
-export function comparisons(items:Item[],gear:Gear,id:number,bonded=false){
+export function comparisons(items:Item[],gear:Gear,id:number,bonded=false,giant=false){
   const current=slots.find(slot=>gear[slot]===id)
   const before=summarize(items,gear,bonded)
-  return targets(items[id]).map(slot=>{
+  return targets(items[id],giant).map(slot=>{
     const old=gear[slot]
-    const {next,blocked}=tryEquip(gear,items,slot,current===slot?undefined:id)
+    const {next,blocked}=tryEquip(gear,items,slot,current===slot?undefined:id,giant)
     const after=blocked?before:summarize(items,next,bonded)
     const changes=groups.flatMap(([,keys])=>keys.flatMap(key=>{
       const from=before.totals[key], to=after.totals[key]

@@ -1,6 +1,7 @@
 // Older save files and explicit CLI planning limits use this field.
 // Character points are derived by passiveBudget, never from this placeholder.
 export const defaultTreeBudget=123
+export const giantsBloodNode=32349
 export const weaponMasterNode=50042
 export const supportMilestones={
   node:32976,threshold:10,bonus:5,

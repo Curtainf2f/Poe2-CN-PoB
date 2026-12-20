@@ -4,7 +4,7 @@ import {runeChoices,type Projection} from '../src/tradePotential.ts'
 import {itemSearch,rankItems} from '../src/itemTrade.ts'
 import {weaponTypes} from '../src/equipment.ts'
 import {marketURL} from '../src/valuation.ts'
-import {handOptions,tradeSlots,canonicalPart,tradeGains,tradeTarget,goals,defaultTradeGoal,marketStats,excludedStats,tradePolicy} from '../src/tradeGains.ts'
+import {handChoices,tradeSlots,canonicalPart,tradeGains,tradeTarget,goals,defaultTradeGoal,marketStats,excludedStats,tradePolicy} from '../src/tradeGains.ts'
 import {createDiscovery,discoveryBudget} from '../src/tradeDiscovery.ts'
 import {ranked,tradeLink,validLeague,panelFields,type Filters} from '../src/tradeSearch.ts'
 import {baseChoices,probeBases,suggestPanel,panelOptions,makeSearch,itemPanel} from '../src/tradeStrategy.ts'
@@ -13,11 +13,18 @@ import {effectOf,speedId,trialItem} from '../src/tradeScoring.ts'
 import {searchRounds} from '../src/tradeRounds.ts'
 import {autoSearch,liveBudget,liveRoundSize,MarketFailure,type Progress} from '../src/tradeAuto.ts'
 import type {Listing} from '../src/tradeListings.ts'
-import {tradeContext} from './plans.ts'
+import {load,tradeContext} from './plans.ts'
+import {snapshotPath} from './snapshot.ts'
+import {weaponComparison} from '../src/weaponComparison.ts'
 import {rotationScenario} from './combat.ts'
 import {name,tool} from './common.ts'
-import {itemInfo} from './saves.ts'
+import {itemInfo,projectRoot} from './saves.ts'
 import {weightInput} from './weights.ts'
+import {baseline} from '../src/assessment.ts'
+import {restoreFocus} from '../src/encounter.ts'
+import {defaultRate,emptySlots,optimizeOutfit,outfitNeeds,outfitChoices,dimensions} from '../src/outfit.ts'
+import {collectOutfit,outfitRounds} from '../src/outfitSearch.ts'
+import {shoppingLink} from '../src/purchase.ts'
 
 const origin='http://127.0.0.1:18742'
 const settings=origin+'/#trade'
@@ -96,14 +103,22 @@ async function collectMarket(options:Omit<Parameters<typeof autoSearch>[0],'prog
 }
 
 const input={
-  searchMode:z.enum(['character','item']).optional().describe('默认 character 角色试穿。item 仅按装备本身排名，不读存档，不限穿戴，主副手须指定 weaponType。'),
+  weaponSort:z.enum(['dps','pdps','edps']).optional().describe('只看装备时按武器总、物理或元素 DPS 取样和排名，同分低价优先。'),
+  searchMode:z.enum(['character','item','outfit']).optional().describe('默认 character 角色试穿。item 只看装备。outfit 按总预算搜索整套，默认补空缺防具和首饰，校验全部武器组、技能、精魂及四抗。'),
+  slots:z.array(z.enum(tradeSlots)).min(1).max(10).optional().describe('outfit 需要购买的部位，未选部位锁定。主副手沿用已有类型。'),
+  rate:z.number().positive().optional().describe('outfit 每神圣石折算崇高石数量，默认手填参考值 380。'),
+  perItem:z.number().positive().optional().describe('outfit 每件附加限价，单位崇高石。'),
+  weaponBudget:z.number().positive().optional().describe('outfit 武器合计限价，单位崇高石，计入整套总预算。'),
+  keepWeapons:z.boolean().optional().describe('outfit 同时选择主副手时可将现有两把按零花费参与组合。'),
+  minSpeed:z.number().nonnegative().optional().describe('outfit 鞋子显式移速下限，默认不限。'),
+  compareWeapon:z.boolean().optional().describe('item 主副手搜索时读取角色，对比挂牌原件单把物理 DPS、整套装备属性缺口并提示与另一手重复的原文。不改变排名。'),
   ...rotationScenario,file:name.optional().describe('省略时优先读取 pob_context 同步草稿。指定 file 读取磁盘。'),
   action:z.enum(['status','preview','search']).optional().describe('默认 search。status 查看本机连接，preview 只生成筛选和链接。'),
-  slot:z.enum(tradeSlots).optional().describe('搜索、预览必填，双戒和双持分别试穿。'),
+  slot:z.enum(tradeSlots).optional().describe('单件搜索、预览必填，双戒和双持分别试穿。'),
   weaponType:name.optional().describe('主副手类型，如匕首、单手剑、盾。省略沿用已装备类型。'),
   league:z.string().refine(validLeague).optional().describe('交易区全名，默认取国服列表首项。'),
   status:z.enum(['securable','any']).optional().describe('默认立即购买'),
-  price:z.number().positive().nullable().optional().describe('默认 1，null 表示不限价。'),
+  price:z.number().positive().nullable().optional().describe('单件默认 1，null 表示不限价。outfit 必填整套总预算。'),
   currency:name.optional().describe('通货中文名或编号，默认崇高石 exalted'),
   potential:z.union([z.boolean(),z.enum(runeChoices)]).optional().describe('模拟满品质并补空孔。true 自动选择，或指定符文。保留已有符文，腐化不变。'),
   maxLevel:z.int().min(1).max(100).nullable().optional().describe('默认当前等级。null 同时取消市集和候选试穿的等级限制，仍检查属性需求。'),
@@ -137,35 +152,73 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     }catch{signal.throwIfAborted()}
     if(action==='status')return {...session,settings,leagues,leagueSource,currencies:catalog.currencies}
   }
-  if(!slot)throw Error('请指定市集部位 slot')
   const league=args.league??leagues[0]
   if(!leagues.includes(league))throw Error('请核对交易区，可选 '+leagues.join('、'))
   const currency=args.currency??'exalted'
   const unit=catalog.currencies.find(c=>c.id===currency||c.text===currency)
   if(!unit)throw Error('未知通货，请用 action=status 查看可选通货。')
+  if(args.searchMode==='outfit'){
+    const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','slots','rate','perItem',
+      'price','currency','minResists','minSpeed','scope','limit','raw','weights','weaponBudget','keepWeapons']
+    const extra=Object.keys(args).filter(k=>!allowed.includes(k))
+    if(extra.length)throw Error('整套选装不接受单件参数 '+extra.join('、'))
+    if(!args.price||!['divine','exalted'].includes(unit.id))throw Error('请用神圣石或崇高石指定整套总预算 price。')
+    const {opened,info}=load(args,projectRoot,snapshotPath)
+    const {library,plan,source}=opened
+    const rate=args.rate??defaultRate
+    const options={slots:args.slots??emptySlots(plan),rate,budget:args.price*(unit.id==='divine'?rate:1),
+      perItem:args.perItem,speed:args.minSpeed,minimum:args.minResists,weaponBudget:args.weaponBudget,keepWeapons:args.keepWeapons}
+    const search={league,options,deep:scope!=='quick',status:args.status??'securable' as const}
+    const rounds=outfitRounds(library,search)
+    const header={searchMode:args.searchMode,source,league,leagueSource,options,scene:info.scene,
+      rateSource:args.rate?'手动输入':'手动参考值，非实时行情',unit:'崇高石',dimensions,at:new Date().toISOString()}
+    if(action==='preview')return {...header,need:outfitNeeds(library.items,plan,options).need,
+      rounds:await Promise.all(rounds.map(async r=>({...r,url:await tradeLink(league,r.query)})))}
+    const {group,choice}=restoreFocus(plan.skills!.groups,info.focus)
+    const start=baseline(library.items,plan,info.conditions,group,choice,undefined,info.combo,'cycles',library)
+    const {items,history,partial}=await collectOutfit(search,rounds,signal,()=>{},(body,s)=>post(page,s,body))
+    const {rows,future,...stats}=optimizeOutfit(start,info.weights,items,options,{group,choice})
+    return {...header,...stats,partial,feasible:rows.length,
+      future:future&&{issues:future.issues,cost:future.cost,items:future.purchases.map(p=>({slot:p.slot,...itemInfo(p.listing.item)}))},
+      rounds:history.map(({queryId,...r})=>({...r,url:link(league,queryId)})),
+      note:'仅比较已取回挂牌。referenceCost 存在时评分相对首套可穿搭配，原方案有装备失效。抗性列为未截断值。',
+      rows:await Promise.all(outfitChoices(rows,limit).map(async({purchases,...r})=>{
+        const paid=purchases.filter(p=>p.cost>0)
+        return {...r,shopping:paid.length?await shoppingLink(league,paid):undefined,
+          purchases:purchases.map(({slot,cost,listing:l})=>({slot,cost,...itemInfo(l.item),
+            price:l.price,source:l.source,url:link(league,l.queryId),raw:args.raw?l.item.raw:undefined}))}
+      }))}
+  }
+  if(args.slots||args.rate||args.perItem||args.minSpeed!=null||args.weaponBudget||args.keepWeapons!=null)throw Error('整套参数请使用 searchMode: outfit')
+  if(!slot)throw Error('请指定市集部位 slot')
   const {skill,part:choice,combo,weaponType}=args
   const potential=args.potential?{rune:args.potential===true?undefined:args.potential,level:args.maxLevel??undefined}:undefined
   const projected=(p?:Projection)=>p&&{note:p.note,panel:itemPanel(p.item),quality:p.item.quality}
+  if(args.weaponSort&&args.searchMode!=='item')throw Error('weaponSort 仅适用于只看装备模式')
+  if(args.compareWeapon&&(args.searchMode!=='item'||(slot!=='主手'&&slot!=='副手')))throw Error('compareWeapon 仅适用于只看装备的主副手搜索')
   if(args.searchMode==='item'){
     if(args.goal||args.weights||args.affixWeights||args.excludeAffixes||args.minResists||args.noLethal||
       [args.minGain,args.minDpsGain,args.minDefenceGain,args.minTravelGain].some(v=>v!=null))
       throw Error('只看装备使用固定装备分，请移除角色评分、换装门槛和词条偏好。可设置 requiredAffixes。')
     const hand=slot==='主手'||slot==='副手'
     const part=hand?canonicalPart(weaponType??''):slot==='左戒'||slot==='右戒'?'戒指':slot==='胸甲'?'护甲':slot
-    if(hand?!handOptions[slot].some(g=>g.parts.includes(part)):!!weaponType)throw Error('请仅为主手或副手指定有效的 weaponType。')
+    if(hand?!handChoices(true)[slot].some(g=>g.parts.includes(part)):!!weaponType)throw Error('请仅为主手或副手指定有效的 weaponType。')
     const category=(catalog.categories as Record<string,string>)[part]
     const filters:Filters={category,status:args.status??'securable',currency:unit.id,level:args.maxLevel??undefined,
       price:args.price===undefined?1:args.price??undefined,base:args.base,floors:args.floors,required:resolveRequired(part,args.requiredAffixes)}
     const mode=scope==='adaptive'?'normal':scope
-    const search=itemSearch(part,filters,potential)
-    const header={searchMode:'item',league,leagueSource,slot,part,scope:mode,filters,perRound:liveRoundSize(mode),maxRead:liveBudget[mode]}
+    const options={weaponSort:args.weaponSort,floors:filters.floors}
+    const search=itemSearch(part,filters,potential,args.weaponSort)
+    const header={searchMode:'item',weaponSort:args.weaponSort,league,leagueSource,slot,part,scope:mode,filters,perRound:liveRoundSize(mode),maxRead:liveBudget[mode]}
     if(action==='preview')return {...header,rounds:await Promise.all(searchRounds(search,mode).slice(0,liveBudget[mode]/10).map(async r=>
       ({...r,url:await tradeLink(league,r.query)})))}
-    const {items,...batch}=await collectMarket({search,mode,part,league,signal,score:ls=>rankItems(part,ls,potential)})
-    return {...header,...batch,rows:rankItems(part,items,potential).slice(0,limit).map(({listing:l,projection,itemScore,breakdown})=>({
-      ...itemInfo(l.item),potential:projected(projection),price:l.price,source:l.source,itemScore,breakdown,panel:itemPanel(l.item),
+    const compare=args.compareWeapon&&hand?weaponComparison(load(args,projectRoot,snapshotPath).opened.library,slot):undefined
+    const {items,...batch}=await collectMarket({search,mode,part,league,signal,score:ls=>rankItems(part,ls,potential,options)})
+    const rankedItems=rankItems(part,items,potential,options)
+    return {...header,...batch,belowFloor:items.length-rankedItems.length,rows:rankedItems.slice(0,limit).map(({listing:l,projection,itemScore,breakdown})=>({
+      ...itemInfo(l.item),comparison:compare?.(l.item),potential:projected(projection),price:l.price,source:l.source,itemScore,breakdown,panel:itemPanel(l.item),attacksPerSecond:l.item.attacksPerSecond,criticalChance:l.item.criticalChance,
       mods:args.raw?undefined:l.item.mods.flatMap(m=>m.stats.map(s=>s.raw)),raw:args.raw?l.item.raw:undefined
-    })),note:'按装备分排名，同分优先低价。不检查穿戴，未列入明细的属性不计分。'}
+    })),note:args.weaponSort?'按'+panelFields[args.weaponSort]+'排名，同分优先低价。下限核对原始面板，启用潜力时按预测值排名。':'按装备分排名，同分优先低价。不检查穿戴，未列入明细的属性不计分。'}
   }
   const before=skill!=null||choice!=null||combo?{skill,part:choice,combo}:undefined
   const {start,summary,library,info}=tradeContext({...args,before})
@@ -254,11 +307,11 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     excluded[reason]=(excluded[reason]??0)+1
   }
   return {...header,...batch,upgrades:results.length,excluded,
-    rows:results.slice(0,limit).map(({listing:l,projection,gain,rating:r,dps,cycle,actualDps,actualRating,preference,gaps,resists,notes})=>({
+    rows:results.slice(0,limit).map(({listing:l,projection,gain,rating:r,dps,cycle,actualDps,actualRating,preference,gaps,resists,notes,attributeShift})=>({
       ...itemInfo(l.item),potential:projected(projection),price:l.price,source:l.source,gain,dps,cycle,preference,panel:itemPanel(l.item),marketDps:l.marketDps,
       ...rules.effects.size>0&&{actualDps,actualGain:actualRating?.[goal]},
       mods:args.raw?undefined:l.item.mods.flatMap(m=>m.stats.map(s=>s.raw)),
       rating:r&&{score:r.score,speedAdjustment:r.speedAdjustment,affixAdjustment:r.affixAdjustment,dps:r.dps,output:r.output,scenes:r.scenes,defence:r.defence,travel:r.travel,verdict:r.verdict,missing:r.missing,lethal:r.lethal.map(x=>x.type)},
-      gaps,resists,notes,unmatched:l.item.unmatched,raw:args.raw?l.item.raw:undefined
+      gaps,resists,notes,attributeShift,unmatched:l.item.unmatched,raw:args.raw?l.item.raw:undefined
     })),note:'仅比较已读取的非传奇挂牌。逐件独立试穿，数值为模型估算。请核对未计入效果、挂牌与库存。'}
 })

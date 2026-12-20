@@ -59,6 +59,16 @@ test('三组共用 16 点，Ⅰ 和 Ⅱ 各用 28 点，余量为 2、2、30，�
   assert.equal(passiveBudget({...plan,...parked}).sets.length,2)
 })
 
+test('空的第三组重新解锁时继承停用期间增加的共享点，不复制第一组专属点',()=>{
+  const parked=editTree({route:master,route2:master,route3:master},1,refund(master,50042))
+  const map=combinedTree(parked)
+  const next=editShared(map,allocate(map.shared,59779))
+  const first=editTree(next,1,allocate(next.route,97))
+  const restored=editTree(first,1,allocate(first.route,50042))
+  assert.deepEqual(combinedTree(restored).owners.get(59779),[0])
+  assert.deepEqual(combinedTree(restored).owners.get(97),[1])
+})
+
 test('旧分组标记、不同属性、重叠路线与共享编辑按连通性合并，不改动原方案',()=>{
   const base=allocate(emptyRoute(),59779)
   const legacy=allocate(allocate(base,97,1),61438,2,2)

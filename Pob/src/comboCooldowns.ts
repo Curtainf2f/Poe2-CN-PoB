@@ -17,7 +17,10 @@ export function comboCooldowns(){
     let pool=pools.get(g.id)
     if(!pool){
       const double=socketed(g).some(s=>mechanics[s.id].sets[0].flags.includes('support_double_number_of_cooldown_uses'))
-      const extra=skills.get(g.id)?.types.includes('Grenade')?stats?.get('榴弹冷却使用次数')??0:0
+      const skill=skills.get(g.id)
+      const extra=(skill?.types.includes('Grenade')?stats?.get('榴弹冷却使用次数')??0:0)+
+        (skill?.types.includes('Traps')||skill?.tags.includes('陷阱')?stats?.get('陷阱冷却次数')??0:0)+
+        (skill&&!skill.types.includes('Instant')&&skill.time>0?stats?.get('非瞬发冷却次数')??0:0)
       const limit=((at(mechanics[g.id].storedUses,level)||1)+extra)*(double?2:1)
       pool={limit,timers:[]}
       pools.set(g.id,pool)

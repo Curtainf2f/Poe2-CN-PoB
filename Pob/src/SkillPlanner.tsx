@@ -1,3 +1,4 @@
+import {SectionLinks} from './SectionLinks'
 import {supportMilestones} from './passiveRules'
 import {NumberBox} from './NumberBox'
 import {useContext,useMemo,useState} from 'react'
@@ -11,33 +12,23 @@ import {SkillConditions} from './SkillConditions'
 import {areaText} from './output'
 import {combinedOutput} from './rating'
 import {SceneGains,useRating} from './GlobalRating'
-import {canReserve,conflict,detach,countLimit,isMulti,link,skillRequirements,skills,socketed,supports,
-  isMagus,isZealot,type SkillReference,type Skill,type Support,type Link,type Loadout} from './gems'
+import {canReserve,detach,countLimit,isMulti,link,skillRequirements,skills,socketed,
+  isMagus,isZealot,type SkillReference,type Skill,type Link,type Loadout} from './gems'
+import {Change,Finder,GemIcon,Source,note,weapon,type LinkActions} from './GemFinder'
+import {editSkillGroup,weaponGroup} from './supportRatings'
+import {useGearCalculation} from './useGearCalculation'
 import {character,displayMovement,round} from './character'
 import {HitCard} from './SkillData'
 import {unmodelled} from './totals'
-import {effectiveLevel,minionAttack,partsOf} from './mechanics'
+import {effectiveLevel,effectiveQuality,minionAttack,partsOf} from './mechanics'
 import {previewHit} from './damage'
 import {effects,supportValues} from './reference'
-import type {Library} from './plans'
+import type {Library,Plan} from './plans'
 import {resolve} from './passives'
 import './skills.css'
 
-type Props={library:Library,update:(s:Loadout)=>void,panel:boolean,initialGroup?:number,equip:(n:WeaponSet)=>void}
+type Props={library:Library,update:(s:Loadout,combat?:Plan['combat'])=>void,panel:boolean,initialGroup?:number,equip:(n:WeaponSet)=>void}
 type Profile=ReturnType<typeof character>
-type Gem=Skill|Support
-const weaponNames:Record<string,string>={
-  'Quarterstaff':'节杖','Spear':'战矛','Bow':'弓','Crossbow':'战弩','Talisman':'魔符','Dagger':'匕首',
-  'One Hand Mace':'单手锤','Two Hand Mace':'双手锤','One Hand Sword':'单手剑','Two Hand Sword':'双手剑',
-  'Armoured Shield':'护甲盾牌','Any Shield':'盾牌','Any Melee Martial Weapon':'近战武器','Any Martial Weapon':'武术武器',
-  'Dual Swords':'双持剑','Unarmed':'空手','Any Melee Martial Weapon or Unarmed':'近战武器或空手',
-  'Dagger & Parrying Shield':'匕首和招架盾（轻盾）','Dual Daggers':'双持匕首'
-}
-export function weapon(g:Skill){return g.weapon.split(', ').map(t=>weaponNames[t]??t).join(' / ')}
-export function GemIcon({gem}:{gem:Gem}){return <span aria-hidden className={'gemIcon c'+gem.color+(gem.support?' hollow':'')}/>}
-export function Source({gem}:{gem:Gem}){
-  return <a className="dbLink" href={'https://poe2db.tw/cn/'+gem.path} target="_blank" rel="noreferrer" title="在浏览器查看 PoE2DB 简中条目">{gem.en} ↗</a>
-}
 function SpiritBar({profile}:{profile:Profile}){
   const {spirit:{used,left,unknown},spiritTotal:spirit}=profile
   return <div className="spiritBar" aria-live="polite">
@@ -46,54 +37,7 @@ function SpiritBar({profile}:{profile:Profile}){
     <div><i style={{width:(!used?0:Math.min(100,100*used/Math.max(1,spirit)))+'%',background:left<0?'#ed8977':undefined}}/></div>
   </div>
 }
-export function note(s:Support){
-  const m=s.spell
-  return [s.extra?'精魂 +'+s.extra:'',s.reserve?'保留倍率 '+(100+s.reserve)+'%':'',s.cost?'消耗倍率 '+(100+s.cost)+'%':'',
-    m?.speed?'施法速度提高 '+m.speed+'%':'',m?.speedMore?'施法速度总降 '+(-m.speedMore)+'%':'',
-    m?.damageMore?'法术击中伤害总增 '+m.damageMore+'%':'',m?.noCrit?'无法暴击':''].filter(Boolean).join(' · ')
-}
-function findGem(g:Gem,text:string){
-  const source=[g.name,g.en,...g.tags,g.support?note(g):weapon(g),g.id,effects[g.id],...supportValues[g.id]??[]].join(' ').toLowerCase()
-  return text.toLowerCase().trim().split(/\s+/).every(t=>source.includes(t))
-}
-
-function Finder({current,native,addSkill,connect,pick,toggle}:{current?:Link,native?:WeaponSkill,addSkill:(s:Skill)=>void,
-  connect:(s:Support)=>void,pick:boolean,toggle:(pick:boolean)=>void}){
-  const [main,query]=useState(''),[aux,filter]=useState('')
-  const [all,show]=useState(false),[color,chooseColor]=useState(0)
-  const active=pick||!current
-  const search=active?main:aux
-  const options:Gem[]=active?[...skills.values()]:[...supports.values()]
-  const rows=options.filter(g=>(active||!color||g.color===color)&&findGem(g,search))
-    .map(g=>({g,reason:g.support&&current?conflict(current,g,native?.skill,native?.limit):''}))
-    .filter(row=>!row.reason||all).sort((a,b)=>Number(!!a.reason)-Number(!!b.reason)||a.g.tier-b.g.tier)
-  return <section className="gemFinder">
-    <nav><button aria-pressed={active} onClick={()=>toggle(true)}>添加技能</button>
-      <button disabled={!current} aria-pressed={!active} onClick={()=>toggle(false)}>连接辅助</button>
-      <small>{rows.length} / {options.length}</small></nav>
-    <div className="filterBox">
-      <input type="search" aria-label="搜索宝石" value={search} placeholder={active?'搜索技能、标签或武器':'搜索辅助、标签或英文名'}
-        onChange={e=>(active?query:filter)(e.target.value)}/>
-      {!active&&<select aria-label="辅助颜色" value={color} onChange={e=>chooseColor(+e.target.value)}>
-        <option value={0}>全部颜色</option><option value={1}>红色</option><option value={2}>绿色</option><option value={3}>蓝色</option>
-      </select>}
-      {!active&&<label><input type="checkbox" checked={all} onChange={e=>show(e.target.checked)}/>显示冲突和原因</label>}
-    </div>
-    <div className="gemScroll" key={search+active+current?.id}>
-      {!rows.length&&<footer>{!active&&current&&current.supports.length>=(native?.limit??5)?'连接已满，移除一个辅助后可继续。':'没有符合条件的宝石。'}{!active&&!all&&'可勾选上方选项查看冲突。'}</footer>}
-      {rows.map(({g,reason})=><button key={g.id} disabled={!!reason} className="gemRow"
-        aria-label={(g.support?'连接':'添加')+g.name} title={g.en} onClick={()=>{
-          if(g.support){connect(g);filter('')}else{addSkill(g);query('');filter('')}
-        }}>
-        <GemIcon gem={g}/><span>{g.name}<small>{g.tags.join(' · ')}{!g.support&&g.weapon?' · '+weapon(g):''}</small>
-        {reason?<small className="loss">{reason}</small>:g.support&&
-          <small className="gain">{[note(g),...supportValues[g.id]??[]].filter(Boolean).join(' · ')}</small>}</span>
-        <small>阶 {g.tier}</small>
-      </button>)}
-    </div>
-  </section>
-}
-function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,connect:()=>void}){
+function Editor({g,profile:origin,set,remove,links}:{g:Link,profile:Profile,set:(next:Link)=>void,remove:()=>void,links:LinkActions}){
   const scenario=useContext(Scenario)
   const profile=skillProfile(g,origin)
   const active=g===scenario.group&&!scenario.combo.enabled
@@ -121,6 +65,7 @@ function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,se
       {canReserve(g)&&origin!==profile&&<small>武器组 {weaponLabel(profile.loadout.mode)} 剩余精魂 {profile.spirit.left} / {profile.spiritTotal}</small>}
       <div className="line"><NumberBox label="宝石等级" min={s.tier} max={20} value={g.level} change={level=>set({...g,level})}/>
         <NumberBox label="品质 %" max={20} value={g.quality} change={quality=>set({...g,quality})}/>
+        {effectiveQuality(g,profile.skillStats)!==g.quality&&<small>含天赋 {effectiveQuality(g,profile.skillStats)}% 品质</small>}
         {isMulti(s)&&<label><input type="checkbox" checked={r.auto} disabled={g.override!==undefined}
           onChange={e=>set({...g,autoCount:e.target.checked})}/>按精魂自动计算数量</label>}
         {r.auto?<strong>自动 {r.total===null?'待核对':r.count+' 个'}</strong>:
@@ -129,7 +74,7 @@ function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,se
       {r.auto&&<small>先扣除其他固定保留，再按技能组顺序分配剩余精魂。{r.total===null?'请先核对保留未知的技能组。':''}</small>}
       {minionAttack(g.id)&&<small>按持续在场并攻击的数量估算。{g.id==='RaiseZombiePlayer'?'普通魔卫最多 10 个，未计强化和补召耗时。':'按单目标炸弹命中估算，未计指令引爆。'}</small>}
       <small><span className={req>profile.loadout.level?'loss':''}>需求等级 {req||1}</span>
-        {skillRequirements(s,g.level).map(({name,value})=><span key={name}
+        {skillRequirements(s,g.level,profile.skillStats).map(({name,value})=><span key={name}
           className={value>row(profile,name)?'loss':''}> · {name} {value}</span>)}
         {s.mana&&' · 宝石原始魔力消耗 '+s.mana[level]}{!!s.crit&&' · 基础暴击率 '+s.crit[level]+'%'}</small>
       {g.quality>0&&!s.efficiency&&<small>已按当前品质计算支持的效果。其余属性见下方计算说明。</small>}
@@ -143,23 +88,35 @@ function Editor({g,profile:origin,set,remove,connect}:{g:Link,profile:Profile,se
       <small>{r.each===null?'需要核对嵌入技能和实际保留，可手填整组精魂。':
         '（基础 '+(r.base??0)+' + 辅助 '+r.extra+'）× '+r.multiplier+' ÷ '+(100+r.efficiency)+'% ≈ '+r.each+(isMulti(s)?' / 个，共 '+r.count+' 个':'')}</small>
     </div>}
-    <LinkedSupports g={g} set={set} connect={connect}/>
+    <LinkedSupports g={g} set={set} {...links}/>
     <HitCard g={g} profile={origin} choice={choice} choose={n=>active?scenario.select(g,n):view(n)}/>
   </section>
 }
 
-function LinkedSupports({g,native,set,connect}:{g:Link,native?:WeaponSkill,set:(next:Link)=>void,connect:()=>void}){
+function LinkedSupports({g,native,set,choose,replace,ratings}:LinkActions&{g:Link,native?:WeaponSkill,set:(next:Link)=>void}){
   const limit=native?.limit??5
+  function focusSlot(index?:number){
+    choose(index)
+    document.querySelector('.gemFinder')?.scrollIntoView?.({block:'nearest'})
+  }
   return <>
     <nav><h2>辅助宝石</h2><small>{g.supports.length} / {limit}</small>
-      <button onClick={connect} disabled={g.supports.length>=limit}>＋ 连接</button></nav>
+      <button onClick={()=>focusSlot()} disabled={g.supports.length>=limit}>＋ 连接</button></nav>
     {!g.supports.length&&<footer>在宝石库选择辅助。列表会按技能类型和已连接的辅助筛选。</footer>}
-    {socketed(g).map((item,i)=><div key={item.id} className="gemRow"><GemIcon gem={item}/>
-      <span>{item.name} <Source gem={item}/>{i>=limit&&<small className="loss">孔位未解锁，未计入</small>}<small>{[note(item),supportValues[item.id]?.join(' · ')||effects[item.id]].filter(Boolean).join(' · ')}</small></span>
+    {socketed(g).map((item,i)=>{
+      const removal=ratings?.removals[i]
+      return <div key={item.id} className="gemRow linkedSupport" data-selected={i===replace}><GemIcon gem={item}/>
+      <span>{item.name} <Source gem={item}/>{i>=limit&&<small className="loss">孔位未解锁，未计入</small>}<small>{[note(item),supportValues[item.id]?.join(' · ')||effects[item.id]].filter(Boolean).join(' · ')}</small>
+        {removal&&<small>移除后综合分 <Change value={removal.rating.score}/>
+          {removal.count>1&&' · 含连带移除 '+(removal.count-1)+' 颗'}
+          {removal.rating.warnings.length>0&&' · '+removal.rating.warnings.join(' · ')}</small>}
+      </span>
+      <div>{i<limit&&<button aria-label={'替换'+item.name} aria-pressed={i===replace} onClick={()=>focusSlot(i===replace?undefined:i)}>替换</button>}
       <button aria-label={'移除'+item.name} onClick={()=>{
         const next=detach(g,item.id,native?.skill)
         if(next.supports.length===g.supports.length-1||confirm('依赖该辅助的连接也会移除，继续吗？')) set(next)
-      }}>移除</button></div>)}
+      }}>移除</button></div></div>
+    })}
   </>
 }
 
@@ -285,10 +242,10 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
         {library.plans.map((p,i)=>i!==library.active&&<option key={i} value={i}>{p.name}</option>)}
       </select></nav>
     {profile.failures.map(({message})=><small key={message}>未生效 · {message}</small>)}
-    {!!profile.conditional.length&&<small>属性和技能页的单次击中均按「战斗设置 → 天赋条件」计算。</small>}
+    {!!profile.conditional.length&&<small>本表含当前场景的天赋加成。技能页的单次击中仅计常驻属性。</small>}
     {!!(profile.skillStats.get('闪避获得偏转%')||profile.skillStats.get('护甲获得偏转%'))&&
       <small>偏转基础值由最终闪避值的 {profile.skillStats.get('闪避获得偏转%')??0}% 和最终护甲的 {profile.skillStats.get('护甲获得偏转%')??0}% 相加，不扣除原属性。</small>}
-    <div className="statScroll"><table className="characterStats"><thead>
+    <div className="statScroll" role="region" tabIndex={0} aria-label="角色属性对照，可左右滚动"><table className="characterStats"><thead>
       <tr><th>属性</th><th>基础</th><th>装备</th><th>天赋</th><th>剧情奖励</th><th>主线惩罚</th><th>总提高</th><th>当前</th>
       {other&&<><th>对比</th><th>差值</th></>}</tr></thead>
       <tbody>{rows.map((r,i)=>{
@@ -309,7 +266,10 @@ function Panel({library,profile}:{library:Library,profile:Profile}){
       {profile.movement.ignore?'（已免除惩罚）':''}。基础速度 {100-profile.movement.penalty}% × 提高后的倍率 {100+profile.movement.increased}%，取整前修正 {displayMovement(profile.movement.raw)}。
     </footer>
     {other&&<footer>差值为当前减去对比方案，抗性差值按百分点显示。对比角色为 {other.role.name}，主线 {other.campaign.stage}（元素抗性 {other.campaign.penalty}%），等级 {other.loadout.level}，武器组 {other.loadout.mode}，已计入精魂 {other.spirit.used} / {other.spiritTotal}{other.spirit.unknown?'，另有待核对的保留':''}。</footer>}
-    <footer>生命基础 = 16 + 等级 × 12 + 力量 × 2。魔力基础 = 30 + 等级 × 4 + 智慧 × 2。常规属性按基础、装备、天赋与剧情固定值之和乘提高倍率（含剧情提高），生命和魔力上限四舍五入，其他常规属性向下取整。主线进度为「{profile.campaign.stage}」，元素抗性修正 {profile.campaign.penalty}%（在「剧情」设置）。抗性显示扣减后数值，未套用上限。</footer>
+    <details><summary>属性算法与主线惩罚 · 元素抗性 {profile.campaign.penalty}%</summary>
+      <small>基础生命 = 16 + 等级 × 12 + 力量 × {profile.giant?1:2}。基础魔力 = 30 + 等级 × 4{!profile.skillStats.has('无智慧加成')&&' + 智慧 × 2'}。天赋提供的额外加成另计。</small>
+      <small>生命和魔力上限四舍五入，其他常规属性向下取整。抗性已扣除「{profile.campaign.stage}」的主线惩罚，表中保留超出上限的部分。</small>
+    </details>
     <details><summary>更多属性与加成</summary>
       <div className="breakdown">
         <div className="breakdownRow"><span>每秒生命再生</span><strong>{round(profile.regen)}</strong></div>
@@ -337,18 +297,31 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
   const [index,select]=useState(groups[initialGroup]?initialGroup:0),[pick,toggle]=useState(!groups.length&&!weapons.length)
   const [selected,chooseWeapon]=useState<string|undefined>(groups.length?undefined:weapons[0]?.key)
   const native=weapons.find(w=>w.key===selected)
-  const g:Link=native?{id:native.id,level:native.level,count:1,enabled:native.enabled,quality:0,supports:native.supports}:groups[index]
+  const g=native?weaponGroup(native):groups[index]
+  const [replace,slot]=useState<number>(),[trialMode,simulate]=useState<WeaponSet>()
+  const mode=native?.mode??trialMode??plan.mode
+  const {c,group,choice,combo}=scenario,{opts}=useRating()
+  const inputs=useMemo(()=>({library,c,group,choice,combo,opts,index,weapon:native?.key,mode,replace}),
+    [library,c,group,choice,combo,opts,index,native?.key,mode,replace])
+  const result=useGearCalculation('supports',inputs,!panel&&!pick&&!!g)
+  function choose(i?:number){slot(i);toggle(false)}
+  const links={replace:pick?undefined:replace,choose,ratings:result?.value}
+  function jumpTo(target:'.gemFinder'|'.skillEditor'){
+    if(window.matchMedia?.('(max-width:740px)').matches)
+      window.requestAnimationFrame?.(()=>document.querySelector(target)?.scrollIntoView?.({block:'start'}))
+  }
   function addSkill(s:Skill){
+    jumpTo('.skillEditor')
     chooseWeapon(undefined)
     const next=link(s)
     update({...plan,groups:[...groups,next]})
-    select(groups.length);toggle(false)
+    select(groups.length);choose()
   }
   function edit(next:Link){
+    if(next.supports!==g.supports)slot(undefined)
     if(native){update(setWeaponLinks(plan,native,next.supports));return}
-    const updated=groups.map((group,i)=>index===i?next:group)
-    if(g===scenario.group)scenario.select(next,scenario.choice,updated)
-    update({...plan,groups:updated})
+    const {skills,combat}=editSkillGroup(library.plans[library.active],index,next)
+    update(skills,combat)
   }
   function editReference(index:number,patch:Partial<SkillReference>){
     update({...plan,references:plan.references?.map((row,i)=>i===index?{...row,...patch}:row)})
@@ -358,12 +331,12 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
     const updated=groups.filter((_,i)=>i!==index)
     scenario.select(g===scenario.group?undefined:scenario.group,scenario.choice,updated)
     update({...plan,groups:updated})
-    select(Math.max(0,index-1));toggle(groups.length===1)
+    select(Math.max(0,index-1));slot(undefined);toggle(groups.length===1)
   }
   return <div className="skillPage">
     <section className="skillTools line">
       <strong>{profile.role.name}{profile.asc?' · '+profile.asc.name:''}</strong>
-      <select aria-label="面板武器组" value={plan.mode} onChange={e=>update({...plan,mode:+e.target.value as WeaponSet})}>
+      <select aria-label="面板武器组" value={plan.mode} onChange={e=>{simulate(undefined);update({...plan,mode:+e.target.value as WeaponSet})}}>
         {profile.sets.map(n=><option key={n} value={n}>武器组 {weaponLabel(n)}</option>)}
       </select>
       <NumberBox label="手动指定精魂" value={plan.spirit||undefined} max={99999} change={spirit=>update({...plan,spirit})}/>
@@ -401,14 +374,15 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
           <small>{row.spark?'额外投射物不自动折算为同一目标的命中数。':'未确认支持的灵体变体，仅记录保留。'}</small>}
       </div>)}
     </section>}
+    {!panel&&<SectionLinks sections={[['技能组','.groupList'],[g?'当前技能':'选择技能',g?'.skillEditor':'.gemStart'],['宝石库','.gemFinder']]}/>}
     {panel?<Panel library={library} profile={withPassives(profile,scenario.c)}/>:<div className="skillGrid">
       <section className="groupList">
-        <nav><h2>技能组 · {groups.length}</h2><button onClick={()=>toggle(true)}>＋ 添加</button></nav>
+        <nav><h2>技能组 · {groups.length}</h2><button onClick={()=>{toggle(true);jumpTo('.gemFinder')}}>＋ 添加</button></nav>
         {(!!weapons.length||profile.sets.length===3)&&<details className="weaponFold" open={!!native}>
           <summary>武器自带技能 · {weapons.length}</summary>
           {weapons.map(row=><button key={row.key} className="weaponSkillRow" aria-pressed={row===native}
             aria-label={'武器组 '+weaponLabel(row.mode)+' '+row.slot+' '+row.skill.name}
-            onClick={()=>{chooseWeapon(row.key);toggle(false)}}>
+            onClick={()=>{chooseWeapon(row.key);choose();jumpTo('.skillEditor')}}>
             <b>{weaponLabel(row.mode)}</b>
             <span>{row.skill.name} <small>等级 {row.level} · {row.slot}{!row.enabled?' · 未生效':''}</small>
               <SocketRow row={row}/></span>
@@ -428,7 +402,7 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
           const level=hit?.level??effectiveLevel(entry,cast.skillStats)
           const summary=hit?.reason===null&&!hit.triggered?
             (hit.dps==null?'平均击中 '+hit.average.toFixed(2):'每秒伤害 '+hit.dps.toFixed(2)):null
-          return <button key={i} className="gemRow" style={{order:!scenario.combo.enabled&&entry===scenario.group?0:1}} aria-pressed={!native&&i===index} onClick={()=>{chooseWeapon(undefined);select(i);toggle(false)}}>
+          return <button key={i} className="gemRow" style={{order:!scenario.combo.enabled&&entry===scenario.group?0:1}} aria-pressed={!native&&i===index} onClick={()=>{chooseWeapon(undefined);select(i);choose();jumpTo('.skillEditor')}}>
             <GemIcon gem={s}/><span>{s.name}{entry===scenario.group&&!scenario.combo.enabled&&<small className="gain">{scenario.scene==='mapping'?'刷图':'首领'}输出</small>}<small>等级 {level}{entry.level!==level&&'（宝石 '+entry.level+'）'} · 辅助 {entry.supports.length}
             {entry.weaponSet&&' · 仅 '+weaponLabel(entry.weaponSet)}
             {!entry.enabled?' · 已停用':canReserve(entry)?' · 精魂 '+(r.total??'待定'):''}</small>
@@ -445,17 +419,18 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
           {!native.enabled&&<small className="loss">该武器未生效，辅助暂不计入。</small>}
           {native.id.startsWith('Melee')&&<small>角色达到 36、64、90 级时分别解锁第 3、4、5 孔。</small>}
         </div>
-        <LinkedSupports g={g} native={native} set={edit} connect={()=>toggle(false)}/>
-      </section>:g?<Editor key={index+g.id} g={g} profile={profile} set={edit} remove={remove} connect={()=>toggle(false)}/>:
+        <LinkedSupports g={g} native={native} set={edit} {...links}/>
+      </section>:g?<Editor key={index+g.id} g={g} profile={profile} set={edit} remove={remove} links={links}/>:
       <section className="gemStart"><nav><h2>选择第一颗技能宝石</h2></nav>
         <footer>下列法术可以预览单次击中。也可以在宝石库搜索其他技能。</footer>
         {Array.from(skills.values()).filter(s=>s.hits).map(s=><button className="gemRow" key={s.id} onClick={()=>addSkill(s)}>
           <GemIcon gem={s}/><span>{s.name}<small>{s.en}</small></span><small>{s.element} · 阶 {s.tier}　＋</small></button>)}
       </section>}
-      <Finder current={g} native={native} pick={pick} toggle={toggle} addSkill={addSkill} connect={s=>{
-        if(g&&!conflict(g,s,native?.skill,native?.limit)) edit({...g,supports:[...g.supports,s.id]})
-      }}/>
+      <Finder current={g} native={native} pick={pick} toggle={toggle} addSkill={addSkill} connect={edit}
+        {...links} error={result?.error} mode={mode} sets={profile.sets} simulate={simulate}/>
     </div>}
-    <footer>数据参考社区 PoB 1.0 和 PoE2DB，国服版本待核对。角色与天赋在「天赋树」中设置。精魂总量可按游戏面板手填，武器组同时切换主副手和分组天赋。普通组按已镶嵌的辅助计数，停用技能仍保留计数。普通宝石实际孔数、特殊需求和触发条件需自行核对。</footer>
+    <details className="skillHelp"><summary>技能数据来源与使用说明</summary>
+      <small>参考社区 PoB 1.0 和 PoE2DB，国服数值、孔数和触发条件需核对。更换武器组时同步切换主副手和分组天赋。停用技能仍计入已镶嵌的辅助数量。</small>
+    </details>
   </div>
 }

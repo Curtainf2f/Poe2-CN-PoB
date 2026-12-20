@@ -1,0 +1,143 @@
+import catalog from '../data/trade.json' with {type:'json'}
+import {parseStat,type Stat} from './affixes.ts'
+import {character,resistanceCap} from './character.ts'
+import {fitAttributes} from './attributePoints.ts'
+import {tryEquip,withGear,type Item,type Slot} from './equipment.ts'
+import type {Library} from './plans.ts'
+import {unidentified} from './rating.ts'
+import {capacity} from './tradeSearch.ts'
+
+const categories:Record<string,string>=catalog.categories
+const aliases:Record<string,string>={胸甲:'护甲',弓:'弓类',爪:'爪类',短杖:'权杖',盾:'盾牌'}
+const categoryOf=(item:Item)=>categories[Object.hasOwn(aliases,item.category)?aliases[item.category]:item.category]
+const source=(m:Item['mods'][number])=>m.type==='implicit'?'implicit':m.type==='rune'?'rune':
+  /渎灵|desecrated/i.test(m.header)?'desecrated':/腐化|附魔|enchant/i.test(m.header)?'enchant':
+  m.fractured?'fractured':m.type==='other'?m.header:'explicit'
+const id=(s:Stat)=>s.statId??s.raw.trim()
+const numbers=(s:Stat)=>s.low&&s.high?[s.low.value,s.high.value]:s.value!=null?[s.value]:s.values?.map(v=>v.value)??[]
+const index=new Map<string,typeof catalog.stats>()
+for(const stat of catalog.stats){
+  const effect=parseStat(stat.text.replaceAll('#','1')).statId
+  if(!effect)continue
+  for(const category of new Set(stat.parts.map(p=>categories[p]))){
+    const key=[category,stat.id.split('.')[0],effect].join('/')
+    index.set(key,[...index.get(key)??[],stat])
+  }
+}
+const statusLine=/^(?:被腐化|已腐化|已腐败|已镜像|镜像|已复制|Corrupted|Mirrored|分裂之物)$/i
+const status=(item:Item)=>[
+  /^\s*(?:已腐化|被腐化|已腐败|Corrupted)\s*$/im.test(item.raw),/^\s*(?:已镜像|镜像|已复制|Mirrored)\s*$/im.test(item.raw),
+  /^分裂之物\s*$/m.test(item.raw),item.quality??0
+].join('/')
+function features(item:Item){
+  return item.mods.flatMap(m=>m.stats.map(s=>{
+    const origin=source(m)
+    const matches=index.get([categoryOf(item),origin,id(s)].join('/'))??[]
+    const value=s.value
+    const reason=!s.statId?'未识别原文':s.low||s.high||numbers(s).length>1?'复合数值，需逐项核对':
+      !['implicit','explicit'].includes(origin)?'特殊来源，需核对':
+      !value||!Number.isFinite(value)||value<=0?'无正数阈值':matches.length>1?'存在多个市集编号':
+      !matches.length||matches[0].text.split('#').length!==2?'无唯一单值映射':''
+    return {key:origin+'/'+id(s),origin,raw:s.raw.trim(),effect:id(s),values:numbers(s),tier:m.tier,
+      floor:m.tier&&s.min!=null&&value!=null&&s.min<=value?s.min:0,
+      id:reason?'':matches[0].id,reason,value:value??0,label:s.label??''}
+  }))
+}
+export type Gaps=Record<string,number>
+export function removalGaps(library:Library,slot:Slot):Gaps{
+  const plan=library.plans[library.active],before=character(library)
+  const {next}=tryEquip(before.gear,library.items,slot)
+  const stripped=withGear(plan,next)
+  const after=fitAttributes(library.items,stripped,character({items:library.items,active:0,plans:[stripped]})).profile
+  const gaps:Gaps={}
+  for(const r of after.rows){
+    const previous=before.rows.find(s=>s.name===r.name)!.value
+    if(r.name.endsWith('抗性'))gaps[r.name]=Math.max(0,resistanceCap(after,r.name.slice(0,2))-r.value)
+    else if(['生命上限','魔力上限','力量','敏捷','智慧','能量护盾上限'].includes(r.name))
+      gaps[r.name]=Math.max(0,previous-r.value)
+  }
+  for(const f of after.failures)if(f.attribute&&f.gap)gaps[f.attribute]=Math.max(gaps[f.attribute]??0,f.gap)
+  return gaps
+}
+
+type Roll=ReturnType<typeof features>[number]
+export function selectConditions<T extends {id:string,required:boolean}>(rows:T[],limit:number){
+  const must=rows.filter(r=>r.required),optional=rows.filter(r=>!r.required)
+  if(must.some(r=>!r.id))throw Error('必选条件缺少市集编号，无法生成。')
+  if(must.length>limit)throw Error('必选条件超过市集容量，请减少必选项。')
+  return {used:[...must,...optional.slice(0,limit-must.length)],dropped:optional.slice(limit-must.length)}
+}
+export function priceDraft(item:Item,gaps?:Gaps,level?:number){
+  const unique=item.rarity==='传奇',category=categoryOf(item)
+  const invalid=unidentified(item)?'未鉴定物品无法估价':
+    !Object.hasOwn(categories,item.category)&&!Object.hasOwn(aliases,item.category)?'市集未收录此类别':
+    !unique&&item.rarity!=='稀有'?'可查询稀有或传奇装备':
+    !item.base||unique&&!item.name?'缺少基底或传奇名称':
+    [item.base,item.name].some(s=>s.length>100||/\p{C}/u.test(s))?'物品名称无效':''
+  if(invalid)throw Error(invalid)
+  const all=features(item)
+  for(const r of all){
+    if(r.id&&all.some(s=>s!==r&&s.id===r.id))r.reason='同来源有多条相同效果，无法拆分'
+  }
+  const mapped=all.filter(r=>!r.reason)
+  const priority=(r:Roll)=>(r.origin==='implicit'?1000:0)+(r.tier??50)-
+    (['maximum_life','movement_speed_increased'].includes(r.effect)?100:0)
+  mapped.sort((a,b)=>priority(a)-priority(b))
+  const explicit=mapped.filter(r=>r.origin==='explicit')
+  const core=explicit.slice(0,explicit.length>2?2:1)
+  const conditions=mapped.map(r=>{
+    const gap=gaps?.[r.label]??0
+    const required=unique||r.origin==='implicit'||(gaps?gap>0:core.includes(r))
+    const min=gaps?Math.max(1,Math.ceil(gap||r.value*0.8)):Math.max(r.floor,Math.round(r.value*800)/1000)
+    return {...r,required,min,max:gaps?undefined:Math.round(r.value*1200)/1000}
+  })
+  const limit=capacity({category,status:'any',currency:'',base:item.base,level:gaps?level:undefined})-1
+  const {used,dropped}=selectConditions(conditions,limit)
+  const review=all.filter(r=>r.reason).map(r=>({raw:r.raw,tier:r.tier,reason:r.reason}))
+  for(const s of item.unmatched)if(!statusLine.test(s.trim()))review.push({raw:s,tier:null,reason:'未识别行，需原文一致'})
+  const optional=used.filter(r=>!r.required)
+  const blocked=item.unknownElements.length?'元素面板无法区分':!all.length?'缺少可比较的词缀':
+    !unique&&!explicit.length?'没有可唯一映射的显式属性，请手动核对':''
+  function query(relaxed=false){
+    const filters=used.filter(r=>!relaxed||r.required).map(({id,min,max})=>({id,value:{min,...max!=null&&{max}}}))
+    return {status:{option:'any'},type:item.base,...unique&&{name:item.name},
+      stats:filters.length?[{type:'and',filters}]:[],filters:{
+        type_filters:{filters:{category:{option:category},rarity:{option:unique?'unique':'rare'}}},
+        ...gaps&&level&&{req_filters:{filters:{lvl:{max:level}}}}
+      }}
+  }
+  return {used,dropped,optional,review,blocked,query,unique,category}
+}
+export type Draft=ReturnType<typeof priceDraft>
+
+// Server-only second pass. Search IDs cannot express variant text, sockets or every source.
+export function comparableItem(item:Item,candidate:Item,draft:Draft,relaxed:boolean){
+  if(categoryOf(candidate)!==draft.category||item.base!==candidate.base||item.rarity!==candidate.rarity||
+    draft.unique&&item.name!==candidate.name)return '名称、类别或基底不同'
+  if(status(item)!==status(candidate))return '腐化、镜像、分裂或品质不同'
+  const residual=(i:Item)=>i.unmatched.map(s=>s.trim()).filter(s=>!statusLine.test(s)).sort()
+  if(JSON.stringify(residual(item))!==JSON.stringify(residual(candidate))||candidate.unknownElements.length)return '未映射文本或元素面板不同'
+  if(JSON.stringify(item.skills)!==JSON.stringify(candidate.skills))return '自带技能不同'
+  const near=(a:number,b?:number)=>b!=null&&Number.isFinite(a)&&Math.abs(a-b)<=Math.abs(a)*0.2
+  for(const key of ['criticalChance','attacksPerSecond'] as const)
+    if(item[key]!=null&&!near(item[key],candidate[key]??undefined))return '武器面板不同'
+  for(const [key,v] of Object.entries(item.defences))if(!near(v,candidate.defences[key]))return '防御面板不同'
+  for(const [key,v] of Object.entries(item.damage)){
+    const next=candidate.damage[key as keyof Item['damage']]
+    if(!near(v.min,next?.min)||!near(v.max,next?.max))return '伤害面板不同'
+  }
+  const expected=features(item),actual=features(candidate)
+  if(draft.unique&&(expected.length!==actual.length||
+    Object.keys(item.damage).length!==Object.keys(candidate.damage).length||
+    Object.keys(item.defences).length!==Object.keys(candidate.defences).length))return '传奇变体不同'
+  const ignored=new Set([...draft.dropped,...relaxed?draft.optional:[]].map(r=>r.key))
+  const minimum=new Map(draft.used.map(r=>[r.key,r.min]))
+  for(const r of expected){
+    if(ignored.has(r.key))continue
+    const found=actual.findIndex(a=>a.key===r.key&&a.value>=(minimum.get(r.key)??-Infinity)&&r.values.length===a.values.length&&
+      r.values.every((v,i)=>near(v,a.values[i])))
+    if(found<0)return draft.unique?'传奇变体或数值不同':'来源、词缀或数值不同'
+    actual.splice(found,1)
+  }
+  return ''
+}

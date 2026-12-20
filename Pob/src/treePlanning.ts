@@ -2,6 +2,8 @@ import {assessPlan,baseline,gearRequirements,otherModes} from './assessment.ts'
 import type {Conditions} from './battleRules.ts'
 import {passiveLabels,passiveValue} from './passiveConditions.ts'
 import {round} from './character.ts'
+import {secondaryMetrics} from './passiveMechanics.ts'
+import {evaluateTrials} from './passiveTrials.ts'
 import type {Combo} from './comboSteps.ts'
 import {skills,type Link} from './gems.ts'
 import {partsOf} from './mechanics.ts'
@@ -38,6 +40,10 @@ export function nodeScorer(library:Library,c:Conditions,weights:Preferences,grou
   const map=shared?combinedTree(plan):undefined,r=map?.shared??treeFor(plan,mode)
   const start=baseline(items,plan,c,group,choice,mode,combo,'rounds',library)
   const base=measures(start.before,start.before.gear,items,start,weights)
+  function metrics(profile:typeof start.before,{survival:s}:typeof base){
+    return secondaryMetrics(profile,{hit:s.hit,taken:s.lines.find(x=>x.type==='物理')!.taken})
+  }
+  const beforeMetrics=new Map(metrics(start.before,base).map(m=>[m.name,m.value]))
   function evaluate(candidate:Plan){
     const result=assessPlan(start,normalizeSets(candidate))
     const next=measures(result.after,result.after.gear,items,start,weights)
@@ -45,7 +51,16 @@ export function nodeScorer(library:Library,c:Conditions,weights:Preferences,grou
     const [source,other]=result.after.route.ids.length<start.before.route.ids.length?[start.before,result.after]:[result.after,start.before]
     const omitted=source.extra.filter(e=>!other.route.ids.includes(e.id)).flatMap(e=>e.lines)
     for(const id of source.route.ids)if(!other.route.ids.includes(id))omitted.push(...inactiveRage(source.route,id,c,combo))
-    return {score,missing,omitted,issues:result.issues}
+    const inactive=source.inactive.filter(e=>!other.route.ids.includes(e.id)).map(e=>e.line)
+    const nextMetrics=metrics(result.after,next)
+    const changes=nextMetrics.flatMap(({name,value:to,unit})=>{
+      const from=beforeMetrics.get(name)??0
+      return from===to?[]:[{name,from,to,unit,delta:to-from}]
+    })
+    const trials=evaluateTrials(source.trials.filter(e=>!other.route.ids.includes(e.id)),100,source).map(t=>t.entries[0].line+' · '+t.summary)
+    for(const [name,from] of beforeMetrics)
+      if(!nextMetrics.some(x=>x.name===name))changes.push({name,from,to:0,unit:'',delta:-from})
+    return {score,missing,omitted,inactive,trials,issues:result.issues,rows:[...result.rows,...changes]}
   }
   const maps=new Map<boolean,ReturnType<typeof paths>>()
   function preview(id:number,attr:number,option?:number){
@@ -124,6 +139,8 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo,s
     const unchanged=new Set(other.route.ids)
     const omitted=source.extra.filter(e=>!unchanged.has(e.id))
       .flatMap(e=>e.lines.map(line=>resolve(route,e.id).name+' · '+line))
+    for(const trial of source.trials)if(!unchanged.has(trial.id))
+      omitted.push(resolve(source.route,trial.id).name+' · '+trial.line+'（独立试算，未直接计分）')
     for(const id of source.route.ids)if(!unchanged.has(id))
       for(const line of inactiveRage(source.route,id,c,combo))omitted.push(resolve(source.route,id).name+' · '+line+'（当前场景未启用动态回怒）')
     for(const {id} of source.extra){

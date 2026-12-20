@@ -11,6 +11,7 @@ import {SaveBar,type SaveControls} from './SaveBar'
 export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAction<Library>>,files:SaveControls}){
   const {plans,active}=state
   const current=plans[active]
+  const points=current.route&&passiveBudget(current)
   const [mode,edit]=useState<'新建'|'复制'|'重命名'|'删除'|null>(null)
   const [name,type]=useState('')
   const [message,notify]=useState('')
@@ -102,14 +103,12 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
     {!mode&&<SaveBar files={files} disabled={loading}/>}
     {!mode ? <div className="line">
       <label htmlFor="plan">配装方案</label>
-      <select disabled={loading} id="plan" value={active} onChange={e=>{bindCurrent(false);notify('');set({...state,active:Number(e.target.value)})}}>
-        {plans.map((p,i)=>{
-          const points=p.route&&passiveBudget(p)
-          return <option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''} · {equippedIds(p).size} 件{points?' · 天赋 '+points.total+'/'+points.ordinary+' 点':''}{p.skills?.groups.length?' · 技能 '+p.skills.groups.length+' 组':''}</option>
-        })}
+      <select disabled={loading} id="plan" title={current.name} value={active} onChange={e=>{bindCurrent(false);notify('');set({...state,active:Number(e.target.value)})}}>
+        {plans.map((p,i)=><option key={i} value={i}>{p.name}{p.wegame?' · WeGame':p.previousFor?' · 自动备份':''}</option>)}
       </select>
       <NumberBox key={active} label="角色等级" min={1} max={100} value={current.skills?.level}
         change={level=>set(s=>({...s,plans:s.plans.map((p,i)=>i===active?{...p,skills:{...(p.skills??emptyLoadout()),level}}:p)}))}/>
+      <small className="planStats">各组共 {equippedIds(current).size} 件{points&&' · 天赋 '+points.total+'/'+points.ordinary+' 点'}{current.skills?.groups.length?' · 技能 '+current.skills.groups.length+' 组':''}</small>
       <details className="planManage" onKeyDown={e=>{if(e.key==='Escape')e.currentTarget.open=false}}
         onClick={e=>{if((e.target as HTMLElement).closest('button'))e.currentTarget.open=false}}><summary>方案管理</summary><div className="line">
       {(['新建','复制','重命名','删除'] as const).map(action=>

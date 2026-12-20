@@ -240,6 +240,15 @@ if __name__ == "__main__":
     result = build()
     print(Counter(n["kind"] for n in result["nodes"]), result["skipped"],
           "cn", sum(bool(n.get("cn")) for n in result["nodes"]))
+    # Preserve the game's exported adjacency, not a distance recomputed
+    # from rounded map coordinates.
+    export = json.loads(read("cn.json"))
+    radius = {str(n["skill"]): n["keystonesInRadius"] for n in export["nodes"].values() if n.get("keystonesInRadius")}
+    radius_path = DATA / "passiveRadius.json"
+    if not args.check:
+        radius_path.write_text(json.dumps(radius, separators=(",", ":")) + "\n", encoding="utf8")
+    elif json.loads(radius_path.read_text(encoding="utf8")) != radius:
+        raise SystemExit("基石范围数据不一致")
     path = DATA / "passives.json"
     if args.check:
         if json.loads(path.read_text(encoding="utf8")) != result:

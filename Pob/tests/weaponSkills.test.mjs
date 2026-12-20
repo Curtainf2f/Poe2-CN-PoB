@@ -220,6 +220,39 @@ test('连招每步使用独立武器，限定 Ⅲ 组的技能从 Ⅱ 组起手�
   assert.equal(battle(g,p.alternate(2)).total,battle(g,p.alternate(3)).total)
 })
 
+test('辅助评分可从 Ⅲ 组起手，限定组和连招指定的 Ⅲ 组优先，试算不切换面板',()=>{
+  const {library,plan,group}=sample()
+  const input={library,c:defaults,group,choice:0,combo:{enabled:false,steps:[]},opts:ratingDefaults,index:0}
+  const trial=(mode,combo=input.combo)=>calculate('supports',structuredClone({...input,library:trialLibrary(library),mode,combo}))
+    .candidates.get('SupportAddedLightningDamagePlayer')
+  const a=trial(1),b=trial(3)
+  assert.ok(b.boss.from>a.boss.from&&b.boss.to>a.boss.to)
+  assert.equal(b.boss.from,battle(group,character(library,0,3),defaults,0,true).total)
+  const combo={enabled:true,steps:[{...makeStep(plan.skills.groups,group),mode:3,followCurrent:false}]}
+  const picked=trial(1,combo)
+  assert.equal(picked.boss.from,simulateCombo(character(library),defaults,combo,'cycles').dps)
+  group.weaponSet=3
+  assert.equal(trial(1).boss.to,b.boss.to)
+  assert.equal(plan.skills.mode,1)
+  assert.deepEqual(group.supports,green.slice(0,1))
+})
+
+test('武器组 Ⅲ 自带技能的推荐按独立颜色阈值评分，同色互换不增加秒伤',()=>{
+  const {library,plan,group,c}=sample()
+  addSixGreen(plan)
+  const input={library,c:defaults,group,choice:0,combo:{enabled:false,steps:[]},opts:ratingDefaults,index:0,mode:3,weapon:c.key}
+  const result=calculate('supports',input).candidates.get(green[2])
+  assert.ok(result.recommended&&result.travel>0&&result.score>0)
+  assert.equal(result.boss.dps,0)
+  plan.skills=setWeaponLinks(plan.skills,c,green)
+  assert.equal(calculate('supports',input).candidates.size,0)
+  const swap=calculate('supports',{...input,replace:2}).candidates
+  assert.equal(swap.get('SupportHeightenedAccuracyPlayer').score,0)
+  assert.ok([...swap.values()].some(o=>o.travel<0&&!o.recommended))
+  assert.equal(plan.skills.mode,1)
+  assert.deepEqual(plan.skills.weaponLinks.map(w=>w.supports),[green,green,green])
+})
+
 test('离线成品从武器组 Ⅲ 的基础攻击补齐十绿，辅助筛选、满孔、移除和面板一致',async t=>{
   const {library,plan}=sample()
   addSixGreen(plan)
@@ -242,6 +275,12 @@ test('离线成品从武器组 Ⅲ 的基础攻击补齐十绿，辅助筛选、
   assert.equal(d.querySelectorAll('.weaponSets button').length,3)
   click('技能')
   await wait(()=>get('.weaponSkillRow'))
+  const start=get('[aria-label="辅助试算起手武器组"]')
+  assert.equal(start.options[2].textContent,'起手武器组 Ⅲ')
+  start.value='3'
+  start.dispatchEvent(new w.Event('change',{bubbles:true}))
+  await wait(()=>start.value==='3'&&get('.supportDetail'))
+  assert.equal(saved().skills.mode,1)
   const third=d.querySelectorAll('.weaponSkillRow')[2]
   assert.match(third.textContent,/未装备主手/)
   third.click()
@@ -263,7 +302,14 @@ test('离线成品从武器组 Ⅲ 的基础攻击补齐十绿，辅助筛选、
   assert.deepEqual(saved().skills.groups,plan.skills.groups)
   assert.deepEqual(saved().skills.weaponLinks.map(w=>w.supports.length),[3,3,3])
   assert.equal(get('.gemFinder .gemRow'),null)
-  get('[aria-label="移除新星投射物"]').click()
+  get('[aria-label="替换新星投射物"]').click()
+  await wait(()=>get('.supportDetail'))
+  const swap=get('[aria-label$="替换新星投射物"]:not(:disabled)[aria-label^="用"]')
+  assert.ok(swap)
+  swap.click()
+  await wait(()=>saved().skills.weaponLinks[2].supports[2]!==green[2])
+  assert.deepEqual(saved().skills.weaponLinks.slice(0,2).map(w=>w.supports),[green,green])
+  d.querySelectorAll('.linkedSupport [aria-label^="移除"]')[2].click()
   await wait(()=>saved().skills.weaponLinks[2].supports.length===2)
   click('面板')
   await wait(()=>get('.setDamage'))

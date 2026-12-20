@@ -47,20 +47,8 @@ try {
             [IO.Compression.ZipFileExtensions]::ExtractToFile($dist.GetEntry("$nodeDist/$file"), "$runtime\$file")
         }
     } finally { $dist.Dispose() }
-    Copy-Item -LiteralPath "$pob\server.mjs","$pob\wegame.mjs","$pob\market.mjs","$pob\marketSession.mjs" -Destination $runtime
-    Copy-Item -LiteralPath "$pob\assistant\snapshot.ts" -Destination "$runtime\assistant"
-    $modules = @(
-        'affixes','affixWeights','assessment','battle','battleRules','campaign','character','combo','comboHits','comboSteps',
-        'comboCooldowns','comboRage','importedMinions','passiveRules','crossbow','ignite','daggerCombo','weaponTrees','weaponSkills','craft','damage','encounter','equipment','gems','mechanics','monster','output','parser','passiveConditions','passives',
-        'equipmentEffects','plans','rating','shades','skillRotation','totals','tradeScoring'
-    )
-    foreach ($file in $modules) {
-        Copy-Item -LiteralPath "$pob\src\$file.ts" -Destination "$runtime\src"
-    }
-    Copy-Item -LiteralPath "$pob\src\batch.txt","$pob\src\gloves.txt" -Destination "$runtime\src"
-    foreach ($file in 'gems','weaponSkills','filterBases','mechanics','minions','monsters','passives','references','special','trade','workbench') {
-        Copy-Item -LiteralPath "$pob\data\$file.json" -Destination "$runtime\data"
-    }
+    & node "$PSScriptRoot\copy-runtime.mjs" $runtime
+    if ($LASTEXITCODE) { throw '免安装包运行依赖收集失败' }
     '{"type":"module"}' | Set-Content -LiteralPath "$runtime\package.json" -Encoding Ascii
     $zod = "$pob\node_modules\zod"
     $dest = "$runtime\node_modules\zod"

@@ -1,6 +1,6 @@
 import bases from '../data/bases.json'
 import {TierList} from './TierList'
-import info from '../data/manifest.json'
+import info from '../data/manifest.json' with {type:'json'}
 import report from '../data/report.json'
 import baseRaw from '../data/source/gloves.lua?raw'
 import modsRaw from '../data/source/ModItem.lua?raw'

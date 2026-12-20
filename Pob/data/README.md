@@ -57,6 +57,10 @@ pnpm test
 
 快照共 4960 个节点，含 32 个起点、3220 个小型、1304 个核心、305 个属性、61 个珠宝孔和 38 个基石。保留 5665 条双向连接。忽略未开放职业占位、装饰性中心节点、仅涂油的孤立节点和已由变体替代的空白节点。为避免穿越其他职业或升华，不在图上连通不同升华与普通天赋。
 
+`passives.py` 同时从原始节点的 `keystonesInRadius` 保存 [基石范围表](passiveRadius.json)，检查时与原始数据逐项比较。范围关系沿用源数据，避免坐标取整影响边界。
+
+更新天赋授予和替代品质参数时，将对应[社区技能快照](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/tree/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Skills)中的 `act_str.lua`、`act_dex.lua`、`act_int.lua`、`other.lua` 和 `minion.lua` 放到项目根目录的 `.tmp/passive3/`。在项目根目录运行 `node Pob/scripts/passive-grants.mjs` 更新 [授予技能](passiveGrants.json)和[替代品质](passiveQuality.json)。脚本只解析文本，更新前需核对源文件版本与 manifest 的提交一致。检查控制台列出的未匹配技能，当前 [Queen's Procession](https://poe2db.tw/us/Queens_Procession) 由天赋模块单独处理。
+
 ~~~powershell
 python scripts/passives.py --fetch
 python scripts/passives.py --check
@@ -109,6 +113,11 @@ pnpm test
 - [PoE2DB 词缀目录](https://poe2db.tw/cn/Modifiers)下的 59 个装备及属性分类只读取常规前后缀。按生成类型、词缀组与简中数值模板分为 346 组。8,190 条部位与等阶记录含重复出现的词缀。生命药剂、魔力药剂和咒符的普通池都未提供正权重，保留参考记录并提示，不能据此推断可获得性。附魔、腐化等特殊池尚未收录。
 - 只有部位、前后缀、词缀名称、最低物等、数值均能对应现有做装目录的记录可试做。21 组、168 条可模拟等阶在各部位共匹配 600 次。试做使用所选基底和已验证等阶。未映射的记录展示来源数值，不推算 T 级。
 - 天赋取本地 1.0 快照的 4,928 个非起点节点，以节点编号区分同名效果，职业和升华替换单列。天赋树仍包含 32 个起点。
+- [全副武装](https://poe2db.tw/us/Heavy_Armour) 读取当前组生效的头盔、手套、鞋子，装备力量需求扣除通用减免后向下取整，每件按 150% 向上取整，合计后再计角色护甲增幅。取整参考社区 PoB2 的 [需求计算](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcPerform.lua#L2076-L2078)、[分部位词条](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/ModParser.lua#L2667-L2671)及 [PercentStat](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Classes/ModStore.lua#L627-L674)。国服实测取整仍待核对。
+- [剔骨](https://poe2db.tw/us/Eviscerate) 等必耗狂怒球的技能自动启用消球附伤，可选消耗技能读取当前动作的勾选。多条附伤取同一个原始伤害池。[双翠绿獠牙](https://poe2db.tw/us/Greentusk) 连招在迅猛突刺命中后给主目标施加[被招架](https://poe2db.tw/us/Parried)，按施加组数值和命中概率估计后续批次，手动被招架不叠加。
+- 同时启用迅猛突刺和剔骨，且有双翠绿獠牙或手动被招架时，连招按供球组的[能量球时长](https://poe2db.tw/us/Charges)维护一组狂怒球。再次获得会刷新时限，切组不会自动补球。剔骨消耗后或过期后无球则跳过。分别计算普通与[强化能量球](https://poe2db.tw/us/Heightened_Charges)双倍分支的打击数、递增伤害和动作时间，再取期望。设置手动命中次数或缺少上述供球条件时仍按有球估算。未追踪任意其他来源供球、逐个敌人的存活和逐刀转移。
+- 剔骨和迅猛突刺的基础打击对主目标只算一次，[溅射](https://poe2db.tw/us/Splash_Damage)假定其余指定目标在范围内。按武器组与触发间隔处理[吸血强化](https://poe2db.tw/us/Vampirically_Boosted)。[吸纳](https://poe2db.tw/us/Recoup)按单次受击的实际承伤和阻挡量分别计算，基础时长 8 秒，不加入单发最大承伤。
+- 晕眩和元素异常阈值的基础值参考社区 PoB 的[防御计算](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcDefence.lua#L2610-L2628)及[初始化](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcSetup.lua#L64-L68)。成长岁月选择[竞技场之血](https://poe2db.tw/us/Blood_of_the_Arena)后展示预计技能等级和开启后的效果，角色未自动开启该保留技能。
 - 简中宝石卡片与已有[主动宝石](https://poe2db.tw/cn/Skill_Gems)和[辅助宝石](https://poe2db.tw/cn/Support_Gems)快照按条目链接和中文名匹配。燃烧铭文和钙质碎片缺少中文卡片描述，按配套社区 PoB 数据翻译。部分辅助常数按已知内部属性转换为中文，其余留空。兼容列表按单独一对宝石初筛，将辅助连接到当前方案时还会检查已有连接。
 - 收藏使用单独的浏览器存储键，不改动存档格式。在线条目仅在主动点击对应链接时打开。
 

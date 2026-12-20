@@ -9,7 +9,7 @@ import {treeFor} from './weaponTrees'
 import {inBranch,kinds,node,profession,resolve,type Passive} from './passives'
 import {conflict,emptyLoadout,link,skillRequirements,skills,supports,type Loadout,type Skill,type Support} from './gems'
 import type {Plan} from './plans'
-import {GemIcon,Source,note,weapon} from './SkillPlanner'
+import {GemIcon,Source,note,weapon} from './GemFinder'
 import {allowedTables,branches,catalogue,categories,colors,compatible,craftTier,effects,fresh,keyOf,names,
   pageSize,parts,poolNames,searchEntries,sortKeys,unique,unweighted,variants,version,supportValues,
   type Category,type Entry,type Family,type Filter} from './reference'

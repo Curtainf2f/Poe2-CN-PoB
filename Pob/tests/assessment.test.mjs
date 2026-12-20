@@ -10,7 +10,7 @@ import {captureFocus,restoreFocus} from '../src/encounter.ts'
 import {emptyLoadout,skills,link} from '../src/gems.ts'
 import {parseItem} from '../src/parser.ts'
 import {decode,encode,prepareImport,SnapshotMismatch,storageKey} from '../src/plans.ts'
-import {emptyRoute} from '../src/passives.ts'
+import {allocate,emptyRoute} from '../src/passives.ts'
 
 const item=(type,...lines)=>parseItem(['物品类别: '+type,'稀有度: 普通','测试'+type,'--------',...lines].join('\n'))
 const make=(gear={},groups=[])=>({name:'测试',gear,skills:{...emptyLoadout(),level:16,groups}})
@@ -139,6 +139,22 @@ async function open(t,data){
   }
   return {w,d,el,click}
 }
+
+test('离线装备预览显示调点数量，确认装备后才写入，刷新能按新分配穿戴',async t=>{
+  const p={...make(),route:allocate(emptyRoute(),42350)}
+  const data=library([item('鞋子','需求: 智慧 12','+20 生命上限')],p)
+  const raw=encode(decode(encode(data)))
+  const {w,d,el}=await open(t,{[storageKey]:raw})
+  d.querySelector('.row').click()
+  await waitFor(()=>el('.choice button')?.textContent.includes('并调点'))
+  assert.match(el('.swapResult').textContent,/调整 1 点.*力量→智慧/)
+  assert.equal(w.localStorage.getItem(storageKey),raw)
+  el('.choice button').click()
+  const saved=()=>decode(w.localStorage.getItem(storageKey)).plans[0]
+  await waitFor(()=>saved().gear.鞋子===0)
+  assert.equal(saved().route.choices[42350],2)
+  assert.deepEqual(baseline(data.items,saved(),defaults).before.failures,[])
+})
 
 test('离线换装禁用空操作，JSON 按需渲染，刷新后形态及试穿目标一致',async t=>{
   const items=[sword(),sword(),item('箭袋'),item('腰带','+7 力量','+18 生命上限'),item('腰带','冰霜抗性 +9%')]

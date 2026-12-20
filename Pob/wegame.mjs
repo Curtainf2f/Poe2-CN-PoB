@@ -81,6 +81,7 @@ function readTrees(role,tree,warnings,read){
   }
   try{
     const route=build(1),trees={route}
+    if(weaponSets(trees).includes(3))read.sharedIds=shared
     if(sets.length){
       read.treeSets=sets
       for(const mode of weaponSets(trees).slice(1)){

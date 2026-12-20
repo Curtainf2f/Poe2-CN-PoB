@@ -7,7 +7,9 @@ import {baseOf,limits} from './craft'
 import {removeItems,switchWeaponSet,type Library} from './plans'
 import {Inventory,color,confirmRemoval,type Selection} from './Inventory'
 import {Comparison} from './SwapPanel'
+import {applyAttributeShift} from './attributePoints'
 import {character} from './character'
+import {SectionLinks} from './SectionLinks'
 import {Summary} from './Summary'
 import {bondedActive} from './passives'
 import {Catalog} from './Catalog'
@@ -151,8 +153,9 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
   return <>
     {!!items.length&&<Summary items={items} gear={profile.activeGear} bonded={bondedActive(profile.route,mode)}/>}
     {profile.failures.map(({message})=><small key={message}>未生效 · {message}</small>)}
+    {!!list.length&&<SectionLinks sections={[[importing?'粘贴':'装备库','.gearLibrary'],['角色装备','.equippedGear'],['装备详情','.gearDetails']]}/>}
     <div className="grid">
-      <section ref={shelf} tabIndex={-1}><nav><h2>{importing?'粘贴装备':'装备库'}</h2><small>{needle&&matches.length+' / '}{list.length} 件</small>
+      <section className="gearLibrary" ref={shelf} tabIndex={-1}><nav><h2>{importing?'粘贴装备':'装备库'}</h2><small>{needle&&matches.length+' / '}{list.length} 件</small>
       {!selection&&visible&&<button className="gearJump" onClick={()=>jump(details.current)}>查看详情</button>}
       {importing?<button onClick={()=>input(null)}>取消</button>:!!items.length&&
         <button className="batchToggle" onClick={()=>mark(selection?undefined:{ids:new Set(),allowWorn:false})}>{selection?'退出多选':'批量删除'}</button>}</nav>
@@ -179,7 +182,7 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
         search={search} preview={preview} select={inspectItem} selection={importing?undefined:selection} mark={mark} remove={remove}/>
       {!!list.length&&<ParsedItems list={list}/>}
       </section>
-      <section><nav><h2>角色装备</h2><small>{removals?.error??(removals?'卸下后综合评分变化':'正在试算卸下评分…')}</small><small>{Object.keys(gear).length} / {slots.length}</small></nav>
+      <section className="equippedGear"><nav><h2>角色装备</h2><small>{removals?.error??(removals?'卸下后综合评分变化':'正在试算卸下评分…')}</small><small>{Object.keys(gear).length} / {slots.length}</small></nav>
       <div className="weaponSets" aria-label="切换武器组">
         {sets.map(n=>{
           const pair=gearFor(plan,n)
@@ -189,17 +192,18 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
             {weaponSlots.map(slot=>{
               const index=pair[slot],item=items[index!]
               const name=item?'#'+(index!+1)+' '+(item.name||item.base):'空'
-              return <small key={slot} title={name}>{slot}　{name}</small>
+              return <small key={slot} title={name}>{slot} {name}</small>
             })}
           </button>
         })}
       </div>
+      <details className="weaponCopy"><summary>从其他武器组复制主副手</summary>
       {sets.filter(n=>n!==mode).map(n=>{
         const other=gearFor(plan,n)
         return <button key={n} className="weaponHint" disabled={importing||!weaponSlots.some(s=>other[s]!=null)||weaponSlots.every(s=>gear[s]===other[s])}
           onClick={()=>copyWeapons(n)}>从武器组 {weaponLabel(n)} 复制主副手</button>
       })}
-      <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案的 Ⅰ、Ⅱ 组沿用同一对主副手，首次换武器后分开保存。':'复制沿用装备库编号，之后可独立换装。各组共用其他部位。'}</small>
+      <small className="weaponHint">{!plan.weapon2&&(gear.主手!=null||gear.副手!=null)?'旧方案的 Ⅰ、Ⅱ 组沿用同一对主副手，首次换武器后分开保存。':'复制沿用装备库编号，之后可独立换装。各组共用其他部位。'}</small></details>
       <div className="slots">{slots.map(slot=>{
         const n=gear[slot], it=n===undefined?undefined:items[n]
         const trial=removals?.value?.ratings.get(slot),score=trial?.rating.score
@@ -228,6 +232,7 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
         <SceneGains values={previewScore.rating.scenes}/>
         {!!previewScore.rating.unavailable.length&&<small className="loss">{previewScore.rating.unavailable.join('、')}无法施放，仅对应场景的输出按下降 100% 计算。</small>}
         {previewScore.weaponError&&<small className="loss">{previewScore.weaponError}</small>}
+        {previewScore.attributeShift&&<small>{previewScore.attributeShift.note}</small>}
         {previewScore.single&&<small>仅此评分按副手移至主手单持估算，实际卸下不会自动换手。</small>}
         {previewScore.rating.missing&&<small>部分指标无法计算，仅按可用权重评分。</small>}
         {!!previewScore.issues.length&&<small className="loss">{previewScore.issues.join('，')}</small>}
@@ -237,7 +242,7 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
       {!importing&&!selection&&displayedId===id&&<RunePreview key={id} state={state} id={id}/>}
       {importing&&visible.category&&<Comparison draft items={previewItems} gear={gear} plan={plans[active]} id={items.length}/>}
       {!importing && <Comparison items={items} plan={plans[active]} gear={gear} id={displayedId}
-        draft={!!selection} apply={selection || displayedId!==id ? undefined : next=>set({...state,plans:plans.map((p,i)=>i===active?withGear(p,next):p)})}/>}
+        draft={!!selection} apply={selection || displayedId!==id ? undefined : (next,shift)=>set({...state,plans:plans.map((p,i)=>i===active?applyAttributeShift(withGear(p,next),shift):p)})}/>}
       {trialFirst&&<Card item={visible} plan={plans[active]}/>}</>:<p>{needle?'从搜索结果中选择一件装备':'粘贴装备后可在此预览'}</p>}
       </section>
     </div></>

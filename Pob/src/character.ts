@@ -3,10 +3,11 @@ import type {Library} from './plans.ts'
 import {gearFor,slots,weapons,weaponSets,type WeaponSet,type Gear,type Slot,type Item} from './equipment.ts'
 import {combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
+import {giantsBlood,restore,weaponTypes} from './equipment.ts'
 import {treeFor} from './weaponTrees.ts'
 import {attributes,bondedActive,bonuses,profession} from './passives.ts'
 import {weaponSkills,supportCounts} from './weaponSkills.ts'
-import {emptyLoadout,spiritBudget} from './gems.ts'
+import {attributeRequirement,emptyLoadout,spiritBudget} from './gems.ts'
 
 export const round=(v:number)=>Math.round(v*100)/100
 export function resistanceCap(p:{skillStats:Map<string,number>},type:string){
@@ -46,6 +47,10 @@ export function rowValue(r:Omit<Row,'value'>,stats:Map<string,number>){
   if(name==='能量护盾上限'&&stats.get('无能量护盾')||name==='魔力上限'&&stats.get('无魔力')||
     name==='闪电抗性'&&stats.get('无闪电抗性'))return 0
   let value=r.base+r.gear+r.flat+r.story+r.penalty
+  if(name==='生命上限'){
+    if(stats.get('生命固定为一'))return 1
+    value*=Math.max(0,100-(stats.get('生命转护盾%')??0))/100
+  }
   if(name==='混沌抗性'&&stats.get('混沌抗性翻倍'))value*=2
   if(r.percent)return Math.floor(value)
   const more=stats.get(name+'总增%')??0
@@ -86,6 +91,7 @@ export function character(library:Library,index=library.active,mode=library.plan
 function computeCharacter(library:Library,index:number,mode:WeaponSet,allowSwap=true){
   const plan=library.plans[index],gear=gearFor(plan,mode)
   const activeGear={...gear}
+  if(gear.副手!=null&&!giantsBlood(plan,mode)&&restore(library.items,gear).副手==null)delete activeGear.副手
   // Shared gear can be equipped in the other set first. Verify that set
   // independently so two sets cannot bootstrap each other.
   const others=new Map<WeaponSet,Gear>()
@@ -113,24 +119,40 @@ function computeCharacter(library:Library,index:number,mode:WeaponSet,allowSwap=
 
 type WearFailure={slot:Slot,message:string,attribute?:string,gap?:number}
 const attributeIds=Object.entries({力量:'strength',敏捷:'dexterity',智慧:'intelligence'} as const)
+// For planning only. A disabled item may come back online after a point change
+// and supply attributes to other slots. Always validate with character() again.
+export function plannedStats(items:Item[],plan:Library['plans'][number],mode:WeaponSet){
+  return calculate({items,plans:[plan],active:0},0,mode,gearFor(plan,mode))
+}
+export function wearAttributes(p:ReturnType<typeof calculate>,slot:Slot,item:Item){
+  const martial=Object.hasOwn(weaponTypes,item.category)
+  const checks=[]
+  for(const [key,id] of attributeIds){
+    if(slot==='手套'&&p.skillStats.has('手套免属性需求'))continue
+    const base=(item.requirements[key]??0)*(p.giant&&martial?3:1)
+    const needed=attributeRequirement(base,p.skillStats,martial)
+    if(!needed)continue
+    const stat=p.rows.find(r=>r.name===key)!
+    // Initial equip excludes the item's own flat and percentage bonuses.
+    const own=p.equipment.sources.reduce((n,s)=>n+(s.slot===slot&&s.key===id?s.value:0),0)
+    const ownInc=p.equipment.attributeIncreases.get(slot)?.get(key+'%')??0
+    const other={...stat,gear:stat.gear-own,inc:stat.inc-ownInc}
+    checks.push({key,needed,stat,other})
+  }
+  return checks
+}
 function wearFailures(items:Item[],gear:Gear,p:ReturnType<typeof calculate>,knownLevel:boolean,canKeep:(slot:Slot)=>boolean){
   const failures:WearFailure[]=[]
   for(const slot of slots){
     const item=items[gear[slot]!]
     if(!item)continue
+    if(slot==='胸甲'&&p.skillStats.has('仅可普通胸甲')&&item.rarity!=='普通')failures.push({slot,message:'匠人的杰作只能装备普通胸甲'})
     if(item.category==='箭袋'&&!p.hands.main)failures.push({slot,message:'箭袋需要弓作为主手'})
     if(!knownLevel)continue
     if(item.requiredLevel!=null&&item.requiredLevel>p.loadout.level)
       failures.push({slot,message:slot+'需要等级 '+item.requiredLevel+'，当前 '+p.loadout.level})
-    for(const [key,id] of attributeIds){
-      const needed=item.requirements[key]
-      if(!needed)continue
-      const stat=p.rows.find(r=>r.name===key)!
-      // Initial equip excludes the item's own stats. After switching, the
-      // current set must still meet the requirement with the item active.
-      const own=p.equipment.sources.reduce((n,s)=>n+(s.slot===slot&&s.key===id?s.value:0),0)
-      const ownInc=p.equipment.attributeIncreases.get(slot)?.get(key+'%')??0
-      const available=rowValue({...stat,gear:stat.gear-own,inc:stat.inc-ownInc},p.skillStats)
+    for(const {key,needed,stat,other} of wearAttributes(p,slot,item)){
+      const available=rowValue(other,p.skillStats)
       if(available<needed){
         if(stat.value>=needed&&canKeep(slot))continue
         failures.push({slot,attribute:key,gap:needed-available,message:slot+'需要'+key+' '+needed+'，其他来源提供 '+available})
@@ -151,25 +173,91 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   const loadout=skills.mode===mode?skills:{...skills,mode}
   colors??=supportCounts(loadout,[])
   const {role,asc}=profession(route)
-  const hands=weapons(library.items,worn)
-  const {totals,extra,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors)
+  const giant=giantsBlood(plan,mode)
+  const hands=weapons(library.items,worn,giant)
+  const {totals,extra,inactive,trials,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors)
   const get=(key:string)=>totals.get(key)??0
-  const equipment=summarize(library.items,worn,bondedActive(route,mode))
+  const minionAmulet=get('项链作用召唤生物')&&worn.项链!=null?summarize(library.items,{项链:worn.项链}):null
+  const equipment=summarize(library.items,minionAmulet?{...worn,项链:undefined}:worn,bondedActive(route,mode),totals)
   conditional.push(...equipment.conditional)
   if(equipment.bonuses.has('视为低血持续秒数'))for(const e of conditional)if(e.key==='lowLife')e.afterLowLife=true
   const {totals:gear,excluded}=equipment
   const gearBonus=(key:string)=>equipment.bonuses.get(key)??0
   const skillStats=new Map(totals)
   for(const [key,n] of equipment.bonuses)skillStats.set(key,get(key)+n)
+  const combined=(key:string)=>skillStats.get(key)??0
+  const grant=(key:string,value:number)=>{
+    if(!value)return
+    totals.set(key,get(key)+value)
+    skillStats.set(key,combined(key)+value)
+  }
+  // Only use items that survived the current set's equipment checks. Heavy
+  // Armour uses reduced non-weapon requirements, rounded up per slot.
+  const head=library.items[worn.头盔!],boots=library.items[worn.鞋子!],gloves=library.items[worn.手套!]
+  const chest=library.items[worn.胸甲!]?.defences,off=library.items[worn.副手!]
+  const minimum=(item?:Item)=>Math.min(item?.defences.护甲??0,item?.defences.闪避值??0)
+  if(chest){
+    grant('受暴击伤害加成降低%',get('胸甲减少受暴击伤害加成%'))
+    grant('护甲作用于混沌%',get('胸甲提供混沌护甲%'))
+    grant('护甲作用于元素%',get('胸甲提供元素护甲%'))
+    grant('每秒再生生命上限%',get('胸甲提供生命再生%'))
+    grant('火焰抗性%',get('胸甲提供火焰抗性%'))
+    if(get('胸甲承受物理转火焰%')){grant('承伤转移',1);grant('承受物理转火焰%',get('胸甲承受物理转火焰%'))}
+    for(const key of ['生命上限','荣耀产生速度','荆棘伤害','力量','精魂'])grant(key+'%',get('胸甲词条'+key+'%'))
+    grant('符文防护上限',Math.floor(((chest.护甲??0)+(chest.闪避值??0))/5)*get('每5胸甲护闪提供符文防护')+
+      Math.floor((chest.能量护盾??0)/5)*get('每5胸甲护盾提供符文防护'))
+    grant('免疫伤害型异常',get('胸甲免疫伤害型异常'))
+  }
+  const helmetDiff=(head?.defences.护甲??0)-(head?.defences.闪避值??0)
+  if(minionAmulet){
+    for(const [key,n] of minionAmulet.bonuses)grant('召唤生物'+key,n)
+    grant('召唤生物攻击速度%',minionAmulet.totals.attack_speed_increased)
+    grant('召唤生物固定生命',minionAmulet.totals.maximum_life)
+    for(const roll of minionAmulet.added)if(roll.scope==='attack'&&roll.low&&roll.high){
+      grant('召唤生物附加'+roll.element+'下限',roll.low.value)
+      grant('召唤生物附加'+roll.element+'上限',roll.high.value)
+    }
+  }
+  if(trials.some(t=>t.id===64601)){
+    grant('装备防具闪避值',gear.evasion)
+    grant('装备防具护盾',gear.energy_shield)
+  }
+  if(helmetDiff>0&&get('头盔护甲优势免流血'))grant('免疫流血',1)
+  if(helmetDiff<0&&get('头盔闪避优势免中毒'))grant('免疫中毒',1)
+  if(get('伙伴伤害作用于自身'))grant('伤害%',combined('伙伴伤害%'))
+  for(const key of ['冰霜','闪电']){
+    grant(key+'抗性%',Math.floor((gear.fire_resistance+get('火焰抗性%'))*get('火焰抗性提供冰电抗性%')/100))
+    if(get('火焰上限提供冰电上限'))grant(key+'抗性上限%',combined('火焰抗性上限%'))
+  }
+  if(get('每个空咒符槽精魂'))grant('精魂',get('每个空咒符槽精魂')*Math.max(0,3-equipment.consumables.filter(s=>s.item.category==='咒符').length))
+  if(get('每格挡率伤害%')||get('每2格挡率盾牌技能伤害%')){
+    const base=hands.shield&&combined('持盾替代格挡率%')||parseFloat(off?.panel.格挡率??off?.panel.格挡几率??'')||0
+    const block=combined('无法格挡')?0:Math.min(combined('固定格挡上限%')||Math.min(90,combat.playerBlockCap+combined('格挡率上限%')),Math.floor(base*(1+combined('格挡率%')/100)))
+    grant('伤害%',block*get('每格挡率伤害%'))
+    grant('盾牌技能伤害%',Math.floor(block/2)*get('每2格挡率盾牌技能伤害%'))
+  }
+  grant('晕眩阈值',minimum(head)*get('头盔最低防御提供晕眩阈值')+get('防具护甲提供晕眩阈值%')*
+    ((head?.defences.护甲??0)+(boots?.defences.护甲??0)+(gloves?.defences.护甲??0)+(chest?.护甲??0))/100)
+  grant('异常阈值',minimum(boots)*get('鞋子最低防御提供异常阈值'))
+  const heavy=get('头手鞋力量需求提供护甲%')
+  if(heavy)for(const item of [head,gloves,boots]){
+    const required=attributeRequirement(item?.requirements.力量??0,skillStats)
+    grant('护甲',Math.ceil(required*heavy/100))
+  }
+  grant('护甲',(boots?.defences.能量护盾??0)*get('每点鞋子护盾提供护甲'))
+  grant('闪避值',(gloves?.defences.护甲??0)*get('每点手套护甲提供闪避')+(head?.defences.能量护盾??0)*get('每点头盔护盾提供闪避'))
+  grant('能量护盾上限',Math.floor((head?.defences.护甲??0)/8)*get('每8点头盔护甲提供护盾')+
+    Math.floor((chest?.闪避值??0)/12)*get('每12点胸甲闪避提供护盾'))
+  grant('生命上限',(chest?.能量护盾??0)*get('每点胸甲护盾提供生命'))
+  grant('精魂',Math.floor((chest?.能量护盾??0)/8)*get('每8点胸甲护盾提供精魂')+
+    Math.floor((chest?.闪避值??0)/20)*get('每20点胸甲闪避提供精魂'))
   if(equipment.preventIncreasedRarity)skillStats.set('物品稀有度%',Math.min(0,skillStats.get('物品稀有度%')??0))
   skillStats.set('攻击速度%',get('攻击速度%')+gearBonus('攻击速度%')+gear.attack_speed_increased)
   const campaign=campaignBonus(plan.campaign)
-  for(const key of ['闪避获得偏转%','护甲作用于元素%','晕眩阈值%','魔力再生率%']){
+  for(const key of ['闪避获得偏转%','护甲作用于元素%','晕眩阈值%','魔力再生率%','元素异常阈值%','护盾充能提前%']){
     if(campaign.mods[key])skillStats.set(key,(skillStats.get(key)??0)+campaign.mods[key])
   }
   const storySpirit=campaign.mods['精魂']??0
-  const autoSpirit=skillStats.get('无精魂')?0:Math.max(0,Math.floor((storySpirit+gearBonus('精魂'))*(1+gearBonus('精魂%')/100)))
-  const spiritTotal=skillStats.get('无精魂')?0:loadout.spirit||autoSpirit
   const rows:Row[]=[]
   function add(name:string,base:number,equipment:number,percent=false){
     const flat=get(name+(percent?'%':'')),inc=percent?0:get(name+'%')+gearBonus(name+'%')
@@ -182,9 +270,28 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   }
   const [str,dex,int]=attributes.map((key,i)=>add(key,role.attributes[i],[gear.strength,gear.dexterity,gear.intelligence][i]))
   const level=loadout.level
-  const life=add('生命上限',16+12*level+2*str,gear.maximum_life+gearBonus('每级生命')*level+
+  if(get('最高属性满足技能需求'))skillStats.set('最高属性索引',[str,dex,int].indexOf(Math.max(str,dex,int)))
+  if(get('属性固有加成翻倍')){
+    grant('生命上限',(giant?1:2)*str)
+    if(!combined('无智慧加成'))grant('魔力上限',2*int)
+  }
+  grant('生命上限',Math.floor(dex/4)*get('每4敏捷生命'))
+  const life=add('生命上限',16+12*level+(giant?1:2)*str,gear.maximum_life+gearBonus('每级生命')*level+
     gearBonus('每咒符生命')*equipment.consumables.filter(s=>s.item.category==='咒符').length)
-  const mana=add('魔力上限',30+4*level+(skillStats.get('无智慧加成')?0:2*int),gear.maximum_mana)
+  // Beidat's passives scale from maximum life, not unreserved life.
+  if(get('生命固定为一')||get('生命转护盾%')){
+    const original=rows[rows.length-1]
+    const raw=original.base+original.gear+original.flat+original.story
+    if(get('生命固定为一'))skillStats.set('固定前生命上限',Math.round(raw*(100+original.inc+original.storyInc)/100))
+    grant('能量护盾上限',raw*get('生命转护盾%')/100)
+  }
+  grant('魔力上限',Math.floor(life/6)*get('每6生命提供魔力'))
+  grant('能量护盾上限',Math.floor(life/8)*get('每8生命提供护盾'))
+  grant('精魂',Math.floor(life/25)*get('每25生命提供精魂'))
+  const spiritBase=storySpirit+get('精魂')+(get('无法从装备获得精魂')?0:gearBonus('精魂'))
+  const autoSpirit=skillStats.get('无精魂')?0:Math.max(0,Math.floor(spiritBase*(100+combined('精魂%'))*(100+get('精魂总增%'))/10000))
+  const spiritTotal=skillStats.get('无精魂')?0:loadout.spirit||autoSpirit
+  let mana=add('魔力上限',30+4*level+(skillStats.get('无智慧加成')?0:2*int),gear.maximum_mana)
   if(scaling.length||equipment.scaling.length){
     const shield=hands.shield?library.items[worn.副手!].defences:undefined
     const sources:Record<string,number>={力量:str,敏捷:dex,智慧:int,魔力上限:mana,生命上限:life,精魂:spiritTotal,等级:level,最低属性:Math.min(str,dex,int),
@@ -200,16 +307,38 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
       equipment.bonuses.set(stat,gearBonus(stat)+n)
     }
   }
-  const chest=library.items[worn.胸甲!]?.defences,off=library.items[worn.副手!]
-  const shield=hands.shield?gearBonus('盾牌防御%')/100:0
-  const es=add('能量护盾上限',0,gear.energy_shield+gearBonus('能量护盾上限')+
-    (off?.defences.能量护盾??0)*(off?.category==='法器'?gearBonus('法器护盾%')/100:shield))
+  const shield=hands.shield?combined('盾牌防御%')/100:0
+  let es=add('能量护盾上限',0,gear.energy_shield+gearBonus('能量护盾上限')+
+    (chest?.能量护盾??0)*combined('胸甲护盾%')/100+(head?.defences.能量护盾??0)*combined('头盔护盾%')/100+
+    (off?.defences.能量护盾??0)*(off?.category==='法器'?combined('法器护盾%')/100:shield))
+  if(get('护盾转魔力%')&&es){
+    const energy=rows.find(r=>r.name==='能量护盾上限')!,manaRow=rows.find(r=>r.name==='魔力上限')!
+    energy.value=es=0
+    skillStats.set('无能量护盾',1)
+    // Conversion precedes increases to the destination resource.
+    manaRow.flat+=energy.base+energy.flat+energy.gear+energy.story
+    manaRow.value=mana=rowValue(manaRow,skillStats)
+  }
   if(gearBonus('每护盾再生'))skillStats.set('每秒生命再生',(skillStats.get('每秒生命再生')??0)+es*gearBonus('每护盾再生'))
+  const slotBonus=(key:string)=>((100+combined(key+'%'))*(100+get(key+'总增%'))-10000)/10000
   add('护甲',0,gear.armour+gearBonus('护甲')+str*gearBonus('每力量护甲')+mana*gearBonus('魔力提供护甲%')/100+
-    (chest?.护甲??0)*gearBonus('胸甲护甲%')/100+(off?.defences.护甲??0)*shield)
-  add('闪避值',7,gear.evasion+gearBonus('闪避值')+(chest?.闪避值??0)*gearBonus('胸甲闪避%')/100+(off?.defences.闪避值??0)*shield)
-  for(const end of ['下限','上限'])if(gearBonus('物理荆棘'+end))
-    skillStats.set('物理荆棘'+end,Math.round(gearBonus('物理荆棘'+end)*(1+gearBonus('荆棘伤害%')/100)))
+    (chest?.护甲??0)*slotBonus('胸甲护甲')+(off?.defences.护甲??0)*shield)
+  const evasion=add('闪避值',7,gear.evasion+gearBonus('闪避值')+(chest?.闪避值??0)*slotBonus('胸甲闪避')+(off?.defences.闪避值??0)*shield+
+    ((head?.defences.闪避值??0)+(gloves?.defences.闪避值??0)+(boots?.defences.闪避值??0))*get('头手鞋闪避总增%')/100)
+  if(get('闪避转护甲')){
+    const ev=rows.find(r=>r.name==='闪避值')!,ar=rows.find(r=>r.name==='护甲')!
+    ar.base+=ev.base+ev.flat+ev.gear+ev.story
+    ar.value=rowValue(ar,skillStats)
+    ev.value=0
+    skillStats.set('无法闪避',1)
+  }else if(get('闪避提供护甲%')){
+    const armour=rows.find(r=>r.name==='护甲')!
+    armour.base+=evasion*get('闪避提供护甲%')/100
+    armour.value=rowValue(armour,skillStats)
+  }
+  const armourThorns=Math.floor((chest?.护甲??0)*get('胸甲护甲提供荆棘%')/100)
+  for(const end of ['下限','上限'])if(gearBonus('物理荆棘'+end)||armourThorns)
+    skillStats.set('物理荆棘'+end,Math.round((gearBonus('物理荆棘'+end)+armourThorns)*(1+combined('荆棘伤害%')/100)))
   add('火焰抗性',0,gear.fire_resistance,true)
   add('冰霜抗性',0,gear.cold_resistance,true)
   add('闪电抗性',0,gear.lightning_resistance,true)
@@ -222,11 +351,12 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   rows.push({name:'移动速度修正',base:-movement.penalty,gear:moveGear,flat:movePassive,story:moveStory,
     penalty:0,inc:movement.increased,storyInc:0,value:movement.value,percent:true})
   const byName=(name:string)=>rows.find(r=>r.name===name)!.value
-  const {regen,pulseLife}=lifeRecovery(equipment,skillStats,byName('生命上限'))
+  const {regen:baseRegen,pulseLife}=lifeRecovery(equipment,skillStats,byName('生命上限'))
   const weapon=hands.main
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
+  const regen=baseRegen*(1+combined('生命回复速度%')/100)
   const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats))
-  return {role,asc,colors,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
+  return {giant,role,asc,colors,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,inactive,trials,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

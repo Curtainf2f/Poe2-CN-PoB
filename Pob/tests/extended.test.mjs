@@ -20,22 +20,7 @@ import {fresh,searchEntries} from '../src/reference.ts'
 import {copyDraft,preview} from '../src/craft.ts'
 import {weaponTypes} from '../src/equipment.ts'
 
-const item=(type,lines)=>parseItem('物品类别: '+type+'\n稀有度: 普通\n样本\n--------\n'+lines.join('\n'))
-function example(){
-  const main=item('单手剑',['物理伤害: 11-16 (augmented)','元素伤害: 4-9, 1-17','暴击率: 5.65%','每秒攻击次数: 1.59',
-    '需求：等级 6，力量 8，敏捷 9','{ 显式词缀 }','附加 1 - 17 闪电伤害','附加 2 - 4 物理伤害','附加 4 - 9 火焰伤害',
-    '攻击速度提高 6%','造成的晕眩积蓄值提高 21%','暴击率提高 13%'])
-  const off=item('单手剑',['物理伤害: 10-17','火焰伤害: 13-29','暴击率: 5.55%','每秒攻击次数: 1.45','{ 显式词缀 }',
-    '附加 13 - 29 火焰伤害','暴击率提高 11%','{ 基底词缀 }','被招架减益额外持续 +1 秒'])
-  const gloves=item('手套',['护甲: 24','能量护盾: 12','{ 显式词缀 }','+11 护甲','+6 能量护盾上限',
-    '攻击附加 1 - 10 基础闪电伤害','物品稀有度提高 6%','所有近战技能等级 +1','暴击率提高 12%'])
-  const ring=item('戒指',['{ 显式词缀 }','攻击附加 1 - 3 物理伤害'])
-  const route={...emptyRoute(),ids:[2455,4377,8092,11916,13081,28370,41210,43578,44605,45488,
-    47893,48588,49657,50273,50609,57774,59028,59915,63526],choices:{28370:1,49657:1,63526:1}}
-  const g={...link(skills.get('ChargedSlashPlayer')),level:5,supports:['SupportAddedLightningDamagePlayer','SupportElementalArmamentPlayer']}
-  const plan={name:'双持样本',route,skills:{...emptyLoadout(),level:16,groups:[g]},gear:{主手:0,副手:1,手套:2,左戒:3}}
-  return {items:[main,off,gloves,ring],active:0,plans:[plan]}
-}
+import {item,example,panelExample,uniqueExample,sandExample} from '../scripts/accuracyFixtures.mjs'
 
 test('常规词缀和特殊词条逐行识别数据库原文、上下限和高级词缀格式',()=>{
   const records=regular.mods.flatMap(m=>m.tables.flatMap(t=>t.rows))
@@ -115,17 +100,6 @@ test('充能挥砍对照国服双持面板，卸副手、换辅助、摘手套�
   delete lib.plans[0].gear.主手
   assert.match(previewHit(g,character(lib)).reason,/主手/)
 })
-function panelExample(){
-  const lib=example()
-  const necklace=item('项链',['{ 显式词缀 }','+17 敏捷','+54 命中值','物品稀有度提高 10%'])
-  lib.plans[0].gear.项链=lib.items.push(necklace)-1
-  lib.plans[0].gear.头盔=lib.items.push(item('头盔',['{ 显式词缀 }','物品稀有度提高 18%']))-1
-  lib.plans[0].gear.鞋子=lib.items.push(item('鞋子',['{ 显式词缀 }','移动速度提高 15%']))-1
-  lib.plans[0].gear.胸甲=lib.items.push(item('护甲',['护甲: 83','需求: 力量 10']))-1
-  const groups=lib.plans[0].skills.groups
-  groups.push(link(skills.get('ChannelledBloodiedBladePlayer')),{...link(skills.get('EarthrendPlayer')),level:3})
-  return lib
-}
 test('移动速度按胸甲和盾牌的基础惩罚、鞋子与双持天赋重新计算',()=>{
   const lib=panelExample(),plan=lib.plans[0],p=character(lib)
   assert.equal(p.movement.raw,12.1)
@@ -299,17 +273,7 @@ test('按成品药剂与充能循环计算，触发咒符不写回角色常驻�
   assert.equal(supplies(p,defaults).rows[2].uptime,0)
 })
 test('国服 9 级沙暴斩：打击先加 0.25 秒，恩吉尔的和谐保留暴击率但取消暴击伤害加成',()=>{
-  const main=item('单手剑',['物理伤害: 22-33','闪电伤害: 1-10','暴击率: 10%','每秒攻击次数: 1.71'])
-  const off=item('单手剑',['物理伤害: 18-31','火焰伤害: 13-29','暴击率: 5.55%','每秒攻击次数: 1.45'])
-  const ring=item('戒指',['{ 显式词缀 }','攻击附加 3 - 9 物理伤害','攻击附加 19 - 34 火焰伤害','攻击附加 1 - 20 闪电伤害'])
-  const amulet=parseItem(['物品类别: 项链','稀有度: 传奇','恩吉尔的和谐','碧蓝项链','--------',
-    '{ 传奇属性 — 暴击 }','暴击率提高 107 (100-200)%','{ 传奇属性 — 伤害, 暴击 }','你没有暴击伤害加成 — 数值不可调整'].join('\n'))
-  const sand={...link(skills.get(ids.sand)),level:9,supports:['SupportRapidAttacksPlayer','SupportRagePlayer']}
-  const plan={name:'双剑',gear:{主手:0,副手:1,左戒:2,项链:3},skills:{...emptyLoadout(),level:36,groups:[sand]}}
-  const lib={items:[main,off,ring,amulet],plans:[plan],active:0}
-  const p=character(lib)
-  for(const [key,value] of Object.entries({'攻击伤害%':135,'近战伤害%':80,'火焰伤害%':32,'攻击暴击率%':15,'攻击速度%':17,'额外暴击伤害加成%':40}))
-    p.skillStats.set(key,value)
+  const {plan,p,sand,amulet,lib}=sandExample()
   const h=previewHit(sand,p)
   assert.deepEqual([h.addedTime,h.time,h.average],[0.25,0.67,192.25])
   assert.deepEqual(h.hands.map(w=>[w.min,w.max,w.crit,w.criticalBonus]),[[107,245,22.2,0],[128,289,12.32,0]])
@@ -352,40 +316,6 @@ test('裂地斩的裂缝与国服实机一致，喷发、充能不分配独立�
   const charged=previewHit(p.loadout.groups[0],p)
   assert.deepEqual([charged.average,charged.time,charged.dps],[80.88,0.54,null])
 })
-function uniqueExample(){
-  const lib=panelExample()
-  lib.items[0]=parseItem(`物品类别: 单手剑
-稀有度: 传奇
-赤红短刃
-短剑
---------
-物理伤害: 22-33 (augmented)
-闪电伤害: 1-10 (lightning)
-暴击率: 10.00% (augmented)
-每秒攻击次数: 1.71 (augmented)
---------
-插槽: S
---------
-物品等级: 8
---------
-附加 1 - 10 闪电伤害 (rune)
---------
-{ 传奇属性 — 伤害, 物理, 攻击 }
-附加 16 (13-16) - 24 (21-24) 物理伤害
-{ 传奇属性 — 攻击, 暴击 }
-暴击几率 +5%
-{ 传奇属性 — 攻击, 速度 }
-攻击速度提高 10%
-{ 传奇属性 }
-若你在过去 20 秒内曾达到低血，则仍被视为处于低血
-{ 传奇属性 — 伤害 }
-伤害在低血时提高 100%
---------
-“第一行
-第二行”
-— 署名`)
-  return decode(encode(lib))
-}
 test('赤红短刃的符文和传奇局部词缀只计一次，双持对照国服面板',()=>{
   const lib=uniqueExample(),sword=lib.items[0],p=character(lib)
   assert.deepEqual(sword.unmatched,[])
@@ -550,7 +480,8 @@ test('单文件提供技能分项、形态切换、面板与特殊词条检索�
   assert.match(blood.textContent,/击败的怪物掉落物品的稀有度修正34%/)
   assert.ok(blood.querySelector('.battleBox'))
   assert.match(blood.textContent,/副手预期每秒点燃伤害3.8 – 8.2点燃持续时间5 秒/)
-  assert.match(blood.textContent,/未计算的条目.*流血持续伤害/)
+  assert.match(blood.querySelector('.battleBox').textContent,/流血持续秒伤/)
+  assert.match(blood.querySelector('.pending').textContent,/单次击中按常驻属性计算.*持续伤害见「战斗设置」/)
   assert.match(blood.textContent,/额外攻击时间 0.50 秒/)
   const form=blood.querySelector('select')
   form.value='1'

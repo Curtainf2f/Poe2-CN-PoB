@@ -1,14 +1,19 @@
 import {useMemo,useState} from 'react'
+import {SectionLinks} from './SectionLinks'
 import {NodeScore,NodeScores} from './NodeScore'
 import {campaignBonus} from './campaign'
+import {attributePoints} from './attributePoints'
 import {attributeColors,NodeOwners,TreeMap,treeColors} from './TreeMap'
 import {TreeRoutes} from './TreeRoutes'
 import {passiveLabels} from './passiveConditions'
+import {secondaryMetrics} from './passiveMechanics'
+import {evaluateTrials,trialLabels} from './passiveTrials'
 import {inRefundScope} from './treeRefund'
 import {active,allocate,attributes,bonuses,changeAsc,changeRole,chooseEffect,counts,kinds,
   node,nodeText,paths,profession,prune,readRoute,refund,resolve,roles,tree,treeVersion,
   type Mode,type Passive,type Route} from './passives'
-import type {Library} from './plans'
+import {sceneConditions,type Library} from './plans'
+import {withPassives} from './battleRules'
 import {weaponLabel,type WeaponSet} from './equipment'
 import {combinedTree,editShared,ownerLabel,passiveBudget,pointWarnings,weaponMastery,editTree,treeFor,type Trees,type PassiveBudget} from './weaponTrees'
 import {character} from './character'
@@ -49,11 +54,14 @@ function PointPanel({points:b,scope,ascView,canAscend,select}:{
 
 function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Library,locate:(id:number)=>void}){
   const profile=character(library,library.active,mode||undefined)
-  const {totals,extra,conditional,scaling}=bonuses(route,mode,profile.hands,profile.colors)
+  const {totals,extra,inactive,conditional,scaling}=bonuses(route,mode,profile.hands,profile.colors)
+  const [sample,setSample]=useState('100')
+  const projections=evaluateTrials(profile.trials,Math.max(0,Math.min(1e9,Number(sample)||0)),profile)
   const {role}=profession(route)
   const gear=profile.equipment.totals
   const {mods}=campaignBonus(library.plans[library.active].campaign)
   const stats=[gear.strength,gear.dexterity,gear.intelligence]
+  const points=attributePoints(route,mode)
   return <div className="nodeSummary">
     <div className="line"><h2>属性小计</h2><small>{modes[mode]}</small></div>
     <div className="triad">{attributes.map((key,i)=>{
@@ -64,6 +72,26 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
       </div>
     })}</div>
     <small>基础 + 装备 + 固定天赋，未套用倍率</small>
+    {!!points.length&&<small>可切换过路属性点 {points.length} 个 · {attributes.map((name,i)=>name+' '+points.filter(id=>route.choices[id]===i).length).join(' / ')}。市集试穿会按需调整。</small>}
+    <details className="otherEffects">
+      <summary>武器组 {weaponLabel(profile.loadout.mode)} · 阈值、时长与单次效果</summary>
+      <small>含装备、剧情、本组天赋与所选场景的条件。施放惩罚按技能原有惩罚的比例显示，授予的保留技能仅预览。</small>
+      {secondaryMetrics(withPassives(profile,sceneConditions(library))).filter(m=>m.value!==0||/保留比例|充能$/.test(m.name))
+        .map(m=><div key={m.name} className="bonus">{m.name}<strong>{m.value}{m.unit}</strong></div>)}
+    </details>
+    {!!inactive.length&&<details className="otherEffects">
+      <summary>当前武器不满足条件 · {inactive.length} 条</summary>
+      {inactive.map((e,i)=><button key={i} onClick={()=>locate(e.id)}>{resolve(route,e.id).name}<small>{e.line}</small></button>)}
+    </details>}
+    {!!projections.length&&<details className="otherEffects">
+      <summary>武器组 {weaponLabel(profile.loadout.mode)} · 独立试算 {projections.length} 项</summary>
+      <small>按词条条件全部满足试算，同名同条件合并。按各项提示输入原始属性、耗时、等级或事件次数。试算值不会直接加入评分。已接入战斗的效果由实际条件另算。</small>
+      <label>试算基数 <input type="number" min="0" max="1000000000" value={sample} onChange={e=>setSample(e.target.value)}/></label>
+      {projections.map(row=><div key={row.key}>
+        {row.entries.map((t,i)=><button key={i} onClick={()=>locate(t.id)}>{resolve(profile.route,t.id).name}<small>{t.line}</small></button>)}
+        <small>{trialLabels[row.kind]} · {row.summary}</small>
+      </div>)}
+    </details>}
     <h4>天赋加成</h4>
     {!totals.size&&<small>暂无可直接相加的属性</small>}
     {[...totals].map(([key,n])=><div className="bonus" key={key}>
@@ -225,7 +253,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         <div className="treeResults" key={filter+query+start}>
           {results.slice(0,limit).map(n=><button key={n.id} data-node={n.id} aria-pressed={removing?keep.includes(n.id):n.id===focused} onClick={()=>chooseNode(n.id)}>
             <i className={'marker '+n.kind}/>
-            <div>{n.name}{removing&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small>{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small><NodeScore id={n.id} compact/></div>
+            <div>{n.name}{removing&&' #'+n.id}{search&&node(n.id).name!==n.name&&normalize(node(n.id).name).includes(search)&&<small>原名 · {node(n.id).name}</small>}<small className="nodeText">{r.jewels[n.id]||nodeText(n,r.choices[n.id]).join(' · ')||kinds[n.kind]}</small><NodeScore id={n.id} compact/></div>
             {combined.owners.has(n.id)&&!removing?<span title={ownerLabel(combined,n.id)}>{combined.owners.get(n.id)!.map(m=>
               <b key={m} style={{color:treeColors[m]}}>{m?weaponLabel(m):'✓'}</b>)}</span>:
               <span>{removing?(keep.includes(n.id)?'已保留':'保留'):map.distance.has(n.id)?'+'+map.distance.get(n.id):'锁'}</span>}
@@ -271,6 +299,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
         <button disabled={!r.ids.some(i=>!!node(i).branch===ascView&&(ascView||common||combined.owners.get(i)?.[0]!==0))} onClick={clear}>清空{ascView?'升华':common?'共享':'专属'}</button>
       </div>
     </section>
+    <SectionLinks sections={[['查找天赋','.finder'],['天赋图','.treeMap'],['节点详情','.inspector']]}/>
     <div className="planner">
       {finder(id,locate)}
       <TreeMap combined={combined} route={r} mode={mode} nodes={nodes} start={start} selected={id} hits={hits} trail={trail}

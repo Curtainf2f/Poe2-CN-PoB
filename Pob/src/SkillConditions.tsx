@@ -9,6 +9,7 @@ import {fragments,rapid} from './crossbow'
 import {passiveAdjustment,resolve} from './passives'
 import {automaticKey,blindImmune,normalizePassiveOptions,passiveLabels,passiveValue,type PassiveEffect,type PassiveKey} from './passiveConditions'
 import {combatSelection} from './combatSelection'
+import {engageParries} from './skillRotation'
 import './conditions.css'
 
 function Switch({label,on,toggle}:{label:string,on:boolean,toggle:(v:boolean)=>void}){
@@ -47,7 +48,7 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
   const flag=id===ids.banner?flagStats(g,p,c,0):null
   const attack=partsOf(id).some(part=>part.attack)
   const first=partsOf(id)[0]
-  const pellets=first&&fragments(g,first.set,effectiveLevel(g,p.skillStats))
+  const pellets=first&&fragments(g,first.set,effectiveLevel(g,p.skillStats),p.skillStats)
   const outside=!combat&&combo.enabled&&!steps.length&&!utility(id)
   const field=(k:keyof Conditions,label:string,min:number,max:number,step=1)=>
     <NumberField k={k} title={label} min={min} max={max} step={step}/>
@@ -135,13 +136,21 @@ function PassiveControls({p}:{p:Profile}){
     }
   }
   if(groups.has('enemyBlinded')&&!groups.has('highAlert')&&c.grade===3)groups.set('highAlert',[])
-  if(!groups.size&&!p.extra.length)return null
+  const defence=!!p.skillStats.get('当前护盾提供物理护甲%')
   const active=(e:PassiveEffect)=>passiveValue(e,c)
   const immune=!shroud&&blindImmune(c)
   return <div className="passiveConditions">
+    <details><summary>受击类型与护甲</summary>
+      <Switch label="承受投射物攻击" on={c.incomingProjectile} toggle={incomingProjectile=>change({...c,incomingProjectile})}/>
+      <Switch label="承受暴击" on={c.incomingCrit} toggle={incomingCrit=>change({...c,incomingCrit})}/>
+      {c.incomingCrit&&<NumberField k="critIncomingBonus" title="敌人额外暴击伤害 %" min={0} max={1000}/>}
+      {defence&&<Switch label="当前满护盾" on={c.fullShield} toggle={fullShield=>change({...c,fullShield})}/>}
+      <small>受击数值按暴击前输入，未勾选时使用普通击中。护甲翻倍几率只计入平均承伤。</small>
+    </details>
     <div className="monsterSub"><h4>天赋条件</h4><small>武器组 {p.loadout.mode} · {groups.size} 项</small></div>
     {!!groups.size&&<small>仅列本组装备和天赋的相关条件。{combo.enabled&&combo.steps.some(s=>s.enabled&&(resolveStep(p.loadout.groups,s).mode??p.loadout.mode)!==p.loadout.mode)&&'在「天赋树」切换武器组可查看另一组条件。'}{shroud?'幽影连招按动作判断潜行、伏击及相关条件，其余开关按全程估算。':'按整个观察期满足条件估算，数值会随开关和层数更新。'}</small>}
     {[...groups].map(([key,effects])=>{
+      if(key==='incomingCrit'||key==='incomingProjectile')return null
       const label=passiveLabels[key],on=effects.some(active)
       if(!effects.length)return <div key={key} className="skillCondition" data-condition={key}>
         {shroud?<small>高度戒备随幽影连招判断。</small>:
@@ -159,7 +168,7 @@ function PassiveControls({p}:{p:Profile}){
       return <div key={key} className="skillCondition" data-condition={key}>
         <div className="skillOption">
           {byStep?<span>{label}</span>:automaticKey(key)?<span>{label} · 随目标设置</span>:
-            typeof c[key]==='number'?<NumberField k={key} title={label} min={0} max={1000}/>:
+            typeof c[key]==='number'?<NumberField k={key} title={label} min={0} max={key.endsWith('BaseLife')||key==='blockedAmount'||key==='corpseLife'?1e9:1000}/>:
             <Switch label={label} on={!!c[key]} toggle={v=>change(normalizePassiveOptions({...c,[key]:v},{[key]:v}))}/>}
           <small className={byStep||on?'effectActive':''}>{byStep?'随连招判断':on?current||'合计 0%':'未生效'}</small>
         </div>
@@ -251,6 +260,15 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
     <Switch label={label} on={!!c[key]} toggle={v=>change({...c,[key]:v})}/>
   return <div className="combatControls">
     <div className="skillBuffs" role="group" aria-label="技能增益">
+    <details>
+      <summary>移动施放与减速</summary>
+      <div className="combatOptions">
+        {field('skillMovePenalty','移动施放基础惩罚 %')}
+        {toggle('hindered','自身缓速')}
+        {toggle('maimed','自身瘫痪')}
+      </div>
+      <small>只在模拟边走边施放时填写技能的基础减速。默认 0 按普通行走计算，不改变位移技能的动作时间。</small>
+    </details>
     <div className="monsterSub"><h4>技能增益</h4>
       {(cry||has(ids.banner))&&<div className="gainTabs">{[true,false].map(simple=><button key={String(simple)} aria-pressed={c.simple===simple}
         onClick={()=>change({...c,simple,banner:simple&&c.banner===1?2:c.banner})}>{simple?'简化':'详细'}</button>)}</div>}
@@ -301,7 +319,7 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
         {c.rageEnabled?<NumberField k="rage" title={c.dynamicRage?"初始怒火":"怒火值"} min={0} max={100}/>:<small>关闭</small>}
       </div>
       {c.rageEnabled&&<Switch label="连招动态回怒" on={c.dynamicRage} toggle={dynamicRage=>change({...c,dynamicRage})}/>}
-      {c.rageEnabled&&c.dynamicRage&&<small>按主目标的击中点燃、近战击中回怒及满怒概率逐次估算。未模拟受击、药剂、战吼回怒和怒火消耗。单技能和防御沿用初始值。</small>}
+      {c.rageEnabled&&c.dynamicRage&&<small>按主目标的击中点燃、近战击中、狂怒辅助、凶蛮咆哮及满怒概率逐次估算。未模拟受击、药剂回怒和怒火消耗。单技能和防御沿用初始值。</small>}
       {c.rageEnabled&&<small>{c.dynamicRage?'起手':'本组'}按 {rage.stacks} 点怒火计算，上限 {rage.cap}。攻击伤害总增 {round(rage.attackMore)}%。
         {!!rage.fireIncreased&&<>狱火使火焰伤害提高 {round(rage.fireIncreased)}%。</>}</small>}
       {rage.delaySeconds>0&&<small>防御流派使怒火效果总降 {-mod(p,'怒火效果总增%')}%。击中造成的生命损失有 {rage.delayedLifePercent}% 在随后 {rage.delaySeconds} 秒内扣除。</small>}
@@ -310,6 +328,8 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
     <div className="combatOptions">
       {ready&&<Switch label="开场已就绪" on={c.stance!==0} toggle={v=>change({...c,stance:v?1:0})}/>}
       {attacks&&toggle('parry','主目标已被招架')}
+      {!single&&acts('EngagePlayer')&&groups.some(g=>g.id==='EngagePlayer'&&engageParries(skillProfile(g,p,c)))&&
+        <small>双翠绿獠牙会自动施加被招架。勾选只影响首次施加前，切组后保留突刺组的强度和剩余时间。</small>}
       {!auto&&!passive('ambush')&&(acts(dagger.assault)||acts(dagger.blade))&&toggle('ambush','从潜行发动伏击')}
       {!auto&&!passive('stealth')&&!single&&acts(dagger.knives)&&toggle('stealth','潜行施放虚空匕首')}
       {single&&(acts(ids.sand)||acts(ids.blood))&&<>
@@ -323,6 +343,14 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
       {single&&(earth||charged&&has(ids.earth))&&field('charged','可充能刀刃数',0,10)}
       {earth&&(!single||c.stance!==0)&&c.blades>1&&field('overlap','裂地斩 · 喷发重叠数',1,100)}
       {acts(ids.dash)&&field('dashInterval','撕裂冲刺间隔（秒，0 按冷却）',0,300,0.1)}
+      {groups.some(g=>acts(g.id)&&g.supports.some(s=>s.startsWith('SupportAncestralCallPlayer')))&&
+        field('ancestorHits','先祖召唤 · 每次能命中的先祖数',0,2)}
+      {!single&&acts('EvisceratePlayer')&&acts('EngagePlayer')&&c['hits:EvisceratePlayer']==null&&<>
+        {field('eviscerateNormal','每次剔骨击杀 · 普通')}
+        {field('eviscerateMagic','每次剔骨击杀 · 魔法')}
+        {field('eviscerateRare','每次剔骨击杀 · 稀有或传奇')}
+        <small>只计本次剔骨的击杀，分别追加 1、2、3 刀。需有后续目标可攻击，无小怪的首领战填 0。</small>
+      </>}
       {single&&acts(dagger.knives)&&field('hits:EtherealKnivesPlayer','每次命中主目标的匕首数',1,100,0.1)}
     </div>
     {minions.map((g,i)=><SkillConditions key={g.id+i} g={g} p={p} combat/>)}

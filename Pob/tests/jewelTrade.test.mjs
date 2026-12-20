@@ -57,6 +57,16 @@ test('共享珠宝试算对两组各生效一次，不改存档，不把物品�
   assert.equal(importListings(raw.replace('30 exalted','31 exalted'),'珠宝',[],query).outside,1)
 })
 
+test('离线等价物导入核对原币、分数、缺价和手填汇率',()=>{
+  const q=tradeQuery({category:'jewel',status:'securable',price:25,currency:'equivalent'},null)
+  const parse=price=>importListings('结果\n劲风精华\n红玉\n珠宝\n物品等级: 80\n近战伤害提高 10%\n'+price,
+    '珠宝',[],q,{rate:415,chaosRate:25})
+  assert.equal(parse('~b/o 1 chaos').listings[0].cost,25)
+  assert.equal(parse('~b/o 1/2 chaos').listings[0].cost,12.5)
+  assert.equal(parse('1×混沌石').listings[0].price,'1×混沌石')
+  for(const price of ['~b/o 2 chaos','1×神圣石','~b/o 1 mirror',''])assert.equal(parse(price).outside,1)
+})
+
 test('显式计入的珠宝随存档往返，替换同款不叠加，退孔清除效果，普通备注维持原样',()=>{
   const lib=example(),p=lib.plans[lib.active]
   p.route=allocate(emptyRoute(),11753)

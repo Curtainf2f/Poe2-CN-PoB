@@ -1,6 +1,7 @@
 import {weaponTypes} from './equipment.ts'
 import {readCandidate} from './rating.ts'
 import {listingKey,listingLimit,type Listing} from './tradeListings.ts'
+import {checkedCost,searchRates} from './tradePrices.ts'
 import {createDiscovery,discoveryBudget,type Discovery,type Measure} from './tradeDiscovery.ts'
 import {baseRound,bestBases,pickBases,roundSize,searchRounds,type Round,type Search,type SearchMode} from './tradeRounds.ts'
 
@@ -35,20 +36,21 @@ type Options={
 // so a repeated page or an invalid listing cannot trigger an unbounded refill.
 export const liveBudget={quick:10,adaptive:discoveryBudget*30,normal:150,deep:150}
 export const liveRoundSize=(mode:LiveMode)=>mode==='adaptive'?30:roundSize(mode)
-export type Progress={readTotal:number,limit:number,round:number,name:string,read:number,total?:number,unique:number,added:number,skipped:number,duplicates:number,queryId?:string,note?:string}
+export type Progress={readTotal:number,limit:number,round:number,name:string,read:number,total?:number,unique:number,added:number,skipped:number,outside?:number,duplicates:number,queryId?:string,note?:string}
 export async function autoSearch({search,discovery,part,league,mode,signal,score,update,progress,phase,request=tradeRequest<Page>}:Options){
   const budget=liveBudget[mode]
   let remaining=budget,pages=budget/10
   const exhausted=()=>remaining<=0||pages<=0
   const found:Listing[]=[],seen=new Map<string,number>()
-  let skipped=0,duplicates=0,round=0
+  const rates=mode==='adaptive'&&discovery?searchRates(discovery.filters):search?.rates
+  let skipped=0,outside=0,duplicates=0,round=0
   async function collect(stage:Round){
     if(exhausted())return false
     const limit=Math.min(liveRoundSize(mode),remaining>=100?100:remaining>=30?30:10)
     const name=stage.byBase?'补搜 · '+stage.query.type:stage.name
     let read=0,total:number|undefined,cursor:string|undefined,covered=true,queryId:string|undefined
     const initial=found.length
-    const report=()=>progress({readTotal:budget-remaining,limit,round,name,read,total,unique:found.length,added:found.length-initial,skipped,duplicates,queryId,note:stage.note})
+    const report=()=>progress({readTotal:budget-remaining,limit,round,name,read,total,unique:found.length,added:found.length-initial,skipped,outside,duplicates,queryId,note:stage.note})
     report()
     do{
       signal.throwIfAborted()
@@ -66,6 +68,8 @@ export async function autoSearch({search,discovery,part,league,mode,signal,score
       skipped+=page.requested-page.items.length
       if(page.items.length!==page.requested)covered=false
       for(const record of page.items){
+        const cost=checkedCost(record.price,rates,stage.query.filters.trade_filters?.filters.price.max)
+        if(cost===null){outside++;continue}
         const item=readCandidate(record.raw)
         if(!item||item.category!==part||Object.hasOwn(weaponTypes,part)&&
           (!item.attacksPerSecond||item.criticalChance==null||!Object.keys(item.damage).length)){
@@ -73,7 +77,7 @@ export async function autoSearch({search,discovery,part,league,mode,signal,score
           covered=false
           continue
         }
-        const listing:Listing={item,price:record.price,occupied:record.occupied,marketDps:record.marketDps,source:name,queryId:page.queryId,
+        const listing:Listing={item,price:record.price,cost,occupied:record.occupied,marketDps:record.marketDps,source:name,queryId:page.queryId,
           travelId:record.travelId,travelSupported:page.travelSupported}
         const key=listingKey(listing)
         const index=seen.get(key)

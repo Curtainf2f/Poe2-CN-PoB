@@ -5,7 +5,7 @@ import type {Goal} from './tradeGains.ts'
 export const searchModes={quick:'快速 · 取前 10 件',normal:'推荐 · 每轮 30 件',deep:'深搜 · 每轮 100 件'}
 export type SearchMode=keyof typeof searchModes
 export type Round={name:string,sort?:SortField,query:Query,note?:string,byBase?:boolean}
-export type Search={itemRounds?:Round[],primary:Query,weighted?:Query,attack:boolean,field?:PanelField,mixed?:Query,
+export type Search={rates?:Filters['rates'],itemRounds?:Round[],primary:Query,weighted?:Query,attack:boolean,field?:PanelField,mixed?:Query,
   ignoreSpeed?:boolean,hit?:Query,extras?:Query,
   threshold?:number,reference?:string,alternatives?:PanelField[],
   supplement?:{filters:Filters,rows:Weighted[]|null,minimum:number,pinned?:string}}

@@ -3,6 +3,7 @@ import {applyAttributeShift,attributePoints,fitAttributes,type AttributeShift} f
 import {attributeStep} from './passives.ts'
 import {row} from './battleRules.ts'
 import {character,equipmentRequirement,requiredFlatAttribute,resistanceCap,round} from './character.ts'
+import {simulateCombo} from './combo.ts'
 import {gearFor,giantsBlood,targets,tryEquip,weaponLabel,weaponTypes,withGear,type Gear,type Item,type WeaponSet} from './equipment.ts'
 import {enabledIn,skillRequirements,skills} from './gems.ts'
 import type {Link} from './gems.ts'
@@ -10,14 +11,15 @@ import {copyPlan,trialLibrary,type Library,type Plan} from './plans.ts'
 import {measures,rateSwap,unidentified,type Preferences} from './rating.ts'
 import {summarize} from './totals.ts'
 import {tradeSlots,type TradeSlot} from './tradeGains.ts'
-import {priceAmount,type Listing} from './tradeListings.ts'
+import type {Listing} from './tradeListings.ts'
+import {exalted} from './tradePrices.ts'
+export {defaultRate,exalted} from './tradePrices.ts'
 import {itemPanel} from './tradeStrategy.ts'
 
 export const resistTypes=['火焰','冰霜','闪电','混沌'] as const
 const attributes=['力量','敏捷','智慧'] as const
 const keys=['strength','dexterity','intelligence','fire_resistance','cold_resistance','lightning_resistance','chaos_resistance'] as const
 export const dimensions=[...attributes,...resistTypes,'精魂']
-export const defaultRate=380
 export type OutfitOptions={
   slots:TradeSlot[],budget:number,rate:number,perItem?:number,speed?:number,weaponBudget?:number,keepWeapons?:boolean,
   lockAttributes?:boolean,weaponType?:string,chaosRate?:number,equivalent?:boolean,dualLeech?:boolean,lifeArmour?:boolean,
@@ -26,12 +28,6 @@ export type OutfitOptions={
 type Base=ReturnType<typeof baseline>
 type Profile=ReturnType<typeof character>
 export const emptySlots=(plan:Plan)=>tradeSlots.filter(s=>s!=='主手'&&s!=='副手'&&plan.gear[s]==null)
-export function exalted(price:string,rate:number,chaosRate?:number){
-  const unit=price.trim().split(/[\s×]+/).slice(1).join('')
-  const scale=['崇高石','exalted','E'].includes(unit)?1:['神圣石','divine','D'].includes(unit)?rate:
-    ['混沌石','chaos','C'].includes(unit)&&chaosRate&&chaosRate>0?chaosRate:Infinity
-  return priceAmount(price)*scale
-}
 export function validateOutfit(o:OutfitOptions){
   if(!o.slots.length||new Set(o.slots).size!==o.slots.length)throw Error('请选取不重复的购买部位。')
   if(![o.budget,o.rate,o.chaosRate??1,o.perItem??1,o.weaponBudget??1].every(n=>n>0&&Number.isFinite(n)))throw Error('预算与汇率须为正数。')
@@ -101,7 +97,7 @@ export function outfitNeeds(items:Item[],plan:Plan,o:OutfitOptions){
 }
 
 type Picked={slot:TradeSlot,listing:Listing,cost:number}
-type Choice=Picked&{id:number,values:number[],requires:number[],quality:number}
+type Choice=Picked&{id:number,values:number[],requires:number[],quality:number,ringManaLeech:number}
 type State={picks:Choice[],cost:number,values:number[],requires:number[],quality:number,priority:number}
 function option(slot:TradeSlot,listing:Listing,id:number,cost:number,room:number[],base:Profile,lifeArmour=false){
   const {item}=listing
@@ -123,13 +119,14 @@ function option(slot:TradeSlot,listing:Listing,id:number,cost:number,room:number
         s.statId==='mod:攻击技能的元素伤害提高#%'?(s.value??0)*1.5:0),0)
   const phys=item.physicalDamage
   const hit=phys?(phys.min+phys.max)/2:0
-  return {slot,listing,id,cost,values,requires,quality:quality+hit}
+  const ringManaLeech=slot==='左戒'||slot==='右戒'?bonuses.get('物理攻击魔力偷取%')??0:0
+  return {slot,listing,id,cost,values,requires,quality:quality+hit,ringManaLeech}
 }
 
 // Bounded beam. Reserve the cheapest remaining slots, look ahead at their
 // actual supply, and keep both inexpensive and high-stat paths in each bucket.
 const hand=(s:TradeSlot)=>s==='主手'||s==='副手'
-function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weaponBudget,slots}:OutfitOptions){
+function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weaponBudget,slots}:OutfitOptions,keepMana:boolean){
   const initial=spare.map((n,i)=>need[i]-n*attributeStep)
   let states:State[]=[{picks:[],cost:0,values:need.map(()=>0),requires:initial,quality:0,priority:0}]
   const future=groups.map(group=>({
@@ -185,6 +182,12 @@ function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weapon
         break
       }
       const extra:State[]=[]
+      if(keepMana){
+        for(const state of next){
+          if(state.picks.some(p=>p.ringManaLeech>0))extra.push(state)
+          if(extra.length>=16)break
+        }
+      }
       if(pairs){
         // Retain representatives for keeping either weapon and for buying two.
         // Compare both orientations even if one would fall outside the cut.
@@ -267,6 +270,8 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
   if(o.lifeArmour)opts={...opts,emptyShield:true}
   const {need,unadjusted,room,spare,bare,base:estimate,vacant}=outfitNeeds(start.items,start.plan,o)
   const items=start.items.slice(),base=start.before
+  const keepMana=o.slots.some(s=>s==='左戒'||s==='右戒')&&
+    !!start.plan.skills?.groups.some(g=>g.enabled&&g.id==='EvisceratePlayer')
   const unique=new Map<string,{listing:Listing,cost:number}>()
   for(const listing of listings){
     const {item,price}=listing,cost=exalted(price,o.rate,o.chaosRate)
@@ -315,14 +320,21 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
       fireArmour:Math.floor(after.survival.lines.find(x=>x.type==='火焰')!.applied),evade:after.survival.evade}:undefined
     const rating=rateSwap(ref,gear,before,after,trial,opts)
     const purchases=state.picks.map(({slot,listing,cost})=>({slot,listing,cost}))
+    const ringManaLeech=keepMana?round(total(state.picks.map(p=>p.ringManaLeech))):undefined
+    // Keep the configured ranking intact. A separate sustained rotation lets
+    // us compare actual recovery, including regeneration and physical damage.
+    const rounds=30
+    const rotation=keepMana&&ref.combo?.enabled?
+      simulateCombo(trial.after,{...ref.c,manaLimited:true,rounds},ref.combo,'cycles'):undefined
+    const manaTrial=rotation?.dps!=null?{scene:ref.c.scene,rounds,wait:round(rotation.wait),dps:round(rotation.dps)}:undefined
     if(attributeShift)check.notes.unshift(attributeShift.note)
-    return {purchases,cost:round(state.cost),referenceCost,order,attributeShift,modes:check.modes,defenceModel,notes:[...new Set([...check.notes,...trial.notes])],
+    return {purchases,cost:round(state.cost),referenceCost,order,attributeShift,modes:check.modes,defenceModel,ringManaLeech,manaTrial,notes:[...new Set([...check.notes,...trial.notes])],
       score:rating.score,partial:rating.missing,defence:rating.defence,travel:rating.travel,output:rating.output,
       skill:trial.damage?.name,dps:trial.damage?.to}
   }
   const rows:ReturnType<typeof score>[]=[]
   if(problems.length)return {...header,problems,rows}
-  const {states,expanded,allPairs}=shortlist(groups,unadjusted,spare,o)
+  const {states,expanded,allPairs}=shortlist(groups,unadjusted,spare,o,keepMana)
   if(!states.length)problems.push('总预算不足或没有足够的不同挂牌。')
   let nearest:string[]|undefined
   for(const state of states){
@@ -377,9 +389,14 @@ export function outfitChoices(rows:OutfitRow[],limit=5){
     return [...new Set([...kept.values(),...pairs])].slice(0,limit).sort((a,b)=>rows.indexOf(a)-rows.indexOf(b))
   }
   const cheapest=rows.reduce((a,b)=>a.cost<=b.cost?a:b)
-  const choices=rows.slice(0,limit)
-  if(!choices.includes(cheapest))choices[limit-1]=cheapest
-  return choices
+  const choices=new Set([rows[0],cheapest])
+  const sustain=rows.filter(r=>r.ringManaLeech).sort((a,b)=>(b.manaTrial?.dps??-1)-(a.manaTrial?.dps??-1))[0]
+  if(limit>=3&&sustain)choices.add(sustain)
+  for(const row of rows){
+    if(choices.size>=limit)break
+    choices.add(row)
+  }
+  return rows.filter(r=>choices.has(r))
 }
 export function outfitSave(library:Library,purchases:Picked[],name:string,attributeShift?:AttributeShift){
   const state=trialLibrary(library),items=state.items.slice()

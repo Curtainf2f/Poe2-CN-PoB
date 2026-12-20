@@ -5,7 +5,8 @@ import {useMarketResults} from './TradeRanking'
 import {jewelStats} from './jewelStats'
 import {jewelNotice,jewelSearch,rankJewels} from './jewelTrade'
 import {goals,type Goal} from './tradeGains'
-import {listingKey,type Listing} from './tradeListings'
+import {listingKey,listingPrice,type Listing} from './tradeListings'
+import {useTradeCurrency,type TradeRates} from './TradeCurrency'
 import {validLeague,type Filters} from './tradeSearch'
 import {localService} from './runtime'
 import type {useLeagues} from './useLeagues'
@@ -13,18 +14,19 @@ import type {baseline} from './assessment'
 import type {Preferences} from './rating'
 import type {Item} from './equipment'
 
-type Props={start:ReturnType<typeof baseline>,opts:Preferences,region:ReturnType<typeof useLeagues>,modes:ReactNode,addJewel:(item:Item)=>void}
+type Props={start:ReturnType<typeof baseline>,opts:Preferences,region:ReturnType<typeof useLeagues>,modes:ReactNode,addJewel:(item:Item)=>void,exchange:TradeRates}
 const change=(n?:number|null)=>n==null?'—':(n>0?'+':'')+n.toFixed(2)+'%'
 
-export function JewelPanel({start,opts,region,modes,addJewel}:Props){
+export function JewelPanel({start,opts,region,modes,addJewel,exchange}:Props){
   const {league,leagues,choose}=region
   const [price,setPrice]=useState('30')
   const [base,setBase]=useState('')
   const [goal,setGoal]=useState<Goal>('score')
   const [required,setRequired]=useState<Record<string,number>>({})
   const level=start.plan.skills?.level
-  const filters=useMemo(()=>({base:base||undefined,price:+price,currency:'exalted',level,
-    required,status:'securable' as const}),[price,base,level,required])
+  const {currency,rates,controls}=useTradeCurrency(exchange)
+  const filters=useMemo(()=>({base:base||undefined,price:+price,currency,rates,level,
+    required,status:'securable' as const}),[price,base,level,required,currency,rates])
   const valid=validLeague(league)&&leagues.includes(league)
   return <div className="tradePage">
     <div className="tradeSide"><section>
@@ -39,7 +41,8 @@ export function JewelPanel({start,opts,region,modes,addJewel}:Props){
           <option value="">全部非传奇</option>
           {['红玉','翡翠','蓝玉','宝钻'].map(n=><option key={n}>{n}</option>)}
         </select></label>
-        <label>预算上限（崇高石）<input type="number" min="0.01" step="any" value={price} onChange={e=>setPrice(e.target.value)}/></label>
+        <label>预算上限<input type="number" min="0.01" step="any" value={price} onChange={e=>setPrice(e.target.value)}/></label>
+        {controls}
         <label className="tradeWide">排名依据<select value={goal} onChange={e=>setGoal(e.target.value as Goal)}>
           {(['score','output','dps','defence'] as const).map(k=><option key={k} value={k}>{goals[k]}</option>)}
         </select></label>
@@ -112,7 +115,7 @@ function JewelResults({start,opts,league,goal,filters,addJewel}:Pick<Props,'star
     {(all?rows:rows.slice(0,10)).map(({listing,rating,known,unknown,corrupted,mapping,boss,issues},i)=>
       <details className="rankItem" key={listingKey(listing)}>
         <summary className="rankContext">
-          <div><strong>{i+1}. {listing.item.name} {listing.item.base}{corrupted&&' · 已腐化'}</strong><b>{listing.price||'无报价'}</b></div>
+          <div><strong>{i+1}. {listing.item.name} {listing.item.base}{corrupted&&' · 已腐化'}</strong><b>{listingPrice(listing)}</b></div>
           <div><b>{goals[goal]} {change(rating[goal])}</b><small>刷图秒伤 {change(mapping?.percent)} · 首领秒伤 {change(boss?.percent)} · 生存 {change(rating.defence)}</small></div>
           <small className="listingHighlights">{known.join(' · ')||'没有可计算词条'}</small>
           {!!unknown.length&&<small>未计入 {unknown.length} 条</small>}

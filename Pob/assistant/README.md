@@ -12,11 +12,28 @@
 
 可以直接让助手查资料、评估换装或筛选辅助。比如「按我已保存的方案，分别用普通怪和剧情亚曼拉试算浸血之刃，比较库存里的单手剑」。
 
-本地计算无需联网或登录。只有 `pob_trade` 的状态与实时查询会使用本机市集服务。写入个人存档的工具有 `pob_save_plan` 和 `pob_save_weights`。
+本地计算无需联网或登录。`pob_trade` 的连接检查、自动汇率和在线搜索会访问本机市集服务。写入个人存档的工具有 `pob_save_plan` 和 `pob_save_weights`。
 
 单件 `pob_swap` 的 `results[].diagnostics` 和「装备评估 → 计算核对」按相同逻辑列出刷图与首领战的目标、技能、武器组、秒伤和提示。缺少有效的已存输出技能时仍可查看防御。明确指定技能、形态或连招时仍会校验输入。默认按角色各自的抗性上限计算缺口，传入 resistGoal 可改为统一目标。在线挂牌估价在「装备评估」使用，独立于买入搜索与评分。
 
 ## 搜索国服市集
+
+角色、装备、珠宝和整套搜索都支持 `equivalent:true` 或 `currency:"equivalent"`。上限 `price` 以 E 计，整套也可用 `equivalent:true,currency:"divine"` 以 D 填总预算。手动汇率 `rate` 和 `chaosRate` 分别为每 D 和每 C 折多少 E。先用 `status` 检查区服与连接，预览后将 `action` 改为 `search`。
+
+用 `pob_trade {"action":"rates"}` 单独查汇率，无需角色和市集登录。整套选装或等价物预览、搜索会自动读取同一份行情，一次搜索的所有轮次固定使用同一份汇率。查看 `rates`、`rateSource`、`rateTimes`（各币种采集时间和下次更新，UTC）与 `rateWarning`。可只指定一种通货，另一种仍默认自动获取。传 `rate` 并同时传 `chaosRate` 数值或 `null` 即可完全离线预览。网页手动修改只影响该页面，MCP 按本次参数覆盖。
+
+当前支持普通赛季「瓦尔克拉斯征服者」。本机服务每小时更新一次 [poecurrency.top 公开 OCR 买入价](https://poecurrency.top/api.html#price)，仅限个人非商业参考。旧服务未提供接口或未启动时，MCP 可自行核对腾讯公开交易区并读取社区行情，进程内按需缓存一小时，不传角色或会话。缺少有效报价时，神圣石沿用固定参考值 380E，混沌石不计入，并标明原因。
+
+```powershell
+node Pob/pob.mjs trade '{"action":"rates"}'
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"item","slot":"鞋子","price":375,"equivalent":true}'
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"item","slot":"鞋子","price":375,"equivalent":true,"rate":415,"chaosRate":25,"requiredAffixes":{"移速":35}}'
+node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["鞋子","右戒"],"price":777,"currency":"equivalent","rate":415,"chaosRate":25,"minSpeed":35,"lockAttributes":true}'
+```
+
+等价物请求省略 `price.option`，由市集按站内汇率初筛。单件结果的 `price` 保留原币标价，`cost` 为按本次汇率复核的 E 值。`outside` 统计各轮中超限或无法折价的记录次数。显式提供汇率可覆盖自动行情，传 `chaosRate:null` 可跳过混沌石。若行情与站内汇率差距大，可用原币补搜。
+
+剔骨整套多轮搜戒指时额外取样带物理攻击魔力偷取的挂牌，兼顾魔力、回蓝和抗性。`ringManaLeech` 仅统计待购戒指的物理攻击魔力偷取百分比。启用连招且可完成模拟时，`manaTrial` 单独给出当前场景开启魔力限制后的 30 轮平均秒伤 `dps` 和累计等蓝秒数 `wait`。原综合分不变。`limit` 至少为 3 时，会从通过试穿且戒指带偷取的搭配中保留受限秒伤最高的一套。
 
 `pob_swap` 传入珠宝编号或原文后，按每个已点亮的珠宝孔分别给出镶嵌或替换评分。已镶嵌的库内编号只试算原孔拆卸。查看 `hole`、`action`、`affected` 和未计入的 `unknown`。尚无孔位时仅按假设空孔试算，不扣开孔点数。`pob_upgrades` 传 `slot:"珠宝"` 可筛选实际孔位的正收益候选。
 
@@ -40,11 +57,11 @@ node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主�
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主手","副手","胸甲","头盔","手套","鞋子","腰带","项链","左戒","右戒"],"mode":1,"weaponType":"双手剑","lockAttributes":true,"price":1000,"rate":420,"chaosRate":23,"equivalent":true,"dualLeech":true,"minSpeed":35}'
 ```
 
-省略 `slots` 时补空缺防具与首饰。未选槽位锁定。预算 `price` 必填，默认单位 E，`rate` 是手动汇率，默认 380。附加限制 `perItem`、`weaponBudget` 分别按每件 E 和两把武器合计 E。勾选双手时 `keepWeapons:true` 可保留已有武器，保留部分不计支出。默认各组四抗封顶，可用 `minResists` 覆盖个别下限。快速取样用 `scope:"quick"`，其余模式多轮补搜。各轮按顺序请求，限流时会保留已取回的结果。
+省略 `slots` 时补空缺防具与首饰。未选槽位锁定。预算 `price` 必填，默认单位 E，用 D 时按本次汇率换算。附加限制 `perItem`、`weaponBudget` 分别按每件 E 和两把武器合计 E。勾选双手时 `keepWeapons:true` 可保留已有武器，保留部分不计支出。默认各组四抗封顶，可用 `minResists` 覆盖个别下限。快速取样用 `scope:"quick"`，其余模式多轮补搜。各轮按顺序请求，限流时会保留已取回的结果。
 
 指定 `weaponType` 时，选中的主副手按该类型取样，允许从空手起步，仍需满足双持规则。指定 `lockAttributes:true` 时，预估缺口和试穿均不切换属性点。原武器失效或选中空武器位时，按首套能穿的方案计算相对评分。
 
-`equivalent:true` 使用国服崇高石等价物筛选，再用手动汇率复核各轮限价和总价。`chaosRate` 为每混沌石折算的崇高石数，省略即忽略混沌石报价。选中手套时可用 `dualLeech:true` 强制同时带物理攻击生命和魔力偷取，未指定时保留常规取样。
+`equivalent:true` 使用国服崇高石等价物筛选，再用本次汇率复核各轮限价和总价。没有可用的混沌石汇率时忽略该币种报价。选中手套时可用 `dualLeech:true` 强制同时带物理攻击生命和魔力偷取，未指定时保留常规取样。
 
 `lifeArmour:true` 只用于整套选装。按当前护盾耗尽计算基准与换装生存，保留闪避的平均承伤收益。多轮时补搜高生命与成品护甲，并在缺混抗时补搜生命混抗首饰。结果中的 `defenceModel` 给出当前组物理一击线、对火焰生效的护甲和闪避率。实穿面板仍保留护盾上限。
 
@@ -60,7 +77,7 @@ node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主�
 
 传 `"maxLevel":null` 同时取消市集和试穿的候选装备等级限制，保留原角色数值与属性要求。返回的 `requiredLevel` 仍是实际穿戴等级。省略时按当前等级筛选。
 
-使用源码版本机服务的默认地址 [127.0.0.1:18742](http://127.0.0.1:18742/#trade)。在网页点「POESESSID 设置」，按浮窗教程连接一次，可关闭网页并保持托盘运行。MCP 只调用状态、交易区、搜索和翻页，不能读取、设置或清除凭据。请勿向对话、命令或配置文件粘贴会话值。Windows 下重启服务后自动恢复加密保存的会话，过期或主动清除后需重新设置。
+使用源码版本机服务的默认地址 [127.0.0.1:18742](http://127.0.0.1:18742/#trade)。在网页点「POESESSID 设置」，按浮窗教程连接一次，可关闭网页并保持托盘运行。MCP 只调用状态、交易区、公开汇率、搜索和翻页，不能读取、设置或清除凭据。请勿向对话、命令或配置文件粘贴会话值。Windows 下重启服务后自动恢复加密保存的会话，过期或主动清除后需重新设置。
 
 ```powershell
 node Pob/pob.mjs trade '{"action":"status"}'
@@ -78,7 +95,7 @@ node Pob/pob.mjs trade '{"slot":"鞋子","minTravelGain":0,"noLethal":true,"limi
 - 首领战默认单轮，刷图默认 10 轮。单轮自动结算延迟击中和余伤，`cycle.afterSeconds` 为收招后额外耗时，已计入总用时。多轮时 `trade`、`swap` 和 `upgrades` 各自预热 2 轮，再按指定轮数的总伤害除以实际总耗时计算换装秒伤。用 `cycle.averageDamage` 和 `cycle.averageSeconds` 核对平均每轮伤害和耗时。`trade` 的当前与候选分别见 `cycle` 和 `rows[].cycle`，试穿见 `combo.cycle` 和 `results[].damage.cycle`。`battle` 从首轮开始统计。`conditions.rounds` 指整套连招的循环次数，取 1 至 300 的整数。`conditions.seconds` 用于单技能。
 - `minDpsGain`、`minDefenceGain`、`minTravelGain`、`noLethal` 及 `minResists` 使用原属性试穿结果。`minGain` 使用自定义目标分。归零词条不会放宽穿戴要求或上述原属性门槛。
 - 网页按部位保存的市集设置不向 MCP 同步。用 `affixWeights` 指定词条倍率，0 为归零，1 为原值，上限 10。返回的 `preference` 为调整排序后的偏好分。用 `excludeAffixes` 排除含任一指定词条的候选。可用「攻速」、词条原名或市集编号，同一属性各来源共用设置。前往藏身处仅可在网页手动点击。
-- `action` 默认 `search`。用 `status` 查看连接、交易区和通货，用 `preview` 离线预览查询和链接。自适应模式只能提前确定第一轮。默认交易区取国服列表第一项，失联回退至标明日期的快照。使用专家区、永久区时请显式传 `league`。
+- `action` 默认 `search`。用 `status` 查看连接、交易区和通货，用 `rates` 查汇率，用 `preview` 预览条件和链接。自适应模式只能提前确定第一轮。默认交易区取国服列表第一项，失联回退至标明日期的快照。使用专家区、永久区时请显式传 `league`。
 - 默认限 1 崇高石、立即购买、非传奇、当前等级。`currency` 支持中文名或编号，`price:null` 不限价。`weaponType` 指定主副手类型，`base` 限定所有轮次的中文基底，`floors` 指定市集面板下限，例如 `{"dps":130,"pdps":75}`。最终逐件检查整套穿戴需求。
 - 每轮必选词条用 `{"slot":"鞋子","price":30,"requiredAffixes":{"移速":30,"生命上限":100}}`。中文名匹配显式词条，其他来源用准确市集编号。各项同时满足，不能与排除条件冲突。用 `action:"preview"` 核对查询中的 `and` 组。
 - `scope` 默认 `adaptive`，按[实际试穿反馈](../README.md#自适应搜索)选择下一轮，最多 5 轮各 30 件。传统策略 `quick`、`normal`、`deep` 每轮最多读取 10、30、100 件。快速上限 10 件，其余模式合计最多 150 件或 15 批，重复与跳过也占用名额。深搜可能需数分钟，客户端超时较短时改用快速或自适应。遇限流停止，已收到的条目保留并标注 `partial`。
@@ -148,7 +165,7 @@ node Pob/pob.mjs help swap
 | --- | --- |
 | `context` | 读取最近同步的方案和配置，指定 file 可读磁盘 |
 | `compare` | 对照已有方案、武器组或不同存档，固定刷图与首领战条件，列出分项变化和缺项 |
-| `trade` | 查询国服挂牌，按当前 BD 逐件试穿并筛选升级 |
+| `trade` | 查询国服汇率和挂牌，按当前 BD 逐件试穿并筛选升级 |
 | `simulate` | 在内存中替换天赋和技能，比较两套 BD 并返回校验值 |
 | `save_plan` | 复核试算，追加命名方案 |
 | `save_weights` | 按磁盘版本修改指定个人存档的共享评分权重 |

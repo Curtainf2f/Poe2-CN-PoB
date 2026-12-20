@@ -104,6 +104,8 @@
 .tradeFields input,.tradeFields select,.tradeDirect input{background:#111820;border:1px solid #465460;border-radius:6px;color:#f1d29d;font-family:inherit;font-size:14px;padding:7px;width:100%;min-width:0;color-scheme:dark}
 .tradeWide span{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
 .tradeWide small{color:#89d8c2}
+.tradeRateNote{display:grid;gap:4px;justify-items:start;line-height:1.5}
+.tradeRateNote button{padding:4px 9px;font-size:12px}
 .tradePotential,.tradeFields .tradePotential label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#f1d29d;font-size:14px}
 .tradePotential input[type=checkbox]{width:17px;height:17px;accent-color:#ecc889;margin:0}
 .tradePotential select{width:auto}

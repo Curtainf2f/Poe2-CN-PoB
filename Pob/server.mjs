@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url'
 import {fetchPlan,WeGameError} from './wegame.mjs'
 import {createMarket} from './market.mjs'
 import {marketSession} from './marketSession.mjs'
+import {createExchangeRates,readTradeLeagues} from './src/exchangeRates.ts'
+import {ratePath,hour} from './src/tradeRates.ts'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
@@ -36,8 +38,19 @@ function streamItems(res,watch){
 }
 
 export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncSnapshot,market=createMarket()){
-  let leagues,expires=0
-  return createServer(async(req,res)=>{
+  let leagues,expires=0,pending
+  async function getLeagues(){
+    if(Date.now()<expires)return leagues
+    if(!pending)pending=readTradeLeagues()
+      .then(names=>{
+        leagues=names
+        expires=Date.now()+hour
+        return leagues
+      }).finally(()=>{pending=undefined})
+    return pending
+  }
+  const exchange=createExchangeRates(getLeagues)
+  const service=createServer(async(req,res)=>{
     const host='127.0.0.1:'+req.socket.localPort
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Frame-Options','DENY')
@@ -48,7 +61,7 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     }
     if(req.headers.host!==host)return send(403,{})
     if(req.url==='/health'&&req.method==='GET')return send(200,'poe2-cn-pob','text/plain')
-    if(!['/api/context','/api/wegame','/api/gear-stream','/api/trade-leagues','/api/trade'].includes(req.url)){
+    if(!['/api/context','/api/wegame','/api/gear-stream','/api/trade-leagues','/api/trade',ratePath].includes(req.url)){
       if(vite)return vite.middlewares(req,res)
       if(req.url!=='/'||req.method!=='GET')return send(404,{})
       try{return send(200,await readFile(new URL('装备解析器.html',appRoot)),'text/html; charset=utf-8')}
@@ -69,18 +82,10 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
       }catch{if(!res.destroyed)send(400,{error:'市集请求格式错误。'})}
       return
     }
-    if(req.url==='/api/trade-leagues'){
+    if(req.url==='/api/trade-leagues'||req.url===ratePath){
       if(Number(req.headers['content-length'])!==0)return send(400,{})
       try{
-        if(Date.now()>=expires){
-          const r=await fetch('https://poe.game.qq.com/api/trade2/data/leagues',{redirect:'error',signal:AbortSignal.timeout(6000)})
-          if(!r.ok)return send(502,{})
-          const names=(await r.json()).result.filter(l=>l.realm==='poe2'&&typeof l.id==='string').map(l=>l.id)
-          if(!names.length)return send(502,{})
-          leagues=names
-          expires=Date.now()+3600000
-        }
-        return send(200,{leagues})
+        return send(200,req.url===ratePath?await exchange.get():{leagues:await getLeagues()})
       }catch{return send(502,{})}
     }
     if(req.url==='/api/context'){
@@ -110,6 +115,8 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
       send(502,{error:'无法读取 WeGame 角色，请检查网络、分享链接和角色公开状态。现有方案已保留。'})
     }
   })
+  service.once('close',exchange.close)
+  return service
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

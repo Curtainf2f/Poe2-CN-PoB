@@ -13,7 +13,7 @@ import type {Library} from './plans'
 import {comparisonText,weaponComparison} from './weaponComparison'
 import {titleOf} from './RatingInputs'
 import {goals,handLabel,type Goal,type TradeSlot} from './tradeGains'
-import {listingKey,type Listing} from './tradeListings'
+import {listingKey,listingPrice,type Listing} from './tradeListings'
 import {panelDps,rankTrials,scoringBaseline,type TradeLimits} from './tradeWeapons'
 import {useTradeTrials} from './useTradeTrials'
 import {customTrial,speedId,type TrialRules} from './tradeScoring'
@@ -121,7 +121,7 @@ export function TradeRanking({library,slot,part,goal,evaluate,league,search,disc
         <RankItem key={listingKey(listing)} index={i} summary={
           <summary className="rankLine">
             <span><strong>{gain!=null&&gain>0?(i+1)+'. ':''}{titleOf(listing.item)}</strong>
-              <small>{listing.price||'未标价'} · {issues[0]??(gain==null?'缺少评分基准':rating?.verdict)}</small>
+              <small>{listingPrice(listing)} · {issues[0]??(gain==null?'缺少评分基准':rating?.verdict)}</small>
               {rules.ignoreLevel&&(listing.item.requiredLevel??0)>start.before.loadout.level&&<em>需 {listing.item.requiredLevel} 级 · 仅模拟</em>}
               {attributeShift&&<em>{attributeShift.note}</em>}
               <Highlights item={projection?.item??listing.item}/>
@@ -238,7 +238,7 @@ export function ItemRanking({library,slot,part,league,search,error,evaluate,pote
     {(all?rows:rows.slice(0,10)).map(({listing,projection,itemScore,breakdown},i)=>
         <RankItem key={listingKey(listing)} index={i} summary={
         <summary className="rankLine">
-          <span><strong>{i+1}. {listing.item.name||listing.item.base}</strong><small>{listing.price||'未标价'}</small><Highlights item={projection?.item??listing.item}/>
+          <span><strong>{i+1}. {listing.item.name||listing.item.base}</strong><small>{listingPrice(listing)}</small><Highlights item={projection?.item??listing.item}/>
               {comparisons[i]&&<small>{comparisons[i]}</small>}
               {projection&&<small className="projectionNote">潜力 · {projection.note}</small>}</span>
           <span data-label="需求等级">{listing.item.requiredLevel??'—'}</span><span data-label="基底">{listing.item.base}</span><span data-label={label} className="rankUp">{itemScore}</span>

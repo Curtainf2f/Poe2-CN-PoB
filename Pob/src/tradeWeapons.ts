@@ -131,5 +131,6 @@ export function rankTrials<T extends {issues:string[],rating?:ReturnType<typeof 
     return {...row,issues,gain:eligible?gain:null}
   }).sort((a,b)=>a.gain==null?Number(b.gain!=null):b.gain==null?-1:
     Number(b.gain>0)-Number(a.gain>0)||(b.preference??b.gain)-(a.preference??a.gain)||b.gain-a.gain||
-    (b.rating?.score??0)-(a.rating?.score??0)||listingKey(a.listing).localeCompare(listingKey(b.listing),'zh-CN'))
+    (b.rating?.score??0)-(a.rating?.score??0)||(a.listing.cost??0)-(b.listing.cost??0)||
+    listingKey(a.listing).localeCompare(listingKey(b.listing),'zh-CN'))
 }

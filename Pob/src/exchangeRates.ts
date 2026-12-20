@@ -1,0 +1,72 @@
+import {hour,rateLeague,rateSeason,validQuote,type Exchange} from './tradeRates.ts'
+
+// https://poecurrency.top/api.html#price — public OCR snapshots, for personal non-commercial use.
+// Only fixed public URLs are used here. No access to the market session or build.
+const api='https://poecurrency.top/api/'
+const positive=(n:number)=>Number.isFinite(n)&&n>0
+export async function readTradeLeagues():Promise<string[]>{
+  const response=await fetch('https://poe.game.qq.com/api/trade2/data/leagues',{redirect:'error',signal:AbortSignal.timeout(6000)})
+  if(!response.ok)throw Error()
+  const {result}=await response.json()
+  const names=Array.isArray(result)?result.filter(l=>l?.realm==='poe2'&&typeof l.id==='string').map(l=>l.id):[]
+  if(!names.length)throw Error()
+  return names
+}
+async function read(path:string){
+  const r=await fetch(api+path,{redirect:'error',credentials:'omit',headers:{Accept:'application/json'},
+    signal:AbortSignal.timeout(6000)})
+  if(!r.ok)throw Error()
+  return r.json()
+}
+
+async function quote(name:string,now:number){
+  const params=new URLSearchParams({version:'2',category_label:'通货仓库',item_name:name,order:'DESC',limit:'1'})
+  const rows=await read('db/price?'+params)
+  const r=Array.isArray(rows)&&rows[0]
+  if(r?.item_name!==name||r.category_label!=='通货仓库'||r.currency_unit!=='e'||r.error||
+    !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.datetime))return
+  const q={buy:r.buy1,at:Date.parse(r.datetime.replace(' ','T')+'+08:00')}
+  if(!validQuote(q,now)||![r.sell1,r.buy1_vol,r.sell1_vol].every(positive)||
+    q.buy<r.sell1||q.buy>r.sell1*1.2||positive(r.buy2)&&r.buy2<q.buy||positive(r.sell2)&&r.sell2>r.sell1)return
+  return q
+}
+
+async function load(leagues:typeof readTradeLeagues,now:number){
+  try{
+    const [names,seasons]=await Promise.all([leagues(),read('season_list?version=poe2')])
+    if(!names.includes(rateLeague)||!Array.isArray(seasons)||seasons[0]!==rateSeason)
+      return {warning:'当前赛季与国服交易区不匹配，请手动填写'}
+    const [divine,chaos]=await Promise.all(['神圣石','混沌石'].map(name=>quote(name,now).catch(()=>undefined)))
+    const missing=[!divine&&'神圣石',!chaos&&'混沌石'].filter(Boolean).join('、')
+    return {divine,chaos,warning:missing?missing+' 报价缺失、过期或异常，请手动核对':undefined}
+  }catch{return {warning:'未能读取国服行情，请手动核对'}}
+}
+
+// Activate on first use. Browsers and concurrent MCP requests share the same
+// in-flight read and refresh clock. Cache failures too, to avoid retry storms.
+export function createExchangeRates(leagues=readTradeLeagues,refresh=true){
+  let cached:Exchange|undefined,pending:Promise<Exchange>|undefined,timer:NodeJS.Timeout|undefined
+  function schedule(next:number){
+    if(refresh&&!timer)timer=setTimeout(()=>{
+      timer=undefined
+      void get()
+    },Math.max(1,next-Date.now())).unref()
+  }
+  async function get():Promise<Exchange>{
+    if(pending)return pending
+    const now=Date.now()
+    if(cached&&now<cached.nextUpdate){
+      schedule(cached.nextUpdate)
+      return cached
+    }
+    clearTimeout(timer)
+    timer=undefined
+    pending=load(leagues,now).then(data=>{
+      cached={league:rateLeague,fetchedAt:now,nextUpdate:now+hour,...data}
+      schedule(cached.nextUpdate)
+      return cached
+    }).finally(()=>{pending=undefined})
+    return pending
+  }
+  return {get,close(){refresh=false;clearTimeout(timer)}}
+}

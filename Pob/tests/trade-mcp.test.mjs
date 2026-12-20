@@ -15,6 +15,34 @@ const ring={file,slot:'左戒',price:1,scope:'quick'}
 const item=(name,level=15)=>({price:'1 崇高石',raw:['物品类别: 戒指','稀有度: 稀有',name,'红玉戒指','--------',
   '物品等级: 20','等级: '+level,'{ 显式词缀 }','+90 生命上限','火焰抗性 +30%'].join('\n')})
 
+test('等价物跨模式按 E 搜索，原币保留，按手填汇率过滤和同分排序',async t=>{
+  const rates={rate:415,chaosRate:25},params={...ring,price:415,...rates,equivalent:true}
+  const items=['1 神圣石','17 混沌石','10 混沌石','120 崇高石','1 富豪石',''].map((price,i)=>({...item('候选'+i),price}))
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    const request=JSON.parse(body)
+    if(request.action==='status')return Response.json({connected:true,verified:true})
+    assert.deepEqual(request.query.filters.trade_filters.filters.price,{max:415})
+    assert.ok(!JSON.stringify(request.query).includes('chaosRate'))
+    return Response.json({total:items.length,requested:items.length,items})
+  })
+  assert.ok((await run({action:'status'})).currencies.some(v=>v.id==='equivalent'))
+  for(const args of [{searchMode:'item'},{searchMode:'character'},{scope:'adaptive'}]){
+    const result=await run({...params,...args})
+    assert.deepEqual(result.filters.rates,rates)
+    // Adaptive probes can read the same six offers again in later rounds.
+    assert.equal(result.outside,result.readTotal/2)
+    assert.deepEqual(result.rows.map(x=>[x.price,x.cost]),[['120 崇高石',120],['10 混沌石',250],['1 神圣石',415]])
+  }
+  const byName=await run({...ring,price:415,searchMode:'item',currency:'崇高石等价物',rate:415})
+  assert.deepEqual(byName.rows.map(x=>x.cost),[120,415])
+  const jewel=await run({file,action:'preview',searchMode:'jewel',currency:'equivalent',...rates})
+  assert.deepEqual(jewel.rounds[0].query.filters.trade_filters.filters.price,{max:30})
+  assert.deepEqual(jewel.rates,rates)
+  await assert.rejects(run({...params,currency:'divine',action:'preview'}),/崇高石/)
+  await assert.rejects(run({...params,equivalent:false,action:'preview'}),/汇率/)
+})
+
 test('市集 MCP 不接收会话、URL、游标或写操作，预览独立于本机服务，参数不能静默放宽',async t=>{
   const calls=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected')})
   for(const input of [{action:'connect'},{action:'disconnect'},{session:'private'},{url:'https://example.com'},{cursor:'abc'},{price:0},{minResists:{力量:12}}])

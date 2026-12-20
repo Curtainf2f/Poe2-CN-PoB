@@ -184,6 +184,25 @@ export function outfitRounds(library:Library,{league,options:o,deep,status}:Outf
       })
       if(supply.length)rounds.push({part,name:'戒指 · 魔力与再生',limit,sort:'sum',
         query:tradeQuery(filters,[...supply,...weights])})
+      // Keep the unrestricted pool. A separate probe prevents high resist
+      // rolls from crowding out rings that also sustain attack rotations.
+      const leech=stats.find(s=>s.id.startsWith('explicit.')&&s.text==='物理攻击伤害的 #% 转化为魔力偷取')
+      if(leech){
+        const must={...required,[leech.id]:1}
+        rounds.push({part,name:'戒指 · 魔力偷取与抗性',limit,sort:'sum',
+          query:tradeQuery({...filters,required:must},[...supply,...weights])})
+        // An implicit all-resistance roll leaves room for chaos resistance
+        // and leech. Sample it separately when several elements are short.
+        const all=stats.find(s=>s.id.startsWith('implicit.')&&effectOf(s.text)==='all_elemental_resistances')
+        const chaos=stats.find(s=>s.id.startsWith('explicit.')&&effectOf(s.text)==='chaos_resistance')
+        const gaps=need.slice(3,6).filter(n=>n>0)
+        if(all&&chaos&&scarce&&gaps.length>=2){
+          const mustCover={...must,[all.id]:Math.min(8,...gaps),[chaos.id]:Math.min(14,need[6])}
+          const rest=weights.filter(s=>!Object.hasOwn(mustCover,s.id))
+          rounds.push({part,name:'戒指 · 固有全抗、混抗与魔力偷取',limit,sort:'sum',
+            query:tradeQuery({...filters,required:mustCover},[...supply,...rest])})
+        }
+      }
     }
   }
   return rounds

@@ -344,6 +344,14 @@ test('离线市集直接打开或复制当前条件，调整下限、预算、�
   }
   const category=()=>link()&&unpack(link()).filters.type_filters.filters.category.option
   const weapon=()=>el('.tradeFields optgroup')?.parentElement
+  const currency=()=>el('.tradeFields option[value="equivalent"]').parentElement
+  select(currency(),'equivalent')
+  await wait(()=>link()&&!unpack(link()).filters.trade_filters.filters.price.option)
+  setNumber(el('.tradeFields input[placeholder="留空不计混沌石"]'),25)
+  await wait(()=>link()&&unpack(link()).filters.trade_filters.filters.price.max===2)
+  assert.deepEqual(unpack(link()).filters.trade_filters.filters.price,{max:2})
+  select(currency(),'exalted')
+  await wait(()=>link()&&unpack(link()).filters.trade_filters.filters.price.option==='exalted')
   assert.equal(weapon(),undefined)
   slot('主手')
   await wait(()=>category()==='weapon.onesword')

@@ -13,6 +13,9 @@ import {effectOf,speedId,trialItem} from '../src/tradeScoring.ts'
 import {searchRounds} from '../src/tradeRounds.ts'
 import {autoSearch,liveBudget,liveRoundSize,MarketFailure,type Progress} from '../src/tradeAuto.ts'
 import type {Listing} from '../src/tradeListings.ts'
+import {searchCurrencies} from '../src/tradePrices.ts'
+import {rateLeague,readExchange,resolveRates} from '../src/tradeRates.ts'
+import {createExchangeRates} from '../src/exchangeRates.ts'
 import {load,tradeContext} from './plans.ts'
 import {snapshotPath} from './snapshot.ts'
 import {weaponComparison} from '../src/weaponComparison.ts'
@@ -22,7 +25,7 @@ import {itemInfo,projectRoot} from './saves.ts'
 import {weightInput} from './weights.ts'
 import {baseline} from '../src/assessment.ts'
 import {restoreFocus} from '../src/encounter.ts'
-import {defaultRate,emptySlots,optimizeOutfit,outfitNeeds,outfitChoices,dimensions} from '../src/outfit.ts'
+import {emptySlots,optimizeOutfit,outfitNeeds,outfitChoices,dimensions} from '../src/outfit.ts'
 import {collectOutfit,outfitRounds} from '../src/outfitSearch.ts'
 import {shoppingLink} from '../src/purchase.ts'
 import {jewelNotice,jewelSearch,rankJewels} from '../src/jewelTrade.ts'
@@ -30,6 +33,9 @@ import {jewelStats} from '../src/jewelStats.ts'
 
 const origin='http://127.0.0.1:18742'
 const settings=origin+'/#trade'
+// No session needed for public rates. With an old or stopped tray service,
+// keep a one-hour on-demand cache in this MCP process.
+const standaloneRates=createExchangeRates(undefined,false)
 const status=z.object({connected:z.boolean(),verified:z.boolean()})
 const id=z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/)
 const page=z.object({
@@ -102,7 +108,7 @@ async function collectMarket(options:Omit<Parameters<typeof autoSearch>[0],'prog
     if(!(e instanceof MarketFailure)||!items.length)throw e
     partial=e.message
   }
-  return {items,at,partial,unique:items.length,duplicates:last?.duplicates,skipped:last?.skipped,
+  return {items,at,partial,unique:items.length,duplicates:last?.duplicates,skipped:last?.skipped,outside:last?.outside,
     readTotal:last?.readTotal??0,rounds:[...stages.values()].map(({name,total,read,added,queryId,note})=>({name,total,read,added,note,url:link(league,queryId)})),
   }
 }
@@ -112,9 +118,9 @@ const input={
   searchMode:z.enum(['character','item','outfit','jewel']).optional().describe('默认 character 角色试穿。item 只看装备。outfit 按总预算搜索整套。jewel 按一个共享空孔试算非传奇珠宝，无需 slot，默认 30 崇高石。'),
   slots:z.array(z.enum(tradeSlots)).min(1).max(10).optional().describe('outfit 需要购买的部位，未选部位锁定。主副手可用 weaponType 指定同一类型。'),
   lockAttributes:z.boolean().optional().describe('outfit 保持已选属性点不变，缺少的属性全部由装备补足。'),
-  rate:z.number().positive().optional().describe('outfit 每神圣石折算崇高石数量，默认手填参考值 380。'),
-  chaosRate:z.number().positive().optional().describe('outfit 每混沌石折算崇高石数量，省略时不计混沌石报价。'),
-  equivalent:z.boolean().optional().describe('outfit 按崇高石等价物搜索，按手填汇率复核限价。'),
+  rate:z.number().positive().optional().describe('手动指定 1D 折多少 E。默认自动获取国服买入价，失败时标明参考值和原因。'),
+  chaosRate:z.number().positive().nullable().optional().describe('手动指定 1C 折多少 E。默认自动获取，null 表示跳过混沌石。'),
+  equivalent:z.boolean().optional().describe('所有模式均可按崇高石等价物搜索，按自动或手填汇率复核限价。单件上限用 E，整套预算也可用 D。'),
   dualLeech:z.boolean().optional().describe('outfit 选中手套时，要求同时具有物理攻击生命偷取和魔力偷取。'),
   lifeArmour:z.boolean().optional().describe('outfit 优先生命与护甲，按能量护盾耗尽评分，多轮时补搜高生命护甲和首饰。'),
   perItem:z.number().positive().optional().describe('outfit 每件附加限价，单位崇高石。'),
@@ -123,13 +129,13 @@ const input={
   minSpeed:z.number().nonnegative().optional().describe('outfit 鞋子显式移速下限，默认不限。'),
   compareWeapon:z.boolean().optional().describe('item 主副手搜索时读取角色，对比挂牌原件单把物理 DPS、整套装备属性缺口并提示与另一手重复的原文。不改变排名。'),
   ...rotationScenario,file:name.optional().describe('省略时优先读取 pob_context 同步草稿。指定 file 读取磁盘。'),
-  action:z.enum(['status','preview','search']).optional().describe('默认 search。status 查看本机连接，preview 只生成筛选和链接。'),
+  action:z.enum(['status','rates','preview','search']).optional().describe('默认 search。status 查看连接，rates 查询国服每小时更新的参考汇率，preview 预览条件和链接。'),
   slot:z.enum(tradeSlots).optional().describe('单件搜索、预览必填，双戒和双持分别试穿。'),
   weaponType:name.optional().describe('主副手类型，如匕首、单手剑、盾。省略沿用已装备类型。'),
   league:z.string().refine(validLeague).optional().describe('交易区全名，默认取国服列表首项。'),
   status:z.enum(['securable','any']).optional().describe('默认立即购买'),
   price:z.number().positive().nullable().optional().describe('单件默认 1，null 表示不限价。outfit 必填整套总预算。'),
-  currency:name.optional().describe('通货中文名或编号，默认崇高石 exalted'),
+  currency:name.optional().describe('通货中文名或编号，默认崇高石 exalted，选崇高石等价物 equivalent 时自动折价。'),
   potential:z.union([z.boolean(),z.enum(runeChoices)]).optional().describe('模拟满品质并补空孔。true 自动选择，或指定符文。保留已有符文，腐化不变。'),
   maxLevel:z.int().min(1).max(100).nullable().optional().describe('默认当前等级。null 同时取消市集和候选试穿的等级限制，仍检查属性需求。'),
   base:name.optional().describe('只搜此完整中文基底，所有轮次生效。'),
@@ -150,26 +156,43 @@ const input={
   raw:z.boolean().optional().describe('附带可供 pob_swap 使用的装备原文')
 }
 
-export const trade=tool('国服市集只读搜索。共用本机网页连接，按同步 BD 分批试穿并排名。禁止传入会话值。',input,async(args,signal=new AbortController().signal)=>{
+export const trade=tool('国服市集只读搜索和汇率查询。共用本机网页连接和每小时更新的国服汇率，按同步 BD 分批试穿并排名。禁止传入会话值。',input,async(args,signal=new AbortController().signal)=>{
   const {action='search',slot,scope='adaptive',limit=5}=args
   let leagues=catalog.leagues,leagueSource=catalog.date+' 快照'
-  if(action!=='preview'){
+  if(action==='search'||action==='status'){
     const session=await post(status,signal,{action:'status'})
     if(!session.connected&&action==='search')throw Error('请在 '+settings+' 的「POESESSID 设置」中连接市集。无需将会话值发给助手。')
     try{
       leagues=(await post(leagueList,signal)).leagues
       leagueSource='国服市集'
     }catch{signal.throwIfAborted()}
-    if(action==='status')return {...session,settings,leagues,leagueSource,currencies:catalog.currencies}
+    if(action==='status')return {...session,settings,leagues,leagueSource,currencies:searchCurrencies}
   }
   const league=args.league??leagues[0]
   if(!leagues.includes(league))throw Error('请核对交易区，可选 '+leagues.join('、'))
+  async function exchange(){
+    const auto=league===rateLeague&&(args.rate===undefined||args.chaosRate===undefined)
+    const feed=auto?await readExchange(AbortSignal.any([signal,AbortSignal.timeout(16000)]),origin,standaloneRates.get):undefined
+    signal.throwIfAborted()
+    return resolveRates(league,args,feed)
+  }
+  if(action==='rates')return {league,...await exchange()}
   const currency=args.currency??'exalted'
-  const unit=catalog.currencies.find(c=>c.id===currency||c.text===currency)
+  const unit=searchCurrencies.find(c=>c.id===currency||c.text===currency)
   if(!unit)throw Error('未知通货，请用 action=status 查看可选通货。')
+  const equivalent=unit.id==='equivalent'||args.equivalent
+  if(unit.id==='equivalent'&&args.equivalent===false)throw Error('崇高石等价物与 equivalent:false 冲突。')
+  if(args.searchMode!=='outfit'){
+    if(equivalent&&!['equivalent','exalted'].includes(unit.id))throw Error('单件等价物上限以崇高石计，请用 currency: equivalent。')
+    if(!equivalent&&(args.rate||args.chaosRate!==undefined))throw Error('单件手动汇率请同时使用 equivalent:true。')
+  }
+  // Resolve once for the entire search, including adaptive probes and all pages.
+  const conversion=equivalent||args.searchMode==='outfit'?await exchange():undefined
+  const rates=equivalent?conversion?.rates:undefined
+  const pricing={currency:equivalent?'equivalent':unit.id,rates}
   if(args.searchMode==='jewel'){
     const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','price','currency',
-      'scope','limit','raw','weights','goal','base','maxLevel','requiredAffixes','skill','part','combo','minGain']
+      'scope','limit','raw','weights','goal','base','maxLevel','requiredAffixes','skill','part','combo','minGain','rate','chaosRate','equivalent']
     const extra=Object.keys(args).filter(k=>!allowed.includes(k))
     if(extra.length)throw Error('珠宝不接受这些参数 '+extra.join('、'))
     const {skill,part,combo,goal='score'}=args
@@ -178,17 +201,17 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     const required=resolveRequired('珠宝',args.requiredAffixes)
     const level=args.maxLevel===undefined?start.plan.skills?.level:args.maxLevel??undefined
     const price=args.price===undefined?30:args.price??undefined
-    const {search,rows:weights}=await jewelSearch(start,info.weights,{level,price,currency:unit.id,
+    const {search,rows:weights}=await jewelSearch(start,info.weights,{level,price,...pricing,
       base:args.base,status:args.status??'securable',required},goal,signal)
     const mode=scope==='adaptive'?'normal':scope
     const header={searchMode:'jewel',source:summary.source,scene:info.scene,goal,league,leagueSource,scope:mode,
-      note:jewelNotice(start),price,currency:unit.text,issues:summary.issues}
+      note:jewelNotice(start),price,currency:equivalent?'崇高石等价物':unit.text,...conversion,issues:summary.issues}
     if(action==='preview')return {...header,weights,rounds:[{query:search.primary,url:await tradeLink(league,search.primary)}]}
     const {items,...result}=await collectMarket({league,mode,part:'珠宝',search,signal,score:async()=>[]})
     const ranked=await rankJewels(start,info.weights,items,goal,signal)
     return {...header,...result,rows:ranked.filter(r=>args.minGain==null||(r.rating[goal]??-Infinity)>=args.minGain)
       .slice(0,limit).map(({listing:l,known,unknown,corrupted,rating,mapping,boss,issues})=>({
-        name:l.item.name,base:l.item.base,price:l.price,url:link(league,l.queryId),known,unknown,corrupted,issues,
+        name:l.item.name,base:l.item.base,price:l.price,cost:l.cost,url:link(league,l.queryId),known,unknown,corrupted,issues,
         score:rating.score,output:rating.output,defence:rating.defence,travel:rating.travel,missing:rating.missing,
         mappingDps:mapping?.percent,bossDps:boss?.percent,mappingArea:mapping?.area.percent,raw:args.raw?l.item.raw:undefined
       }))}
@@ -198,18 +221,18 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
       'price','currency','minResists','minSpeed','scope','limit','raw','weights','weaponBudget','keepWeapons','lockAttributes','weaponType','lifeArmour']
     const extra=Object.keys(args).filter(k=>!allowed.includes(k))
     if(extra.length)throw Error('整套选装不接受单件参数 '+extra.join('、'))
-    if(!args.price||!['divine','exalted'].includes(unit.id))throw Error('请用神圣石或崇高石指定整套总预算 price。')
+    if(!args.price||!['divine','exalted','equivalent'].includes(unit.id))throw Error('请用神圣石或崇高石指定整套总预算 price。')
     const {opened,info}=load(args,projectRoot,snapshotPath)
     const {library,plan,source}=opened
-    const rate=args.rate??defaultRate
+    const {rate,chaosRate}=conversion!.rates
     const options={slots:args.slots??emptySlots(plan),rate,budget:args.price*(unit.id==='divine'?rate:1),
-      chaosRate:args.chaosRate,equivalent:args.equivalent,dualLeech:args.dualLeech,lifeArmour:args.lifeArmour,
+      chaosRate,equivalent,dualLeech:args.dualLeech,lifeArmour:args.lifeArmour,
       perItem:args.perItem,speed:args.minSpeed,minimum:args.minResists,weaponBudget:args.weaponBudget,keepWeapons:args.keepWeapons,
       lockAttributes:args.lockAttributes,weaponType:args.weaponType}
     const search={league,options,deep:scope!=='quick',status:args.status??'securable' as const}
     const rounds=outfitRounds(library,search)
     const header={searchMode:args.searchMode,source,league,leagueSource,options,scene:info.scene,
-      rateSource:args.rate?'手动输入':'手动参考值，非实时行情',unit:'崇高石',dimensions,at:new Date().toISOString()}
+      ...conversion,unit:'崇高石',dimensions,at:new Date().toISOString()}
     if(action==='preview')return {...header,need:outfitNeeds(library.items,plan,options).need,
       rounds:await Promise.all(rounds.map(async r=>({...r,url:await tradeLink(league,r.query)})))}
     const {group,choice}=restoreFocus(plan.skills!.groups,info.focus)
@@ -227,7 +250,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
             price:l.price,source:l.source,url:link(league,l.queryId),raw:args.raw?l.item.raw:undefined}))}
       }))}
   }
-  if(args.slots||args.rate||args.chaosRate||args.equivalent!=null||args.dualLeech!=null||args.lifeArmour!=null||args.perItem||args.minSpeed!=null||args.weaponBudget||args.keepWeapons!=null||args.lockAttributes!=null)throw Error('整套参数请使用 searchMode: outfit')
+  if(args.slots||args.dualLeech!=null||args.lifeArmour!=null||args.perItem||args.minSpeed!=null||args.weaponBudget||args.keepWeapons!=null||args.lockAttributes!=null)throw Error('整套参数请使用 searchMode: outfit')
   if(!slot)throw Error('请指定市集部位 slot')
   const {skill,part:choice,combo,weaponType}=args
   const potential=args.potential?{rune:args.potential===true?undefined:args.potential,level:args.maxLevel??undefined}:undefined
@@ -242,19 +265,19 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     const part=hand?canonicalPart(weaponType??''):slot==='左戒'||slot==='右戒'?'戒指':slot==='胸甲'?'护甲':slot
     if(hand?!handChoices(true)[slot].some(g=>g.parts.includes(part)):!!weaponType)throw Error('请仅为主手或副手指定有效的 weaponType。')
     const category=(catalog.categories as Record<string,string>)[part]
-    const filters:Filters={category,status:args.status??'securable',currency:unit.id,level:args.maxLevel??undefined,
+    const filters:Filters={category,status:args.status??'securable',...pricing,level:args.maxLevel??undefined,
       price:args.price===undefined?1:args.price??undefined,base:args.base,floors:args.floors,required:resolveRequired(part,args.requiredAffixes)}
     const mode=scope==='adaptive'?'normal':scope
     const options={weaponSort:args.weaponSort,floors:filters.floors}
     const search=itemSearch(part,filters,potential,args.weaponSort)
-    const header={searchMode:'item',weaponSort:args.weaponSort,league,leagueSource,slot,part,scope:mode,filters,perRound:liveRoundSize(mode),maxRead:liveBudget[mode]}
+    const header={searchMode:'item',weaponSort:args.weaponSort,league,leagueSource,slot,part,scope:mode,filters,...conversion,perRound:liveRoundSize(mode),maxRead:liveBudget[mode]}
     if(action==='preview')return {...header,rounds:await Promise.all(searchRounds(search,mode).slice(0,liveBudget[mode]/10).map(async r=>
       ({...r,url:await tradeLink(league,r.query)})))}
     const compare=args.compareWeapon&&hand?weaponComparison(load(args,projectRoot,snapshotPath).opened.library,slot):undefined
     const {items,...batch}=await collectMarket({search,mode,part,league,signal,score:ls=>rankItems(part,ls,potential,options)})
     const rankedItems=rankItems(part,items,potential,options)
     return {...header,...batch,belowFloor:items.length-rankedItems.length,rows:rankedItems.slice(0,limit).map(({listing:l,projection,itemScore,breakdown})=>({
-      ...itemInfo(l.item),comparison:compare?.(l.item),potential:projected(projection),price:l.price,source:l.source,itemScore,breakdown,panel:itemPanel(l.item),attacksPerSecond:l.item.attacksPerSecond,criticalChance:l.item.criticalChance,
+      ...itemInfo(l.item),comparison:compare?.(l.item),potential:projected(projection),price:l.price,cost:l.cost,source:l.source,itemScore,breakdown,panel:itemPanel(l.item),attacksPerSecond:l.item.attacksPerSecond,criticalChance:l.item.criticalChance,
       mods:args.raw?undefined:l.item.mods.flatMap(m=>m.stats.map(s=>s.raw)),raw:args.raw?l.item.raw:undefined
     })),note:args.weaponSort?'按'+panelFields[args.weaponSort]+'排名，同分优先低价。下限核对原始面板，启用潜力时按预测值排名。':'按装备分排名，同分优先低价。不检查穿戴，未列入明细的属性不计分。'}
   }
@@ -290,7 +313,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
     potential:potential&&{...potential,level:level==null?undefined:Math.min(level,start.plan.skills.level)}})
   const exclude=excludedStats(part,rules)
   const required=resolveRequired(part,args.requiredAffixes)
-  const filters:Filters={category,status:args.status??'securable',currency:unit.id,level,
+  const filters:Filters={category,status:args.status??'securable',...pricing,level,
     price:args.price===undefined?1:args.price??undefined,base:args.base,floors:args.floors,...Object.keys(required).length&&{required},...exclude.length&&{exclude}}
   const choices=baseChoices(probeBases(start,slot,part,level,opts,rules),goal)
   const base=args.base?choices.find(b=>b.name===args.base):choices[0]
@@ -313,7 +336,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
   const header={origin:info.origin,scene:info.scene,syncedAt:info.syncedAt,source,skill:rotation?undefined:active,
     combo:rotation?.steps.map(s=>({group:s.group,name:s.name,mode:s.mode,repeat:s.repeat,untilReady:s.untilReady})),
     target,conditions:{...conditions,flasks:start.c.flasks},weights:opts,dps:start.dps,cycle:start.rotation?.cycle,issues,notes,
-    league,leagueSource,slot,part,goal,scope,filters,affixWeights:args.affixWeights,excludeAffixes:args.excludeAffixes,
+    league,leagueSource,slot,part,goal,scope,filters,...conversion,affixWeights:args.affixWeights,excludeAffixes:args.excludeAffixes,
     perRound:liveRoundSize(scope),maxRead:liveBudget[scope],current:worn&&itemInfo(worn)}
   const reference=scoringBaseline(start,slot,rules)
   const trials=new WeakMap<Listing,ReturnType<typeof scoredTrials>[number]>()
@@ -346,7 +369,7 @@ export const trade=tool('国服市集只读搜索。共用本机网页连接，�
   }
   return {...header,...batch,upgrades:results.length,excluded,
     rows:results.slice(0,limit).map(({listing:l,projection,gain,rating:r,dps,cycle,actualDps,actualRating,preference,gaps,resists,notes,attributeShift})=>({
-      ...itemInfo(l.item),potential:projected(projection),price:l.price,source:l.source,gain,dps,cycle,preference,panel:itemPanel(l.item),marketDps:l.marketDps,
+      ...itemInfo(l.item),potential:projected(projection),price:l.price,cost:l.cost,source:l.source,gain,dps,cycle,preference,panel:itemPanel(l.item),marketDps:l.marketDps,
       ...rules.effects.size>0&&{actualDps,actualGain:actualRating?.[goal]},
       mods:args.raw?undefined:l.item.mods.flatMap(m=>m.stats.map(s=>s.raw)),
       rating:r&&{score:r.score,speedAdjustment:r.speedAdjustment,affixAdjustment:r.affixAdjustment,dps:r.dps,output:r.output,scenes:r.scenes,defence:r.defence,travel:r.travel,verdict:r.verdict,missing:r.missing,lethal:r.lethal.map(x=>x.type)},

@@ -3,6 +3,7 @@ import type {Goal,TradeRow} from './tradeGains.ts'
 import {marketURL} from './valuation.ts'
 import {jewelStats} from './jewelStats.ts'
 import {consumableCategories,purchaseStats} from './purchaseStats.ts'
+import type {Rates} from './tradePrices.ts'
 
 function statFor(id:string,category?:string){
   if(category==='jewel')return jewelStats.find(s=>s.id===id)
@@ -15,7 +16,7 @@ export const defenceFields={ar:'护甲',ev:'闪避',es:'能量护盾',block:'格
 export const panelFields={...dpsFields,...defenceFields,spirit:'精魂'}
 export type PanelField=keyof typeof panelFields
 export type Floors=Partial<Record<PanelField,number>>
-export type Filters={category:string,status:'securable'|'any',level?:number,price?:number,currency:string,floors?:Floors,base?:string,exclude?:string[],required?:Record<string,number>}
+export type Filters={category:string,status:'securable'|'any',level?:number,price?:number,currency:string,rates?:Rates,floors?:Floors,base?:string,exclude?:string[],required?:Record<string,number>}
 export const scale=1000
 export const defaultMinimum=0.001
 export const validLeague=(s:string)=>/^[\p{L}\p{N}（）() ·_-]{1,64}$/u.test(s)&&!!s.trim()

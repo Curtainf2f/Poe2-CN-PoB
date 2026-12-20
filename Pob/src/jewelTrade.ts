@@ -4,7 +4,8 @@ import {itemJewel,jewelStats,socketJewel} from './jewelStats.ts'
 import {node} from './passives.ts'
 import {measures,rate,type Preferences} from './rating.ts'
 import type {Goal} from './tradeGains.ts'
-import {priceAmount,type Listing} from './tradeListings.ts'
+import {listingCost,type Listing} from './tradeListings.ts'
+import {searchRates} from './tradePrices.ts'
 import type {Search} from './tradeRounds.ts'
 import {tradeQuery,type Filters} from './tradeSearch.ts'
 
@@ -63,7 +64,7 @@ export async function jewelSearch(start:Start,opts:Preferences,filters:Omit<Filt
   rows.sort((a,b)=>b.weight-a.weight)
   const weighted=rows.length>0
   const primary=tradeQuery({...filters,category:'jewel'},weighted?rows:null)
-  const search:Search={primary,attack:false,weighted:weighted?primary:undefined}
+  const search:Search={rates:searchRates(filters),primary,attack:false,weighted:weighted?primary:undefined}
   return {search,rows}
 }
 
@@ -82,5 +83,5 @@ export async function rankJewels(start:Start,opts:Preferences,listings:Listing[]
     results.push({listing,known,unknown,corrupted,...result})
   }
   return results.sort((a,b)=>(b.rating[goal]??-Infinity)-(a.rating[goal]??-Infinity)||
-    priceAmount(a.listing.price)-priceAmount(b.listing.price))
+    listingCost(a.listing)-listingCost(b.listing))
 }

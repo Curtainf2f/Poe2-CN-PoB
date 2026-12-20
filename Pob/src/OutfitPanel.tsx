@@ -1,7 +1,8 @@
 import {useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {Scenario} from './BattlePanel'
 import {useRating} from './GlobalRating'
-import {defaultRate,dimensions,emptySlots,outfitNeeds,outfitSave,resistTypes,type OutfitOptions,type OutfitRow} from './outfit'
+import {dimensions,emptySlots,outfitNeeds,outfitSave,resistTypes,type OutfitOptions,type OutfitRow} from './outfit'
+import type {TradeRates} from './TradeCurrency'
 import {collectOutfit,outfitRounds,type OutfitProgress} from './outfitSearch'
 import {handChoices,handLabel,tradeSlots,type TradeSlot} from './tradeGains'
 import {tradeLink} from './tradeSearch'
@@ -27,8 +28,8 @@ function exportPlan(library:Library,row:OutfitRow){
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 
-type Props={library:Library,region:ReturnType<typeof useLeagues>,modes:ReactNode,evaluate:InspectTrade}
-export function OutfitPanel({library:original,region,modes,evaluate}:Props){
+type Props={library:Library,region:ReturnType<typeof useLeagues>,modes:ReactNode,evaluate:InspectTrade,exchange:TradeRates}
+export function OutfitPanel({library:original,region,modes,evaluate,exchange}:Props){
   const {league,choose,leagues}=region
   const {group,c,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
@@ -47,8 +48,9 @@ export function OutfitPanel({library:original,region,modes,evaluate}:Props){
   const market=useMarketResults(league,'主手',evaluate)
   const {busy,setBusy,traveling,listings,setListings}=market
   const [selected,select]=useState<TradeSlot[]>(()=>emptySlots(plan))
-  const [price,setPrice]=useState('2'),[unit,setUnit]=useState('D'),[rate,setRate]=useState(String(defaultRate))
-  const [chaosRate,setChaosRate]=useState(''),[equivalent,setEquivalent]=useState(false)
+  const [price,setPrice]=useState('2'),[unit,setUnit]=useState('D')
+  const {rate,chaosRate}=exchange.rates
+  const [equivalent,setEquivalent]=useState(false)
   const [dualLeech,setDualLeech]=useState(false)
   const [lifeArmour,setLifeArmour]=useState(false)
   const [max,setMax]=useState(''),[weapon,setWeapon]=useState('100'),[speed,setSpeed]=useState('')
@@ -63,8 +65,8 @@ export function OutfitPanel({library:original,region,modes,evaluate}:Props){
   const choices=hand?types[hand].flatMap(g=>g.parts).filter(p=>!dual||types.主手.some(g=>g.parts.includes(p))):[]
   const selectedType=choices.includes(weaponType)?weaponType:undefined
   const locked=busy||!!traveling
-  const options:OutfitOptions=useMemo(()=>({slots:selected,budget:+price*(unit==='D'?+rate:1),rate:+rate,
-    chaosRate:chaosRate?+chaosRate:undefined,equivalent,lifeArmour,dualLeech:selected.includes('手套')&&dualLeech,
+  const options:OutfitOptions=useMemo(()=>({slots:selected,budget:+price*(unit==='D'?rate:1),rate,
+    chaosRate,equivalent,lifeArmour,dualLeech:selected.includes('手套')&&dualLeech,
     perItem:max?+max:undefined,weaponBudget:dual&&weapon?+weapon:undefined,keepWeapons:dual&&keep,
     lockAttributes:fixed,weaponType:selectedType,
     speed:selected.includes('鞋子')&&speed?+speed:undefined,minimum:chaos?undefined:{混沌:0}}),
@@ -143,8 +145,7 @@ export function OutfitPanel({library:original,region,modes,evaluate}:Props){
           </details>}
           <label>总预算<input type="number" min="0" value={price} onChange={e=>setPrice(e.target.value)}/></label>
           <label>通货<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="D">神圣石 D</option><option value="E">崇高石 E</option></select></label>
-          <label>手动汇率 · 1D 折 E<input type="number" min="0" value={rate} onChange={e=>setRate(e.target.value)}/></label>
-          <label>手动汇率 · 1C 折 E<input type="number" min="0" step="any" value={chaosRate} placeholder="留空不计混沌石" onChange={e=>setChaosRate(e.target.value)}/></label>
+          {exchange.fields}
           <div className="tradePotential tradeWide"><label><input type="checkbox" checked={equivalent} onChange={e=>setEquivalent(e.target.checked)}/>按崇高石等价物搜索</label></div>
           {equivalent&&<small className="tradeWide">市集先按自身汇率筛选，取回后按上方汇率复核。其他通货和未填汇率的混沌石不参与组合。</small>}
           <label>单件限价 · E<input type="number" min="0" placeholder="不限" value={max} onChange={e=>setMax(e.target.value)}/></label>
@@ -210,6 +211,8 @@ function Result({row:r,index,library,league,market,budget}:{row:OutfitRow,index:
       <small>评分相对{r.referenceCost!=null?'首套可穿组合（'+r.referenceCost+' E）':'当前方案'}。抗性按火 / 冰 / 电 / 混沌列出未封顶值。</small>
       {r.modes.map(({mode,stats:s,spirit})=><div key={mode}>组 {weaponLabel(mode)}　力敏智 {s.力量} / {s.敏捷} / {s.智慧}　抗性 {resistTypes.map(k=>s[k+'抗性']).join(' / ')}　生命 {s.生命上限}　护甲 {s.护甲}　闪避值 {s.闪避值}　护盾 {s.能量护盾上限}　余精魂 {spirit}</div>)}
       {r.defenceModel&&<small>当前组 · 护盾耗尽　物理一击线 {r.defenceModel.physicalLimit}　对火焰击中生效的护甲 {r.defenceModel.fireArmour}　闪避率 {round(r.defenceModel.evade)}%</small>}
+      {!!r.ringManaLeech&&<small>待购戒指 · 物理攻击魔力偷取 {r.ringManaLeech}%</small>}
+      {r.manaTrial&&<small>{r.manaTrial.scene==='mapping'?'刷图':'首领'} · 另测魔力受限 {r.manaTrial.rounds} 轮，平均秒伤 {r.manaTrial.dps}，累计等蓝 {r.manaTrial.wait} 秒。综合分沿用原战斗设置。</small>}
       {r.attributeShift&&<strong>{r.attributeShift.note}。导出方案会包含调整。</strong>}
       <strong>穿戴顺序　{r.order.map(v=>v.slot+' '+weaponLabel(v.mode)).join(' → ')}</strong>
       {r.purchases.some(p=>p.slot==='主手'||p.slot==='副手')&&<small>主副手合计 {round(r.purchases.reduce((n,p)=>n+(['主手','副手'].includes(p.slot)?p.cost:0),0))} E · 保留武器按 0 E 计算</small>}

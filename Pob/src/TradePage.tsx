@@ -21,6 +21,7 @@ import {itemSearch,type WeaponSort} from './itemTrade'
 import {ItemRanking,TradeRanking,type InspectTrade} from './TradeRanking'
 import {OutfitPanel} from './OutfitPanel'
 import {JewelPanel} from './JewelPanel'
+import {useTradeCurrency,useTradeRates} from './TradeCurrency'
 import {TradeWeights,tradeWeights,useTradeSettings} from './TradeWeights'
 import {giantsBlood,weaponTypes,weaponLabel,type Item} from './equipment'
 import type {Search} from './tradeRounds'
@@ -67,10 +68,11 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
   const level=standalone?itemLevel:customLevel??String(plan.skills?.level??'')
   const [price,setPrice]=useState('1')
   const [minimum,setMinimum]=useState('')
-  const [currency,setCurrency]=useState('exalted')
   const [status,setStatus]=useState<Filters['status']>('securable')
   const region=useLeagues()
   const {leagues,league,choose,online}=region
+  const exchange=useTradeRates(league)
+  const {currency,rates,controls}=useTradeCurrency(exchange)
   const baseLevel=hand&&level?+level:undefined
   const {category,part,worn,current,base}=tradeTarget(library,slot,{weaponType,level:baseLevel,standalone})
   const settings=useTradeSettings(planKey,slot,part,worn?.attacksPerSecond??base?.weapon?.attacksPerSecond??1)
@@ -107,7 +109,7 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
   const weaponSort=attack&&standalone?sortWeapon:undefined
   const floors:Floors=attack?(standalone?itemFloors:customFloors):{}
   const exclude=useMemo(()=>standalone||!rules.excluded?.size?undefined:excludedStats(part,rules),[standalone,part,rules])
-  const filters:Filters={category,status,currency,level:level?+level:undefined,price:price?+price:undefined,floors,exclude}
+  const filters:Filters={category,status,currency,rates,level:level?+level:undefined,price:price?+price:undefined,floors,exclude}
   const required=settings.settings.required??{}
   const available=useMemo(()=>marketStats(part).filter(s=>s.text.includes('#')).sort((a,b)=>a.text.localeCompare(b.text,'zh-CN')), [part])
   function requireStat(id:string,min?:number){
@@ -151,8 +153,8 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
     <button aria-pressed={outfit} onClick={()=>{setJewels(false);setOutfit(true)}}>整套选装</button>
     <button aria-pressed={jewels} onClick={()=>{setJewels(true);setOutfit(false);setStandalone(false)}}>珠宝</button>
   </div>
-  if(jewels&&origin)return <JewelPanel key={planKey} start={origin} {...{opts,region,modes,addJewel}}/>
-  if(outfit)return <OutfitPanel key={league} {...{library,region,evaluate,modes}}/>
+  if(jewels&&origin)return <JewelPanel key={planKey} start={origin} {...{opts,region,modes,addJewel,exchange}}/>
+  if(outfit)return <OutfitPanel key={league} {...{library,region,evaluate,modes,exchange}}/>
   return <>
     <SectionLinks sections={[['搜索条件','.tradeSide'],['排名与试穿','.tradeResults']]}/>
     <div className="tradePage">
@@ -186,8 +188,7 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
           {!!Object.keys(opts.affixWeights??{}).length&&<small className="tradeWide">已启用其他词条修正。0% 的词条不参与加权搜索和排名，其他比例只影响综合评分。</small>}
           </>}
           <label>一口价上限<input type="number" min={0} step="any" value={price} placeholder="不限" onChange={e=>setPrice(e.target.value)}/></label>
-          <label>通货<select value={currency} onChange={e=>setCurrency(e.target.value)}>
-            {catalog.currencies.map(v=><option key={v.id} value={v.id}>{v.text}</option>)}</select></label>
+          {controls}
           <div className="tradeWide guidePresets">{['1','5','10','30',''].map(n=>
             <button key={n} aria-pressed={price===n} onClick={()=>setPrice(n)}>{n||'不限价'}</button>)}</div>
           <label className="tradeWide">交易区 · {online?'已同步':catalog.date+' 快照'}
@@ -304,7 +305,7 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
     <div className="tradeResults">
     {!origin?<ItemRanking key={JSON.stringify([league,slot,part,filters,weaponSort])} {...{library,slot,part,league,search,error,evaluate,potential,weaponSort,floors}}/>:<>
     <TradeWeights key={JSON.stringify([slot,part,metric])} {...weights} goal={metric} slot={slot} cap={cap} attack={attack} preparing={!prepared}/>
-    <TradeRanking key={JSON.stringify([league,slot,part,status,price,currency,level,floors,required])} library={library} slot={slot} start={origin} limits={limits} filter={filter}
+    <TradeRanking key={JSON.stringify([league,slot,part,status,price,currency,rates,level,floors,required])} library={library} slot={slot} start={origin} limits={limits} filter={filter}
       league={league} search={search} discovery={discovery} error={error} preparing={!prepared} weapon={attack} part={part} goal={metric} rules={rules} evaluate={evaluate}/>
     </>}
     </div>

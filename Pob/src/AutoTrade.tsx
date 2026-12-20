@@ -177,6 +177,7 @@ function SearchProgress({started,ended,phase,progress:p,mode,busy,rounds}:{
     </div>}
     {busy&&<progress aria-label="本轮读取进度" max={reading?target:1} value={reading?p.read:undefined}/>}
     {p&&<small>累计读取 {p.readTotal} 件（上限 {liveBudget[mode]}） · 去重后 {p.unique} 件
-      {!!p.duplicates&&' · 重复 '+p.duplicates+' 件'}{!!p.skipped&&' · 无效或已下架 '+p.skipped+' 件'}</small>}
+      {!!p.duplicates&&' · 重复 '+p.duplicates+' 件'}{!!p.skipped&&' · 无效或已下架 '+p.skipped+' 件'}
+      {!!p.outside&&' · 超预算或无法折算 '+p.outside+' 件'}</small>}
   </div>
 }

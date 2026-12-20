@@ -4,7 +4,8 @@ import {marketStats} from './tradeGains.ts'
 import {effectOf} from './tradeScoring.ts'
 import {itemPanel} from './tradeStrategy.ts'
 import {tradeQuery,dpsFields,panelFields,type Filters,type PanelField} from './tradeSearch.ts'
-import {priceAmount,type Listing} from './tradeListings.ts'
+import {listingCost,type Listing} from './tradeListings.ts'
+import {searchRates} from './tradePrices.ts'
 import type {Round,Search} from './tradeRounds.ts'
 
 type Factor=[string,number]
@@ -76,7 +77,7 @@ export function itemSearch(part:string,filters:Filters,potential?:Potential,weap
     for(const sort of panels)rounds.push({name:panelFields[sort],query:basic,sort})
   }
   if(!rounds.length)rounds.push({name:'基础筛选',query:basic})
-  return {primary:basic,attack:attackWeapon(part),itemRounds:rounds}
+  return {rates:searchRates(filters),primary:basic,attack:attackWeapon(part),itemRounds:rounds}
 }
 
 export function rankItems(part:string,listings:Listing[],potential?:Potential,{weaponSort,floors}:ItemOptions={}){
@@ -111,5 +112,5 @@ export function rankItems(part:string,listings:Listing[],potential?:Potential,{w
     const itemScore=Number(Object.values(points).reduce((a,b)=>a+b,0).toFixed(2))
     const breakdown=Object.entries(points).map(([label,n])=>label+' '+Number(n.toFixed(2)))
     return {listing,projection,itemScore,breakdown,gain:itemScore}
-  }).sort((a,b)=>b.itemScore-a.itemScore||priceAmount(a.listing.price)-priceAmount(b.listing.price))
+  }).sort((a,b)=>b.itemScore-a.itemScore||listingCost(a.listing)-listingCost(b.listing))
 }

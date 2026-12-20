@@ -88,7 +88,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
     try{
       const origin=raw.match(/《流放之路：降临》\s*-\s*([^\r\n]+)/)?.[1].trim()
       if(origin&&origin!==league){warn('复制的交易区与当前选择不同，请使用本轮链接。');return}
-      const batch=importListings(raw,part,listings,current?.query??search?.primary)
+      const batch=importListings(raw,part,listings,current?.query??search?.primary,search?.rates)
       const result=current&&checkRound(current,batch,mode)
       if(current?.byBase&&mismatchedBase(current,batch)){
         report('本次未导入，请核对基底。')
@@ -97,7 +97,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
       }
       const info=[batch.found&&'本次识别 '+batch.found+(batch.shown?' / '+batch.shown:''),
         batch.matches>batch.shown&&'共匹配 '+batch.matches,batch.added&&'新增 '+batch.added,
-        batch.duplicates&&'重复 '+batch.duplicates,batch.other&&'类型不符 '+batch.other,batch.outside&&'超出等级或预算 '+batch.outside,
+        batch.duplicates&&'重复 '+batch.duplicates,batch.other&&'类型不符 '+batch.other,batch.outside&&'超出等级、预算或无法折算 '+batch.outside,
         batch.invalid&&'无法解析 '+batch.invalid,batch.overflow&&'超过 '+listingLimit+' 件上限，跳过 '+batch.overflow].filter(Boolean)
       report(info.join(' · '))
       if(!batch.found){warn('没识别到装备。请点市集「正在展示…」标题后再按 Ctrl+A、Ctrl+C。');return}

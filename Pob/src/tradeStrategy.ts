@@ -6,6 +6,7 @@ import {parseItem} from './parser.ts'
 import type {Preferences} from './rating.ts'
 import {canonicalPart,type Goal,type TradeSlot} from './tradeGains.ts'
 import type {Search} from './tradeRounds.ts'
+import {searchRates} from './tradePrices.ts'
 import {defaultMinimum,dpsFields,panelFields,tradeQuery,type Filters,type PanelField,type ranked} from './tradeSearch.ts'
 import {panelDps,scoredTrials,tradeTrials} from './tradeWeapons.ts'
 import {trialItem,type TrialRules} from './tradeScoring.ts'
@@ -133,9 +134,9 @@ export function makeSearch({filters,rows,minimum=defaultMinimum,requireStats,fie
     // secondary mods separately, then run the full weighted search.
     const damage=rows.filter(r=>r.effect.startsWith('added_')||r.effect==='mod:物理伤害提高#%')
     const split=damage.length>0&&damage.length<rows.length
-    return {primary:weighted??primary,weighted,attack,field,mixed,supplement,threshold,ignoreSpeed,
+    return {rates:searchRates(filters),primary:weighted??primary,weighted,attack,field,mixed,supplement,threshold,ignoreSpeed,
       hit:split?tradeQuery(filters,damage,minimum):undefined,
       extras:split?tradeQuery(filters,rows.filter(r=>!damage.includes(r)),minimum):undefined}
   }
-  return {primary,weighted,attack,field,mixed,supplement,threshold,reference:reference?.name}
+  return {rates:searchRates(filters),primary,weighted,attack,field,mixed,supplement,threshold,reference:reference?.name}
 }

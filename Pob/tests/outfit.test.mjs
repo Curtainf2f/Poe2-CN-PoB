@@ -5,12 +5,13 @@ import {JSDOM} from 'jsdom'
 import {trade} from '../assistant/trade.ts'
 import {baseline} from '../src/assessment.ts'
 import {defaults} from '../src/battleRules.ts'
+import {makeStep} from '../src/comboSteps.ts'
 import {emptyLoadout} from '../src/gems.ts'
 import {allocate,emptyRoute} from '../src/passives.ts'
 import {parseItem} from '../src/parser.ts'
 import {ratingDefaults} from '../src/rating.ts'
 import {encode,decode} from '../src/plans.ts'
-import {exalted,optimizeOutfit,outfitNeeds,outfitSave} from '../src/outfit.ts'
+import {exalted,optimizeOutfit,outfitNeeds,outfitSave,outfitChoices} from '../src/outfit.ts'
 import {character} from '../src/character.ts'
 import {collectOutfit,outfitRounds} from '../src/outfitSearch.ts'
 import {shoppingLink,readShoppingList,locateListing,locateQuery} from '../src/purchase.ts'
@@ -223,7 +224,47 @@ test('整套多轮补搜用显式精魂，元素军械双剑与双偷取手套�
   assert.ok(rounds.some(r=>r.part==='双手剑'&&has(r,387439868)&&has(r,9187492)))
   assert.ok(rounds.some(r=>r.part==='手套'&&has(r,2557965901)&&has(r,707457662)))
   assert.ok(rounds.some(r=>r.part==='戒指'&&r.query.stats[0].filters.some(f=>f.id==='explicit.stat_1050105434')))
+  const supply=rounds.find(r=>r.part==='戒指'&&has(r,707457662))
+  assert.ok(supply.query.stats.find(g=>g.type==='weight').filters.some(f=>f.id==='explicit.stat_1050105434'))
+  assert.ok(rounds.some(r=>r.part==='戒指'&&!has(r,707457662)))
   assert.ok(rounds.some(r=>r.part==='护甲'&&!has(r,3981240776)))
+})
+
+test('剔骨多抗缺口补搜固有全抗和魔力偷取，代表方案同时保留高分、续航和低价',()=>{
+  const lib=build()
+  lib.plans[0].gear.腰带=lib.items.push(offer('腰带','敏捷腰带',1,['+60 敏捷']).item)-1
+  lib.plans[0].skills.groups=[{id:'EvisceratePlayer',level:17,quality:0,count:1,enabled:true,supports:[]}]
+  const search={league:'永久',status:'securable',deep:true,options:{...opts,slots:['右戒'],equivalent:true,
+    minimum:{火焰:25,冰霜:61,闪电:8,混沌:31}}}
+  const hasProbe=r=>r.query.stats.some(g=>g.type==='and'&&['implicit.stat_2901986750','explicit.stat_2923486259',
+    'explicit.stat_707457662'].every(id=>g.filters.some(f=>f.id===id)))
+  const probe=outfitRounds(lib,search).find(hasProbe)
+  assert.ok(probe)
+  assert.equal(probe.query.filters.trade_filters.filters.price.option,undefined)
+  assert.equal(outfitRounds(lib,{...search,deep:false}).some(hasProbe),false)
+  const offers=[offer('戒指','偷取',40,['物理攻击伤害的 6.81% 转化为魔力偷取']),
+    ...[1,80,90,100].map(n=>offer('戒指','生命'+n,n,['+'+n+' 生命上限']))]
+  const {rows}=run(lib,offers,{slots:['右戒']})
+  const chosen=outfitChoices(rows,3)
+  assert.equal(chosen.length,3)
+  assert.equal(chosen[0],rows[0])
+  assert.ok(chosen.some(r=>r.cost===1))
+  assert.ok(chosen.some(r=>r.ringManaLeech===6.81))
+  assert.ok(rows.every(r=>!r.manaTrial))
+  const plan=lib.plans[0],groups=plan.skills.groups
+  plan.gear.主手=lib.items.push(sword('长剑',1).item)-1
+  const combo={enabled:true,steps:[makeStep(groups,groups[0])]}
+  const start=baseline(lib.items,plan,defaults,undefined,0,1,combo,'cycles',lib)
+  const {rows:limited}=optimizeOutfit(start,ratingDefaults,[...offers,
+    offer('戒指','回蓝',50,['物理攻击伤害的 6.4% 转化为魔力偷取','+150 魔力上限','魔力再生率提高 68%'])],
+    {...opts,slots:['右戒']})
+  const leech=limited.filter(r=>r.ringManaLeech)
+  assert.equal(leech.length,2)
+  assert.ok(leech.every(r=>r.manaTrial?.rounds===30&&r.manaTrial.wait>=0&&r.manaTrial.dps>0))
+  const best=leech.sort((a,b)=>b.manaTrial.dps-a.manaTrial.dps)[0]
+  assert.ok(outfitChoices(limited,3).includes(best))
+  assert.equal(best.cost,50)
+  assert.equal(start.c,defaults)
 })
 
 test('购买清单可跨组并含珠宝、药剂与咒符，按来源定位真实词条',async()=>{
@@ -285,10 +326,10 @@ test('等价物按手动汇率复核各轮、单件、武器和整套预算，�
   assert.deepEqual(preview.rounds[0].query.filters.trade_filters.filters.price,{max:500})
 })
 
-test('预览不联网，市集按类别共用双戒样本，限流后仅保留已读结果',async t=>{
+test('手动汇率预览不联网，市集按类别共用双戒样本，限流后仅保留已读结果',async t=>{
   const calls=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected')})
   const preview=await trade.run(trade.inputSchema.parse({file:'Pob/examples/双持测试.json',action:'preview',searchMode:'outfit',
-    slots:['左戒','右戒'],price:2,currency:'神圣石',scope:'quick'}))
+    slots:['左戒','右戒'],price:2,currency:'神圣石',rate:380,chaosRate:null,scope:'quick'}))
   assert.equal(calls.mock.callCount(),0)
   assert.equal(preview.options.budget,760)
   assert.equal(preview.rounds.length,1)

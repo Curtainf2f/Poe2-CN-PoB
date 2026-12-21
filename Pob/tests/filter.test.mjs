@@ -107,14 +107,14 @@ test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',
   const lib={items:[make('琥珀项链'),make('海玉项链')],plans:[plan],active:0}
   plan.gear.项链=0
   const filter=generateFilter(filterBuild(lib),{preset:'成型'})
-  assert.equal(result(filter,'Amber Amulet','普通',30).rule.name,'原样显示')
+  assert.equal(result(filter,'Amber Amulet','普通',30).rule.name,'隐藏普通装备')
   assert.equal(result(filter,'Amber Amulet','普通',82).rule.name,'目标基底')
-  assert.equal(result(filter,'Lapis Amulet','普通',82).rule.name,'原样显示')
+  assert.equal(result(filter,'Lapis Amulet','普通',82).rule.name,'隐藏普通装备')
   const base=bases.find(b=>b.name==='琥珀项链')
   const low=pool(base).find(m=>m.group==='Strength'&&m.minLevel===1)
   lib.items[0]=saveDraft({...blank(base),level:90,rolls:[rollFor(base,low)]})
   const goal=generateFilter(filterBuild(lib),{preset:'成型'})
-  assert.equal(result(goal,'Amber Amulet','普通',73).rule.name,'原样显示')
+  assert.equal(result(goal,'Amber Amulet','普通',73).rule.name,'隐藏普通装备')
   const hit=result(goal,'Amber Amulet','普通',74)
   assert.equal(hit.rule.name,'目标基底')
   assert.equal(hit.threshold.tier.source,'做装目标')
@@ -165,7 +165,22 @@ test('终局达标的推荐白蓝底材优先于自动隐藏，直接换装和�
     assert.ok(result(auto,en,rarity,82).rule.style)
     assert.ok(result(strict,en,rarity,82).rule.hide)
     assert.ok(result(skip,en,rarity,82).rule.hide)
-    assert.equal(result(auto,en,'稀有',81).rule.name,'原样显示')
+    assert.ok(result(auto,en,'稀有',81).rule.hide)
+    assert.ok(result(auto,en,'稀有',82).rule.style)
+  }
+})
+
+test('成型空槽也过滤非目标白蓝黄装，标准放行黄装，宽松全显',()=>{
+  const build={...filterBuild(example()),ready:[],suggestions:[],endgame:true}
+  for(const strategy of ['自动','只留好底','保留黄装','基底优先']){
+    const f=generateFilter(build,{strategy})
+    const run=compile(f.text)
+    for(const b of filterBases)for(const rarity of rarities){
+      const strict=strategy==='自动'||strategy==='只留好底'
+      const hide=rarity!=='传奇'&&(strict||b.cls.endsWith(' Flasks')||
+        (b.cls!=='Charms'&&strategy==='保留黄装'&&rarity!=='稀有'))
+      assert.equal(f.blocks[run(baseDrop(b,rarity,100))].includes('\nHide'),hide,b.en+' '+rarity+' '+strategy)
+    }
   }
 })
 
@@ -232,7 +247,7 @@ test('导出文本独立回读，两个预设对所有目录基底的首条命�
   const build=filterBuild(example())
   assert.equal(filterBases.length,960)
   assert.equal(byEnglish.size,filterBases.length)
-  for(const preset of ['开荒','成型'])for(const strategy of ['自动','直接换装优先','基底优先']){
+  for(const preset of ['开荒','成型'])for(const strategy of ['自动','直接换装优先','基底优先','保留黄装','只留好底']){
     const filter=generateFilter(build,{preset,strategy,minLevel:28,watch:filterBases.slice(0,28).map(b=>b.en)})
     const run=compile(filter.text)
     const rows=samples(filter,22)
@@ -251,13 +266,33 @@ test('分槽比较实装药剂，关注和高物等不能放行同阶，传奇�
     for(const b of filterBases.filter(b=>b.cls.endsWith(' Flasks')))for(const r of rarities){
       const d=baseDrop(b,r,85),hit=inspectDrop(f,d)
       assert.equal(run(d),hit.index)
-      assert.equal(!!hit.rule.hide,r!=='传奇'&&(b.cls==='Life Flasks'||b.level<=40),b.en)
+      assert.equal(!!hit.rule.hide,r!=='传奇'&&(preset==='成型'||b.cls==='Life Flasks'||b.level<=40),b.en)
     }
   }
   delete plan.gear.魔力药剂
   const f=generateFilter(filterBuild(lib))
-  assert.ok(!result(f,'Lesser Mana Flask','普通').rule.hide)
+  assert.ok(result(f,'Lesser Mana Flask','普通').rule.hide)
   assert.ok(result(f,'Ultimate Life Flask','魔法').rule.hide)
+})
+
+test('空槽成型没有药剂升级，手动关注可放行，严格档未关注的药剂与咒符全部隐藏',()=>{
+  const build=filterBuild({plans:[group('电弧',81)],active:0,items:[]})
+  const watch=['Ultimate Mana Flask','Golden Charm']
+  for(const strategy of ['自动','只留好底','基底优先','保留黄装','直接换装优先']){
+    const f=generateFilter(build,{preset:'成型',strategy})
+    assert.doesNotMatch(f.text,/药剂升级|Ultimate (Life|Mana) Flask/)
+    assert.ok(!f.suggestions.some(s=>s.topic==='flask'))
+    for(const b of filterBases.filter(b=>b.cls.endsWith(' Flasks')))for(const r of rarities)
+      assert.equal(!!result(f,b.en,r,100).rule.hide,r!=='传奇',b.name)
+    const pinned=generateFilter(build,{preset:'成型',strategy,watch})
+    for(const en of watch)assert.equal(result(pinned,en,'魔法',85).rule.name,'手动关注')
+    assert.ok(result(pinned,'Transcendent Mana Flask','魔法',85).rule.hide)
+    for(const cls of ['Waystones','Jewels','Stackable Currency','Augment','Quest Items','Unclassified'])
+      assert.ok(!inspectDrop(f,{name:cls,cls,rarity:'普通'}).rule.hide)
+  }
+  const early=generateFilter(build,{preset:'开荒'})
+  assert.ok(!result(early,'Transcendent Mana Flask','普通').rule.hide)
+  assert.match(early.text,/药剂升级/)
 })
 
 test('自动拾取以章节优先，缺剧情才按等级，双戒均达标才隐藏，手动策略可覆盖',()=>{
@@ -336,11 +371,27 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.filterCode'))
   const text=el('.filterCode').textContent
   assert.match(text,/Hide/)
-  click('导出 .filter')
-  assert.match(downloaded,/^PoB-CN-成型-\d+\.filter$/)
-  const reader=new w.FileReader()
-  const exported=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})
-  assert.equal(exported,text)
+  for(const [choice,grade,count] of [['自动','严格',3],['基底优先','宽松',0],['保留黄装','标准',2],['只留好底','严格',3],['直接换装优先','直接换装优先',2]]){
+    change('.filterStrategy select',choice)
+    const label='导出'+grade+' .filter'
+    await wait(()=>el('.filterToolbar .primary')?.textContent===label)
+    click(label)
+    assert.ok(downloaded.startsWith('PoB-CN-成型-'+grade+'-'))
+    assert.match(downloaded,/\d+\.filter$/)
+    const reader=new w.FileReader()
+    const exported=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})
+    assert.equal(exported,el('.filterCode').textContent)
+    assert.doesNotMatch(exported,/药剂升级/)
+    const blocks=exported.split(/\r?\n\r?\n/).slice(1)
+    const run=compile(exported)
+    for(const en of ['Transcendent Mana Flask','Ultimate Life Flask','Ultimate Mana Flask','Golden Charm']){
+      const d=baseDrop(byEnglish.get(en),'魔法',85)
+      assert.equal(blocks[run(d)].includes('\nHide'),en!=='Golden Charm'||grade==='严格',grade+en)
+      assert.match(blocks[run({...d,rarity:'传奇'})],/传奇优先/)
+    }
+    assert.equal(exported.match(/隐藏(?:普通|魔法|稀有)装备/g)?.length??0,count)
+    assert.match(exported,/手动关注[\s\S]*"Topaz Ring"\s+ItemLevel >= 82/)
+  }
   assert.equal(w.localStorage.getItem(storageKey),raw)
   change('#plan','1')
   await wait(()=>el('.filterProfile').textContent.includes('电弧'))

@@ -5,7 +5,7 @@ export const rarities=['普通','魔法','稀有','传奇'] as const
 export type Rarity=typeof rarities[number]
 const tokens={普通:'Normal',魔法:'Magic',稀有:'Rare',传奇:'Unique'}
 export type Preset='自动'|'开荒'|'成型'
-export const strategies=['自动','基底优先','直接换装优先'] as const
+export const strategies=['自动','基底优先','保留黄装','只留好底','直接换装优先'] as const
 export type FilterSettings={
   strategy:typeof strategies[number]
   preset:Preset,minLevel?:number,sound:boolean,watch:string[],skip:string[]
@@ -15,7 +15,7 @@ export function settings(raw?:unknown):FilterSettings{
   const level=value?.minLevel
   const list=(v:unknown)=>Array.isArray(v)?[...new Set<string>(v.filter(s=>byEnglish.has(s)))]:[]
   return {
-    strategy:value?.strategy==='基底优先'||value?.strategy==='直接换装优先'?value.strategy:'自动',
+    strategy:value?.strategy&&strategies.includes(value.strategy)?value.strategy:'自动',
     preset:value?.preset==='成型'||value?.preset==='开荒'?value.preset:'自动',
     minLevel:level!==undefined&&Number.isInteger(level)&&level>=1&&level<=100?level:undefined,
     sound:value?.sound!==false,watch:list(value?.watch),skip:list(value?.skip)
@@ -77,16 +77,25 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const prefs=settings(options)
   const preset=effectivePreset(build,prefs.preset)
   const leveling=preset==='开荒'
-  const preferBases=!leveling&&prefs.strategy!=='直接换装优先'
+  const strict=prefs.strategy==='只留好底'||(!leveling&&prefs.strategy==='自动')
+  const allSlots=strict||prefs.strategy==='保留黄装'
+  const preferBases=allSlots||(!leveling&&prefs.strategy!=='直接换装优先')
   const groups=Object.keys(gearGroups)
-  const hiddenGroups=groups.filter(g=>prefs.strategy==='直接换装优先'||
+  const hiddenGroups=groups.filter(g=>allSlots||prefs.strategy==='直接换装优先'||
     (prefs.strategy==='自动'&&build.pastStart&&build.ready.includes(g)))
-  const strategy=!hiddenGroups.length?'基底优先':!preferBases&&hiddenGroups.length===groups.length?'直接换装优先':'按部位换装'
+  const strategy=strict?'只留好底':allSlots?'保留黄装':!hiddenGroups.length?'基底优先':!preferBases&&hiddenGroups.length===groups.length?'直接换装优先':'按部位换装'
   const keepGroups=groups.filter(g=>!hiddenGroups.includes(g))
   const watched=prefs.watch.map(en=>byEnglish.get(en)!)
-  const targets=build.suggestions.filter(({base})=>!build.hiddenFlasks.includes(base)&&!prefs.skip.includes(base.en)&&!prefs.watch.includes(base.en))
+  // Campaign upgrades depend on equipped flasks. Endgame must also work with empty slots.
+  const manualClasses=!leveling||strict?['Life Flasks','Mana Flasks']:[]
+  if(strict)manualClasses.push('Charms')
+  const supplyNote=(manualClasses.length?
+    (strict?'严格档药剂和咒符':'成型药剂')+'只显示传奇和手动关注的基底。':
+    '开荒药剂按实装分槽筛选，空槽保留全部。')+'已装备的同阶及以下药剂即使关注也只显示传奇。'
+  const suggestions=build.suggestions.filter(({base})=>!manualClasses.includes(base.cls)&&!build.hiddenFlasks.includes(base))
+  const targets=suggestions.filter(({base})=>!prefs.skip.includes(base.en)&&!prefs.watch.includes(base.en))
   const thresholds=new Map<string,{minLevel:number,tier?:ReturnType<FilterBuild['tierFor']>}>()
-  for(const base of new Set([...watched,...build.suggestions.map(s=>s.base)])){
+  for(const base of new Set([...watched,...suggestions.map(s=>s.base)])){
     const tier=leveling?undefined:build.tierFor(base)
     // Preserve the separate flask upgrade and campaign watch policies.
     const fallback=watched.includes(base)?1:prefs.minLevel??(leveling?1:Math.max(1,Math.min(75,(build.level??1)-5)))
@@ -116,7 +125,9 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
     for(const [n,names] of groups)for(let i=0;i<names.length;i+=20)
       rules.push({...rule,bases:names.slice(i,i+20),minLevel:n>1?n:undefined})
   }
-  addBases({name:'手动关注',style:styles.pin},watched)
+  addBases({name:'手动关注',style:styles.pin},watched.filter(b=>!build.hiddenFlasks.includes(b)))
+  if(manualClasses.length)
+    rules.push({name:strict?'隐藏未关注药剂和咒符':'隐藏未关注药剂',hide:true,classes:manualClasses})
   rules.push(
     {name:'未切割宝石',contains:['Uncut Skill Gem','Uncut Spirit Gem','Uncut Support Gem'],style:styles.gem},
     {name:'宝石与增幅器',classes:['Skill Gems','Support Gems','Augment'],style:styles.gem},
@@ -127,7 +138,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   function hideGear(){
     if(!hiddenGroups.length)return
     const classes=hiddenGroups.flatMap(g=>gearGroups[g])
-    for(const rarity of ['普通','魔法'] as const)
+    for(const rarity of rarities.slice(0,strict?3:2))
       rules.push({name:'隐藏'+rarity+'装备',hide:true,classes,rarity})
   }
   // In maps a recommended crafting base must beat the automatic slot hide.
@@ -139,12 +150,12 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
     addBases({name,style:topic==='flask'?styles.armour:topic==='goal'?styles.weapon:styles[topic]},bases)
   }
   if(preferBases)hideGear()
-  if(leveling)rules.push({name:'其他稀有装备',classes:gearClasses,rarity:'稀有',style:styles.rare})
+  if(leveling&&!strict)rules.push({name:'其他稀有装备',classes:gearClasses,rarity:'稀有',style:styles.rare})
   rules.push({name:'原样显示'})
   const blocks=rules.map((r,i)=>'# '+(i+1)+' '+r.name+'\r\n'+lines(r,prefs.sound))
   const summary=levels.length?'装备基底最低物等 '+levels.join(' / '):'BD 最低物等 '+minLevel
   const text=['# PoB CN | '+preset+' | '+summary+' | '+strategy,...blocks].join('\r\n\r\n')+'\r\n'
-  return {preset,strategy,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
+  return {preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
@@ -167,8 +178,10 @@ export function inspectDrop(filter:Filter,drop:Drop){
   const target=filter.targets.find(t=>t.base.en===drop.en)
   const threshold=drop.rarity==='传奇'?undefined:filter.thresholds.get(drop.en??'')
   const reason=rule.name==='隐藏低价值通货'?'成型预设隐藏知识卷轴和四种基础碎片，开荒预设保留。':
+    rule.name.startsWith('隐藏未关注')?filter.supplyNote:
     rule.name==='隐藏过时药剂'?
     '该药剂与现用药剂同阶或更低，仅传奇保留。':
+    rule.hide&&filter.strategy==='只留好底'?'未命中达标的推荐或关注基底，隐藏白、蓝、黄装。':
     rule.hide?'此类隐藏白装和蓝装，符合物等要求的'+(filter.preferBases?'推荐或关注':'手动关注')+'基底除外。':
     rule.bases&&target?target.reason:rule.name==='手动关注'?(rule.minLevel?'达到关注基底的物等门槛':'忽略物等与稀有度门槛'):
     rule.name==='传奇优先'?'所有传奇保留独立提示':!rule.style?'保留游戏默认显示':'通用规则'
@@ -197,7 +210,7 @@ export function samples(filter:Filter,level:number):Drop[]{
     ...lowCurrency.map(c=>({...c,cls:'Stackable Currency',rarity:'普通' as const})),
     {name:'未切割的技能宝石',en:'Uncut Skill Gem',cls:'Skill Gems',rarity:'普通'},
     {name:'引路石',cls:'Waystones',rarity:'普通'},
-    ...['Colossal Life Flask','Gargantuan Mana Flask','Ultimate Life Flask','Ultimate Mana Flask'].map(en=>baseDrop(byEnglish.get(en)!,'魔法',level)),
+    ...['Colossal Life Flask','Gargantuan Mana Flask','Transcendent Mana Flask','Transcendent Life Flask','Golden Charm','Ultimate Life Flask','Ultimate Mana Flask'].map(en=>baseDrop(byEnglish.get(en)!,'魔法',level)),
     ...filter.watched.map(b=>baseDrop(b,'普通',sampleLevel(b))),
     ...targets.map(b=>baseDrop(b,'稀有',sampleLevel(b))),
     baseDrop(test,'普通',filter.preferBases?sampleLevel(test):level),baseDrop(other,'魔法',level)

@@ -75,8 +75,8 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
     const base=worn&&!worn.simulation?identifyBase(worn):undefined
     if(base&&base.category===slot){
       hiddenFlasks.push(...byCategory.get(slot)!.filter(b=>b.level<=base.level))
-      notes.push(base.name+'已装备，仅显示更高阶和传奇'+slot+'。')
-    }else notes.push(slot+'未装备或无法确认实物基底，保留该类全部掉落。')
+      notes.push(base.name+'已装备。')
+    }else notes.push(slot+'未装备或无法确认实物基底。')
   }
   const shifts=new Map<FilterBase,number>()
   const add=(base:FilterBase|undefined,topic:Topic,reason:string)=>{

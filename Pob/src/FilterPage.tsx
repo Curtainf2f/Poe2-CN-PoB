@@ -12,11 +12,15 @@ type Tab=typeof tabs[number]
 function load(key:string){
   try{return settings(JSON.parse(localStorage.getItem(key)??'null'))}catch{return settings()}
 }
+const gradeNames:Record<string,string>={'基底优先':'宽松','保留黄装':'标准','只留好底':'严格'}
+function gradeName(strategy:string){
+  return gradeNames[strategy]??strategy
+}
 function download(filter:Filter){
   const href=URL.createObjectURL(new Blob([filter.text],{type:'text/plain;charset=utf-8'}))
   const a=document.createElement('a')
   a.href=href
-  a.download='PoB-CN-'+filter.preset+'-'+new Date().toISOString().replace(/\D/g,'')+'.filter'
+  a.download='PoB-CN-'+filter.preset+'-'+gradeName(filter.strategy)+'-'+new Date().toISOString().replace(/\D/g,'')+'.filter'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(href),30000)
 }
@@ -132,7 +136,7 @@ export function FilterPage({library}:{library:Library}){
   const terms=query.trim().toLowerCase().split(/\s+/)
   const matches=query.trim()?filterBases.filter(b=>terms.every(t=>
     [b.name,b.en,b.category,b.category==='护甲'?'胸甲':'',b.kind].join(' ').toLowerCase().includes(t))):[]
-  const suggestions=build.suggestions.filter(t=>preset==='开荒'||t.topic!=='flask')
+  const suggestions=filter.suggestions
   return <div className="loot">
     <section className="filterToolbar">
       <div className="filterLine">
@@ -143,22 +147,23 @@ export function FilterPage({library}:{library:Library}){
         <Level label="BD 最低物等" value={prefs.minLevel} placeholder={preset==='开荒'?String(minLevel):'按基底'} onChange={minLevel=>change({minLevel})}/>
         <label><input type="checkbox" checked={prefs.sound} onChange={e=>change({sound:e.target.checked})}/>重点提示音</label>
         <button className="filterReset" onClick={()=>{change(settings());search('');select(undefined)}}>恢复默认</button>
-        <button className="primary" onClick={()=>download(filter)}>导出 .filter</button>
+        <button className="primary" onClick={()=>download(filter)}>导出{gradeName(filter.strategy)} .filter</button>
       </div>
       <div className="filterStrategy">
-        <label>拾取策略<select value={prefs.strategy} onChange={e=>change({strategy:e.target.value as FilterSettings['strategy']})}>
-          {strategies.map(s=><option key={s} value={s}>{s==='自动'?'自动 · '+filter.strategy:s}</option>)}
+        <label>装备过滤档位<select value={prefs.strategy} onChange={e=>change({strategy:e.target.value as FilterSettings['strategy']})}>
+          {strategies.map(s=><option key={s} value={s}>{s==='自动'?'自动 · '+gradeName(filter.strategy):s==='基底优先'?'宽松 · 装备全显':gradeNames[s]?gradeName(s)+' · '+s:s}</option>)}
         </select></label>
-        <small>{build.level?build.level+' 级 · ':''}{build.stage} · {prefs.strategy==='自动'&&
+        <small>{build.level?build.level+' 级 · ':''}{build.stage} · {prefs.strategy==='自动'&&!endgame&&
           (build.pastStart?'按稀有或传奇穿戴情况筛选，双持和双戒需两件都达标。':'起步阶段保留白蓝装备。')}
-          {filter.hiddenGroups.length===0?'武器、防具和首饰全部可见。':filter.keepGroups.length?
+          {filter.strategy==='只留好底'?'武器、副手、防具、首饰和腰带只留达标的推荐或关注基底，其余白、蓝、黄装全部隐藏。':filter.hiddenGroups.length===0?'武器、防具和首饰全部可见。':filter.keepGroups.length?
             '隐藏白蓝装备的部位有 '+filter.hiddenGroups.join('、')+'。':'隐藏武器、副手、防具、首饰和腰带的白装与蓝装。'}
-          {!!filter.hiddenGroups.length&&'含带孔和品质装备。咒符保留。'}</small>
+          {!!filter.hiddenGroups.length&&'含带孔和品质装备。'}</small>
       </div>
-      <small>{preset==='开荒'?'开荒额外标记稀有装备，手动关注忽略物等。':'成型只标记能出最高阶有效词缀的基底。手动关注同样受限，手填物等只能提高门槛。'}
+      <small>{preset==='开荒'?filter.strategy==='只留好底'?'开荒手动关注忽略物等。':'开荒额外标记稀有装备，手动关注忽略物等。':'成型只标记能出最高阶有效词缀的基底。手动关注同样受限，手填物等只能提高门槛。'}
+        {endgame&&filter.strategy==='基底优先'&&<em> 宽松档会显示所有白、蓝、黄装。只想看达标基底时请选择严格档。</em>}
         {filter.preferBases&&'达标的推荐基底优先显示，包含白装和蓝装。'}
         {!!filter.hiddenCurrency.length&&'隐藏'+filter.hiddenCurrency.map(c=>c.name).join('、')+'。'}
-        药剂按各自已装备基底筛选，同阶及以下即使关注也只显示传奇。换药后请重新导出。传奇和通货不受物等限制。{failed&&<em> 当前设置未能保存到浏览器。</em>}
+        {filter.supplyNote}换药后请重新导出。传奇和通货不受物等限制。{failed&&<em> 当前设置未能保存到浏览器。</em>}
         {preset==='开荒'&&build.level&&minLevel>build.level&&<em> 最低物等高于角色等级，可能错过当前区域的推荐提示。</em>}
       </small>
       {preset==='成型'&&<details><summary>如何确定基底物等？</summary>
@@ -190,7 +195,7 @@ export function FilterPage({library}:{library:Library}){
           {!!watched.length&&<div className="filterPins">{watched.map(b=><button title={b.en} key={b.en} onClick={()=>toggle('watch',b)}>
             {b.name}{filter.thresholds.get(b.en)?.tier&&' · 物等 ≥ '+filter.thresholds.get(b.en)!.minLevel} ×</button>)}</div>}
         </div>
-        <nav><h2>自动推荐 · {filter.targets.filter(t=>suggestions.includes(t)).length}</h2><small>点名称模拟，取消勾选可移除推荐</small></nav>
+        <nav><h2>自动推荐 · {filter.targets.length}</h2><small>点名称模拟，取消勾选可移除推荐</small></nav>
         <div className="filterList">
           {suggestions.map(({base:b,reason})=><div className="filterLine" key={b.en}>
             <input type="checkbox" aria-label={'推荐'+b.name} disabled={watched.includes(b)}

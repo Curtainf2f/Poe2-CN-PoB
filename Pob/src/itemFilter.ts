@@ -1,5 +1,6 @@
 import {byEnglish,filterBases,identifyBase,type FilterBase,type FilterBuild} from './filterBuild.ts'
 import type {Item} from './equipment.ts'
+import {gradeUniques,limits,tiers,type Limits,type MarketData} from './uniqueFilter.ts'
 
 export const rarities=['普通','魔法','稀有','传奇'] as const
 export type Rarity=typeof rarities[number]
@@ -7,6 +8,7 @@ const tokens={普通:'Normal',魔法:'Magic',稀有:'Rare',传奇:'Unique'}
 export type Preset='自动'|'开荒'|'成型'
 export const strategies=['自动','基底优先','保留黄装','只留好底','直接换装优先'] as const
 export type FilterSettings={
+  unique:Limits
   strategy:typeof strategies[number]
   preset:Preset,minLevel?:number,sound:boolean,watch:string[],skip:string[]
 }
@@ -15,6 +17,7 @@ export function settings(raw?:unknown):FilterSettings{
   const level=value?.minLevel
   const list=(v:unknown)=>Array.isArray(v)?[...new Set<string>(v.filter(s=>byEnglish.has(s)))]:[]
   return {
+    unique:limits(value?.unique),
     strategy:value?.strategy&&strategies.includes(value.strategy)?value.strategy:'自动',
     preset:value?.preset==='成型'||value?.preset==='开荒'?value.preset:'自动',
     minLevel:level!==undefined&&Number.isInteger(level)&&level>=1&&level<=100?level:undefined,
@@ -71,7 +74,7 @@ function lines(rule:Rule,sound:boolean){
 
 export const effectivePreset=(build:FilterBuild,preset:Preset)=>preset==='自动'?(build.endgame?'成型':'开荒'):preset
 
-export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>={}){
+export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>={},market?:MarketData){
   // Both the file and preview consume this ordered list. Never interpolate
   // user-entered labels, clipboard text or plan names into a filter block.
   const prefs=settings(options)
@@ -105,11 +108,19 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const equipment=[...watched,...targets.map(t=>t.base)].filter(b=>thresholds.get(b.en)?.tier)
   const levels=[...new Set(equipment.map(levelFor))].sort((a,b)=>a-b)
   const minLevel=levels[0]??prefs.minLevel??1
-  const rules:Rule[]=[
+  const grades=prefs.unique.enabled&&market?gradeUniques(prefs.unique,prefs.watch,market):undefined
+  const rules:Rule[]=[]
+  if(grades)for(const tier of tiers)for(const hide of [true,false]){
+    const bases=grades.rows.filter(r=>r.tier===tier&&r.hide===hide).map(r=>r.base.en)
+    const style=tier==='S'?styles.top:tier==='A'?styles.pin:tier==='B'?{...styles.unique,beam:undefined,sound:undefined}:styles.currency
+    for(let i=0;i<bases.length;i+=20)
+      rules.push({name:(hide?'隐藏':'')+'传奇 '+tier,rarity:'传奇',bases:bases.slice(i,i+20),hide,style:hide?undefined:style})
+  }
+  rules.push(
     {name:'传奇优先',rarity:'传奇',style:styles.unique},
     {name:'重点通货',bases:valuable,style:styles.top},
     {name:'任务物品',classes:['Quest Items','Instance Local Items'],style:styles.gem}
-  ]
+  )
   const hiddenCurrency=leveling?[]:lowCurrency
   if(hiddenCurrency.length)
     rules.push({name:'隐藏低价值通货',hide:true,bases:hiddenCurrency.map(c=>c.en)})
@@ -155,7 +166,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const blocks=rules.map((r,i)=>'# '+(i+1)+' '+r.name+'\r\n'+lines(r,prefs.sound))
   const summary=levels.length?'装备基底最低物等 '+levels.join(' / '):'BD 最低物等 '+minLevel
   const text=['# PoB CN | '+preset+' | '+summary+' | '+strategy,...blocks].join('\r\n\r\n')+'\r\n'
-  return {preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
+  return {grades,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
@@ -177,14 +188,17 @@ export function inspectDrop(filter:Filter,drop:Drop){
   const index=hits[0],rule=filter.rules[index]
   const target=filter.targets.find(t=>t.base.en===drop.en)
   const threshold=drop.rarity==='传奇'?undefined:filter.thresholds.get(drop.en??'')
-  const reason=rule.name==='隐藏低价值通货'?'成型预设隐藏知识卷轴和四种基础碎片，开荒预设保留。':
+  const grade=drop.rarity==='传奇'&&filter.grades?.rows.find(r=>r.base.en===drop.en)
+  const reason=grade?grade.names.join('、')+' · '+grade.reason+(grade.price?' · 第三高 '+grade.price.toFixed(2)+' E':''):
+    rule.name==='传奇优先'?'未分级传奇保留独立提示':
+    rule.name==='隐藏低价值通货'?'成型预设隐藏知识卷轴和四种基础碎片，开荒预设保留。':
     rule.name.startsWith('隐藏未关注')?filter.supplyNote:
     rule.name==='隐藏过时药剂'?
     '该药剂与现用药剂同阶或更低，仅传奇保留。':
     rule.hide&&filter.strategy==='只留好底'?'未命中达标的推荐或关注基底，隐藏白、蓝、黄装。':
     rule.hide?'此类隐藏白装和蓝装，符合物等要求的'+(filter.preferBases?'推荐或关注':'手动关注')+'基底除外。':
     rule.bases&&target?target.reason:rule.name==='手动关注'?(rule.minLevel?'达到关注基底的物等门槛':'忽略物等与稀有度门槛'):
-    rule.name==='传奇优先'?'所有传奇保留独立提示':!rule.style?'保留游戏默认显示':'通用规则'
+    !rule.style?'保留游戏默认显示':'通用规则'
   return {index,rule,reason,threshold,misses:drop.rarity==='传奇'?[]:misses,also:hits.slice(1).filter(i=>i!==filter.rules.length-1)}
 }
 

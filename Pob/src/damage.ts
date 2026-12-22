@@ -120,6 +120,7 @@ function linkEffects(g:Link,attack:boolean,areaHit:boolean){
         'support_precision_accuracy_rating_+%','support_clarity_mana_regeneration_rate_+%',
         'support_double_barrel_crossbow_reload_speed_-%_final','support_ammo_conservation_crossbow_reload_speed_+%_final',
         'support_auto_shotgun_reload_speed_+%_final','support_inspiration_cost_+%_final',
+        'base_skill_cost_life_instead_of_mana_%','blood_magic_skill_life_cost_+%_final',
         'support_cooldown_reduction_cooldown_recovery_+%'].includes(key))used=true
       else if(attack&&key==='gain_x_rage_on_melee_hit')onHit.rage+=v
       else if(attack&&key==='support_rage_attack_speed_+%_while_not_at_maximum_rage')onHit.belowMaxSpeed+=v

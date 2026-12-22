@@ -4,7 +4,8 @@ import type {Goal} from './tradeGains.ts'
 
 export const searchModes={quick:'快速 · 取前 10 件',normal:'推荐 · 每轮 30 件',deep:'深搜 · 每轮 100 件'}
 export type SearchMode=keyof typeof searchModes
-export type Round={name:string,sort?:SortField,query:Query,note?:string,byBase?:boolean}
+export type Round={name:string,sort?:SortField,query:Query,note?:string,byBase?:boolean,
+  continueOnFull?:boolean,budgetQuery?:Query}
 export type Search={rates?:Filters['rates'],itemRounds?:Round[],primary:Query,weighted?:Query,attack:boolean,field?:PanelField,mixed?:Query,
   ignoreSpeed?:boolean,hit?:Query,extras?:Query,
   threshold?:number,reference?:string,alternatives?:PanelField[],
@@ -70,6 +71,17 @@ export function searchRounds(search:Search,mode:SearchMode){
   if(!search.ignoreSpeed&&weighted&&(!field||mode!=='quick'))rounds.push({name:'关键词缀',sort:'sum',query:weighted,
     note:'按当前方案生成词缀权重。Sum 只用于初筛。'})
   if(!rounds.length)rounds.push({name:'基础筛选',query:primary})
+  // The market's E conversion can exclude even an exact 1D listing. Keep
+  // the original E cap for local checks, including pasted offline results.
+  const price=primary.filters.trade_filters?.filters.price
+  if(mode==='deep'&&primary.filters.type_filters.filters.category.option==='jewel'&&
+    search.rates&&price&&!price.option&&price.max>=search.rates.rate){
+    const max=Math.floor(price.max/search.rates.rate*1000)/1000
+    const query={...primary,filters:{...primary.filters,trade_filters:{filters:{price:{option:'divine',max}}}}}
+    rounds[0].continueOnFull=true
+    rounds.push({name:'神圣石补搜',sort:weighted?'sum':undefined,query,budgetQuery:primary,
+      note:'补搜直接标价的珠宝，按原汇率复核预算并去重。'})
+  }
   if(mixed&&field&&mode!=='quick')rounds.push({name:'面板＋词缀',query:mixed,sort:'sum',
     note:panelFields[field]+' ≥ '+threshold+'，同时按词缀筛选。'+(reference?'参考基底「'+reference+'」。':'')})
   // The last stage has no fixed base until the preceding trials have finished.

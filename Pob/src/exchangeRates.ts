@@ -26,8 +26,10 @@ async function quote(name:string,now:number){
   if(r?.item_name!==name||r.category_label!=='通货仓库'||r.currency_unit!=='e'||r.error||
     !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.datetime))return
   const q={buy:r.buy1,at:Date.parse(r.datetime.replace(' ','T')+'+08:00')}
+  // Fractional regal trades (e.g. 1/3 vs 1/4 E) have coarser price steps.
+  const spread=name==='富豪石'&&q.buy<1?1.4:1.2
   if(!validQuote(q,now)||![r.sell1,r.buy1_vol,r.sell1_vol].every(positive)||
-    q.buy<r.sell1||q.buy>r.sell1*1.2||positive(r.buy2)&&r.buy2<q.buy||positive(r.sell2)&&r.sell2>r.sell1)return
+    q.buy<r.sell1||q.buy>r.sell1*spread||positive(r.buy2)&&r.buy2<q.buy||positive(r.sell2)&&r.sell2>r.sell1)return
   return q
 }
 
@@ -36,9 +38,9 @@ async function load(leagues:typeof readTradeLeagues,now:number){
     const [names,seasons]=await Promise.all([leagues(),read('season_list?version=poe2')])
     if(!names.includes(rateLeague)||!Array.isArray(seasons)||seasons[0]!==rateSeason)
       return {warning:'当前赛季与国服交易区不匹配，请手动填写'}
-    const [divine,chaos]=await Promise.all(['神圣石','混沌石'].map(name=>quote(name,now).catch(()=>undefined)))
+    const [divine,chaos,regal]=await Promise.all(['神圣石','混沌石','富豪石'].map(name=>quote(name,now).catch(()=>undefined)))
     const missing=[!divine&&'神圣石',!chaos&&'混沌石'].filter(Boolean).join('、')
-    return {divine,chaos,warning:missing?missing+' 报价缺失、过期或异常，请手动核对':undefined}
+    return {divine,chaos,regal,warning:missing?missing+' 报价缺失、过期或异常，请手动核对':undefined}
   }catch{return {warning:'未能读取国服行情，请手动核对'}}
 }
 

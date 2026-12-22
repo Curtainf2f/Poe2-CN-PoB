@@ -44,7 +44,7 @@ test('公开汇率接口只接受同源空 POST，市集未登录也能查，多
   assert.equal(a.chaos.buy,24.5)
   assert.equal(a.nextUpdate-a.fetchedAt,hour)
   assert.deepEqual(await (await post()).json(),a)
-  assert.equal(calls.length,4)
+  assert.equal(calls.length,5)
   for(const {u,opts} of calls){
     assert.equal(opts.redirect,'error')
     assert.equal(new Headers(opts.headers).has('cookie'),false)
@@ -64,18 +64,20 @@ test('时钟推进一小时自动刷新，异常币种单独回退，赛季变�
     if(url.includes('season_list'))return Response.json([generation===2?'next':rateSeason])
     const name=new URL(url).searchParams.get('item_name')
     const row=fixture(name,name==='神圣石'?441+generation:24.5)
+    if(name==='富豪石')Object.assign(row,{buy1:0.33,sell1:0.25})
     if(generation&&name==='混沌石')row.currency_unit='d'
     return Response.json([row])
   })
   const first=await rates.get()
   assert.equal(first.divine.at,Date.parse('2026-12-21T03:00:00+08:00'))
   assert.equal(first.chaos.buy,24.5)
+  assert.equal(first.regal.buy,0.33)
   generation++
   t.mock.timers.tick(hour-1)
   assert.equal(await rates.get(),first)
-  assert.equal(requests.mock.callCount(),3)
-  t.mock.timers.tick(1)
   assert.equal(requests.mock.callCount(),4)
+  t.mock.timers.tick(1)
+  assert.equal(requests.mock.callCount(),5)
   const next=await rates.get()
   assert.equal(next.divine.buy,442)
   assert.equal(next.chaos,undefined)
@@ -87,7 +89,7 @@ test('时钟推进一小时自动刷新，异常币种单独回退，赛季变�
   assert.match(changed.warning,/赛季/)
   rates.close()
   t.mock.timers.tick(2*hour)
-  assert.equal(requests.mock.callCount(),7)
+  assert.equal(requests.mock.callCount(),9)
 })
 
 test('过期、倒挂、无库存和 OCR 异常不参与自动折价，失联时标注参考值',async t=>{
@@ -181,10 +183,10 @@ test('旧托盘或本机服务未启动时，MCP 仅请求固定公开资源并�
   assert.deepEqual(first.rates,{rate:422,chaosRate:26})
   running=false
   assert.deepEqual((await run({action:'rates'})).rates,first.rates)
-  assert.deepEqual(publicCalls,['poe.game.qq.com','poecurrency.top','poecurrency.top','poecurrency.top'])
+  assert.deepEqual(publicCalls,['poe.game.qq.com','poecurrency.top','poecurrency.top','poecurrency.top','poecurrency.top'])
   t.mock.timers.tick(hour)
   assert.deepEqual((await run({action:'rates'})).rates,first.rates)
-  assert.equal(publicCalls.length,8)
+  assert.equal(publicCalls.length,10)
 })
 
 test('本机页面按小时更新未锁定币种，跨模式共享手动值，交易区隔离且可恢复自动',async t=>{

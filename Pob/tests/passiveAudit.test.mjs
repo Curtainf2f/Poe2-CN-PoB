@@ -81,6 +81,19 @@ test('部位属性按物品原始防御换算，精魂与召唤保留效率区�
   assert.equal(groupReservation(skill('SummonSkeletalSnipersPlayer'),p.skillStats).efficiency,20)
 })
 
+test('赤炼将剔骨魔力消耗转为生命，卡鲁神器据此提供附加物理伤害',()=>{
+  const p=character(lib(route(49874),[sword()],{主手:0}))
+  const g={...skill('EvisceratePlayer'),level:20,supports:[]}
+  const linked={...g,supports:['SupportBloodMagicPlayer']}
+  const use=usage(linked,p,defaults,1)
+  assert.equal(use.cost,0)
+  assert.equal(use.lifeCost,usage(g,p,defaults,1).cost)
+  assert.equal(usage(g,p,defaults,1).lifeCost,0)
+  const hit=previewHit(linked,p)
+  assert.deepEqual(hit.ignored,[])
+  assert.ok(hit.hands[0].ranges[0].min>previewHit(g,p).hands[0].ranges[0].min)
+})
+
 test('消球附伤使用同一原始池，剔骨必耗，沙暴斩按当次动作，迅猛突刺不受益',()=>{
   const l=lib(route(53835,29530,24344),[sword()],{主手:0})
   const p=character(l)

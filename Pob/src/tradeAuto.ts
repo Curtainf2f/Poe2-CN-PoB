@@ -68,7 +68,7 @@ export async function autoSearch({search,discovery,part,league,mode,signal,score
       skipped+=page.requested-page.items.length
       if(page.items.length!==page.requested)covered=false
       for(const record of page.items){
-        const cost=checkedCost(record.price,rates,stage.query.filters.trade_filters?.filters.price.max)
+        const cost=checkedCost(record.price,rates,(stage.budgetQuery??stage.query).filters.trade_filters?.filters.price.max)
         if(cost===null){outside++;continue}
         const item=readCandidate(record.raw)
         if(!item||item.category!==part||Object.hasOwn(weaponTypes,part)&&
@@ -130,7 +130,7 @@ export async function autoSearch({search,discovery,part,league,mode,signal,score
       }
     }else{
       const full=await collect(stage)
-      if(full&&stage.query===search.primary)break
+      if(full&&stage.query===search.primary&&!stage.continueOnFull)break
     }
   }
   return found.length

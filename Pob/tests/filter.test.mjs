@@ -16,6 +16,25 @@ const result=(f,en,rarity='稀有',level=10)=>inspectDrop(f,baseDrop(byEnglish.g
 const group=(name,level=22)=>({gear:{},name,skills:{...emptyLoadout(),level,groups:[gem(name)]}})
 const targets=build=>build.suggestions.map(s=>s.base.en)
 
+test('同类武器按白装总秒伤推荐，等级仍限制候选，护甲沿用实装类型',()=>{
+  const plan=group('沙暴斩',78)
+  const items=[item('单手剑','帝国长剑'),item('戒指','红玉戒指','+200 力量\n+200 敏捷'),item('鞋子','粗制胫甲')]
+  plan.gear={主手:0,左戒:1,鞋子:2}
+  const build=()=>filterBuild({plans:[plan],active:0,items})
+  const swords=b=>b.suggestions.filter(s=>s.base.category==='单手剑').map(s=>s.base.en)
+  const first=build()
+  assert.deepEqual(swords(first),['Machete','Messer'])
+  assert.match(first.suggestions.find(s=>s.base.en==='Machete').reason,/基础秒伤 97.88/)
+  assert.match(first.suggestions.find(s=>s.base.category==='鞋子').reason,/基础护甲 268/)
+  plan.skills.level=79
+  const next=build()
+  assert.deepEqual(swords(next),['Molten Shortsword','Machete'])
+  assert.match(next.suggestions.find(s=>s.base.en==='Molten Shortsword').reason,/火焰 18–34/)
+  const f=generateFilter(next,{preset:'开荒'})
+  assert.match(f.text,/"Molten Shortsword"/)
+  assert.doesNotMatch(f.text,/"Imperial Sword"/)
+})
+
 test('连招、武器组、主手、属性与等级共同筛选，切方案不污染原存档',()=>{
   const lib=example()
   lib.plans.push(group('电弧'),group('闪电箭矢'))

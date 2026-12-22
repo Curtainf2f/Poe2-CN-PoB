@@ -6,7 +6,7 @@ export const rateSeason='conquerors_of_wraeclast'
 export const hour=3600000
 export const ratePath='/api/trade-rates'
 export type Quote={buy:number,at:number}
-export type Exchange={league:string,fetchedAt:number,nextUpdate:number,divine?:Quote,chaos?:Quote,warning?:string}
+export type Exchange={league:string,fetchedAt:number,nextUpdate:number,divine?:Quote,chaos?:Quote,regal?:Quote,warning?:string}
 export type Overrides={rate?:number,chaosRate?:number|null}
 
 export function validQuote(q:Quote,now:number){

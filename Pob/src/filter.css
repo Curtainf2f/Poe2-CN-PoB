@@ -101,3 +101,13 @@
 @media(max-width:360px){
   .dropStats small{width:100%}
 }
+.loot .uniquePrices .filterLine{display:flex;flex-wrap:wrap;justify-content:flex-start}
+.uniquePrices .filterLine small{flex:1 1 210px}
+.uniquePrices summary{cursor:pointer;color:#ebca97}
+.uniqueRows{max-height:280px;overflow:auto;margin-top:8px}
+.uniqueRows button{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;width:100%;text-align:left;padding:8px}
+.uniqueRows b{color:#ebca97;min-width:140px}
+.uniqueRows small{margin-left:auto}
+.uniqueLevels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
+.uniqueLevels>div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px;border:var(--loot-line);border-radius:6px;flex-wrap:wrap}
+.uniqueLevels label{flex-wrap:nowrap}

@@ -1,11 +1,12 @@
 import {useContext,useMemo,useState} from 'react'
 import {Scenario} from './BattlePanel'
-import {byEnglish,filterBases,filterBuild,requirement,type FilterBase} from './filterBuild'
+import {baseSummary,byEnglish,filterBases,filterBuild,requirement,type FilterBase} from './filterBuild'
 import {baseDrop,effectivePreset,generateFilter,inspectDrop,rarities,replayItem,samples,settings,strategies,
   type Drop,type Filter,type FilterSettings,type Rarity} from './itemFilter'
 import type {Library} from './plans'
 import {useGearCalculation} from './useGearCalculation'
 import './filter.css'
+import {UniquePanel,useUniqueMarket} from './UniquePanel'
 
 const tabs=['模拟掉落','装备库回放','规则文件'] as const
 type Tab=typeof tabs[number]
@@ -85,6 +86,7 @@ function Preview({filter,library,selected,select,level,watch,replay}:{
         {hit.rule.style?.sound&&filter.sound&&<small> · 提示音 {hit.rule.style.sound}</small>}
       </div>
       {base&&<small>{base.en} · {base.category} · 需求 {requirement(base)}</small>}
+      {base&&baseSummary(base)&&<small>{baseSummary(base)}</small>}
       {hit.threshold?.tier&&<small>基底要求物等 ≥ {hit.threshold.minLevel} · {hit.threshold.tier.source}
         {hit.threshold.tier.affixes.length>0&&<> · 物等 {hit.threshold.tier.level} 解锁最高阶 · {hit.threshold.tier.affixes.join('、')}</>}
       </small>}
@@ -99,6 +101,7 @@ export function FilterPage({library}:{library:Library}){
   const {planKey,group,combo,choice}=useContext(Scenario)
   const key='pob.cn.filter.1.'+planKey
   const [prefs,set]=useState(()=>load(key))
+  const market=useUniqueMarket(prefs.unique.enabled)
   const [initialWatch]=useState(prefs.watch)
   const [failed,fail]=useState(false)
   const [query,search]=useState('')
@@ -115,8 +118,8 @@ export function FilterPage({library}:{library:Library}){
   const filter=useMemo(()=>{
     if(endgame&&!prepared)return
     const levels=prepared?.value
-    return generateFilter(levels?{...build,tierFor:b=>levels.has(b.en)?levels.get(b.en):build.tierFor(b)}:build,prefs)
-  },[endgame,prepared,build,prefs])
+    return generateFilter(levels?{...build,tierFor:b=>levels.has(b.en)?levels.get(b.en):build.tierFor(b)}:build,prefs,market.data)
+  },[endgame,prepared,build,prefs,market.data])
   if(!filter)return <div className="loot"><section className="filterToolbar" role="status">正在试算各基底的最高阶有效词缀…</section></div>
   const {preset,minLevel,watched}=filter
   const level=build.level??1
@@ -172,6 +175,8 @@ export function FilterPage({library}:{library:Library}){
         点选推荐基底可查对应的词缀。达到物等只表示有机会产出。
       </details>}
     </section>
+    <UniquePanel prefs={prefs.unique} change={patch=>change({unique:{...prefs.unique,...patch}})}
+      market={market} grades={filter.grades} simulate={base=>{select(baseDrop(base,'传奇',level));open('模拟掉落')}}/>
     <div className="filterGrid">
       <section className="filterTargets">
         <nav><h2>当前 BD</h2><small>{build.level?build.level+' 级':'等级未设'} · {build.stage==='未设置'?'剧情未设':build.stage} · 武器组 {build.mode}</small></nav>
@@ -188,7 +193,8 @@ export function FilterPage({library}:{library:Library}){
           {query.trim()&&<div className="filterMatches">
             {!matches.length&&<small>目录中没有匹配的基底，请换用类别或英文名。</small>}
             {matches.map(b=><div className="filterLine" key={b.en}>
-              <button className="filterName" onClick={()=>test(b)}>{b.name}<small>{b.en} · {b.level} 级</small></button>
+              <button className="filterName" onClick={()=>test(b)}>{b.name}<small>{b.en} · {requirement(b)}</small>
+                {baseSummary(b)&&<small>{baseSummary(b)}</small>}</button>
               <button aria-pressed={watched.includes(b)} onClick={()=>toggle('watch',b)}>{watched.includes(b)?'取消关注':'＋ 关注'}</button>
             </div>)}
           </div>}
@@ -196,6 +202,7 @@ export function FilterPage({library}:{library:Library}){
             {b.name}{filter.thresholds.get(b.en)?.tier&&' · 物等 ≥ '+filter.thresholds.get(b.en)!.minLevel} ×</button>)}</div>}
         </div>
         <nav><h2>自动推荐 · {filter.targets.length}</h2><small>点名称模拟，取消勾选可移除推荐</small></nav>
+        <small>同类攻击武器优先基础总秒伤，同型防具按各项基础防御占同类最高值的比例之和排序。白装面板未计品质、词缀、暴击收益和装填耗时。</small>
         <div className="filterList">
           {suggestions.map(({base:b,reason})=><div className="filterLine" key={b.en}>
             <input type="checkbox" aria-label={'推荐'+b.name} disabled={watched.includes(b)}

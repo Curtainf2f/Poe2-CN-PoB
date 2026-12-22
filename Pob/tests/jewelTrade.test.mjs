@@ -8,7 +8,7 @@ import {decode,encode,storageKey} from '../src/plans.ts'
 import {assessPlan} from '../src/assessment.ts'
 import {trialJewel} from '../src/character.ts'
 import {tradeGains} from '../src/tradeGains.ts'
-import {jewelEffects} from '../src/jewelStats.ts'
+import {jewelEffects,jewelStats} from '../src/jewelStats.ts'
 import {jewelTrial,jewelNotice} from '../src/jewelTrade.ts'
 import {allocate,emptyRoute,refund} from '../src/passives.ts'
 import {preferences} from '../src/rating.ts'
@@ -24,6 +24,44 @@ const fixture=(price,name='劲风精华')=>({item:{league,frameType:2,ilvl:80,na
   explicitMods:['护甲提高 17%','暴击伤害加成提高 16%','晕眩阈值提高 10%','近战伤害提高 10%','击退距离提高 10%']},
   listing:{price:{currency:'exalted',amount:price}}})
 const run=args=>trade.run(trade.inputSchema.parse({file,searchMode:'jewel',...args}))
+
+test('珠宝的锤类伤害和怒火上限分别使用国服对应编号',async()=>{
+  assert.equal(new Set(jewelStats.map(s=>s.id)).size,jewelStats.length)
+  const p=await run({action:'preview',requiredAffixes:{锤类的伤害:10,怒火上限:2}})
+  const {query:q}=await readTradeLink(p.rounds[0].url)
+  assert.deepEqual(q.stats.find(g=>g.type==='and').filters,[
+    {id:'explicit.stat_1181419800',value:{min:10}},{id:'explicit.stat_1181501418',value:{min:2}}])
+})
+
+test('珠宝深搜按原币补齐等价物遗漏，即使首轮已读完也继续，合并去重并按 E 复核',async t=>{
+  const opts={scope:'deep',price:420,equivalent:true,rate:420,chaosRate:null}
+  const preview=extra=>run({...opts,action:'preview',...extra})
+  const {rounds}=await preview()
+  assert.equal(rounds.length,2)
+  const [one,two]=rounds.map(r=>r.query)
+  assert.deepEqual(one.filters.trade_filters.filters.price,{max:420})
+  assert.deepEqual(two.filters.trade_filters.filters.price,{option:'divine',max:1})
+  assert.deepEqual(two.stats,one.stats)
+  assert.equal(two.stats.some(g=>g.type==='and'),false)
+  assert.equal((await preview({scope:'normal'})).rounds.length,1)
+  assert.equal((await preview({price:419})).rounds.length,1)
+  const queries=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    const body=JSON.parse(init.body)
+    if(body.action==='status')return Response.json({connected:true,verified:true})
+    queries.push(body.query)
+    const item=name=>({...marketItem(fixture(20,name),league,one),price:'1 神圣石'})
+    const items=[item('劲风精华')]
+    if(queries.length===2)items.push(item('蛇牙流银'),{...item('超预算'),price:'2 神圣石'})
+    return Response.json({total:items.length,requested:items.length,items})
+  })
+  const result=await run({...opts,league})
+  assert.deepEqual(queries,[one,two])
+  assert.equal(result.duplicates,1)
+  assert.equal(result.outside,1)
+  assert.deepEqual(result.rows.map(r=>r.cost),[420,420])
+})
 
 test('珠宝限定全局词条、预算、区服和非传奇，不接受武器局部攻速',async()=>{
   const request=createMarket(async()=>{throw Error('不应访问市集')})

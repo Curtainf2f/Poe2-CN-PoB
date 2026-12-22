@@ -1,3 +1,4 @@
+import {uniqueBases} from './src/uniqueFilter.ts'
 import {randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {z} from 'zod'
@@ -47,6 +48,7 @@ const querySchema=object({
 const sessionValue=z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)
 const command=z.discriminatedUnion('action',[
   object({action:z.literal('status')}),
+  object({action:z.literal('uniqueBase'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),base:z.string().refine(name=>uniqueBases.some(x=>x.base.name===name))}),
   object({action:z.literal('connect'),session:sessionValue}),
   object({action:z.literal('disconnect')}),
   object({action:z.literal('search'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
@@ -213,6 +215,37 @@ export function createMarket(request=fetch,interval=2200,store){
     verified=true
     return data
   }
+  // Sample recent listings, including unidentified items. Never forward accounts.
+  async function uniqueBase({league,base},signal){
+    const query={status:{option:'securable'},type:base,stats:[],filters:{
+      type_filters:{filters:{rarity:{option:'unique'}}},
+      trade_filters:{filters:{indexed:{option:'1day'}}}}}
+    const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:{indexed:'desc'}})
+    const ids=search.result.slice(0,10)
+    if(!ids.every(validId)||ids.length&&!validId(search.id))throw badData()
+    const rows=ids.length?(await call('fetch/'+ids.join(',')+'?query='+search.id,signal)).result:[]
+    const offers=[],seen=new Set(),accounts=new Map(),patterns=new Map(),at=Date.now()
+    let variants=false
+    for(const row of rows){
+      const i=row?.item,p=row?.listing?.price,account=plain(row?.listing?.account?.name).toLowerCase()
+      const date=Date.parse(row?.listing?.indexed)
+      if(!i||!ids.includes(row.id)||seen.has(row.id)||i.league!==league||plain(i.baseType||i.typeLine)!==base||
+        !(i.frameType===3||i.rarity==='Unique'||i.rarity==='传奇')||
+        !account||!Number.isFinite(date)||date>at||at-date>86400000||
+        !Number.isFinite(p?.amount)||p.amount<=0||typeof p.currency!=='string')continue
+      seen.add(row.id)
+      if(!accounts.has(account))accounts.set(account,accounts.size)
+      const name=i.identified===false?'':plain(i.name)
+      // Protect varying explicit modifiers even if the local catalogue lacks a random marker.
+      if(name&&Array.isArray(i.explicitMods)){
+        const pattern=i.explicitMods.map(line=>plain(line).replace(/\d+(?:\.\d+)?/g,'#')).sort().join('\n')
+        if(patterns.has(name)&&patterns.get(name)!==pattern)variants=true
+        patterns.set(name,pattern)
+      }
+      offers.push({name,unit:p.currency,amount:p.amount,seller:accounts.get(account)})
+    }
+    return {league,base,at,offers,variants,complete:ids.length>0&&offers.length===ids.length}
+  }
   // Read the lowest identified instant listing independently of roll and quality filters.
   async function uniqueOffers(league,query,signal,budget){
     const floorQuery={...query,status:{option:'securable'},stats:[],filters:{
@@ -360,7 +393,7 @@ export function createMarket(request=fetch,interval=2200,store){
       clear()
       if(input.action==='connect')session=input.session
     }
-    if(!['search','next','travel','quote','uniqueOffers'].includes(input.action))return [200,{connected:!!session,verified}]
+    if(!['search','next','travel','quote','uniqueOffers','uniqueBase'].includes(input.action))return [200,{connected:!!session,verified}]
     if(!session)return [401,{error:login().message}]
     if(active)return [409,{error:'已有市集请求正在运行，请稍后重试。'}]
     if(input.action==='next'&&pending?.cursor!==input.cursor)return [409,{error:'上一次查询已结束，请重新搜索。'}]
@@ -368,6 +401,7 @@ export function createMarket(request=fetch,interval=2200,store){
     active=new AbortController()
     const signal=AbortSignal.any([active.signal,clientSignal])
     try{
+      if(input.action==='uniqueBase')return [200,await uniqueBase(input,signal)]
       if(input.action==='uniqueOffers'){
         const target=readCandidate(input.raw)
         let draft

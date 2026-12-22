@@ -29,6 +29,44 @@ export function requirement(b:FilterBase){
   return [b.level+' 级',b.str&&'力 '+b.str,b.dex&&'敏 '+b.dex,b.int&&'智 '+b.int].filter(Boolean).join(' · ')
 }
 
+const fields={ar:'护甲',ev:'闪避',es:'能量护盾',block:'格挡',spirit:'精魂'}
+type Field=keyof typeof fields
+const panels=new Map<FilterBase,{score:number,summary:string}>()
+for(const list of byCategory.values()){
+  // Compare like bases only. Scale mixed defences and block to their own
+  // category maxima so raw armour points don't drown out ES or percentages.
+  const limits=(Object.keys(fields) as Field[]).map(key=>({
+    key,max:Math.max(...list.map(b=>b.panel?.[key]??0))
+  }))
+  for(const b of list){
+    const w=b.weapon
+    if(w){
+      const hits=Object.entries(w.damage)
+      const dps=hits.reduce((sum,[,{min,max}])=>sum+(min+max)/2,0)*w.attacksPerSecond
+      const ranges=hits.map(([type,d])=>type+' '+d.min+'–'+d.max).join('、')
+      panels.set(b,{score:dps,summary:'基础秒伤 '+Number(dps.toFixed(2))+' · '+ranges+
+        ' · 攻速 '+w.attacksPerSecond+' · 暴击 '+w.criticalChance+'%'+(w.reload?' · 装填 '+w.reload+' 秒':'')})
+    }else if(b.panel){
+      let score=0
+      const lines:string[]=[]
+      for(const {key,max} of limits){
+        const n=b.panel[key]
+        if(!n)continue
+        score+=n/max
+        lines.push(fields[key]+' '+n+(key==='block'?'%':''))
+      }
+      panels.set(b,{score,summary:'基础'+lines.join(' · ')})
+    }
+  }
+}
+export function baseSummary(b:FilterBase){
+  return panels.get(b)?.summary??''
+}
+function comparePanels(a:FilterBase,b:FilterBase){
+  return (panels.get(b)?.score??0)-(panels.get(a)?.score??0)||
+    (b.weapon?.criticalChance??0)-(a.weapon?.criticalChance??0)
+}
+
 const shields=['塔盾','圆盾','纹章盾','轻盾']
 function weaponChoices(skill:Skill,current:string){
   const limit=skill.weapon
@@ -80,6 +118,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
   }
   const shifts=new Map<FilterBase,number>()
   const add=(base:FilterBase|undefined,topic:Topic,reason:string)=>{
+    if(base&&baseSummary(base))reason+=' · '+baseSummary(base)
     if(base&&shifts.get(base))reason+=' · 需切换 '+shifts.get(base)+' 个过路属性点'
     if(base&&!suggestions.some(s=>s.base===base))suggestions.push({base,topic,reason})
   }
@@ -153,7 +192,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
     }
     for(const type of types){
       const slot=shields.includes(type)||['法器','箭袋'].includes(type)?'副手':'主手'
-      const choices=candidates(type,slot)
+      const choices=candidates(type,slot).sort(comparePanels)
       if(!choices.length)notes.push(type+'暂无满足当前基础需求的候选。')
       const why=type===main?(p.hands.dual?'沿用双持':'沿用主手'):type===off?'沿用副手':
         type==='箭袋'?'配合弓类':selected.some(s=>s.types.includes('Spell'))?'施法备选':'技能适用'
@@ -173,8 +212,9 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
     if(prism.level<=level&&missing.filter(r=>r.element!=='混沌').length>=2)add(prism,'gap','多项元素抗性未满，留意全元素抗性')
     for(const slot of ['鞋子','胸甲','头盔','手套'] as const){
       const worn=current(slot),old=identifyBase(worn),choices=candidates(category(slot),slot)
-      const preferred=choices.find(b=>b.kind===old?.kind)
-      const best=preferred??choices[0]
+      const preferred=old?.kind&&choices.some(b=>b.kind===old.kind)
+      const kind=preferred?old.kind:choices[0]?.kind
+      const best=choices.filter(b=>b.kind===kind).sort(comparePanels)[0]
       if(!best)continue
       const reason=!worn?'空位':slot==='鞋子'&&p.equipment.totals.movement_speed_increased<=0?'留意鉴定后的移速':
         preferred?'沿用防御类型':'按当前属性筛选'

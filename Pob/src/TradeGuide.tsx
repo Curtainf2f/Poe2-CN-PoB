@@ -88,7 +88,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
     try{
       const origin=raw.match(/《流放之路：降临》\s*-\s*([^\r\n]+)/)?.[1].trim()
       if(origin&&origin!==league){warn('复制的交易区与当前选择不同，请使用本轮链接。');return}
-      const batch=importListings(raw,part,listings,current?.query??search?.primary,search?.rates)
+      const batch=importListings(raw,part,listings,current?.budgetQuery??current?.query??search?.primary,search?.rates)
       const result=current&&checkRound(current,batch,mode)
       if(current?.byBase&&mismatchedBase(current,batch)){
         report('本次未导入，请核对基底。')
@@ -123,7 +123,7 @@ export function TradeGuide({league,part,goal,pending,rows,search,error,listings,
           next.push({count:batch.values.length,covered:true})
         }
         setSteps(next)
-        if(result.full&&(current.query===search?.primary||current.query===search?.weighted))finish(true)
+        if(result.full&&!current.continueOnFull&&(current.query===search?.primary||current.query===search?.weighted))finish(true)
       }
     }catch(e){warn((e as Error).message)}
   }

@@ -288,7 +288,8 @@ export function cooldownRecovery(g:Link,p:Profile){
 
 export function usage(g:Link,p:Profile,c:Conditions,baseRate:number){
   const info=mechanics[g.id],level=effectiveLevel(g,p.skillStats)
-  const mult=socketed(g).reduce((n,s)=>n*factor(s.cost)*
+  const supports=socketed(g)
+  const mult=supports.reduce((n,s)=>n*factor(s.cost)*
     factor(at(mechanics[s.id].sets[0].stats['support_inspiration_cost_+%_final'],1)),factor(-mod(p,'技能消耗总降%')))
   const types=skills.get(g.id)!.types,spell=types.includes('Spell')
   const totem=skills.get(g.id)!.tags.includes('图腾')
@@ -297,12 +298,14 @@ export function usage(g:Link,p:Profile,c:Conditions,baseRate:number){
     (types.includes('Attack')?mod(p,'攻击魔力消耗效能%'):0)+
     (totem?mod(p,'图腾魔力消耗效能%'):0)+(types.includes('CommandableMinion')?mod(p,'指令消耗效能%'):0)+
     (types.includes('Channel')?mod(p,'引导消耗效能%'):0)
-  const converted=mod(p,'全部魔力消耗转生命')?1:clamp((mod(p,'魔力消耗转生命%')+(spell?mod(p,'法术魔力消耗转生命%'):0))/100)
+  const supportConversion=supports.reduce((n,s)=>n+at(mechanics[s.id].sets[0].stats['base_skill_cost_life_instead_of_mana_%'],1),0)
+  const converted=mod(p,'全部魔力消耗转生命')?1:clamp((supportConversion+mod(p,'魔力消耗转生命%')+(spell?mod(p,'法术魔力消耗转生命%'):0))/100)
   const nature=spell&&mod(p,'风暴植物法术')&&(types.includes('Storm')||types.includes('Plant'))
   const manaMult=mult*(mod(p,'无盾技能魔力消耗总增%')&&!row(p,'能量护盾上限')?1.5:1)*(nature?0.5:1)*(mod(p,'魔力费用翻倍')?2:1)*factor(mod(p,'魔力消耗%'))/Math.max(0.01,factor(efficiency))
   const lifeMult=mult*(nature?0.5:1)*factor(mod(p,'生命消耗%'))/Math.max(0.01,factor(attackEfficiency))
   const baseLife=at(info.Life,level)+(mod(p,'额外基础生命消耗')?at(info.Mana,level):0)
-  const lifeCost=round(baseLife*lifeMult+at(info.Mana,level)*manaMult*(converted+mod(p,'额外生命消耗%')/100))
+  const lifeMore=supports.reduce((n,s)=>n*factor(at(mechanics[s.id].sets[0].stats['blood_magic_skill_life_cost_+%_final'],1)),1)
+  const lifeCost=round((baseLife*lifeMult+at(info.Mana,level)*manaMult*(converted+mod(p,'额外生命消耗%')/100))*lifeMore)
   const cost=round(at(info.Mana,level)*manaMult*(1-converted))
   const upkeep=at(info.ManaPerMinute,level)/60*manaMult*(1-converted)
   const cooldown=types.includes('Warcry')&&mod(p,'战吼不消耗冷却')?0:Math.max(at(info.cooldown,level)/cooldownRecovery(g,p),g.id===ids.dash?c.dashInterval:0)

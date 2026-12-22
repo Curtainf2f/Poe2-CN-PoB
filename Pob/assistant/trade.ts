@@ -206,7 +206,8 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
     const mode=scope==='adaptive'?'normal':scope
     const header={searchMode:'jewel',source:summary.source,scene:info.scene,goal,league,leagueSource,scope:mode,
       note:jewelNotice(start),price,currency:equivalent?'崇高石等价物':unit.text,...conversion,issues:summary.issues}
-    if(action==='preview')return {...header,weights,rounds:[{query:search.primary,url:await tradeLink(league,search.primary)}]}
+    if(action==='preview')return {...header,weights,rounds:await Promise.all(searchRounds(search,mode)
+      .map(async({name,query,note})=>({name,query,note,url:await tradeLink(league,query)})))}
     const {items,...result}=await collectMarket({league,mode,part:'珠宝',search,signal,score:async()=>[]})
     const ranked=await rankJewels(start,info.weights,items,goal,signal)
     return {...header,...result,rows:ranked.filter(r=>args.minGain==null||(r.rating[goal]??-Infinity)>=args.minGain)

@@ -276,7 +276,13 @@ pnpm test
 
 [成型基底物等](../src/filterTiers.ts)取自 [references.json](references.json) 的常规正权重前后缀，按物品类别和防具类型匹配词缀池。每组取最高阶，按所需物等从高到低试算。先用对应白装替换可能穿戴的槽位，再沿用方案的战斗与评分设置，找出能提高综合评分或补穿戴属性缺口的词缀，排除权重为零的属性。复合词缀按各行独立检查，点伤取上下端的均值。取全部有效词缀中最高的物等要求。已穿戴模拟装备能匹配做装目标时，直接按目标词缀组的最高阶计算。没有可评估收益或缺少对应三防类型时，按同类最高物等保守估计。结果只判断能否满足词缀的等级条件，不预测鉴定结果、词缀组合或市场价格。药剂、咒符无正权重，沿用各自规则。
 
-交互参考 [FilterBlade 的角色定制与模拟](https://www.filterblade.xyz/?game=Poe2)，[生成器](../src/itemFilter.ts)按[官方语法](https://www.pathofexile.com/item-filter/about)实现，类别、分级和规则顺序参考 [NeverSink PoE2 常规版](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2/blob/main/NeverSink%27s%20filter%202%20-%201-REGULAR.filter) 1.0.0a。颜色、提示音和静态通货分组由本项目定义。单元测试独立回读导出文本并对比预览，无法代替国服客户端验证。
+[过滤器导出](../src/itemFilter.ts)和模拟掉落共用[条件与样式](../src/filterRules.ts)，按首条命中判定。交互参考 [FilterBlade](https://www.filterblade.xyz/?game=Poe2)。依据[官方语法](https://www.pathofexile.com/item-filter/about)和 [NeverSink PoE2 1.0.1a](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2/tree/8188bc662ebd8efbdf4b37acf221a10a6c776f43) 核对条件。[参考快照](filterReference.json)抽取七档精确英文分组、各档出现情况、引路石下限、传奇候选、特殊底材及热门做装白底。原始文件 SHA-256、提交和 MIT 许可随快照保存，许可同时写入导出文件。PoB 独立决定最终顺序、样式和隐藏条件，七档不逐行复刻原预设。运行 `node scripts/filterReference.mjs --fetch --check` 核对快照，缓存位于项目根目录 `.tmp/filter-ref/`。升级版本时先更新提交与校验，使用空缓存复核名称。
+
+[换装](../src/filterBuild.ts)按武器组识别有实物或绑定技能的配置，自动跳过传奇武器槽。新增的其他组基底用对应组人物、技能和词缀池试算。两个武器组若仍需要同类武器，不会因其中一组使用传奇而整体移除。成型默认关闭换装，不计算自动推荐的词缀门槛，关注项仍按原规则。宝石门槛基于基础等级，不加装备与技能等级加成。引路石动态档按掉落区域判断，玩家可固定阶级。
+
+[国服批量行情](../src/filterPrices.ts)使用 [poecurrency.top](https://poecurrency.top/api.html) 的 `summary?version=2`，仅限个人非商业使用。与市集共用国服普通赛季和汇率检查，只接受明确收录的英文内部名。跨币种限 D/E 买价采集相差不超过 1 小时，逐条排除超过 3 小时、无效、重复或 OCR 标错的报价。低档材料还要核对卖价、当日均价、12 小时均价和前一笔买价，按其中最高值确定低价堆叠门槛。报价只参与生成时的判断，离线版保留参考分组。[传奇分级](../src/uniqueFilter.ts)用市集最新挂牌同名去重卖家，不混用同一底子的不同传奇。传奇的价格不能直接作为同底白装的估值。
+
+[回读测试](../tests/filter.test.mjs)独立解析导出条件，覆盖 960 个装备基底、七档的 689 个材料与宝石名称、特殊状态及等级边界。[价格测试](../tests/filterPrices.test.mjs)验证异常、错区、过期、同底异名和堆叠保护。国服加载、名称、颜色与音效仍须在游戏内实测。
 
 在 Pob 目录运行 `node scripts/filterBases.mjs --fetch` 下载缺失来源并生成快照，缓存位于项目根目录 `.tmp/loot/`。使用 `node scripts/filterBases.mjs --check` 离线核对，随后运行 `pnpm build` 和 `pnpm test`。日常使用无需联网。
 

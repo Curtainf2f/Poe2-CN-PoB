@@ -1,4 +1,5 @@
 import {hour,rateLeague,rateSeason,validQuote,type Exchange} from './tradeRates.ts'
+import {parseMaterials,type FilterPrices} from './filterPrices.ts'
 
 // https://poecurrency.top/api.html#price — public OCR snapshots, for personal non-commercial use.
 // Only fixed public URLs are used here. No access to the market session or build.
@@ -42,6 +43,29 @@ async function load(leagues:typeof readTradeLeagues,now:number){
     const missing=[!divine&&'神圣石',!chaos&&'混沌石'].filter(Boolean).join('、')
     return {divine,chaos,regal,warning:missing?missing+' 报价缺失、过期或异常，请手动核对':undefined}
   }catch{return {warning:'未能读取国服行情，请手动核对'}}
+}
+
+// Fetch the public bulk feed only when the filter is open. Reuse the league
+// and exchange checks and coalesce concurrent tabs without a background job.
+export function createFilterPrices(exchange:ReturnType<typeof createExchangeRates>){
+  let cached:FilterPrices|undefined,pending:Promise<FilterPrices>|undefined
+  async function fetchPrices(now:number):Promise<FilterPrices>{
+    const result={league:rateLeague,fetchedAt:now,nextUpdate:now+hour,prices:{}}
+    try{
+      const rates=await exchange.get()
+      if(!rates.divine&&!rates.chaos&&!rates.regal)
+        return {...result,warning:rates.warning??'无法确认国服赛季'}
+      result.nextUpdate=Math.min(rates.nextUpdate,result.nextUpdate)
+      const prices=parseMaterials(await read('summary?version=2'),rates,now)
+      return {...result,prices,warning:Object.keys(prices).length?undefined:'暂无有效国服报价'}
+    }catch{return {...result,nextUpdate:now+300000,warning:'国服物价暂不可用'}}
+  }
+  return async()=>{
+    const now=Date.now()
+    if(cached&&cached.nextUpdate>now)return cached
+    pending??=fetchPrices(now).then(data=>cached=data).finally(()=>{pending=undefined})
+    return pending
+  }
 }
 
 // Activate on first use. Browsers and concurrent MCP requests share the same

@@ -2,7 +2,7 @@ import data from '../data/references.json' with {type:'json'}
 import {parts} from './affixes.ts'
 import {affixWeight} from './affixWeights.ts'
 import type {Combo} from './comboSteps.ts'
-import {gearFor,giantsBlood,targets} from './equipment.ts'
+import {gearFor,giantsBlood,targets,type WeaponSet} from './equipment.ts'
 import type {FilterBase} from './filterBuild.ts'
 import type {Link} from './gems.ts'
 import type {Library} from './plans.ts'
@@ -36,8 +36,20 @@ for(const entries of pools.values())entries.sort((a,b)=>b.level-a.level)
 const types:Record<string,string>={护甲:'str',闪避:'dex',护盾:'int'}
 const attrs:Record<string,string>={strength:'力量',dexterity:'敏捷',intelligence:'智慧'}
 
-export type TierSetup={group?:Link,combo:Combo,choice:number}
-export function filterTiers(library:Library,{group,combo,choice}:TierSetup){
+type Setup={group?:Link,combo:Combo,choice:number}
+export type TierSetup=Setup&{alternates?:(Setup&{bases:string[],mode:WeaponSet})[]}
+export function filterTiers(library:Library,setup:TierSetup){
+  const plan=library.plans[library.active]
+  const main=tiersForSet(library,setup)
+  const lookup=new Map<string,typeof main>()
+  if(plan.skills)for(const alt of setup.alternates??[]){
+    const other={...plan,skills:{...plan.skills,mode:alt.mode}}
+    const resolve=tiersForSet({...library,plans:[other],active:0},alt)
+    for(const name of alt.bases)lookup.set(name,resolve)
+  }
+  return (base:FilterBase)=>(lookup.get(base.en)??main)(base)
+}
+function tiersForSet(library:Library,{group,combo,choice}:Setup){
   const plan=library.plans[library.active],gear=gearFor(plan)
   const opts=scenePreferences({...library.weights,attackSkill:plan.attackSkill},library.scene)
   const cache=new Map<FilterBase,Tier|undefined>()

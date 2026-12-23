@@ -4,9 +4,9 @@ import {baseAttributeCost,fitAttributes} from './attributePoints.ts'
 import {row} from './battleRules.ts'
 import {character,resistanceCap} from './character.ts'
 import {defaultCombo,resolveStep,utility,type Combo} from './comboSteps.ts'
-import {slots,weaponTypes,withGear,type Item,type Slot} from './equipment.ts'
-import {skills,type Link,type Skill} from './gems.ts'
-import {filterTiers} from './filterTiers.ts'
+import {equippedIds,gearFor,slots,weaponLabel,weaponSets,weaponTypes,withGear,type Item,type Slot,type WeaponSet} from './equipment.ts'
+import {skills,supports,type Link,type Skill} from './gems.ts'
+import {filterTiers,type TierSetup} from './filterTiers.ts'
 import type {Library} from './plans.ts'
 
 export const filterBases=data.bases
@@ -87,8 +87,57 @@ function weaponChoices(skill:Skill,current:string){
 
 type Topic='goal'|'weapon'|'gap'|'armour'|'flask'
 export type Suggestion={base:FilterBase,topic:Topic,reason:string}
+export const upgrades=['自动','找替换','不换'] as const
+export type UpgradePrefs=Partial<Record<WeaponSet,typeof upgrades[number]>>
 export type FilterBuild=ReturnType<typeof filterBuild>
-export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
+export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0,upgrade:UpgradePrefs={}){
+  const plan=library.plans[library.active],loadout=plan.skills
+  const current=oneSet(library,upgrade,focus,combo,choice)
+  const {suggestions,notes,mode}=current
+  const alternates:NonNullable<TierSetup['alternates']>=[]
+  const sets=[current.set]
+  const enabled=loadout?.groups.filter(g=>g.enabled)??[]
+  const gemLevels={skill:[] as number[],spirit:[] as number[]}
+  for(const g of enabled){
+    const skill=skills.get(g.id)
+    if(skill)gemLevels[skill.spirit||skill.types.includes('HasReservation')?'spirit':'skill'].push(g.level)
+  }
+  const supportNames=[...new Set([...enabled,...(loadout?.weaponLinks??[])].flatMap(g=>g.supports)
+    .map(id=>supports.get(id)?.en).filter((s):s is string=>!!s))]
+  const wornUniques=[...new Set([...equippedIds(plan)].flatMap(id=>{
+    const item=library.items[id],b=identifyBase(item)
+    return item?.rarity==='传奇'&&b?[b.en]:[]
+  }))]
+  // Include configured swaps, even when the selected rotation only uses one set.
+  if(loadout)for(const next of weaponSets(plan)){
+    if(next===mode)continue
+    const pair=gearFor(plan,next),active=gearFor(plan,mode)
+    const bound=enabled.find(g=>g.weaponSet===next&&!utility(g.id))
+    if(!bound&&(pair.主手===active.主手&&pair.副手===active.副手||pair.主手==null&&pair.副手==null))continue
+    const other={...plan,skills:{...loadout,mode:next}}
+    const alt=oneSet({...library,plans:[other],active:0},upgrade,bound,combo)
+    sets.push(alt.set)
+    const bases:string[]=[]
+    for(const s of alt.suggestions){
+      if(s.topic==='flask')continue
+      const prior=suggestions.find(t=>t.base===s.base)
+      if(prior&&prior.topic==='goal')continue
+      if(!prior||s.topic==='goal'){
+        if(prior)suggestions.splice(suggestions.indexOf(prior),1)
+        suggestions.push({...s,reason:'武器组 '+weaponLabel(next)+' · '+s.reason})
+        bases.push(s.base.en)
+      }
+    }
+    if(bases.length)alternates.push({...alt.tierSetup,mode:next,bases})
+  }
+  const tierSetup:TierSetup={...current.tierSetup,alternates}
+  sets.sort((a,b)=>a.mode-b.mode)
+  const needed=new Set(sets.flatMap(s=>s.needed))
+  const lockedTypes=[...new Set(sets.flatMap(s=>s.locked))].filter(type=>!needed.has(type))
+  const lockedBases=lockedTypes.flatMap(t=>byCategory.get(t)??[])
+  return {...current,sets,lockedBases,gemLevels,supportNames,wornUniques,notes,tierSetup,tierFor:filterTiers(library,tierSetup)}
+}
+function oneSet(library:Library,upgrade:UpgradePrefs,focus?:Link,combo?:Combo,choice=0){
   const {items,plans,active}=library,plan=plans[active],p=character(library)
   const level=plan.skills?.level,stage=plan.campaign?.stage
   const endgame=stage?stage===7:(level??0)>=65
@@ -97,7 +146,10 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
   const current=(slot:Slot)=>items[p.gear[slot]!]
   const main=category(current('主手')?.category),off=category(current('副手')?.category)
   const pastStart=stage?stage>=2:(level??0)>=20
-  const hands:Slot[]=!off&&['双手剑','双手锤','战弩','长杖','魔符'].includes(main)?['主手']:['主手','副手']
+  const hands:Slot[]=!off&&['双手剑','双手锤','战弩','节杖','长杖','魔符'].includes(main)?['主手']:['主手','副手']
+  const policy=upgrade[mode]??'自动'
+  const fixed=(slot:Slot)=>policy==='不换'||policy==='自动'&&current(slot)?.rarity==='传奇'&&!current(slot)?.simulation
+  const locked=hands.filter(fixed).map(slot=>category(current(slot)?.category)).filter(Boolean)
   const groupsBySlot:Record<string,Slot[]>={
     武器与副手:hands,头盔:['头盔'],胸甲:['胸甲'],手套:['手套'],鞋子:['鞋子'],
     戒指:['左戒','右戒'],项链:['项链'],腰带:['腰带']
@@ -148,11 +200,17 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
   }
   if(types.includes('弓类'))types.push('箭袋')
   const dualSwords=selected.some(s=>s.weapon.includes('Dual Swords'))
+  if(dualSwords&&p.giant&&main==='双手剑'&&off==='双手剑')types=['双手剑']
   const parry=selected.some(s=>s.weapon.includes('Parrying Shield'))
   if(dualSwords&&types.includes('单手剑')&&!(main==='单手剑'&&off==='单手剑'))notes.push('选用单手剑时，该技能需要双持剑。')
   if(parry&&off!=='匕首'&&off!=='轻盾')notes.push('请核对双持匕首或招架盾的要求。')
   if(off&&['法器',...shields].includes(off)&&types.includes(main)&&!types.includes(off)&&
     !dualSwords&&(!parry||off==='轻盾'))types.push(off)
+  const source=names||main||'未设主技能'
+  const needed:string[]=[]
+  const set={mode,source,types,needed,locked,policy,
+    fixed:hands.filter(fixed).map(slot=>slot+' · '+(current(slot)?.name||current(slot)?.base||'空位'))}
+  if(p.hands.dual&&off&&!types.includes(off)&&types.includes(main))types.push(off)
   const attrs={str:row(p,'力量'),dex:row(p,'敏捷'),int:row(p,'智慧')}
   const resistances=['火焰','冰霜','闪电','混沌'].map((element,i)=>{
     const value=row(p,element+'抗性')
@@ -169,6 +227,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
   if(level===undefined){
     notes.push('未设角色等级，仅按已穿戴的已知基底生成。可在顶部配装方案旁设置等级。')
     for(const slot of slots){
+      if((slot==='主手'||slot==='副手')&&fixed(slot))continue
       add(identifyBase(current(slot)),'goal',slot+'已穿戴，同基底留意替换')
     }
   }else{
@@ -177,7 +236,8 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
     const candidates=(type:string,slot:Slot)=>{
       const gear={...p.gear}
       delete gear[slot]
-      if(['双手剑','双手锤','战弩','节杖','长杖','魔符','弓类'].includes(type)&&!(type==='弓类'&&off==='箭袋'))delete gear.副手
+      if(['双手剑','双手锤','战弩','节杖','长杖','魔符','弓类'].includes(type)&&!(type==='弓类'&&off==='箭袋')&&
+        !(p.giant&&['双手剑','双手锤'].includes(type)))delete gear.副手
       const stripped=withGear(plan,gear)
       const bare=character({items,plans:[stripped],active:0})
       const str=row(bare,'力量'),dex=row(bare,'敏捷'),int=row(bare,'智慧')
@@ -191,7 +251,9 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
         .sort((a,b)=>b.level-a.level||(b.str-a.str)*str+(b.dex-a.dex)*dex+(b.int-a.int)*int)
     }
     for(const type of types){
-      const slot=shields.includes(type)||['法器','箭袋'].includes(type)?'副手':'主手'
+      const slot=shields.includes(type)||['法器','箭袋'].includes(type)||type===off&&(type!==main||fixed('主手'))?'副手':'主手'
+      if(fixed(slot))continue
+      needed.push(type)
       const choices=candidates(type,slot).sort(comparePanels)
       if(!choices.length)notes.push(type+'暂无满足当前基础需求的候选。')
       const why=type===main?(p.hands.dual?'沿用双持':'沿用主手'):type===off?'沿用副手':
@@ -199,6 +261,8 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
       for(const b of choices.slice(0,2))add(b,'weapon',(names||'当前穿戴')+' · '+why+' · '+type)
     }
     const gaps=gearRequirements(items,plan,fitAttributes(items,plan,p).profile).gaps
+    const solar=byEnglish.get('Solar Amulet')!
+    if(p.spirit.left<0&&solar.level<=level)add(solar,'gap','精魂缺 '+(-p.spirit.left)+'，留意固有精魂')
     for(const [key,en] of [['力量','Amber Amulet'],['敏捷','Jade Amulet'],['智慧','Lapis Amulet']]){
       const b=byEnglish.get(en)!
       if(gaps[key]&&b.level<=level)add(b,'gap',key+'需求差 '+gaps[key]+'，留意固有属性')
@@ -228,6 +292,6 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0){
   if(!stage)notes.push('剧情未设置，未扣章节抗性惩罚。')
   if(!types.length&&!main)notes.push('缺少明确的主手方向，可在下方手动关注。')
   const tierSetup={group:chosen,combo:rotation,choice}
-  return {hiddenFlasks,level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source:names||main||'未设主技能',
-    tierSetup,tierFor:filterTiers(library,tierSetup),suggestions,notes:[...new Set(notes)]}
+  return {set,hiddenFlasks,level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source,
+    tierSetup,suggestions,notes:[...new Set(notes)]}
 }

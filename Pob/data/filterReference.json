@@ -1,0 +1,1690 @@
+{
+  "revision": "8188bc662ebd8efbdf4b37acf221a10a6c776f43",
+  "license": "MIT License\n\nCopyright (c) 2026 NeverSink\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+  "hashes": {
+    "LICENSE": "57bbdd9f445bd351c40ee608e627e22c0ddf8bdcb2a969582d8e420463201ba0",
+    "NeverSink's filter 2 - 0-SOFT.filter": "bca07ee4faffd304503d30af8f1ee002baf921b97e3c1afe2f32933a51adc1b0",
+    "NeverSink's filter 2 - 1-REGULAR.filter": "f68e8dd1d2ff5ce5a49a53c4254b57487b53f12b998b10607fe2a1209b733ed2",
+    "NeverSink's filter 2 - 2-SEMI-STRICT.filter": "3e71d55da92e0496337aa6658c47450f44fbafd8445f2759f51e12a91958ab13",
+    "NeverSink's filter 2 - 3-STRICT.filter": "b9cffcc79adb4998153be0bfcac76198d4194c7af4c37dc0ccdb64f86582008c",
+    "NeverSink's filter 2 - 4-VERY-STRICT.filter": "e9bf0f75a38b651b6c7c694ad52222cb5b918c3c524440e8a0e711f1dcdf7bcd",
+    "NeverSink's filter 2 - 5-UBER-STRICT.filter": "a0955d013f891678f111ef0a72b3aa4d2ddafeec5121fff20a14c595c1e019de",
+    "NeverSink's filter 2 - 6-UBER-PLUS-STRICT.filter": "5553f30924b0c4e14042f62caf2b0cf00444d0b4193d6ae8035efbe4d005714b"
+  },
+  "profiles": [
+    "SOFT",
+    "REGULAR",
+    "SEMI-STRICT",
+    "STRICT",
+    "VERY-STRICT",
+    "UBER-STRICT",
+    "UBER-PLUS-STRICT"
+  ],
+  "stats": [
+    {
+      "show": 468,
+      "hide": 14
+    },
+    {
+      "show": 459,
+      "hide": 19
+    },
+    {
+      "show": 453,
+      "hide": 20
+    },
+    {
+      "show": 433,
+      "hide": 21
+    },
+    {
+      "show": 376,
+      "hide": 27
+    },
+    {
+      "show": 284,
+      "hide": 35
+    },
+    {
+      "show": 222,
+      "hide": 59
+    }
+  ],
+  "maps": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    14,
+    15
+  ],
+  "materials": [
+    {
+      "category": "赛季材料",
+      "tier": "a",
+      "bases": [
+        "Bloodvial of Eldra",
+        "Bloodvial of Komaki",
+        "Bloodvial of Rithva",
+        "Bloodvial of Sevira",
+        "Eternal Gold",
+        "Mark of Silas",
+        "Sovereign Iron",
+        "Undying Hide"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "赛季材料",
+      "tier": "b",
+      "bases": [
+        "Auric Gold",
+        "Incurable Hide",
+        "Raw Bloodstone",
+        "Sanguine Iron",
+        "Vermilion Gold"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "赛季材料",
+      "tier": "c",
+      "bases": [
+        "Crimson Iron",
+        "Sanguar Oil",
+        "Sanguar Resin",
+        "Sanguar Thread",
+        "Scarlet Hide"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "增幅器",
+      "tier": "s",
+      "bases": [
+        "Aldur's Legacy",
+        "Astrid's Creativity",
+        "Atziri's Soul Core of Devotion",
+        "Atziri's Soul Core of Vitality",
+        "Cadigan's Epiphany",
+        "Carved Cunning",
+        "Carved Majesty",
+        "Emergent Possibility",
+        "Guatelitzi's Thesis",
+        "Hedgewitch Assandra's Rune of Wisdom",
+        "Jiquani's Soul Core of Severing",
+        "Jiquani's Thesis",
+        "Kolr's Hunt",
+        "Kurgal's Gaze",
+        "Opiloti's Soul Core of Assault",
+        "Perfect Adept Rune",
+        "Perfect Mind Rune",
+        "Perfect Rebirth Rune",
+        "Perfect Stone Rune",
+        "Quipolatl's Thesis",
+        "Raven-Touched Shard",
+        "Serle's Triumph",
+        "Tecrod's Gaze"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "增幅器",
+      "tier": "a",
+      "bases": [
+        "Amanamu's Gaze",
+        "Atziri's Soul Core of Alacrity",
+        "Atziri's Soul Core of Inoculation",
+        "Breath of Aldur",
+        "Carved Mischief",
+        "Carved Tenacity",
+        "Citaqualotl's Thesis",
+        "Countess Seske's Rune of Archery",
+        "Emergent Instinct",
+        "Emergent Vigour",
+        "Farrul's Rune of the Chase",
+        "Fox Idol",
+        "Greater Rune of Alacrity",
+        "Greater Rune of Leadership",
+        "Greater Rune of Tithing",
+        "Guatelitzi's Soul Core of Endurance",
+        "Idol of Eeshta",
+        "Idol of Eramir",
+        "Idol of Sirrius",
+        "Jiquani's Soul Core of Abundance",
+        "Jiquani's Soul Core of Automation",
+        "Jiquani's Soul Core of Malediction",
+        "Jiquani's Soul Core of Munitions",
+        "Jiquani's Soul Core of Quaking",
+        "Jiquani's Soul Core of Radiance",
+        "Jiquani's Soul Core of Rallying",
+        "Jiquani's Soul Core of Rippling",
+        "Jiquani's Soul Core of Snares",
+        "Jiquani's Soul Core of Squalls",
+        "Jiquani's Soul Core of Targeting",
+        "Jiquani's Soul Core of Thundering",
+        "Katla's Gloom",
+        "Masterwork Rune",
+        "Medved's Tending",
+        "Perfect Body Rune",
+        "Perfect Charging Rune",
+        "Perfect Desert Rune",
+        "Perfect Glacial Rune",
+        "Perfect Inspiration Rune",
+        "Perfect Iron Rune",
+        "Perfect Resolve Rune",
+        "Perfect Robust Rune",
+        "Perfect Storm Rune",
+        "Perfect Ward Rune",
+        "Quipolatl's Soul Core of Flow",
+        "Rabbit Idol",
+        "Soul Core of Azcapa",
+        "Soul Core of Citaqualotl",
+        "Soul Core of Jiquani",
+        "Soul Core of Quipolatl",
+        "Soul Core of Tacati",
+        "Soul Core of Ticaba",
+        "Soul Core of Vizoma",
+        "Soul Core of Zantipi",
+        "Stag Idol",
+        "Thane Girt's Rune of Wildness",
+        "Tzamoto's Soul Core of Ferocity",
+        "Uhtred's Sidereus",
+        "Ulaman's Gaze",
+        "Vorana's Carnage",
+        "Xopec's Soul Core of Power"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "增幅器",
+      "tier": "b",
+      "bases": [
+        "Ancient Rune of Decay",
+        "Ancient Rune of Detonation",
+        "Ancient Rune of Dueling",
+        "Ancient Rune of Splinters",
+        "Ancient Rune of the Titan",
+        "Atmohua's Soul Core of Retreat",
+        "Bear Idol",
+        "Betrayal of Aldur",
+        "Boar Idol",
+        "Cat Idol",
+        "Cholotl's Soul Core of War",
+        "Citaqualotl's Soul Core of Foulness",
+        "Craiceann's Rune of Recovery",
+        "Craiceann's Rune of Warding",
+        "Emergent Protection",
+        "Estazunti's Soul Core of Convalescence",
+        "Fenumus' Rune of Spinning",
+        "Greater Rune of Nobility",
+        "Greater Ward Rune",
+        "Hawk Idol",
+        "Hayoxi's Soul Core of Heatproofing",
+        "Idol of Grold",
+        "Idol of Oak",
+        "Idol of Ralakesh",
+        "Idol of the Martyr",
+        "Idol of Thruldana",
+        "Ire of Aldur",
+        "Lady Hestra's Rune of Winter",
+        "Owl Idol",
+        "Ox Idol",
+        "Panther Idol",
+        "Passion of Aldur",
+        "Rune of Liberation",
+        "Rune of the Prism",
+        "Rune of Vitality",
+        "Saqawal's Rune of Memory",
+        "Saqawal's Rune of the Sky",
+        "Soul Core of Atmohua",
+        "Soul Core of Cholotl",
+        "Soul Core of Opiloti",
+        "Soul Core of Puhuarte",
+        "Soul Core of Topotante",
+        "Soul Core of Tzamoto",
+        "Soul Core of Xopec",
+        "Soul Core of Zalatl",
+        "Stoat Idol",
+        "Tacati's Soul Core of Affliction",
+        "Thane Grannell's Rune of Mastery",
+        "Thane Myrk's Rune of Summer",
+        "The Greatwolf's Rune of Claws",
+        "The Greatwolf's Rune of Willpower",
+        "Thrud's Might",
+        "Topotante's Soul Core of Dampening",
+        "Uromoti's Soul Core of Attenuation",
+        "Warding Rune of Armature",
+        "Warding Rune of Bodyguards",
+        "Warding Rune of Equinox",
+        "Warding Rune of Heart",
+        "Warding Rune of Nourishment",
+        "Warding Rune of Reinforcement",
+        "Wolf Idol",
+        "Xipocado's Soul Core of Dominion",
+        "Zalatl's Soul Core of Insulation"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "增幅器",
+      "tier": "c",
+      "bases": [
+        "Ancient Rune of Discovery",
+        "Ancient Rune of the Horde",
+        "Ancient Rune of Witchcraft",
+        "Courtesan Mannan's Rune of Cruelty",
+        "Farrul's Rune of Grace",
+        "Farrul's Rune of the Hunt",
+        "Fenumus' Rune of Agony",
+        "Fenumus' Rune of Draining",
+        "Idol of Alira",
+        "Idol of Egrin",
+        "Idol of Greust",
+        "Idol of Kraityn",
+        "Idol of Maxarius",
+        "Idol of Silk",
+        "Idol of the Pharisee",
+        "Idol of the Sycophant",
+        "Idol of Yeena",
+        "Primate Idol",
+        "Rune of Accumulation",
+        "Rune of Culmination",
+        "Rune of Foundations",
+        "Rune of Renown",
+        "Rune of the Blossom",
+        "Saqawal's Rune of Erosion",
+        "Snake Idol",
+        "Thane Leld's Rune of Spring",
+        "Warding Rune of Glancing",
+        "Warding Rune of Obsession",
+        "Warding Rune of Stability"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "增幅器",
+      "tier": "d",
+      "bases": [
+        "Ancient Rune of Animosity",
+        "Ancient Rune of Control",
+        "Ancient Rune of Prowess",
+        "Ancient Rune of Retaliation",
+        "Ancient Rune of Shattering",
+        "Greater Adept Rune",
+        "Greater Charging Rune",
+        "Greater Desert Rune",
+        "Greater Glacial Rune",
+        "Greater Iron Rune",
+        "Greater Resolve Rune",
+        "Greater Robust Rune",
+        "Greater Storm Rune",
+        "Rune of Confrontation",
+        "Rune of Consistency",
+        "Rune of Reach",
+        "Rune of the Hunt",
+        "Rune of Vital Flame",
+        "Warding Rune of Annihilation",
+        "Warding Rune of Courage",
+        "Warding Rune of Desperation",
+        "Warding Rune of Disintegration",
+        "Warding Rune of Hollowing",
+        "Warding Rune of Protection",
+        "Warding Rune of Salvaging",
+        "Warding Rune of Symbiosis"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "category": "增幅器",
+      "tier": "e",
+      "bases": [
+        "Greater Body Rune",
+        "Greater Inspiration Rune",
+        "Greater Mind Rune",
+        "Greater Rebirth Rune",
+        "Greater Stone Rune"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "category": "增幅器",
+      "tier": "supplylow",
+      "bases": [
+        "Adept Rune",
+        "Body Rune",
+        "Charging Rune",
+        "Desert Rune",
+        "Glacial Rune",
+        "Inspiration Rune",
+        "Iron Rune",
+        "Lesser Adept Rune",
+        "Lesser Body Rune",
+        "Lesser Charging Rune",
+        "Lesser Desert Rune",
+        "Lesser Glacial Rune",
+        "Lesser Inspiration Rune",
+        "Lesser Iron Rune",
+        "Lesser Mind Rune",
+        "Lesser Rebirth Rune",
+        "Lesser Resolve Rune",
+        "Lesser Robust Rune",
+        "Lesser Stone Rune",
+        "Lesser Storm Rune",
+        "Lesser Ward Rune",
+        "Mind Rune",
+        "Rebirth Rune",
+        "Resolve Rune",
+        "Robust Rune",
+        "Stone Rune",
+        "Storm Rune",
+        "Ward Rune"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "category": "特殊通货",
+      "tier": "a",
+      "bases": [
+        "Revelatory Wombgift"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "特殊通货",
+      "tier": "c",
+      "bases": [
+        "Banded Wombgift",
+        "Lavish Wombgift",
+        "Ornate Wombgift",
+        "Signet Wombgift"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "血脉辅助",
+      "tier": "s",
+      "bases": [
+        "Amanamu's Tithe",
+        "Arbiter's Ignition",
+        "Atalui's Bloodletting",
+        "Atziri's Communion",
+        "Breachlord's Amalgam",
+        "Breachlord's Rift",
+        "Dialla's Desire",
+        "Esh's Radiance",
+        "Garukhan's Resolve",
+        "Her Declaration",
+        "Olroth's Conviction",
+        "Olroth's Hubris",
+        "Rakiata's Flow",
+        "Rigwald's Ferocity",
+        "Seraph's Heart",
+        "Tul's Stillness",
+        "Uhtred's Augury",
+        "Uhtred's Exodus",
+        "Uhtred's Omen",
+        "Uul-Netol's Embrace",
+        "Vorana's Siege",
+        "Xoph's Pyre"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "血脉辅助",
+      "tier": "a",
+      "bases": [
+        "Ahn's Citadel",
+        "Ailith's Chimes",
+        "Atziri's Allure",
+        "Atziri's Call",
+        "Bhatair's Vengeance",
+        "Darktongue's Reproach",
+        "Doedre's Undoing",
+        "Dreamer's Knell",
+        "Eonyr's Thunder",
+        "Esh's Prowess",
+        "Greatwolf's Bane",
+        "Hayoxi's Fulmination",
+        "Hyrri's Draw",
+        "Innocence's Ambition",
+        "Ixchel's Torment",
+        "Khatal's Rejuvenation",
+        "Lundara's Gale",
+        "Medved's Felling",
+        "Meginord's Pride",
+        "Mórrigan's Insight",
+        "Ngamahu's Fire",
+        "Ratha's Assault",
+        "Sevira's Devotion",
+        "Sevira's Malice",
+        "Silas' Hunger",
+        "Sin's Lament",
+        "Sione's Temper",
+        "Solerai's Spite",
+        "Styrn's Ferocity",
+        "Tecrod's Revenge",
+        "Uhtred's Constellation",
+        "Uhtred's Rite",
+        "Viridi's Lead",
+        "Zarokh's Revolt",
+        "Zerphi's Infamy"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "血脉辅助",
+      "tier": "b",
+      "bases": [
+        "Arakaali's Lust",
+        "Arbiter's Reach",
+        "Arjun's Medal",
+        "Atziri's Impatience",
+        "Cirel's Cultivation",
+        "Daresso's Passion",
+        "Dominus' Grasp",
+        "Einhar's Beastrite",
+        "Guatelitzi's Ablation",
+        "Kalisa's Crescendo",
+        "Kaom's Madness",
+        "Kulemak's Dominion",
+        "Kurgal's Leash",
+        "Morgana's Tempest",
+        "Oisín's Oath",
+        "Paquate's Pact",
+        "Prototype Seventeen",
+        "Romira's Requital",
+        "Styrn's Mountain",
+        "Tacati's Ire",
+        "Tangmazu's Thurible",
+        "Tasalio's Rhythm",
+        "Tawhoa's Tending",
+        "Trickster's Shard",
+        "Tul's Avalanche",
+        "Uruk's Smelting",
+        "Varashta's Blessing",
+        "Vilenta's Propulsion",
+        "Vruun's Aftermath",
+        "Vruun's Inevitability",
+        "Xibaqua's Rending",
+        "Zarokh's Refrain"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "血脉辅助",
+      "tier": "c",
+      "bases": [
+        "Helbrym's Hide"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "特殊宝石",
+      "tier": "c",
+      "bases": [
+        "Animus Exchange",
+        "Animus Splinters",
+        "Bitter Dead",
+        "Concussive Runes",
+        "Conductive Runes",
+        "Detonate Living",
+        "Eternal March",
+        "Explosive Transmutation",
+        "Fist of Kalguur",
+        "Fragments of the Past",
+        "Frostflame Nova",
+        "Grim Pillars",
+        "Healing Runes",
+        "Hollow Shell",
+        "Leylines",
+        "Powered by Verisium",
+        "Rain of Blades",
+        "Remnants of Kalguur",
+        "Repulsion",
+        "Runeforged Blades",
+        "Runic Extraction",
+        "Runic Infusion",
+        "Runic Reprieve",
+        "Scouring Flame",
+        "Skyfall",
+        "Triskelion Cascade",
+        "Verisium Manifestations",
+        "Voltaic Barrier",
+        "Wardbound Minions"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "s",
+      "bases": [
+        "Albino Rhoa Feather",
+        "Ancient Collarbone",
+        "Ancient Jawbone",
+        "Ancient Rib",
+        "Celestial Alloy",
+        "Divine Orb",
+        "Hinekora's Lock",
+        "Mirror of Kalandra",
+        "Olroth's Crest of the Sun",
+        "Perfect Chaos Orb",
+        "Perfect Exalted Orb",
+        "Perfect Flux",
+        "Perfect Jeweller's Orb",
+        "Thaumaturgic Flux (Level 20)",
+        "The Runebinder's Alloy",
+        "The Runefather's Alloy",
+        "Transcendent Alloy",
+        "Vaal Cultivation Orb"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "a",
+      "bases": [
+        "Altered Collarbone",
+        "Ancient Infuser",
+        "Architect's Orb",
+        "Cryptic Key",
+        "Crystallised Corruption",
+        "Fracturing Orb",
+        "Greater Chaos Orb",
+        "Kamasa's Orb of Sacrifice",
+        "Kopec's Orb of Sacrifice",
+        "Liquid Verisium",
+        "Orb of Annulment",
+        "Orb of Extraction",
+        "Perfect Regal Orb",
+        "Preserved Collarbone",
+        "Preserved Cranium",
+        "Shattered Triskelion",
+        "Sovereign Alloy",
+        "Vaal Armourer's Infuser",
+        "Vaal Blacksmith's Infuser",
+        "Vaal Catalysing Infuser",
+        "Veridical Starlit Ore",
+        "Void Flux",
+        "Warding Starlit Ore"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "b",
+      "bases": [
+        "Blazing Flux",
+        "Chaos Orb",
+        "Chilling Flux",
+        "Core Destabiliser",
+        "Crackling Flux",
+        "Gemcutter's Prism",
+        "Gnawed Collarbone",
+        "Greater Jeweller's Orb",
+        "Orb of Chance",
+        "Perfect Orb of Augmentation",
+        "Perfect Orb of Transmutation",
+        "Preserved Jawbone",
+        "Preserved Rib",
+        "Prismatic Alloy",
+        "Protective Alloy",
+        "Starlit Ore",
+        "Thaumaturgic Flux (Level 10)",
+        "Thaumaturgic Flux (Level 11)",
+        "Thaumaturgic Flux (Level 14)",
+        "Thaumaturgic Flux (Level 8)",
+        "Thaumaturgic Flux (Level 9)",
+        "Vaal Arcanist's Infuser",
+        "Vaal Siphoner",
+        "Yaomac's Orb of Sacrifice",
+        "Yugul's Orb of Sacrifice"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "c",
+      "bases": [
+        "Adaptive Alloy",
+        "Cyclonic Alloy",
+        "Exalted Orb",
+        "Exceptional Verisium",
+        "Greater Exalted Orb",
+        "Greater Regal Orb",
+        "Mystic Alloy",
+        "Revered Starlit Ore",
+        "Swift Alloy",
+        "Thaumaturgic Flux (Level 1)",
+        "Thaumaturgic Flux (Level 13)",
+        "Thaumaturgic Flux (Level 17)",
+        "Thaumaturgic Flux (Level 19)",
+        "Thaumaturgic Flux (Level 2)",
+        "Thaumaturgic Flux (Level 3)",
+        "Thaumaturgic Flux (Level 4)",
+        "Thaumaturgic Flux (Level 5)",
+        "Thaumaturgic Flux (Level 6)",
+        "Thaumaturgic Flux (Level 7)",
+        "Uhtred's Crest of the Chalice",
+        "Vaal Orb",
+        "Venerable Starlit Ore"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "d",
+      "bases": [
+        "Arcanist's Etcher",
+        "Armourer's Scrap",
+        "Artificer's Orb",
+        "Blacksmith's Whetstone",
+        "Chance Shard",
+        "Expansive Alloy",
+        "Glassblower's Bauble",
+        "Gnawed Jawbone",
+        "Gnawed Rib",
+        "Greater Orb of Augmentation",
+        "Greater Orb of Transmutation",
+        "Lesser Jeweller's Orb",
+        "Medved's Crest of the Circle",
+        "Orb of Alchemy",
+        "Regal Orb",
+        "Runic Alloy",
+        "Thaumaturgic Flux (Level 12)",
+        "Thaumaturgic Flux (Level 15)",
+        "Thaumaturgic Flux (Level 16)",
+        "Thaumaturgic Flux (Level 18)",
+        "Vorana's Crest of the Scythe"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "e",
+      "bases": [
+        "Orb of Transmutation"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "supplymagic",
+      "bases": [
+        "Orb of Augmentation"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "category": "通货",
+      "tier": "supplieslow",
+      "bases": [
+        "Alchemy Shard",
+        "Artificer's Shard",
+        "Regal Shard",
+        "Scroll of Wisdom",
+        "Transmutation Shard"
+      ],
+      "profiles": [
+        0,
+        1
+      ]
+    },
+    {
+      "category": "液化情感",
+      "tier": "s",
+      "bases": [
+        "Concentrated Liquid Isolation"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "液化情感",
+      "tier": "a",
+      "bases": [
+        "Ancient Potent Liquid Contempt",
+        "Ancient Potent Liquid Melancholy",
+        "Concentrated Liquid Fear",
+        "Concentrated Liquid Suffering",
+        "Potent Liquid Contempt",
+        "Potent Liquid Ferocity"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "液化情感",
+      "tier": "b",
+      "bases": [
+        "Ancient Concentrated Liquid Isolation",
+        "Liquid Despair",
+        "Liquid Disgust"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "液化情感",
+      "tier": "c",
+      "bases": [
+        "Ancient Concentrated Liquid Fear",
+        "Ancient Concentrated Liquid Suffering",
+        "Ancient Diluted Liquid Ire",
+        "Ancient Potent Liquid Ferocity",
+        "Potent Liquid Melancholy"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "液化情感",
+      "tier": "d",
+      "bases": [
+        "Ancient Diluted Liquid Greed",
+        "Ancient Diluted Liquid Guilt",
+        "Ancient Liquid Despair",
+        "Ancient Liquid Disgust",
+        "Ancient Liquid Envy",
+        "Ancient Liquid Paranoia",
+        "Diluted Liquid Greed",
+        "Diluted Liquid Guilt",
+        "Liquid Envy",
+        "Liquid Paranoia"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "category": "液化情感",
+      "tier": "e",
+      "bases": [
+        "Diluted Liquid Ire"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "category": "催化剂",
+      "tier": "s",
+      "bases": [
+        "Refined Reaver Catalyst",
+        "Refined Sibilant Catalyst"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "催化剂",
+      "tier": "a",
+      "bases": [
+        "Refined Necrotic Catalyst",
+        "Refined Tul's Catalyst",
+        "Sibilant Catalyst"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "催化剂",
+      "tier": "b",
+      "bases": [
+        "Esh's Catalyst",
+        "Necrotic Catalyst",
+        "Reaver Catalyst",
+        "Refined Adaptive Catalyst",
+        "Refined Carapace Catalyst",
+        "Refined Chayula's Catalyst",
+        "Refined Esh's Catalyst",
+        "Refined Flesh Catalyst",
+        "Refined Neural Catalyst",
+        "Refined Skittering Catalyst",
+        "Refined Uul-Netol's Catalyst",
+        "Refined Xoph's Catalyst",
+        "Skittering Catalyst",
+        "Tul's Catalyst",
+        "Xoph's Catalyst"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "催化剂",
+      "tier": "c",
+      "bases": [
+        "Adaptive Catalyst",
+        "Carapace Catalyst",
+        "Chayula's Catalyst",
+        "Flesh Catalyst",
+        "Neural Catalyst",
+        "Uul-Netol's Catalyst"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "精华",
+      "tier": "a",
+      "bases": [
+        "Essence of Horror",
+        "Essence of Hysteria",
+        "Essence of Insanity",
+        "Essence of the Breach",
+        "Perfect Essence of Electricity",
+        "Perfect Essence of Haste"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "精华",
+      "tier": "b",
+      "bases": [
+        "Essence of Delirium",
+        "Essence of Enhancement",
+        "Essence of the Abyss",
+        "Greater Essence of Opulence",
+        "Perfect Essence of Abrasion",
+        "Perfect Essence of Alacrity",
+        "Perfect Essence of Battle",
+        "Perfect Essence of Command",
+        "Perfect Essence of Enhancement",
+        "Perfect Essence of Flames",
+        "Perfect Essence of Grounding",
+        "Perfect Essence of Ice",
+        "Perfect Essence of Insulation",
+        "Perfect Essence of Opulence",
+        "Perfect Essence of Ruin",
+        "Perfect Essence of Seeking",
+        "Perfect Essence of Sorcery",
+        "Perfect Essence of Thawing",
+        "Perfect Essence of the Body",
+        "Perfect Essence of the Infinite",
+        "Perfect Essence of the Mind"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "精华",
+      "tier": "c",
+      "bases": [
+        "Essence of Abrasion",
+        "Essence of Alacrity",
+        "Essence of Battle",
+        "Essence of Command",
+        "Essence of Electricity",
+        "Essence of Flames",
+        "Essence of Grounding",
+        "Essence of Haste",
+        "Essence of Ice",
+        "Essence of Insulation",
+        "Essence of Opulence",
+        "Essence of Ruin",
+        "Essence of Seeking",
+        "Essence of Sorcery",
+        "Essence of Thawing",
+        "Essence of the Body",
+        "Essence of the Infinite",
+        "Essence of the Mind",
+        "Greater Essence of Abrasion",
+        "Greater Essence of Alacrity",
+        "Greater Essence of Battle",
+        "Greater Essence of Command",
+        "Greater Essence of Electricity",
+        "Greater Essence of Enhancement",
+        "Greater Essence of Flames",
+        "Greater Essence of Grounding",
+        "Greater Essence of Haste",
+        "Greater Essence of Ice",
+        "Greater Essence of Insulation",
+        "Greater Essence of Ruin",
+        "Greater Essence of Seeking",
+        "Greater Essence of Sorcery",
+        "Greater Essence of Thawing",
+        "Greater Essence of the Body",
+        "Greater Essence of the Infinite",
+        "Greater Essence of the Mind"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "精华",
+      "tier": "d",
+      "bases": [
+        "Lesser Essence of Abrasion",
+        "Lesser Essence of Alacrity",
+        "Lesser Essence of Battle",
+        "Lesser Essence of Command",
+        "Lesser Essence of Electricity",
+        "Lesser Essence of Enhancement",
+        "Lesser Essence of Flames",
+        "Lesser Essence of Grounding",
+        "Lesser Essence of Haste",
+        "Lesser Essence of Ice",
+        "Lesser Essence of Insulation",
+        "Lesser Essence of Opulence",
+        "Lesser Essence of Ruin",
+        "Lesser Essence of Seeking",
+        "Lesser Essence of Sorcery",
+        "Lesser Essence of Thawing",
+        "Lesser Essence of the Body",
+        "Lesser Essence of the Infinite",
+        "Lesser Essence of the Mind"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "category": "预兆",
+      "tier": "s",
+      "bases": [
+        "Aldur's Saga",
+        "Head of the King",
+        "Omen of Chance",
+        "Omen of Dextral Annulment",
+        "Omen of Dextral Erasure",
+        "Omen of Light",
+        "Omen of Sinistral Annulment",
+        "Omen of Sinistral Erasure",
+        "Omen of Whittling"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "预兆",
+      "tier": "a",
+      "bases": [
+        "Olroth's Saga",
+        "Omen of Abyssal Echoes",
+        "Omen of Corruption",
+        "Omen of Dextral Crystallisation",
+        "Omen of Putrefaction",
+        "Omen of Sanctification",
+        "Omen of Sinistral Crystallisation",
+        "Uhtred's Saga"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "预兆",
+      "tier": "b",
+      "bases": [
+        "Medved's Saga",
+        "Omen of Amelioration",
+        "Omen of Catalysing Exaltation",
+        "Omen of Dextral Exaltation",
+        "Omen of Dextral Necromancy",
+        "Omen of Greater Exaltation",
+        "Omen of Reinforcements",
+        "Omen of Secret Compartments",
+        "Omen of Sinistral Exaltation",
+        "Omen of Sinistral Necromancy",
+        "Omen of the Ancients",
+        "Omen of the Blessed",
+        "Omen of the Hunt",
+        "Vorana's Saga"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "预兆",
+      "tier": "c",
+      "bases": [
+        "Omen of Bartering",
+        "Omen of Gambling",
+        "Omen of Refreshment",
+        "Omen of Resurgence",
+        "Omen of the Blackblooded",
+        "Omen of the Sovereign"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "预兆",
+      "tier": "d",
+      "bases": [
+        "Omen of Answered Prayers",
+        "Omen of the Liege"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "category": "地图碎片",
+      "tier": "a",
+      "bases": [
+        "Abyss Tablet",
+        "An Audience with the King",
+        "Breach Tablet",
+        "Breachlord Sac",
+        "Breachstone",
+        "Call of the Shadows",
+        "Cowardly Fate",
+        "Deadly Fate",
+        "Idol of Estazunti",
+        "Kulemak's Invitation",
+        "Origin Cradle",
+        "Origin Spark",
+        "Raven's Reflection",
+        "Simulacrum",
+        "The Triskelion Reforged",
+        "Victorious Fate"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    {
+      "category": "地图碎片",
+      "tier": "b",
+      "bases": [
+        "Delirium Tablet",
+        "Expedition Tablet",
+        "Irradiated Tablet",
+        "Overseer Tablet",
+        "Ritual Tablet",
+        "Sacred Bloom",
+        "Temple Tablet"
+      ],
+      "profiles": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "unique": {
+    "t1": [
+      "Aberrant Sledge",
+      "Abyss Tablet",
+      "Emerald",
+      "Fierce Greathelm",
+      "Golden Charm",
+      "Grand Spear",
+      "Heraldric Tower Shield",
+      "Incense Relic",
+      "Ornate Gauntlets",
+      "Primed Quiver",
+      "Ring",
+      "Ruby",
+      "Runic Fork",
+      "Sapphire",
+      "Time-Lost Diamond",
+      "Timeless Jewel",
+      "Unset Ring"
+    ],
+    "t2": [
+      "Altar Robe",
+      "Amethyst Charm",
+      "Ancient Leggings",
+      "Anemic Flask",
+      "Ashbark Talisman",
+      "Blacksteel Tower Shield",
+      "Breach Tablet",
+      "Brimmed Helm",
+      "Chain Tiara",
+      "Cinched Boots",
+      "Conqueror Plate",
+      "Covert Hood",
+      "Crucible Tower Shield",
+      "Decorated Helm",
+      "Desolate Crossbow",
+      "Diamond",
+      "Embroidered Gloves",
+      "Engraved Bracers",
+      "Exquisite Vest",
+      "Fanatic Bow",
+      "Felt Cap",
+      "Fine Bracers",
+      "Gargantuan Mana Flask",
+      "Garment",
+      "Giant Maul",
+      "Gilded Vestments",
+      "Glacial Fortress",
+      "Heartwood Shortbow",
+      "Heavy Bow",
+      "Heroic Armour",
+      "Hunting Shoes",
+      "Intricate Crest Shield",
+      "Ironclad Vestments",
+      "Irradiated Tablet",
+      "Lattice Sandals",
+      "Loaded Belt",
+      "Morning Star",
+      "Moulded Mitts",
+      "Ornate Belt",
+      "Perching Staff",
+      "Permafrost Staff",
+      "Primal Markings",
+      "Primordial Blade",
+      "Pronged Spear",
+      "Ravenous Staff",
+      "Reflecting Staff",
+      "Revered Vestments",
+      "Ritual Tablet",
+      "Sacred Focus",
+      "Scale Mail",
+      "Scalper's Jacket",
+      "Scarlet Pendant",
+      "Shrine Sceptre",
+      "Silver Charm",
+      "Siphoning Wand",
+      "Smuggler Coat",
+      "Spiral Wraps",
+      "Spiritbone Crown",
+      "Stocky Mitts",
+      "Stoic Sceptre",
+      "Stone Charm",
+      "Temple Tablet",
+      "Thawing Charm",
+      "Torment Club",
+      "Totemic Greatclub",
+      "Trarthan Cannon",
+      "Tribal Mask",
+      "Trimmed Greaves",
+      "Twisted Wand",
+      "Two-Stone Ring",
+      "Ultimate Mana Flask",
+      "Utility Wraps",
+      "Vase Relic",
+      "Velvet Cap",
+      "Veridical Chain",
+      "Warding Quarterstaff",
+      "Winged Spear"
+    ],
+    "multispecialhigh": [
+      "Grand Regalia",
+      "Heavy Belt",
+      "Jade Amulet",
+      "Sacrificial Regalia",
+      "Stellar Amulet",
+      "Utility Belt"
+    ],
+    "multispecial": [
+      "Array Buckler",
+      "Bloodstone Amulet",
+      "Crude Bow",
+      "Dualstring Bow",
+      "Furtive Wraps",
+      "Gold Ring",
+      "Lazuli Ring",
+      "Pearl Ring",
+      "Sapphire Ring",
+      "Solar Amulet"
+    ]
+  },
+  "exotic": [
+    "Aberrant Sledge",
+    "Abyssal Signet",
+    "Ancient Gauntlets",
+    "Ancient Leggings",
+    "Ancient Mail",
+    "Ancient Visor",
+    "Anemic Flask",
+    "Diamond",
+    "Glacial Fortress",
+    "Heartwood Shortbow",
+    "Loaded Belt",
+    "Ornate Ringmail",
+    "Pearlescent Amulet",
+    "Perching Staff",
+    "Primal Markings",
+    "Primordial Blade",
+    "Reflecting Staff",
+    "Runic Fork",
+    "Sacrificial Regalia",
+    "Scarlet Pendant",
+    "Tenebrous Crown",
+    "Time-Lost Diamond",
+    "Twisted Wand",
+    "Two-Stone Ring",
+    "Venerable Defender",
+    "Veridical Chain",
+    "Warding Quarterstaff",
+    "Dusk Amulet",
+    "Dusk Ring",
+    "Gloam Amulet",
+    "Gloam Ring",
+    "Penumbra Amulet",
+    "Penumbra Ring",
+    "Tenebrous Amulet",
+    "Tenebrous Ring",
+    "Absent Amulet",
+    "Grasping Mail",
+    "Refined Breach Ring",
+    "Biostatic Ring",
+    "Corona Amulet",
+    "Distorted Amulet",
+    "Forking Belt",
+    "Grasping Ring",
+    "Invoking Belt",
+    "Kinetic Ring",
+    "Lament Amulet",
+    "Mnemonic Ring",
+    "Oneiric Ring",
+    "Portent Amulet",
+    "Sinew Belt",
+    "Stalking Belt",
+    "Twisted Amulet",
+    "Vitalic Ring",
+    "Breach Ring"
+  ],
+  "chance": [
+    "Heavy Belt",
+    "Utility Belt",
+    "Silver Charm"
+  ],
+  "craft": [
+    {
+      "level": 82,
+      "bases": [
+        "Ancestral Sword",
+        "Ancestral Tiara",
+        "Crescent Dagger",
+        "Daggerfoot Shoes",
+        "Falconer's Jacket",
+        "Maji Talisman",
+        "Obliterator Bow",
+        "Ornate Knife",
+        "Ritual Dagger",
+        "Slipstrike Vest",
+        "Spectral Kris",
+        "Storm Dagger",
+        "Tawhoan Tower Shield",
+        "Tyrant Blade",
+        "Vaal Greaves",
+        "Vile Robe",
+        "Warlord Cuirass"
+      ]
+    },
+    {
+      "level": 82,
+      "bases": [
+        "Blacksteel Sabatons",
+        "Desolate Crossbow",
+        "Drakeskin Boots",
+        "Gemini Bow",
+        "Gemini Crossbow",
+        "Heavy Trap",
+        "Imperial Greathelm",
+        "Kamasan Tiara",
+        "Masterwork Trap",
+        "Mechanised Trap",
+        "Sanctified Staff",
+        "Siege Crossbow",
+        "Sirenscale Gloves",
+        "Sleek Jacket",
+        "Tasalian Focus",
+        "Vaal Mitts"
+      ]
+    },
+    {
+      "level": 81,
+      "bases": [
+        "Extravagant Crossbow",
+        "Holy Longsword",
+        "Khanda",
+        "Plate Belt",
+        "Solar Amulet"
+      ]
+    },
+    {
+      "level": 81,
+      "bases": [
+        "Amethyst Ring",
+        "Ancestral Tiara",
+        "Balanced Longsword",
+        "Cinquedea",
+        "Gold Amulet",
+        "Gold Ring",
+        "Imperial Greathelm",
+        "Massive Mitts",
+        "Prismatic Ring",
+        "Ruby Ring",
+        "Sapphire Ring",
+        "Sleek Jacket",
+        "Slipstrike Vest",
+        "Swiftstalker Coat",
+        "Topaz Ring",
+        "Vile Robe",
+        "Warmonger Bow"
+      ]
+    },
+    {
+      "level": 79,
+      "bases": [
+        "Ancestral Tiara",
+        "Gold Amulet",
+        "Greatsword",
+        "Massive Mitts",
+        "Prismatic Ring",
+        "Ruby Ring",
+        "Solar Amulet",
+        "Vile Robe"
+      ]
+    }
+  ]
+}

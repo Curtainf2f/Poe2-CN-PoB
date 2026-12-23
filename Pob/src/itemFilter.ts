@@ -1,14 +1,15 @@
-import {byEnglish,filterBases,identifyBase,type FilterBase,type FilterBuild} from './filterBuild.ts'
+import {addNames,lines,matches,rarities,styles,type Drop,type Rarity,type Rule} from './filterRules.ts'
+export {rarities,type Drop,type Rarity} from './filterRules.ts'
+import {byEnglish,filterBases,identifyBase,upgrades,type UpgradePrefs,type FilterBase,type FilterBuild} from './filterBuild.ts'
 import type {Item} from './equipment.ts'
-import {gradeUniques,limits,tiers,type Limits,type MarketData} from './uniqueFilter.ts'
+import {gradeUniques,limits,type Limits,type MarketData} from './uniqueFilter.ts'
+import {extraGear,lootOptions,lootPlan,materialRules,notice,profiles,progression,protectGear,uniqueRules,type LootOptions} from './filterLoot.ts'
 
-export const rarities=['普通','魔法','稀有','传奇'] as const
-export type Rarity=typeof rarities[number]
-const tokens={普通:'Normal',魔法:'Magic',稀有:'Rare',传奇:'Unique'}
 export type Preset='自动'|'开荒'|'成型'
 export const strategies=['自动','基底优先','保留黄装','只留好底','直接换装优先'] as const
-export type FilterSettings={
+export type FilterSettings=LootOptions&{
   unique:Limits
+  upgrade:UpgradePrefs
   strategy:typeof strategies[number]
   preset:Preset,minLevel?:number,sound:boolean,watch:string[],skip:string[]
 }
@@ -16,8 +17,13 @@ export function settings(raw?:unknown):FilterSettings{
   const value=raw as Partial<FilterSettings>|undefined
   const level=value?.minLevel
   const list=(v:unknown)=>Array.isArray(v)?[...new Set<string>(v.filter(s=>byEnglish.has(s)))]:[]
+  const upgrade:UpgradePrefs={}
+  for(const mode of [1,2,3] as const){
+    const choice=value?.upgrade?.[mode]
+    if(choice&&upgrades.includes(choice)&&choice!=='自动')upgrade[mode]=choice
+  }
   return {
-    unique:limits(value?.unique),
+    ...lootOptions(value),upgrade,unique:limits(value?.unique),
     strategy:value?.strategy&&strategies.includes(value.strategy)?value.strategy:'自动',
     preset:value?.preset==='成型'||value?.preset==='开荒'?value.preset:'自动',
     minLevel:level!==undefined&&Number.isInteger(level)&&level>=1&&level<=100?level:undefined,
@@ -25,22 +31,6 @@ export function settings(raw?:unknown):FilterSettings{
   }
 }
 
-type Style={text:string,border:string,bg:string,size:number,icon?:string,beam?:string,sound?:number}
-const styles:Record<string,Style>={
-  unique:{text:'255 180 116',border:'238 144 76',bg:'59 30 13',size:43,icon:'1 Orange Star',beam:'Orange',sound:3},
-  top:{text:'53 16 28',border:'255 255 255',bg:'255 163 179',size:45,icon:'0 Red Star',beam:'Red',sound:6},
-  pin:{text:'24 16 35',border:'255 255 255',bg:'222 188 255',size:45,icon:'0 Purple Diamond',beam:'Purple',sound:2},
-  weapon:{text:'160 252 243',border:'82 223 206',bg:'10 53 54',size:42,icon:'1 Cyan Diamond',beam:'Cyan Temp'},
-  gap:{text:'182 215 255',border:'124 174 255',bg:'22 40 74',size:40,icon:'2 Blue Circle'},
-  armour:{text:'212 242 190',border:'141 194 115',bg:'27 53 27',size:38},
-  currency:{text:'255 224 155',border:'207 169 105',bg:'56 40 16',size:37},
-  gem:{text:'207 191 255',border:'166 142 225',bg:'45 30 63',size:39},
-  rare:{text:'252 231 151',border:'153 134 87',bg:'30 29 22',size:35}
-}
-export type Drop={name:string,en?:string,cls?:string,rarity:Rarity,level?:number}
-type Rule={
-  name:string,hide?:boolean,style?:Style,bases?:string[],classes?:string[],contains?:string[],rarity?:Rarity,minLevel?:number
-}
 export type Filter=ReturnType<typeof generateFilter>
 const gearClasses=[...new Set(filterBases.map(b=>b.cls))]
 const gearGroups:Record<string,string[]>={
@@ -49,29 +39,10 @@ const gearGroups:Record<string,string[]>={
     'Tower Shields','Bucklers','Targes','Crest Shields','Foci'],
   头盔:['Helmets'],胸甲:['Body Armours'],手套:['Gloves'],鞋子:['Boots'],戒指:['Rings'],项链:['Amulets'],腰带:['Belts']
 }
-const valuable=['Mirror of Kalandra','Divine Orb','Perfect Jeweller\'s Orb','Perfect Exalted Orb','Perfect Chaos Orb']
 const lowCurrency=[
   ['Scroll of Wisdom','知识卷轴'],['Transmutation Shard','蜕变石碎片'],
   ['Regal Shard','富豪石碎片'],['Alchemy Shard','点金石碎片'],["Artificer's Shard",'巧匠石碎片']
 ].map(([en,name])=>({en,name}))
-const label=(s:string)=>'"'+s+'"'
-function lines(rule:Rule,sound:boolean){
-  const {style:s}=rule
-  const rows=[rule.hide?'Hide':'Show']
-  if(rule.classes)rows.push('Class == '+rule.classes.map(label).join(' '))
-  if(rule.bases)rows.push('BaseType == '+rule.bases.map(label).join(' '))
-  if(rule.contains)rows.push('BaseType '+rule.contains.map(label).join(' '))
-  if(rule.rarity)rows.push('Rarity '+tokens[rule.rarity])
-  if(rule.minLevel)rows.push('ItemLevel >= '+rule.minLevel)
-  if(s){
-    rows.push('SetFontSize '+s.size,'SetTextColor '+s.text,'SetBorderColor '+s.border,'SetBackgroundColor '+s.bg)
-    if(s.icon)rows.push('MinimapIcon '+s.icon)
-    if(s.beam)rows.push('PlayEffect '+s.beam)
-    if(sound&&s.sound)rows.push('PlayAlertSound '+s.sound+' 180')
-  }
-  return rows.join('\r\n    ')
-}
-
 export const effectivePreset=(build:FilterBuild,preset:Preset)=>preset==='自动'?(build.endgame?'成型':'开荒'):preset
 
 export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>={},market?:MarketData){
@@ -80,12 +51,15 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const prefs=settings(options)
   const preset=effectivePreset(build,prefs.preset)
   const leveling=preset==='开荒'
-  const strict=prefs.strategy==='只留好底'||(!leveling&&prefs.strategy==='自动')
-  const allSlots=strict||prefs.strategy==='保留黄装'
+  const plan=lootPlan(build,prefs,leveling)
+  if(prefs.strategy==='直接换装优先'&&prefs.salvage==null)plan.salvage=false
+  const auto=prefs.strategy==='自动'
+  const strict=prefs.strategy==='只留好底'||auto&&plan.profile>=3
+  const allSlots=strict||prefs.strategy==='保留黄装'||auto&&plan.profile===2
   const preferBases=allSlots||(!leveling&&prefs.strategy!=='直接换装优先')
   const groups=Object.keys(gearGroups)
   const hiddenGroups=groups.filter(g=>allSlots||prefs.strategy==='直接换装优先'||
-    (prefs.strategy==='自动'&&build.pastStart&&build.ready.includes(g)))
+    (auto&&plan.profile>0&&build.pastStart&&build.ready.includes(g)))
   const strategy=strict?'只留好底':allSlots?'保留黄装':!hiddenGroups.length?'基底优先':!preferBases&&hiddenGroups.length===groups.length?'直接换装优先':'按部位换装'
   const keepGroups=groups.filter(g=>!hiddenGroups.includes(g))
   const watched=prefs.watch.map(en=>byEnglish.get(en)!)
@@ -95,7 +69,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const supplyNote=(manualClasses.length?
     (strict?'严格档药剂和咒符':'成型药剂')+'只显示传奇和手动关注的基底。':
     '开荒药剂按实装分槽筛选，空槽保留全部。')+'已装备的同阶及以下药剂即使关注也只显示传奇。'
-  const suggestions=build.suggestions.filter(({base})=>!manualClasses.includes(base.cls)&&!build.hiddenFlasks.includes(base))
+  const suggestions=plan.replace?build.suggestions.filter(({base})=>!manualClasses.includes(base.cls)&&!build.hiddenFlasks.includes(base)):[]
   const targets=suggestions.filter(({base})=>!prefs.skip.includes(base.en)&&!prefs.watch.includes(base.en))
   const thresholds=new Map<string,{minLevel:number,tier?:ReturnType<FilterBuild['tierFor']>}>()
   for(const base of new Set([...watched,...suggestions.map(s=>s.base)])){
@@ -108,20 +82,15 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const equipment=[...watched,...targets.map(t=>t.base)].filter(b=>thresholds.get(b.en)?.tier)
   const levels=[...new Set(equipment.map(levelFor))].sort((a,b)=>a-b)
   const minLevel=levels[0]??prefs.minLevel??1
-  const grades=prefs.unique.enabled&&market?gradeUniques(prefs.unique,prefs.watch,market):undefined
+  const worn=plan.replace?build.wornUniques:[]
+  const grades=prefs.unique.enabled&&market?gradeUniques(prefs.unique,prefs.watch,market,worn):undefined
   const rules:Rule[]=[]
-  if(grades)for(const tier of tiers)for(const hide of [true,false]){
-    const bases=grades.rows.filter(r=>r.tier===tier&&r.hide===hide).map(r=>r.base.en)
-    const style=tier==='S'?styles.top:tier==='A'?styles.pin:tier==='B'?{...styles.unique,beam:undefined,sound:undefined}:styles.currency
-    for(let i=0;i<bases.length;i+=20)
-      rules.push({name:(hide?'隐藏':'')+'传奇 '+tier,rarity:'传奇',bases:bases.slice(i,i+20),hide,style:hide?undefined:style})
-  }
-  rules.push(
-    {name:'传奇优先',rarity:'传奇',style:styles.unique},
-    {name:'重点通货',bases:valuable,style:styles.top},
-    {name:'任务物品',classes:['Quest Items','Instance Local Items'],style:styles.gem}
-  )
-  const hiddenCurrency=leveling?[]:lowCurrency
+  rules.push({name:'任务物品',classes:['Quest Items','Instance Local Items'],style:styles.gem},
+    {name:'强制显示物品',when:[['always',true]],style:styles.special})
+  uniqueRules(rules,worn,grades)
+  const gear=Object.values(gearGroups).flat()
+  protectGear(rules,plan,gear,grades)
+  const hiddenCurrency=leveling||plan.profile<2?[]:lowCurrency
   if(hiddenCurrency.length)
     rules.push({name:'隐藏低价值通货',hide:true,bases:hiddenCurrency.map(c=>c.en)})
   if(build.hiddenFlasks.length)
@@ -139,13 +108,8 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   addBases({name:'手动关注',style:styles.pin},watched.filter(b=>!build.hiddenFlasks.includes(b)))
   if(manualClasses.length)
     rules.push({name:strict?'隐藏未关注药剂和咒符':'隐藏未关注药剂',hide:true,classes:manualClasses})
-  rules.push(
-    {name:'未切割宝石',contains:['Uncut Skill Gem','Uncut Spirit Gem','Uncut Support Gem'],style:styles.gem},
-    {name:'宝石与增幅器',classes:['Skill Gems','Support Gems','Augment'],style:styles.gem},
-    {name:'地图与珠宝',classes:['Waystones','Jewels'],style:styles.gem},
-    {name:'金币原样显示',bases:['Gold']},
-    {name:'常规通货',classes:['Stackable Currency','Incubators'],style:styles.currency}
-  )
+  progression(rules,plan)
+  const prices=materialRules(rules,plan,build,prefs.prices?market:undefined)
   function hideGear(){
     if(!hiddenGroups.length)return
     const classes=hiddenGroups.flatMap(g=>gearGroups[g])
@@ -154,31 +118,45 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   }
   // In maps a recommended crafting base must beat the automatic slot hide.
   // Explicit direct-upgrade mode keeps its existing rarity restriction.
-  if(!preferBases)hideGear()
+  const skipCraft=plan.replace?[...prefs.skip,...thresholds.keys(),...build.lockedBases.map(b=>b.en)]:[...thresholds.keys()]
+  if(!preferBases){
+    if(plan.salvage)extraGear(rules,plan,gear,skipCraft)
+    hideGear()
+  }
   for(const topic of ['goal','weapon','gap','armour','flask'] as const){
     const bases=targets.filter(t=>t.topic===topic).map(t=>t.base)
     const name={goal:'目标基底',weapon:'武器与副手',gap:'属性与抗性',armour:'防具基底',flask:'药剂升级'}[topic]
     addBases({name,style:topic==='flask'?styles.armour:topic==='goal'?styles.weapon:styles[topic]},bases)
   }
-  if(preferBases)hideGear()
+  if(preferBases){
+    if(auto&&!leveling&&plan.profile===3&&prefs.minLevel==null){
+      addNames(rules,{name:'初入异界过渡黄装',rarity:'稀有',when:[['area','<',79]],style:styles.rare,
+        reason:'区域低于 79，保留适配 BD 的稀有过渡装。最高阶做装物等仍单独标记。'},
+        targets.filter(t=>t.topic!=='goal').map(t=>t.base.en))
+    }
+    extraGear(rules,plan,gear,skipCraft)
+    hideGear()
+  }
   if(leveling&&!strict)rules.push({name:'其他稀有装备',classes:gearClasses,rarity:'稀有',style:styles.rare})
   rules.push({name:'原样显示'})
   const blocks=rules.map((r,i)=>'# '+(i+1)+' '+r.name+'\r\n'+lines(r,prefs.sound))
   const summary=levels.length?'装备基底最低物等 '+levels.join(' / '):'BD 最低物等 '+minLevel
-  const text=['# PoB CN | '+preset+' | '+summary+' | '+strategy,...blocks].join('\r\n\r\n')+'\r\n'
-  return {grades,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
+  const header=['# PoB CN | '+preset+' | '+(plan.replace?summary:'只看价值')+' | '+strategy+' | '+profiles[plan.profile],
+    '# 未切割技能 ≥ '+plan.skill+' | 精魂 ≥ '+plan.spirit+' | 国服行情 '+prices.size+' 项 | 传奇已查 '+(grades?.rows.filter(r=>r.known).length??0),
+    '# Reference groups adapted from NeverSink PoE2 1.0.1a',notice].join('\r\n')
+  const text=[header,...blocks].join('\r\n\r\n')+'\r\n'
+  return {plan,prices,grades,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
   const hits:number[]=[],misses:string[]=[]
   filter.rules.forEach((rule,i)=>{
     if(rule.classes&&!rule.classes.includes(drop.cls??''))return
+    if(rule.classContains&&!rule.classContains.some(s=>drop.cls?.includes(s)))return
     if(rule.bases&&!rule.bases.includes(drop.en??''))return
     if(rule.contains&&!rule.contains.some(s=>drop.en?.includes(s)))return
-    if(rule.rarity&&rule.rarity!==drop.rarity){
-      if(rule.bases)misses.push(rule.name+'仅限'+rule.rarity)
-      return
-    }
+    if(rule.rarity&&rule.rarity!==drop.rarity)return
+    if(rule.when&&!rule.when.every(c=>matches(drop,c)))return
     if(rule.minLevel&&(drop.level??0)<rule.minLevel){
       misses.push(drop.level==null?'缺少物等，无法确认「'+rule.name+'」':'物等低于 '+rule.minLevel+'，未命中「'+rule.name+'」')
       return
@@ -189,7 +167,10 @@ export function inspectDrop(filter:Filter,drop:Drop){
   const target=filter.targets.find(t=>t.base.en===drop.en)
   const threshold=drop.rarity==='传奇'?undefined:filter.thresholds.get(drop.en??'')
   const grade=drop.rarity==='传奇'&&filter.grades?.rows.find(r=>r.base.en===drop.en)
-  const reason=grade?grade.names.join('、')+' · '+grade.reason+(grade.price?' · 第三高 '+grade.price.toFixed(2)+' E':''):
+  const quote=filter.prices.get(drop.en??'')
+  const money=quote?' · 国服买入参考 '+Number(quote.buy.toFixed(3))+' E × '+(drop.stack??1)+' ≈ '+Number((quote.buy*(drop.stack??1)).toFixed(2))+' E':''
+  const info=grade?grade.names.join('、')+' · '+grade.reason+(grade.price?' · 第三高 '+grade.price.toFixed(2)+' E':''):''
+  const reason=[rule.reason,info].filter(Boolean).join(' · ')||(
     rule.name==='传奇优先'?'未分级传奇保留独立提示':
     rule.name==='隐藏低价值通货'?'成型预设隐藏知识卷轴和四种基础碎片，开荒预设保留。':
     rule.name.startsWith('隐藏未关注')?filter.supplyNote:
@@ -198,8 +179,8 @@ export function inspectDrop(filter:Filter,drop:Drop){
     rule.hide&&filter.strategy==='只留好底'?'未命中达标的推荐或关注基底，隐藏白、蓝、黄装。':
     rule.hide?'此类隐藏白装和蓝装，符合物等要求的'+(filter.preferBases?'推荐或关注':'手动关注')+'基底除外。':
     rule.bases&&target?target.reason:rule.name==='手动关注'?(rule.minLevel?'达到关注基底的物等门槛':'忽略物等与稀有度门槛'):
-    !rule.style?'保留游戏默认显示':'通用规则'
-  return {index,rule,reason,threshold,misses:drop.rarity==='传奇'?[]:misses,also:hits.slice(1).filter(i=>i!==filter.rules.length-1)}
+    !rule.style?'保留游戏默认显示':'通用规则')
+  return {index,rule,reason:reason+money,threshold,misses:drop.rarity==='传奇'?[]:misses,also:hits.slice(1).filter(i=>i!==filter.rules.length-1)}
 }
 
 export function baseDrop(b:FilterBase,rarity:Rarity,level:number):Drop{
@@ -209,7 +190,10 @@ export function replayItem(item:Item):Drop|undefined{
   const base=identifyBase(item)
   const rarity=rarities.find(r=>r===item.rarity)
   if(!base||!rarity)return
-  return {en:base.en,name:base.name,cls:base.cls,rarity,level:item.itemLevel??undefined}
+  const sockets=item.panel.插槽??item.panel.符文插槽
+  return {en:base.en,name:base.name,cls:base.cls,rarity,level:item.itemLevel??undefined,quality:item.quality??undefined,
+    sockets:sockets&&/^[Ss -]+$/.test(sockets)?sockets.match(/[Ss]/g)?.length:undefined,
+    corrupted:/^已腐化$/m.test(item.raw),mirrored:/^已(?:复制|镜像)$/m.test(item.raw)}
 }
 
 export function samples(filter:Filter,level:number):Drop[]{
@@ -222,8 +206,19 @@ export function samples(filter:Filter,level:number):Drop[]{
     baseDrop(byEnglish.get('Shortsword')!,'传奇',level),
     {name:'崇高石',en:'Exalted Orb',cls:'Stackable Currency',rarity:'普通'},
     ...lowCurrency.map(c=>({...c,cls:'Stackable Currency',rarity:'普通' as const})),
-    {name:'未切割的技能宝石',en:'Uncut Skill Gem',cls:'Skill Gems',rarity:'普通'},
-    {name:'引路石',cls:'Waystones',rarity:'普通'},
+    {name:'辛格拉的发辫',en:"Hinekora's Lock",cls:'Stackable Currency',rarity:'普通'},
+    baseDrop(byEnglish.get('Heavy Belt')!,'传奇',level),
+    {name:'未切割的技能宝石',en:'Uncut Skill Gem',cls:'Skill Gems',rarity:'普通',gemLevel:Math.max(1,filter.plan.skill-1)},
+    {name:'未切割的技能宝石',en:'Uncut Skill Gem',cls:'Skill Gems',rarity:'普通',gemLevel:filter.plan.skill},
+    {name:'未切割的精魂宝石',en:'Uncut Spirit Gem',cls:'Skill Gems',rarity:'普通',gemLevel:filter.plan.spirit},
+    {name:'未切割的辅助宝石',en:'Uncut Support Gem',cls:'Support Gems',rarity:'普通'},
+    {name:'引路石',cls:'Waystones',rarity:'普通',waystone:5,area:79},
+    {name:'引路石',cls:'Waystones',rarity:'普通',waystone:16,area:79},
+    {name:'金币',en:'Gold',rarity:'普通',stack:100},
+    {name:'裂隙碎片',en:'Breach Splinter',rarity:'普通',stack:15},
+    {...baseDrop(other,'魔法',level),quality:23},
+    {...baseDrop(other,'稀有',level),tier:5},
+    {...baseDrop(other,'普通',level),sockets:2},
     ...['Colossal Life Flask','Gargantuan Mana Flask','Transcendent Mana Flask','Transcendent Life Flask','Golden Charm','Ultimate Life Flask','Ultimate Mana Flask'].map(en=>baseDrop(byEnglish.get(en)!,'魔法',level)),
     ...filter.watched.map(b=>baseDrop(b,'普通',sampleLevel(b))),
     ...targets.map(b=>baseDrop(b,'稀有',sampleLevel(b))),

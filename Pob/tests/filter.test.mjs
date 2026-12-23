@@ -8,6 +8,8 @@ import {bases,blank,pool,rollFor,saveDraft} from '../src/craft.ts'
 import {parseItem} from '../src/parser.ts'
 import {filterBases,filterBuild,byEnglish,identifyBase} from '../src/filterBuild.ts'
 import {generateFilter,baseDrop,inspectDrop,samples,settings,replayItem,rarities} from '../src/itemFilter.ts'
+import reference from '../data/filterReference.json' with {type:'json'}
+import {weaponMasterNode} from '../src/passiveRules.ts'
 
 const example=()=>decode(readFileSync('examples/双持测试.json','utf8'))
 const gem=name=>link([...skills.values()].find(s=>s.name===name))
@@ -15,6 +17,79 @@ const item=(category,base,mods='')=>parseItem(['物品类别: '+category,'稀有
 const result=(f,en,rarity='稀有',level=10)=>inspectDrop(f,baseDrop(byEnglish.get(en),rarity,level))
 const group=(name,level=22)=>({gear:{},name,skills:{...emptyLoadout(),level,groups:[gem(name)]}})
 const targets=build=>build.suggestions.map(s=>s.base.en)
+
+test('双传奇与双手传奇自动免换，混搭逐手检查，同类武器在其他组仍可推荐',()=>{
+  const lib=example(),p=lib.plans[lib.active]
+  p.route.asc='Duelist1'
+  p.route.ids.push(weaponMasterNode)
+  p.skills.level=90
+  for(const g of p.skills.groups)g.weaponSet=1
+  const x=lib.items.push({...item('单手剑','庇护之剑'),rarity:'传奇',name:'翠绿獠牙',base:'庇护之剑'})-1
+  const y=lib.items.push({...item('魔符','易形魔符'),rarity:'传奇',name:'爱神曼陀罗',base:'易形魔符'})-1
+  p.weapon2={主手:x,副手:x}
+  p.weapon3={主手:y}
+  const snapshot=JSON.stringify(lib)
+  const build=filterBuild(lib),f=generateFilter(build,{replaceMaps:true})
+  assert.deepEqual(build.sets.map(s=>s.needed),[['单手剑'],[],[]])
+  assert.deepEqual(build.sets.map(s=>s.fixed.length),[0,2,1])
+  assert.ok(build.lockedBases.every(b=>b.category==='魔符'))
+  assert.ok(!f.targets.some(t=>t.base.category==='魔符'))
+  assert.equal(result(f,'Maji Talisman','普通',85).rule.hide,true)
+  assert.equal(result(f,'Changeling Talisman','传奇').rule.name,'BD 在用传奇')
+  assert.equal(result(generateFilter(build,{replaceMaps:true,watch:['Maji Talisman']}),'Maji Talisman','普通',85).rule.name,'手动关注')
+  const value=generateFilter(build)
+  assert.equal(value.plan.replace,false)
+  assert.deepEqual(value.targets,[])
+  assert.equal(result(value,'Maji Talisman','普通',85).rule.name,'热门做装白底')
+  assert.doesNotMatch(value.text,/BD 在用|武器与副手|属性与抗性|防具基底|目标基底/)
+  assert.equal(generateFilter(build,{preset:'开荒'}).plan.replace,true)
+  assert.equal(generateFilter(build,{preset:'开荒',replaceCampaign:false}).targets.length,0)
+  const force=filterBuild(lib,undefined,undefined,0,{1:'不换',3:'找替换'})
+  assert.deepEqual(force.sets.map(s=>s.needed),[[],[],['魔符']])
+  assert.ok(force.suggestions.some(s=>s.base.category==='魔符'))
+  assert.equal(JSON.stringify(lib),snapshot)
+  p.weapon2.副手=1
+  const mixed=filterBuild(lib,undefined,undefined,0,{1:'不换'})
+  assert.deepEqual(mixed.sets[1].needed,['单手剑'])
+  assert.ok(mixed.suggestions.some(s=>s.topic==='weapon'&&s.reason.includes('Ⅱ')))
+})
+
+test('未切割技能与精魂分开，忽略禁用组，手动门槛和七档首条命中独立回读',()=>{
+  const p=group('电弧',90)
+  p.skills.groups[0].level=17
+  p.skills.groups.push({...gem('灰烬之捷'),level:15},{...gem('战旗'),level:4,enabled:false})
+  const b=filterBuild({active:0,plans:[p],items:[]}),f=generateFilter(b,{replaceMaps:true})
+  assert.equal(f.plan.skill,18)
+  assert.equal(f.plan.spirit,16)
+  const gemDrop=(en,gemLevel)=>({rarity:'普通',en,gemLevel,level:89})
+  for(const [en,n] of [['Uncut Skill Gem',18],['Uncut Spirit Gem',16]]){
+    assert.ok(inspectDrop(f,gemDrop(en,n-1)).rule.hide)
+    assert.ok(!inspectDrop(f,gemDrop(en,n)).rule.hide)
+    assert.ok(!inspectDrop(f,gemDrop(en,undefined)).rule.hide)
+  }
+  assert.equal(generateFilter(b,{preset:'开荒'}).plan.skill,1)
+  for(let profile=0;profile<=6;profile++){
+    const filter=generateFilter(b,{profile,minSkill:19,minSpirit:1,minGold:100,minWaystone:13,sound:false})
+    const run=compile(filter.text)
+    assert.ok(!filter.text.includes('PlayAlertSound'))
+    for(const d of samples(filter,90))assert.equal(run(d),inspectDrop(filter,d).index)
+    const map={cls:'Waystones',rarity:'普通',area:80,waystone:12},gold={en:'Gold',rarity:'普通',stack:99}
+    const base=baseDrop(byEnglish.get('Shortsword'),'稀有',1)
+    for(const [d,hide] of [[map,true],[{...map,waystone:13},false],[{...map,enchanted:true},false],
+      [{...map,corrupted:true},false],[{...map,rarity:'传奇'},false],[gold,true],[{...gold,stack:100},false],
+      [gemDrop('Uncut Support Gem',1),false],[gemDrop('Uncut Skill Gem',18),true],[gemDrop('Uncut Spirit Gem',1),false],
+      [{...base,quality:21},false],[{...base,sockets:2},false],[{...base,tier:5},false],[{...base,always:true},false]]){
+      assert.equal(run(d),inspectDrop(filter,d).index)
+      assert.equal(!!filter.rules[run(d)].hide,hide)
+    }
+    for(const g of reference.materials)for(const en of g.bases){
+      if(g.tier==='supplieslow')continue
+      const d={en,rarity:'普通'}
+      assert.equal(run(d),inspectDrop(filter,d).index)
+      assert.ok(!filter.rules[run(d)].hide)
+    }
+  }
+})
 
 test('同类武器按白装总秒伤推荐，等级仍限制候选，护甲沿用实装类型',()=>{
   const plan=group('沙暴斩',78)
@@ -76,7 +151,7 @@ test('章节惩罚影响抗性推荐，等级、手动预设和缺省角色处�
   assert.equal(build.resistances[0].gap,5)
   assert.equal(generateFilter(build).preset,'开荒')
   plan.campaign.stage=7
-  const maps=generateFilter(filterBuild(lib))
+  const maps=generateFilter(filterBuild(lib),{replaceMaps:true})
   assert.equal(maps.minLevel,80)
   assert.equal(maps.thresholds.get('Withered Wand').minLevel,80)
   assert.equal(maps.thresholds.get('Ruby Ring').minLevel,82)
@@ -93,7 +168,7 @@ test('首条命中优先，关注、静音、物等边界与稀有度只影响�
   const build=filterBuild(example())
   const weapon=build.suggestions.find(s=>s.topic==='weapon').base.en
   const armour=build.suggestions.find(s=>s.topic==='armour').base.en
-  const f=generateFilter(build,{strategy:'基底优先',preset:'成型',minLevel:30,sound:false,watch:['Ruby Ring','Ruby Ring'],skip:['Topaz Ring']})
+  const f=generateFilter(build,{replaceMaps:true,strategy:'基底优先',preset:'成型',minLevel:30,sound:false,watch:['Ruby Ring','Ruby Ring'],skip:['Topaz Ring']})
   assert.equal(result(f,weapon,'魔法',81).rule.name,'原样显示')
   assert.equal(result(f,weapon,'魔法',82).rule.name,'武器与副手')
   assert.equal(result(f,armour,'魔法',82).rule.name,'防具基底')
@@ -125,14 +200,14 @@ test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',
   const make=name=>saveDraft({...blank(bases.find(b=>b.name===name)),rarity:'普通'})
   const lib={items:[make('琥珀项链'),make('海玉项链')],plans:[plan],active:0}
   plan.gear.项链=0
-  const filter=generateFilter(filterBuild(lib),{preset:'成型'})
+  const filter=generateFilter(filterBuild(lib),{preset:'成型',replaceMaps:true})
   assert.equal(result(filter,'Amber Amulet','普通',30).rule.name,'隐藏普通装备')
   assert.equal(result(filter,'Amber Amulet','普通',82).rule.name,'目标基底')
   assert.equal(result(filter,'Lapis Amulet','普通',82).rule.name,'隐藏普通装备')
   const base=bases.find(b=>b.name==='琥珀项链')
   const low=pool(base).find(m=>m.group==='Strength'&&m.minLevel===1)
   lib.items[0]=saveDraft({...blank(base),level:90,rolls:[rollFor(base,low)]})
-  const goal=generateFilter(filterBuild(lib),{preset:'成型'})
+  const goal=generateFilter(filterBuild(lib),{preset:'成型',replaceMaps:true})
   assert.equal(result(goal,'Amber Amulet','普通',73).rule.name,'隐藏普通装备')
   const hit=result(goal,'Amber Amulet','普通',74)
   assert.equal(hit.rule.name,'目标基底')
@@ -143,13 +218,13 @@ test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',
 test('终局按各基底最高阶有效词缀取门槛，零权重、手填下限及手动关注都按同一物等导出',()=>{
   const lib=example()
   lib.plans[lib.active].campaign={stage:7}
-  const normal=generateFilter(filterBuild(lib),{strategy:'基底优先'})
+  const normal=generateFilter(filterBuild(lib),{strategy:'基底优先',replaceMaps:true})
   assert.equal(normal.minLevel,82)
   assert.match(normal.thresholds.get('Scimitar').tier.affixes.join(),/物理伤害提高 .*179/)
   const boots=normal.targets.find(t=>t.base.cls==='Boots').base.en
   assert.ok(normal.thresholds.get(boots).tier.affixes.includes('移动速度提高 35%'))
   lib.weights={...lib.weights,affixWeights:{'mod:物理伤害提高#%':0}}
-  const build=filterBuild(lib),opts={strategy:'基底优先',watch:['Scimitar','Ruby Ring']}
+  const build=filterBuild(lib),opts={strategy:'基底优先',replaceMaps:true,watch:['Scimitar','Ruby Ring']}
   const filter=generateFilter(build,{...opts,minLevel:1})
   assert.equal(filter.thresholds.get('Scimitar').minLevel,81)
   assert.match(filter.thresholds.get('Scimitar').tier.affixes.join(),/近战技能等级/)
@@ -176,9 +251,9 @@ test('终局达标的推荐白蓝底材优先于自动隐藏，直接换装和�
   const lib=example()
   lib.plans[lib.active].campaign={stage:7}
   const build={...filterBuild(lib),ready:['武器与副手','鞋子']}
-  const auto=generateFilter(build),strict=generateFilter(build,{strategy:'直接换装优先'})
+  const auto=generateFilter(build,{replaceMaps:true}),strict=generateFilter(build,{replaceMaps:true,strategy:'直接换装优先'})
   const weapon='Scimitar',boots=auto.targets.find(t=>t.base.cls==='Boots').base.en
-  const skip=generateFilter(build,{skip:[weapon,boots]})
+  const skip=generateFilter(build,{replaceMaps:true,skip:[weapon,boots]})
   for(const en of [weapon,boots])for(const rarity of ['普通','魔法']){
     assert.ok(result(auto,en,rarity,81).rule.hide)
     assert.ok(result(auto,en,rarity,82).rule.style)
@@ -196,7 +271,9 @@ test('成型空槽也过滤非目标白蓝黄装，标准放行黄装，宽松�
     const run=compile(f.text)
     for(const b of filterBases)for(const rarity of rarities){
       const strict=strategy==='自动'||strategy==='只留好底'
-      const hide=rarity!=='传奇'&&(strict||b.cls.endsWith(' Flasks')||
+      const exception=reference.exotic.includes(b.en)||rarity==='普通'&&
+        (reference.chance.includes(b.en)||reference.craft.some(row=>row.bases.includes(b.en)))
+      const hide=!exception&&rarity!=='传奇'&&(strict||b.cls.endsWith(' Flasks')||
         (b.cls!=='Charms'&&strategy==='保留黄装'&&rarity!=='稀有'))
       assert.equal(f.blocks[run(baseDrop(b,rarity,100))].includes('\nHide'),hide,b.en+' '+rarity+' '+strategy)
     }
@@ -240,12 +317,20 @@ function compile(text){
     const rule=rules.at(-1)
     const [,key,tail]=line.match(/^(\w+) (.+)$/)
     if(key==='Class'||key==='BaseType'){
-      assert.match(tail,/^(== )?"[A-Za-z '-]+"( "[A-Za-z '-]+")*$/)
+      assert.match(tail,/^(== )?"[\p{L}0-9 '()-]+"( "[\p{L}0-9 '()-]+")*$/u)
       const values=[...tail.matchAll(/"([^"]+)"/g)].map(m=>m[1])
       rule.push(d=>values.some(v=>tail.startsWith('== ')?d[key]===v:d[key]?.includes(v)))
-    }else if(key==='ItemLevel'){
-      assert.match(tail,/^>= [1-9]\d{0,2}$/)
-      rule.push(d=>d.level>=Number(tail.slice(3)))
+    }else if(['ItemLevel','GemLevel','StackSize','AreaLevel','WaystoneTier','Quality','Sockets','UnidentifiedItemTier'].includes(key)){
+      const property={ItemLevel:'level',GemLevel:'gemLevel',StackSize:'stack',AreaLevel:'area',WaystoneTier:'waystone',
+        Quality:'quality',Sockets:'sockets',UnidentifiedItemTier:'tier'}[key]
+      assert.match(tail,/^(?:>=|<) [1-9]\d{0,4}$/)
+      const [op,n]=tail.split(' ')
+      rule.push(d=>op==='<'?d[property]<+n:d[property]>=+n)
+    }else if(['Corrupted','Mirrored','AnyEnchantment','TwiceCorrupted','AlwaysShow','HasVaalUniqueMod','IsVaalUnique'].includes(key)){
+      const property={Corrupted:'corrupted',Mirrored:'mirrored',AnyEnchantment:'enchanted',TwiceCorrupted:'twice',
+        AlwaysShow:'always',HasVaalUniqueMod:'vaal',IsVaalUnique:'vaalUnique'}[key]
+      assert.match(tail,/^(True|False)$/)
+      rule.push(d=>!!d[property]===(tail==='True'))
     }else if(key==='Rarity'){
       const labels={Unique:'传奇',Rare:'稀有',Normal:'普通',Magic:'魔法'}
       assert.ok(labels[tail])
@@ -259,7 +344,10 @@ function compile(text){
     else if(key==='MinimapIcon')assert.match(tail,/^[012] (Orange|Red|Purple|Cyan|Blue) (Star|Diamond|Circle)$/)
     else assert.fail(line)
   }
-  return d=>rules.findIndex(tests=>tests.every(fn=>fn({...d,BaseType:d.en,Class:d.cls})))
+  return d=>{
+    const input={stack:1,...d,BaseType:d.en,Class:d.cls}
+    return rules.findIndex(tests=>tests.every(fn=>fn(input)))
+  }
 }
 
 test('导出文本独立回读，两个预设对所有目录基底的首条命中与预览一致',()=>{
@@ -299,7 +387,7 @@ test('空槽成型没有药剂升级，手动关注可放行，严格档未关�
   const watch=['Ultimate Mana Flask','Golden Charm']
   for(const strategy of ['自动','只留好底','基底优先','保留黄装','直接换装优先']){
     const f=generateFilter(build,{preset:'成型',strategy})
-    assert.doesNotMatch(f.text,/药剂升级|Ultimate (Life|Mana) Flask/)
+    assert.doesNotMatch(f.rules.filter(r=>r.rarity!=='传奇').map(r=>r.name+' '+r.bases).join('\n'),/药剂升级|Ultimate (Life|Mana) Flask/)
     assert.ok(!f.suggestions.some(s=>s.topic==='flask'))
     for(const b of filterBases.filter(b=>b.cls.endsWith(' Flasks')))for(const r of rarities)
       assert.equal(!!result(f,b.en,r,100).rule.hide,r!=='传奇',b.name)
@@ -335,7 +423,8 @@ test('自动拾取以章节优先，缺剧情才按等级，双戒均达标才�
   const strict=generateFilter(filterBuild(lib),{strategy:'直接换装优先',watch:['Topaz Ring']})
   assert.equal(result(strict,'Topaz Ring','普通').rule.name,'手动关注')
   for(const b of filterBases)for(const r of rarities){
-    const hide=['普通','魔法'].includes(r)&&!['Charms','Life Flasks','Mana Flasks'].includes(b.cls)&&b.en!=='Topaz Ring'
+    const hide=['普通','魔法'].includes(r)&&!['Charms','Life Flasks','Mana Flasks'].includes(b.cls)&&b.en!=='Topaz Ring'&&
+      !reference.exotic.includes(b.en)&&!(r==='普通'&&reference.chance.includes(b.en))
     assert.equal(!!result(strict,b.en,r).rule.hide,hide,b.en)
   }
 })
@@ -377,6 +466,12 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.dropField').textContent.includes('隐藏 · '))
   click('成型')
   await wait(()=>el('.filterToolbar').textContent.includes('成型只标记'))
+  const master=()=>el('[aria-label="自动换装"]')
+  assert.equal(master().checked,false)
+  assert.equal(el('.lootWeapons'),null)
+  master().click()
+  await wait(()=>el('.lootWeapons'))
+  assert.equal(master().checked,true)
   assert.match(el('.dropField').textContent,/隐藏 · 知识卷轴/)
   assert.match(el('.filterPins').textContent,/物等 ≥ 82/)
   click('装备库回放')
@@ -406,7 +501,7 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
     for(const en of ['Transcendent Mana Flask','Ultimate Life Flask','Ultimate Mana Flask','Golden Charm']){
       const d=baseDrop(byEnglish.get(en),'魔法',85)
       assert.equal(blocks[run(d)].includes('\nHide'),en!=='Golden Charm'||grade==='严格',grade+en)
-      assert.match(blocks[run({...d,rarity:'传奇'})],/传奇优先/)
+      assert.match(blocks[run({...d,rarity:'传奇'})],/传奇优先|重点传奇候选|稀有传奇候选/)
     }
     assert.equal(exported.match(/隐藏(?:普通|魔法|稀有)装备/g)?.length??0,count)
     assert.match(exported,/手动关注[\s\S]*"Topaz Ring"\s+ItemLevel >= 82/)

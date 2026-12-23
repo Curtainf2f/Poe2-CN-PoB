@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url'
 import {fetchPlan,WeGameError} from './wegame.mjs'
 import {createMarket} from './market.mjs'
 import {marketSession} from './marketSession.mjs'
-import {createExchangeRates,readTradeLeagues} from './src/exchangeRates.ts'
+import {createExchangeRates,createFilterPrices,readTradeLeagues} from './src/exchangeRates.ts'
+import {filterPricePath} from './src/filterPrices.ts'
 import {ratePath,hour} from './src/tradeRates.ts'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
@@ -50,6 +51,7 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     return pending
   }
   const exchange=createExchangeRates(getLeagues)
+  const filterPrices=createFilterPrices(exchange)
   const service=createServer(async(req,res)=>{
     const host='127.0.0.1:'+req.socket.localPort
     res.setHeader('Cache-Control','no-store')
@@ -61,7 +63,7 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     }
     if(req.headers.host!==host)return send(403,{})
     if(req.url==='/health'&&req.method==='GET')return send(200,'poe2-cn-pob','text/plain')
-    if(!['/api/context','/api/wegame','/api/gear-stream','/api/trade-leagues','/api/trade',ratePath].includes(req.url)){
+    if(!['/api/context','/api/wegame','/api/gear-stream','/api/trade-leagues','/api/trade',ratePath,filterPricePath].includes(req.url)){
       if(vite)return vite.middlewares(req,res)
       if(req.url!=='/'||req.method!=='GET')return send(404,{})
       try{return send(200,await readFile(new URL('装备解析器.html',appRoot)),'text/html; charset=utf-8')}
@@ -82,9 +84,10 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
       }catch{if(!res.destroyed)send(400,{error:'市集请求格式错误。'})}
       return
     }
-    if(req.url==='/api/trade-leagues'||req.url===ratePath){
+    if(req.url==='/api/trade-leagues'||req.url===ratePath||req.url===filterPricePath){
       if(Number(req.headers['content-length'])!==0)return send(400,{})
       try{
+        if(req.url===filterPricePath)return send(200,await filterPrices())
         return send(200,req.url===ratePath?await exchange.get():{leagues:await getLeagues()})
       }catch{return send(502,{})}
     }

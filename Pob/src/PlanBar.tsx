@@ -1,5 +1,6 @@
 import {localService,staticLabel} from './runtime'
-import {useRef,useState,type Dispatch,type SetStateAction} from 'react'
+import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react'
+import {SharePanel} from './SharePanel'
 import {copyPlan,newPlanId,decode,merge,prepareImport,SnapshotMismatch,syncRole,unique,type Library} from './plans'
 import {WeaponTreeError} from './passives'
 import {equippedIds} from './equipment'
@@ -17,6 +18,19 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
   const [name,type]=useState('')
   const [message,notify]=useState('')
   const [wegame,openImport]=useState(false)
+  const [share,openShare]=useState<string|null>(null)
+  useEffect(()=>{
+    function receive(){
+      if(!location.hash.startsWith('#s='))return
+      openShare(location.hash)
+      history.replaceState(history.state,'',location.pathname+location.search)
+      openImport(false)
+      notify('')
+    }
+    receive()
+    window.addEventListener('hashchange',receive)
+    return ()=>window.removeEventListener('hashchange',receive)
+  },[])
   const [url,setUrl]=useState('')
   const [bind,bindCurrent]=useState(false)
   const [useKnown,setUseKnown]=useState(false)
@@ -120,7 +134,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
           bindCurrent(false)
           edit(action)
         }}>{action}</button>)}
-      <button className="push" aria-expanded={wegame} disabled={loading||files.busy} onClick={()=>{bindCurrent(false);setUseKnown(false);openImport(!wegame);notify('')}}>WeGame 导入</button>
+      <button className="push" aria-expanded={share!==null} disabled={loading||files.busy} onClick={()=>{openImport(false);openShare(share===null?'':null);notify('')}}>分享存档</button>
+      <button aria-expanded={wegame} disabled={loading||files.busy} onClick={()=>{openShare(null);bindCurrent(false);setUseKnown(false);openImport(!wegame);notify('')}}>WeGame 导入</button>
       <button disabled={loading||files.busy} title="追加到当前存档，不改写来源文件" onClick={()=>file.current?.click()}>导入方案</button>
       <input hidden ref={file} type="file" accept=".json,application/json" onChange={e=>{
         const source=e.target.files?.[0]
@@ -139,6 +154,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
         {mode==='删除'?'确认删除':'保存'}</button>
       <button type="button" onClick={()=>edit(null)}>取消</button>
     </form>}
+    {share!==null&&!mode&&<SharePanel key={share} initial={share} state={state} set={set} disabled={loading||files.busy} close={()=>openShare(null)}/>}
     {wegame&&!mode&&!localService&&<small role="status">
       {staticLabel}支持手动粘贴装备和打开 JSON 存档。导入或更新 WeGame 角色需要本机服务，请<a href="https://github.com/Curtainf2f/Poe2-CN-PoB/releases/latest" target="_blank" rel="noopener noreferrer">下载 Windows 版</a>，解压后运行「装备解析器.exe」。切换版本时先「导出全部方案」，再到另一端「打开存档」。
     </small>}

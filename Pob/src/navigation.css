@@ -27,6 +27,10 @@
 .planManage summary{width:fit-content;border-color:#46505b;background:#232b34}
 .planManage[open]{flex-basis:100%;border-top:1px solid #354352;padding-top:8px}
 .planManage[open] .line{padding-top:8px}
+.sharePanel{margin-top:10px;border-top:1px solid #354352;overflow-wrap:anywhere}
+.sharePanel .line,.sharePanel small+button{margin-top:10px}
+.sharePanel .line input{flex:1 1 260px;min-width:0}
+.sharePanel .line select{width:auto}
 .plans .planManage small{flex-basis:100%;margin:0}
 .plans .planManage .push{margin-left:0}
 .summary .summaryPanel{border-top:0;padding:10px 16px}

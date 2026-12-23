@@ -1,12 +1,12 @@
 import catalog from '../data/trade.json' with {type:'json'}
 import type {Goal,TradeRow} from './tradeGains.ts'
 import {marketURL} from './valuation.ts'
-import {jewelStats} from './jewelStats.ts'
+import {jewelSearchStats} from './jewelStats.ts'
 import {consumableCategories,purchaseStats} from './purchaseStats.ts'
 import type {Rates} from './tradePrices.ts'
 
 function statFor(id:string,category?:string){
-  if(category==='jewel')return jewelStats.find(s=>s.id===id)
+  if(category==='jewel')return jewelSearchStats.find(s=>s.id===id)
   return catalog.stats.find(s=>s.id===id&&(!category||s.parts.some(p=>(catalog.categories as Record<string,string>)[p]===category)))??
     purchaseStats.find(s=>s.id===id&&(!category||s.categories.includes(category)))
 }

@@ -52,7 +52,7 @@ export function ValueTargets({filter,simulate}:{filter:Filter,simulate:(d:Drop)=
   const seen=new Set<string>()
   const rows=filter.rules.flatMap(rule=>{
     const unique=rule.rarity==='传奇'
-    if(rule.hide||unique!==(group==='传奇')||!unique&&!['高价传奇同底白装','机会石候选','热门做装白底','特殊基底'].includes(rule.name))return []
+    if(rule.hide||unique!==(group==='传奇')||!unique&&!['国服重点白底','国服高价白底','高价传奇同底白装','机会石候选','热门做装白底','特殊基底'].includes(rule.name))return []
     return (rule.bases??[]).flatMap(en=>{
       const b=byEnglish.get(en)
       if(!b||seen.has(en))return []

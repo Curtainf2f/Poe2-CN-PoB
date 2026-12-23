@@ -7,6 +7,7 @@ import type {Library} from './plans'
 import {useGearCalculation} from './useGearCalculation'
 import './filter.css'
 import {UniquePanel,useUniqueMarket} from './UniquePanel'
+import {WhitePanel,useWhiteExport} from './WhitePanel'
 import {FilterOptions,PriceOptions,SetOptions,ValueTargets} from './FilterOptions'
 
 const tabs=['模拟掉落','装备库回放','规则文件'] as const
@@ -123,7 +124,8 @@ export function FilterPage({library}:{library:Library}){
   const {planKey,group,combo,choice}=useContext(Scenario)
   const key='pob.cn.filter.1.'+planKey
   const [prefs,set]=useState(()=>load(key))
-  const market=useUniqueMarket(prefs.unique,prefs.prices)
+  const market=useUniqueMarket(prefs.unique,prefs.prices,prefs.white.enabled)
+  const white=useWhiteExport(market,prefs.white)
   const [initialWatch]=useState(prefs.watch)
   const [failed,fail]=useState(false)
   const [query,search]=useState('')
@@ -139,17 +141,18 @@ export function FilterPage({library}:{library:Library}){
   ])]}),[build,library,initialWatch,replace])
   const needsTiers=endgame&&inputs.bases.length>0
   const prepared=useGearCalculation('filterTiers',inputs,needsTiers)
-  const makeFilter=(now:number)=>{
+  const makeFilter=(now:number,data=white.snapshot)=>{
     if(needsTiers&&!prepared)return
     const levels=prepared?.value
     return generateFilter(levels?{...build,tierFor:b=>levels.has(b.en)?levels.get(b.en):build.tierFor(b)}:build,
-      {...prefs,unique:{...prefs.unique,enabled:market.enabled}},{...market.data,now})
+      {...prefs,unique:{...prefs.unique,enabled:market.enabled}},{...data,now})
   }
-  const filter=useMemo(()=>makeFilter(Date.now()),[endgame,prepared,build,prefs,market.data,market.enabled])
+  const filter=useMemo(()=>makeFilter(Date.now()),[endgame,prepared,build,prefs,white.snapshot,market.enabled])
   if(!filter)return <div className="loot"><section className="filterToolbar" role="status">正在试算各基底的最高阶有效词缀…</section></div>
   const {preset,minLevel,watched}=filter
   const level=build.level??1
   function change(patch:Partial<FilterSettings>){
+    white.cancel()
     const next=settings({...prefs,...patch})
     if(!patch.upgrade)next.upgrade=prefs.upgrade
     set(next)
@@ -180,7 +183,9 @@ export function FilterPage({library}:{library:Library}){
         <label className="lootMaster"><input type="checkbox" aria-label="自动换装" checked={replace}
           onChange={e=>{change(endgame?{replaceMaps:e.target.checked}:{replaceCampaign:e.target.checked});select(undefined)}}/>
           换装推荐 <span>{replace?'开启':'只看价值'}</span></label>
-        <button className="primary" onClick={()=>download(makeFilter(Date.now())!)}>导出{gradeName(filter.strategy)} .filter</button>
+        <button className="primary" disabled={market.exporting}
+          onClick={()=>white.run(filter.candidates,data=>download(makeFilter(Date.now(),data)!))}>
+          {market.exporting?'白底查价中…':'导出'+gradeName(filter.strategy)+' .filter'}</button>
       </div>
       <FilterOptions filter={filter} prefs={prefs} change={change} build={build}/>
       <div className="filterStrategy">
@@ -209,6 +214,8 @@ export function FilterPage({library}:{library:Library}){
       </details>
       {failed&&<em>当前设置未能保存到浏览器。</em>}
     </section>
+    <WhitePanel market={market} filter={filter} prefs={prefs.white} change={patch=>change({white:{...prefs.white,...patch}})}
+      job={white} skip={()=>{white.cancel();download(makeFilter(Date.now())!)}} simulate={drop=>{select(drop);open('模拟掉落')}}/>
     <PriceOptions filter={filter} prefs={prefs} change={change} market={market} simulate={drop=>{select(drop);open('模拟掉落')}}/>
     <UniquePanel prefs={{...prefs.unique,enabled:market.enabled}} change={patch=>change({unique:{...prefs.unique,...patch}})}
       market={market} grades={filter.grades} simulate={base=>{select(baseDrop(base,'传奇',level));open('模拟掉落')}}/>

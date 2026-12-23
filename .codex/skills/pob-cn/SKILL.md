@@ -14,5 +14,5 @@ description: 使用本项目国服 PoB 的 pob_cn MCP 或命令行查询本地�
 - 查资料用 `pob_search`、`pob_detail`。用 `pob_list`、`pob_build`、`pob_items` 核对磁盘存档、方案和编号。这三个查询不读取草稿。只找存档可用 `pob_list {"sections":["saves"]}`，支持 query 筛选。只核对草稿来源和方案可用 `pob_context {"sections":[]}`。
 - 试算用 `pob_battle`、`pob_gains`、`pob_supports`、`pob_swap`、`pob_upgrades`。比较时明确技能组、形态、武器组、目标和战斗条件。区分模型估算和实测，说明穿戴限制、抗性缺口、未计入效果和明显取舍。
 - 用 `pob_tree` 规划天赋。按实际预算区分当前可点的步骤和完整路线。多个目标各自从原方案出发，不能合并收益。核对职业替换后的节点名称和未计入效果。
-- 搜索市集按[国服市集技能](../poe2-market/SKILL.md)使用 `pob_trade`，先检查连接状态并预览条件。可换币时优先用崇高石等价物，按用户汇率复核。每次找装后复盘，将可复用的经验落实到 PoB 市集功能和回归测试。会话凭据只在本机网页设置。
+- 搜索市集按[国服市集技能](../poe2-market/SKILL.md)使用 `pob_trade`，先检查连接状态并预览条件。可换币时优先用崇高石等价物，按用户汇率复核。每次查价、估价、比价或找装后，按国服市集技能总结经验，改进 PoB 查价系统并补充回归测试。会话凭据只在本机网页设置。
 - 仅在用户要求修改共享权重时使用 `pob_save_weights`。先用 `pob_context` 指定 `file` 读取最新 `diskRevision`，只提交需要修改的字段。磁盘写入不会更新网页草稿。

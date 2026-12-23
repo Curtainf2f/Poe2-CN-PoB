@@ -2,6 +2,7 @@ import reference from '../data/filterReference.json' with {type:'json'}
 import {addNames,styles,type Rule} from './filterRules.ts'
 import {activePrices,type MaterialPrice} from './filterPrices.ts'
 import {premium,noteworthy,tiers,type gradeUniques,type MarketData} from './uniqueFilter.ts'
+import {whiteRules,type gradeWhites} from './whiteFilter.ts'
 import type {FilterBuild} from './filterBuild.ts'
 
 export const profiles=['起步','宽松','标准','精选','严格','极严','速刷'] as const
@@ -61,11 +62,12 @@ export function uniqueRules(rules:Rule[],worn:string[],grades?:Grades){
   rules.push({name:'传奇优先',rarity:'传奇',style:styles.unique})
 }
 
-export function protectGear(rules:Rule[],plan:Plan,gear:string[],grades?:Grades){
+export function protectGear(rules:Rule[],plan:Plan,gear:string[],whites:ReturnType<typeof gradeWhites>,grades?:Grades){
   rules.push({name:'双重腐化装备',when:[['twice',true]],style:styles.special},
     {name:'超品质装备',when:[['quality','>=',21]],style:styles.pin,reason:'品质超过 20%，独立于 BD 和物等保护。'},
     {name:'额外插槽',classes:large,when:[['sockets','>=',3]],style:styles.pin},
     {name:'额外插槽',classes:small,when:[['sockets','>=',2]],style:styles.pin})
+  whiteRules(rules,whites)
   addNames(rules,{name:'特殊基底',style:styles.special,reason:'特殊来源的底子，即使当前 BD 用不到也保留。'},reference.exotic)
   const white:Rule={name:'机会石候选',rarity:'普通',when:[['mirrored',false],['corrupted',false]],style:styles.special,
     reason:'稀有传奇的普通底子。是否能点出目标和实际收益需另行核对。'}

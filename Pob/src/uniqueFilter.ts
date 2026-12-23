@@ -2,6 +2,7 @@ import equipment from '../data/equipmentLibrary.json' with {type:'json'}
 import catalog from '../data/filterBases.json' with {type:'json'}
 import reference from '../data/filterReference.json' with {type:'json'}
 import type {FilterPrices} from './filterPrices.ts'
+import type {WhiteBook} from './whiteFilter.ts'
 import {hour,rateLeague,validQuote,type Exchange} from './tradeRates.ts'
 
 export const lifetime=6*hour
@@ -24,18 +25,23 @@ export const uniqueBases=catalog.bases.flatMap(base=>{
   if(!items.length||catalog.bases.some(b=>b!==base&&(b.name===base.name||b.en===base.en)))return []
   return [{base,names:items.map(i=>i.name),random:items.some(i=>i.explicit.some(m=>/随机|任意一种/.test(m)))}]
 }).sort((a,b)=>priority(b.base.en)-priority(a.base.en)||b.names.length-a.names.length)
-export type MarketData={league:string,quotes:Record<string,Prices>,rates?:Exchange,now:number,materials?:FilterPrices}
+export type MarketData={league:string,quotes:Record<string,Prices>,rates?:Exchange,now:number,materials?:FilterPrices,white?:WhiteBook}
 export function fresh(p:Prices|undefined,league:string,base:string,now:number){
   return !!p&&p.league===league&&p.base===base&&Number.isFinite(p.at)&&p.at<=now&&now-p.at<lifetime&&
     Array.isArray(p.offers)&&p.offers.length<=10&&p.offers.every(o=>o&&typeof o.name==='string'&&
       Number.isFinite(o.amount)&&o.amount>0&&Number.isInteger(o.seller)&&o.seller>=0)
 }
-export function gradeUniques(config:Limits,watch:string[],data:MarketData,worn:string[]=[]){
-  const {league,quotes,rates,now}=data
+export function filterRates({league,rates,now}:Pick<MarketData,'league'|'rates'|'now'>){
   const feed=league===rateLeague&&rates?.league===league&&rates.nextUpdate>now?rates:undefined
   const d=feed?.divine&&validQuote(feed.divine,now)?feed.divine.buy:undefined
   const c=feed?.chaos&&validQuote(feed.chaos,now)?feed.chaos.buy:undefined
   const regal=feed?.regal&&validQuote(feed.regal,now)?feed.regal.buy:undefined
+  const scale=(unit:string)=>unit==='exalted'?1:unit==='divine'?d:unit==='chaos'?c:unit==='regal'?regal:undefined
+  return {d,c,regal,scale}
+}
+export function gradeUniques(config:Limits,watch:string[],data:MarketData,worn:string[]=[]){
+  const {league,quotes,now}=data
+  const {d,c,regal,scale:unitRate}=filterRates(data)
   const top=config.divine?d&&config.s*d:config.s
   const invalid=config.c>config.b||config.b>config.a||top!==undefined&&top<config.a
   const rows=uniqueBases.map(({base,names,random})=>{
@@ -46,7 +52,7 @@ export function gradeUniques(config:Limits,watch:string[],data:MarketData,worn:s
     const sellers=new Set<number>(),byName=new Map<string,Map<number,number>>()
     let uncertain=!known||p.complete!==true
     for(const o of offers){
-      const scale=o.unit==='exalted'?1:o.unit==='divine'?d:o.unit==='chaos'?c:o.unit==='regal'?regal:undefined
+      const scale=unitRate(o.unit)
       if(!scale||!Number.isFinite(scale*o.amount)||!names.includes(o.name)){uncertain=true;continue}
       sellers.add(o.seller)
       if(!byName.has(o.name))byName.set(o.name,new Map())

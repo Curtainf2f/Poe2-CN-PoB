@@ -29,6 +29,10 @@ export const jewelStats=[
     text:'+#% '+e+'抗性上限',key:e+'抗性上限%',sample:1}))
 ]
 
+// 仅用于市集筛选，尚未验证角色收益，保留未计入提示。
+export const jewelSearchStats=[...jewelStats,
+  {id:'explicit.stat_1569159338',text:'招架伤害提高 #%',key:'招架伤害%',sample:20},
+  {id:'explicit.stat_3725547027',text:'幽影生命上限提高 #%',key:'幽影生命上限%',sample:12}]
 const compact=(s:string)=>s.replace(/[\s+]/g,'')
 const byText=new Map(jewelStats.map(s=>[compact(s.text),s]))
 export function jewelEffects(lines:string[]){

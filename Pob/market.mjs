@@ -1,9 +1,10 @@
 import {uniqueBases} from './src/uniqueFilter.ts'
+import {whiteBases} from './src/whiteFilter.ts'
 import {randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {z} from 'zod'
 import catalog from './data/trade.json' with {type:'json'}
-import {jewelStats} from './src/jewelStats.ts'
+import {jewelSearchStats} from './src/jewelStats.ts'
 import {consumableCategories,purchaseStats} from './src/purchaseStats.ts'
 import {readCandidate} from './src/rating.ts'
 import {priceDraft,comparableItem} from './src/priceDraft.ts'
@@ -15,7 +16,7 @@ categories.set('jewel','珠宝')
 for(const [part,id] of Object.entries(consumableCategories))categories.set(id,part)
 const currencies=new Map(catalog.currencies.map(c=>[c.id,c.text]))
 const stats=new Set(catalog.stats.map(s=>s.id))
-const jewelIds=new Set(jewelStats.map(s=>s.id))
+const jewelIds=new Set(jewelSearchStats.map(s=>s.id))
 const object=z.strictObject
 const positive=z.number().positive()
 const panels=['dps','pdps','edps','ar','ev','es','block','spirit']
@@ -48,6 +49,8 @@ const querySchema=object({
 const sessionValue=z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)
 const command=z.discriminatedUnion('action',[
   object({action:z.literal('status')}),
+  object({action:z.literal('whiteBase'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
+    base:z.string().refine(name=>whiteBases.has(name)),minLevel:z.number().int().min(1).max(100)}),
   object({action:z.literal('uniqueBase'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),base:z.string().refine(name=>uniqueBases.some(x=>x.base.name===name))}),
   object({action:z.literal('connect'),session:sessionValue}),
   object({action:z.literal('disconnect')}),
@@ -75,7 +78,7 @@ export function marketItem(row,league,query){
   const unique=i.frameType===3||i.rarity==='Unique'||i.rarity==='传奇'
   if(unique!==(kind==='unique')||unique&&plain(i.name)!==query.name)return
   const rarity=unique?'传奇':rarities[i.frameType]??({Normal:'普通',Magic:'魔法',Rare:'稀有'})[i.rarity]
-  if(kind==='rare'&&rarity!=='稀有')return
+  if(kind==='magic'&&rarity!=='魔法'||kind==='rare'&&rarity!=='稀有'||kind==='normal'&&rarity!=='普通')return
   const part=categories.get(query.filters.type_filters.filters.category.option)
   const base=plain(i.baseType||i.typeLine)
   if(!part||!rarity||!base||query.type&&base!==query.type||!Number.isInteger(i.ilvl))return
@@ -87,7 +90,7 @@ export function marketItem(row,league,query){
   // Compare D/C against the user's rates in collectOutfit and optimizeOutfit.
   if(limit?.option&&((limit.option!=='exalted_divine'&&unit!==limit.option)||amount>limit.max))return
   if(limit&&!limit.option&&unit==='exalted'&&amount>limit.max)return
-  const title=rarity==='稀有'||unique?[plain(i.name),base]:[plain(i.typeLine)||base]
+  const title=kind==='magic'?[plain(i.typeLine)||base,base]:rarity==='稀有'||unique?[plain(i.name),base]:[plain(i.typeLine)||base]
   const lines=['物品类别: '+part,'稀有度: '+rarity,...title,'--------']
   for(const prop of i.properties??[]){
     const key=plain(prop.name),values=prop.values??[]
@@ -102,6 +105,7 @@ export function marketItem(row,league,query){
       lines.push(label+': '+plain(String(value)))
     }
   }
+  if((kind==='normal'||kind==='magic')&&Array.isArray(i.sockets)&&i.sockets.length)lines.push('插槽: '+'S'.repeat(i.sockets.length))
   lines.push('物品等级: '+i.ilvl)
   for(const req of i.requirements??[]){
     const key=plain(req.name),value=req.values?.[0]?.[0]
@@ -215,12 +219,14 @@ export function createMarket(request=fetch,interval=2200,store){
     verified=true
     return data
   }
-  // Sample recent listings, including unidentified items. Never forward accounts.
-  async function uniqueBase({league,base},signal){
+  // Only return numeric seller IDs scoped to this sample.
+  async function sampleBase({action,league,base,minLevel},signal){
+    const white=action==='whiteBase'
     const query={status:{option:'securable'},type:base,stats:[],filters:{
-      type_filters:{filters:{rarity:{option:'unique'}}},
+      type_filters:{filters:white?{rarity:{option:'normal'},ilvl:{min:minLevel}}:{rarity:{option:'unique'}}},
+      ...white&&{misc_filters:{filters:{corrupted:{option:'false'}}}},
       trade_filters:{filters:{indexed:{option:'1day'}}}}}
-    const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:{indexed:'desc'}})
+    const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:white?{price:'asc'}:{indexed:'desc'}})
     const ids=search.result.slice(0,10)
     if(!ids.every(validId)||ids.length&&!validId(search.id))throw badData()
     const rows=ids.length?(await call('fetch/'+ids.join(',')+'?query='+search.id,signal)).result:[]
@@ -230,11 +236,21 @@ export function createMarket(request=fetch,interval=2200,store){
       const i=row?.item,p=row?.listing?.price,account=plain(row?.listing?.account?.name).toLowerCase()
       const date=Date.parse(row?.listing?.indexed)
       if(!i||!ids.includes(row.id)||seen.has(row.id)||i.league!==league||plain(i.baseType||i.typeLine)!==base||
-        !(i.frameType===3||i.rarity==='Unique'||i.rarity==='传奇')||
+        (!white&&!(i.frameType===3||i.rarity==='Unique'||i.rarity==='传奇'))||
         !account||!Number.isFinite(date)||date>at||at-date>86400000||
         !Number.isFinite(p?.amount)||p.amount<=0||typeof p.currency!=='string')continue
       seen.add(row.id)
       if(!accounts.has(account))accounts.set(account,accounts.size)
+      if(white){
+        // Exclude socket, quality and special-state premiums from the plain base floor.
+        if(i.frameType!==0||i.identified===false||!Number.isInteger(i.ilvl)||i.ilvl<minLevel||i.ilvl>100||
+          i.quality||i.craftedMods?.length||i.desecratedMods?.length||
+          i.corrupted||i.mirrored||i.duplicated||i.split||i.sockets?.length||i.socketedItems?.length||
+          i.runeMods?.length||i.enchantMods?.length||i.explicitMods?.length||i.fracturedMods?.length||
+          i.properties?.some(prop=>['品质','Quality'].includes(plain(prop.name))))continue
+        offers.push({unit:p.currency,amount:p.amount,seller:accounts.get(account),indexed:date})
+        continue
+      }
       const name=i.identified===false?'':plain(i.name)
       // Protect varying explicit modifiers even if the local catalogue lacks a random marker.
       if(name&&Array.isArray(i.explicitMods)){
@@ -244,6 +260,7 @@ export function createMarket(request=fetch,interval=2200,store){
       }
       offers.push({name,unit:p.currency,amount:p.amount,seller:accounts.get(account)})
     }
+    if(white)return {league,base,minLevel,at,offers}
     return {league,base,at,offers,variants,complete:ids.length>0&&offers.length===ids.length}
   }
   // Read the lowest identified instant listing independently of roll and quality filters.
@@ -393,7 +410,7 @@ export function createMarket(request=fetch,interval=2200,store){
       clear()
       if(input.action==='connect')session=input.session
     }
-    if(!['search','next','travel','quote','uniqueOffers','uniqueBase'].includes(input.action))return [200,{connected:!!session,verified}]
+    if(!['search','next','travel','quote','uniqueOffers','uniqueBase','whiteBase'].includes(input.action))return [200,{connected:!!session,verified}]
     if(!session)return [401,{error:login().message}]
     if(active)return [409,{error:'已有市集请求正在运行，请稍后重试。'}]
     if(input.action==='next'&&pending?.cursor!==input.cursor)return [409,{error:'上一次查询已结束，请重新搜索。'}]
@@ -401,7 +418,7 @@ export function createMarket(request=fetch,interval=2200,store){
     active=new AbortController()
     const signal=AbortSignal.any([active.signal,clientSignal])
     try{
-      if(input.action==='uniqueBase')return [200,await uniqueBase(input,signal)]
+      if(input.action==='uniqueBase'||input.action==='whiteBase')return [200,await sampleBase(input,signal)]
       if(input.action==='uniqueOffers'){
         const target=readCandidate(input.raw)
         let draft

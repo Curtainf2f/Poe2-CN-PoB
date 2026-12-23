@@ -3,12 +3,14 @@ export {rarities,type Drop,type Rarity} from './filterRules.ts'
 import {byEnglish,filterBases,identifyBase,upgrades,type UpgradePrefs,type FilterBase,type FilterBuild} from './filterBuild.ts'
 import type {Item} from './equipment.ts'
 import {gradeUniques,limits,type Limits,type MarketData} from './uniqueFilter.ts'
+import {gradeWhites,whitePrefs,whiteTargets,type WhitePrefs} from './whiteFilter.ts'
 import {extraGear,lootOptions,lootPlan,materialRules,notice,profiles,progression,protectGear,uniqueRules,type LootOptions} from './filterLoot.ts'
 
 export type Preset='自动'|'开荒'|'成型'
 export const strategies=['自动','基底优先','保留黄装','只留好底','直接换装优先'] as const
 export type FilterSettings=LootOptions&{
   unique:Limits
+  white:WhitePrefs
   upgrade:UpgradePrefs
   strategy:typeof strategies[number]
   preset:Preset,minLevel?:number,sound:boolean,watch:string[],skip:string[]
@@ -23,7 +25,7 @@ export function settings(raw?:unknown):FilterSettings{
     if(choice&&upgrades.includes(choice)&&choice!=='自动')upgrade[mode]=choice
   }
   return {
-    ...lootOptions(value),upgrade,unique:limits(value?.unique),
+    ...lootOptions(value),upgrade,unique:limits(value?.unique),white:whitePrefs(value?.white),
     strategy:value?.strategy&&strategies.includes(value.strategy)?value.strategy:'自动',
     preset:value?.preset==='成型'||value?.preset==='开荒'?value.preset:'自动',
     minLevel:level!==undefined&&Number.isInteger(level)&&level>=1&&level<=100?level:undefined,
@@ -84,12 +86,14 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const minLevel=levels[0]??prefs.minLevel??1
   const worn=plan.replace?build.wornUniques:[]
   const grades=prefs.unique.enabled&&market?gradeUniques(prefs.unique,prefs.watch,market,worn):undefined
+  const candidates=whiteTargets(prefs.white,watched,levelFor,grades)
+  const whites=gradeWhites(candidates,prefs.white,market)
   const rules:Rule[]=[]
   rules.push({name:'任务物品',classes:['Quest Items','Instance Local Items'],style:styles.gem},
     {name:'强制显示物品',when:[['always',true]],style:styles.special})
   uniqueRules(rules,worn,grades)
   const gear=Object.values(gearGroups).flat()
-  protectGear(rules,plan,gear,grades)
+  protectGear(rules,plan,gear,whites,grades)
   const hiddenCurrency=leveling||plan.profile<2?[]:lowCurrency
   if(hiddenCurrency.length)
     rules.push({name:'隐藏低价值通货',hide:true,bases:hiddenCurrency.map(c=>c.en)})
@@ -143,9 +147,11 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const summary=levels.length?'装备基底最低物等 '+levels.join(' / '):'BD 最低物等 '+minLevel
   const header=['# PoB CN | '+preset+' | '+(plan.replace?summary:'只看价值')+' | '+strategy+' | '+profiles[plan.profile],
     '# 未切割技能 ≥ '+plan.skill+' | 精魂 ≥ '+plan.spirit+' | 国服行情 '+prices.size+' 项 | 传奇已查 '+(grades?.rows.filter(r=>r.known).length??0),
+    ...whites.length?['# 白底已查 '+whites.filter(r=>r.at).length+'/'+whites.length+' | ≥ '+prefs.white.high+' E 重点 '+whites.filter(r=>r.tier===1).length+
+      ' | ≥ '+prefs.white.top+' E 高价 '+whites.filter(r=>r.tier===2).length]:[],
     '# Reference groups adapted from NeverSink PoE2 1.0.1a',notice].join('\r\n')
   const text=[header,...blocks].join('\r\n\r\n')+'\r\n'
-  return {plan,prices,grades,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
+  return {plan,prices,grades,whites,candidates,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){

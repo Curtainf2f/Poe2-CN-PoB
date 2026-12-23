@@ -53,7 +53,7 @@ export function useOnlinePrice(item?:Item){
   }
   useEffect(()=>{
     set(prev=>prev.key===key&&!reason?{...prev,pending:false}:{key})
-    const timer=auto&&!reason&&parsed.draft&&(!fill||parsed.draft.unique)?setTimeout(()=>request(),650):undefined
+    const timer=auto&&!reason&&parsed.draft&&(!fill||parsed.draft.unique||parsed.draft.baseFilter)?setTimeout(()=>request(),650):undefined
     return ()=>{clearTimeout(timer);stop()}
   },[key,auto,reason,fill])
   useEffect(()=>{
@@ -158,7 +158,7 @@ type Props={item?:Item,slot?:Slot,library:Library,live:ReturnType<typeof useOnli
 export function OnlinePrice({item,slot,library,live}:Props){
   const {region:{league,leagues,choose,online},auto,toggle,request,reason,current,cancel,draft,error}=live
   const {fill,mode}=live
-  const gap=!!(fill&&slot&&draft&&!draft.unique)
+  const gap=!!(fill&&slot&&draft&&!draft.unique&&!draft.baseFilter)
   const gaps=useMemo(()=>gap&&slot?removalGaps(library,slot):undefined,[library,gap,slot])
   const level=library.plans[library.active].skills?.level
   const active=gaps&&item?priceDraft(item,gaps,level):draft
@@ -171,8 +171,8 @@ export function OnlinePrice({item,slot,library,live}:Props){
         {!leagues.includes(league)&&<option>{league}</option>}
         {leagues.map(l=><option key={l}>{l}</option>)}
       </select></label>
-      <small>{online?'已同步交易区':'沿用交易区快照'} · {item.rarity} · {draft.unique?item.name+' · ':''}{item.base}</small>
-      {slot&&!draft.unique&&<div className="quoteActions">
+      <small>{online?'已同步交易区':'沿用交易区快照'} · {item.rarity} · {draft.unique?item.name+' · ':''}{item.base}{draft.baseFilter&&' · 物等 '+item.itemLevel+' · 同孔数'}</small>
+      {slot&&!draft.unique&&!draft.baseFilter&&<div className="quoteActions">
         <button aria-pressed={!gap} onClick={()=>mode(false)}>找同类挂牌</button>
         <button aria-pressed={gap} onClick={()=>mode(true)}>补角色缺口</button>
       </div>}

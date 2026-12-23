@@ -29,7 +29,7 @@ import {emptySlots,optimizeOutfit,outfitNeeds,outfitChoices,dimensions} from '..
 import {collectOutfit,outfitRounds} from '../src/outfitSearch.ts'
 import {shoppingLink} from '../src/purchase.ts'
 import {jewelNotice,jewelSearch,rankJewels} from '../src/jewelTrade.ts'
-import {jewelStats} from '../src/jewelStats.ts'
+import {jewelSearchStats} from '../src/jewelStats.ts'
 
 const origin='http://127.0.0.1:18742'
 const settings=origin+'/#trade'
@@ -82,7 +82,7 @@ async function post<T>(schema:z.ZodType<T>,signal:AbortSignal,body?:object):Prom
 }
 
 function resolveRequired(part:string,values?:Record<string,number>){
-  const stats=part==='珠宝'?jewelStats:marketStats(part)
+  const stats=part==='珠宝'?jewelSearchStats:marketStats(part)
   const required:Record<string,number>={}
   for(const [key,min] of Object.entries(values??{})){
     const label=key==='移速'||key==='移动速度'?'移动速度提高':key==='攻速'?'攻击速度提高':key

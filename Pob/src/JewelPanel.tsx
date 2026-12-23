@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {AutoTrade} from './AutoTrade'
 import {TradeGuide} from './TradeGuide'
 import {useMarketResults} from './TradeRanking'
-import {jewelStats} from './jewelStats'
+import {jewelSearchStats} from './jewelStats'
 import {jewelNotice,jewelSearch,rankJewels} from './jewelTrade'
 import {goals,type Goal} from './tradeGains'
 import {listingKey,listingPrice,type Listing} from './tradeListings'
@@ -48,9 +48,9 @@ export function JewelPanel({start,opts,region,modes,addJewel,exchange}:Props){
         </select></label>
         <label className="tradeWide">必选词条<select value="" onChange={e=>setRequired({...required,[e.target.value]:1})}>
           <option value="" disabled>添加下限</option>
-          {jewelStats.filter(s=>!(s.id in required)).map(s=><option key={s.id} value={s.id}>{s.text}</option>)}
+          {jewelSearchStats.filter(s=>!(s.id in required)).map(s=><option key={s.id} value={s.id}>{s.text}</option>)}
         </select></label>
-        {jewelStats.filter(s=>s.id in required).map(s=><label key={s.id} className="tradeWide">
+        {jewelSearchStats.filter(s=>s.id in required).map(s=><label key={s.id} className="tradeWide">
           <span>{s.text} ≥ <button onClick={()=>{const next={...required};delete next[s.id];setRequired(next)}}>移除</button></span>
           <input aria-label={s.text+'下限'} type="number" min="0.01" step="any" value={required[s.id]||''}
             onChange={e=>setRequired({...required,[s.id]:+e.target.value})}/>

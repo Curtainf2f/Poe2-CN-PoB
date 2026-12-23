@@ -173,3 +173,84 @@ test('读回国服急迅便鞋实用链接，保留移速、生命和预算，�
   await assert.rejects(readTradeLink(await tradeLink(data.league,data.query)),/未知/)
   await assert.rejects(readTradeLink(marketURL+'测试/short'),/短查询/)
 })
+
+test('魔法胸甲的护甲与能量护盾百分比按本地防御词缀和等阶下限查询',()=>{
+  const raw=`物品类别: 护甲
+稀有度: 魔法
+鼓舞的 圣徒长衣
+--------
+护甲: 374 (augmented)
+能量护盾: 109 (augmented)
+--------
+需求： 等级 52, 38 (augmented) 力量, 38 (augmented) 智慧
+--------
+物品等级: 82
+--------
+{ 前缀属性 "鼓舞的" (等阶：2) — 护甲, 能量护盾 }
+护甲与能量护盾提高 92 (92-100)%
+--------
+引路石掉落`
+  const item=parseItem(raw),draft=priceDraft(item)
+  assert.equal(draft.blocked,'')
+  assert.deepEqual(draft.query().stats[0].filters,[{id:'explicit.stat_3321629045',value:{min:92,max:110.4}}])
+  assert.ok(comparableItem(item,parseItem(raw.replace('92 (92-100)','91')),draft,false))
+})
+
+test('普通白底按物等和孔数比价，忽略引路石掉落来源',()=>{
+  const raw=`物品类别: 双手剑
+稀有度: 普通
+双手巨剑
+--------
+物理伤害: 81-190
+暴击率: 7.50%
+每秒攻击次数: 1.00
+--------
+需求： 等级 73, 260 (augmented) 力量, 93 (augmented) 敏捷
+--------
+物品等级: 80
+--------
+{ 基底词缀 — 攻击 }
+此武器的近战打击范围提高 25%
+--------
+引路石掉落`
+  const target=parseItem(raw),draft=priceDraft(target)
+  assert.equal(draft.blocked,'')
+  const filters=draft.query().filters.type_filters.filters
+  assert.deepEqual(filters.ilvl,{min:80,max:80})
+  assert.equal(filters.rarity.option,'normal')
+  const compare=text=>comparableItem(target,parseItem(text),draft,false)
+  assert.equal(compare(raw.replace('引路石掉落','')),'')
+  assert.ok(compare(raw.replace('80','81')))
+  assert.ok(compare(raw.replace('物品等级','插槽: S S\n物品等级')))
+  assert.throws(()=>priceDraft(parseItem(raw.replace('物品等级: 80',''))),/物品等级/)
+})
+
+test('魔法底材按物等、孔数和词缀数量比价，保留力量等阶下限',()=>{
+  const raw=`物品类别: 魔符
+稀有度: 魔法
+海兽之 荆刺魔符
+--------
+物理伤害: 61-101
+暴击率: 11.00%
+每秒攻击次数: 1.25
+--------
+需求： 等级 67, 196 (augmented) 力量, 148 (augmented) 智慧
+--------
+物品等级: 81
+--------
+{ 后缀属性 "海兽之" (等阶：2) — 属性 }
++30 (28-30) 力量
+--------
+引路石掉落`
+  const target=parseItem(raw),draft=priceDraft(target),query=draft.query()
+  assert.equal(draft.blocked,'')
+  assert.equal(query.type,'荆刺魔符')
+  assert.equal(query.filters.type_filters.filters.rarity.option,'magic')
+  assert.deepEqual(query.filters.type_filters.filters.ilvl,{min:81,max:81})
+  assert.equal(query.stats[0].filters[0].value.min,28)
+  const compare=text=>comparableItem(target,parseItem(text),draft,false)
+  assert.equal(compare(raw.replace('引路石掉落','').replace('+30 (28-30)','+28')),'')
+  assert.ok(compare(raw.replace('81','82')))
+  assert.ok(compare(raw.replace('物品等级','插槽: S\n物品等级')))
+  assert.ok(compare(raw.replace('引路石掉落','{ 前缀 }\n+100 命中值')))
+})

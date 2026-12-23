@@ -18,7 +18,7 @@ function read(league:string):MarketData{
   return {quotes,league,now:Date.now()}
 }
 
-export function useUniqueMarket(prefs:Limits,prices:boolean){
+export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
   const [connected,connect]=useState(false)
   useEffect(()=>{
     if(!prefs.automatic||!localService||!window.fetch)return
@@ -27,11 +27,12 @@ export function useUniqueMarket(prefs:Limits,prices:boolean){
     return ()=>c.abort()
   },[prefs.automatic])
   const enabled=prefs.automatic?connected:prefs.enabled
-  const region=useLeagues(enabled||prices)
+  const region=useLeagues(enabled||prices||white)
   const {league,online}=region
   const [data,set]=useState(()=>read(league))
   const [status,report]=useState('')
   const [paused,pause]=useState(false)
+  const [exporting,reserve]=useState(false)
   const [retry,restart]=useState(0)
   const [failed,fail]=useState(false)
   const valid=!online||online.includes(league)
@@ -64,14 +65,15 @@ export function useUniqueMarket(prefs:Limits,prices:boolean){
     return ()=>{c.abort();window.clearTimeout(timer)}
   },[prices,league,valid])
   useEffect(()=>{
-    if(!enabled&&!prices)return
+    if(!enabled&&!prices&&!white)return
     const tick=window.setInterval(()=>set(d=>({...d,now:Date.now()})),30000)
     return ()=>window.clearInterval(tick)
-  },[enabled,prices])
+  },[enabled,prices,white])
   useEffect(()=>{
     if(!enabled){set(read(league));return}
+    if(exporting){report('白底查价期间暂停');return}
     let current=read(league)
-    set(previous=>paused&&previous.league===league?{...previous,now:Date.now()}:current)
+    set(previous=>previous.league===league?{...previous,now:Date.now()}:current)
     const controller=new AbortController(),{signal}=controller
     let timer:number
     async function run(){
@@ -115,10 +117,10 @@ export function useUniqueMarket(prefs:Limits,prices:boolean){
     }
     void run()
     return ()=>{controller.abort();window.clearTimeout(timer)}
-  },[league,valid,enabled,paused,retry])
+  },[league,valid,enabled,paused,retry,exporting])
   const snapshot=useMemo(()=>data.league===league&&valid?{...data,materials,now:Date.now()}:read(''),[data,league,valid,materials])
   const priceStatus=!prices?'已关闭':!localService?'离线参考分组':!valid||league!==rateLeague?'此交易区无批量行情':message
-  return {region,enabled,data:snapshot,status,priceStatus,failed,paused,pause,retry:()=>restart(n=>n+1)}
+  return {region,enabled,data:snapshot,status,priceStatus,failed,paused,pause,retry:()=>restart(n=>n+1),exporting,reserve}
 }
 
 export function UniquePanel({prefs,change,market,grades,simulate}:{

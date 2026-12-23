@@ -3,7 +3,7 @@ import {priceDraft} from './priceDraft.ts'
 import {readCandidate,unidentified} from './rating.ts'
 import {tradeSlots,type TradeSlot} from './tradeGains.ts'
 import {listingBase,priceAmount,type Listing} from './tradeListings.ts'
-import {jewelStats} from './jewelStats.ts'
+import {jewelSearchStats} from './jewelStats.ts'
 import {consumableCategories,purchaseStats} from './purchaseStats.ts'
 import {tradeRequest,type Page} from './tradeAuto.ts'
 
@@ -32,7 +32,7 @@ export async function readShoppingList(code:string){
 
 const compact=(s:string)=>s.replace(/[+\s]/g,'')
 function additionalRolls({item}:Listing,category:string){
-  const stats=category==='jewel'?jewelStats:purchaseStats.filter(s=>s.categories.includes(category))
+  const stats=category==='jewel'?jewelSearchStats:purchaseStats.filter(s=>s.categories.includes(category))
   const required:Record<string,number>={}
   for(const mod of item.mods){
     if(!['explicit','unique','prefix','suffix'].includes(mod.type))continue

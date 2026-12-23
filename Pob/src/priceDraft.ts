@@ -67,11 +67,15 @@ export function selectConditions<T extends {id:string,required:boolean}>(rows:T[
   if(must.length>limit)throw Error('必选条件超过市集容量，请减少必选项。')
   return {used:[...must,...optional.slice(0,limit-must.length)],dropped:optional.slice(limit-must.length)}
 }
+const socketCount=(i:Item)=>(i.panel.插槽??i.panel.符文插槽??'').match(/s/gi)?.length??0
+const ignoredLine=(i:Item,line:string)=>statusLine.test(line.trim())||['普通','魔法'].includes(i.rarity)&&line.trim()==='引路石掉落'
 export function priceDraft(item:Item,gaps?:Gaps,level?:number){
-  const unique=item.rarity==='传奇',category=categoryOf(item)
+  const normal=item.rarity==='普通',unique=item.rarity==='传奇',category=categoryOf(item)
+  const magic=item.rarity==='魔法',baseFilter=normal||magic
   const invalid=unidentified(item)?'未鉴定物品无法估价':
     !Object.hasOwn(categories,item.category)&&!Object.hasOwn(aliases,item.category)?'市集未收录此类别':
-    !unique&&item.rarity!=='稀有'?'可查询稀有或传奇装备':
+    baseFilter&&(!item.itemLevel||item.itemLevel>100)?'基底需要有效的物品等级':
+    !baseFilter&&!unique&&item.rarity!=='稀有'?'可查询普通、魔法、稀有或传奇装备':
     !item.base||unique&&!item.name?'缺少基底或传奇名称':
     [item.base,item.name].some(s=>s.length>100||/\p{C}/u.test(s))?'物品名称无效':''
   if(invalid)throw Error(invalid)
@@ -87,26 +91,28 @@ export function priceDraft(item:Item,gaps?:Gaps,level?:number){
   const core=explicit.slice(0,explicit.length>2?2:1)
   const conditions=mapped.map(r=>{
     const gap=gaps?.[r.label]??0
-    const required=unique||r.origin==='implicit'||(gaps?gap>0:core.includes(r))
+    const required=magic||unique||r.origin==='implicit'||(gaps?gap>0:core.includes(r))
     const min=gaps?Math.max(1,Math.ceil(gap||r.value*0.8)):Math.max(r.floor,Math.round(r.value*800)/1000)
     return {...r,required,min,max:gaps?undefined:Math.round(r.value*1200)/1000}
   })
   const limit=capacity({category,status:'any',currency:'',base:item.base,level:gaps?level:undefined})-1
   const {used,dropped}=selectConditions(conditions,limit)
   const review=all.filter(r=>r.reason).map(r=>({raw:r.raw,tier:r.tier,reason:r.reason}))
-  for(const s of item.unmatched)if(!statusLine.test(s.trim()))review.push({raw:s,tier:null,reason:'未识别行，需原文一致'})
+  for(const s of item.unmatched)if(!ignoredLine(item,s))review.push({raw:s,tier:null,reason:'未识别行，需原文一致'})
   const optional=used.filter(r=>!r.required)
-  const blocked=item.unknownElements.length?'元素面板无法区分':!all.length?'缺少可比较的词缀':
+  const blocked=item.unknownElements.length?'元素面板无法区分':normal?'':!all.length?'缺少可比较的词缀':
     !unique&&!explicit.length?'没有可唯一映射的显式属性，请手动核对':''
   function query(relaxed=false){
     const filters=used.filter(r=>!relaxed||r.required).map(({id,min,max})=>({id,value:{min,...max!=null&&{max}}}))
-    return {status:{option:'any'},type:item.base,...unique&&{name:item.name},
+    return {status:{option:baseFilter?'securable':'any'},type:item.base,...unique&&{name:item.name},
       stats:filters.length?[{type:'and',filters}]:[],filters:{
-        type_filters:{filters:{category:{option:category},rarity:{option:unique?'unique':'rare'}}},
+        type_filters:{filters:{category:{option:category},rarity:{option:normal?'normal':magic?'magic':unique?'unique':'rare'},
+          ...baseFilter&&{ilvl:{min:item.itemLevel!,max:item.itemLevel!}}}},
+        ...baseFilter&&{misc_filters:{filters:{corrupted:{option:status(item).startsWith('true/')?'true':'false'}}}},
         ...gaps&&level&&{req_filters:{filters:{lvl:{max:level}}}}
       }}
   }
-  return {used,dropped,optional,review,blocked,query,unique,category}
+  return {used,dropped,optional,review,blocked,query,unique,normal,baseFilter,category}
 }
 export type Draft=ReturnType<typeof priceDraft>
 
@@ -114,8 +120,10 @@ export type Draft=ReturnType<typeof priceDraft>
 export function comparableItem(item:Item,candidate:Item,draft:Draft,relaxed:boolean){
   if(categoryOf(candidate)!==draft.category||item.base!==candidate.base||item.rarity!==candidate.rarity||
     draft.unique&&item.name!==candidate.name)return '名称、类别或基底不同'
+  if(draft.baseFilter&&(item.itemLevel!==candidate.itemLevel||socketCount(item)!==socketCount(candidate)||
+    item.mods.length!==candidate.mods.length))return '基底物等、插槽或词缀数量不同'
   if(status(item)!==status(candidate))return '腐化、镜像、分裂或品质不同'
-  const residual=(i:Item)=>i.unmatched.map(s=>s.trim()).filter(s=>!statusLine.test(s)).sort()
+  const residual=(i:Item)=>i.unmatched.map(s=>s.trim()).filter(s=>!ignoredLine(i,s)).sort()
   if(JSON.stringify(residual(item))!==JSON.stringify(residual(candidate))||candidate.unknownElements.length)return '未映射文本或元素面板不同'
   if(JSON.stringify(item.skills)!==JSON.stringify(candidate.skills))return '自带技能不同'
   const near=(a:number,b?:number)=>b!=null&&Number.isFinite(a)&&Math.abs(a-b)<=Math.abs(a)*0.2

@@ -25,6 +25,14 @@ const fixture=(price,name='劲风精华')=>({item:{league,frameType:2,ilvl:80,na
   listing:{price:{currency:'exalted',amount:price}}})
 const run=args=>trade.run(trade.inputSchema.parse({file,searchMode:'jewel',...args}))
 
+test('翡翠招架和幽影生命可按国服显式词条同时筛选',async()=>{
+  const p=await run({action:'preview',base:'翡翠',requiredAffixes:{招架伤害:22,幽影生命上限:13}})
+  const {query:q}=await readTradeLink(p.rounds[0].url)
+  assert.equal(q.type,'翡翠')
+  assert.deepEqual(q.stats.find(g=>g.type==='and').filters,[
+    {id:'explicit.stat_1569159338',value:{min:22}},{id:'explicit.stat_3725547027',value:{min:13}}])
+})
+
 test('珠宝的锤类伤害和怒火上限分别使用国服对应编号',async()=>{
   assert.equal(new Set(jewelStats.map(s=>s.id)).size,jewelStats.length)
   const p=await run({action:'preview',requiredAffixes:{锤类的伤害:10,怒火上限:2}})

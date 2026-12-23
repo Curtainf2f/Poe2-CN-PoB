@@ -34,13 +34,15 @@ function add(kind,line,pools){
   if(!stat.statId||stat.value!==1&&stat.unit!=='range')return
   const item=parseItem('')
   item.mods.push({type:'explicit',stats:[stat]})
-  if(summarize([item],{左戒:0}).excluded.length&&stat.scope!=='weapon'&&!/物理(攻击)?伤害的 #% 转化为(生命|魔力)偷取/.test(raw)&&
+  const hybridDefence=kind==='explicit'&&stat.statId==='mod:护甲与能量护盾提高#%'
+  if(!hybridDefence&&summarize([item],{左戒:0}).excluded.length&&stat.scope!=='weapon'&&!/物理(攻击)?伤害的 #% 转化为(生命|魔力)偷取/.test(raw)&&
     !/和(力量|敏捷|智慧)$|与..抗性$|^(使用该武器击中时|该武器的攻击)穿透/.test(raw))return
   for(const pool of pools){
     const part=parts[pool]
     if(!categories[part])continue
     const weapon=Object.hasOwn(weaponTypes,part)
     const armour=categories[part].startsWith('armour.')&&part!=='箭袋'
+    if(hybridDefence&&!armour)continue
     const local=weapon&&['attack_speed_increased','accuracy'].includes(stat.statId)||
       armour&&['armour','energy_shield','evasion','mod:护甲提高#%','mod:闪避值提高#%'].includes(stat.statId)
     const text=key(raw)+(local?'(区域)':'')

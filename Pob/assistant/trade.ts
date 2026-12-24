@@ -1,6 +1,6 @@
 import {z} from 'zod'
 import catalog from '../data/trade.json' with {type:'json'}
-import {runeChoices,type Projection} from '../src/tradePotential.ts'
+import {runeChoices,upgradeOptions,type Projection} from '../src/tradePotential.ts'
 import {itemSearch,rankItems} from '../src/itemTrade.ts'
 import {weaponTypes} from '../src/equipment.ts'
 import {marketURL} from '../src/valuation.ts'
@@ -15,7 +15,7 @@ import {autoSearch,liveBudget,liveRoundSize,MarketFailure,type Progress} from '.
 import type {Listing} from '../src/tradeListings.ts'
 import {searchCurrencies} from '../src/tradePrices.ts'
 import {rateLeague,readExchange,resolveRates} from '../src/tradeRates.ts'
-import {createExchangeRates} from '../src/exchangeRates.ts'
+import {bulkQuotes,createExchangeRates} from '../src/exchangeRates.ts'
 import {load,tradeContext} from './plans.ts'
 import {snapshotPath} from './snapshot.ts'
 import {weaponComparison} from '../src/weaponComparison.ts'
@@ -44,7 +44,7 @@ const status=z.object({connected:z.boolean(),verified:z.boolean(),retryAfter:z.i
 const id=z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/)
 const page=z.object({
   total:z.int().nonnegative(),requested:z.int().min(0).max(10),cursor:z.uuid().optional(),queryId:id.optional(),
-  items:z.array(z.object({raw:z.string().max(32768),price:z.string().max(100),occupied:z.int().nonnegative().optional(),marketDps:z.number().optional()})).max(10)
+  items:z.array(z.object({raw:z.string().max(32768),price:z.string().max(100),socketCount:z.int().nonnegative().optional(),occupied:z.int().nonnegative().optional(),marketDps:z.number().optional()})).max(10)
 })
 const leagueList=z.object({leagues:z.array(z.string().refine(validLeague)).min(1)})
 const link=(league:string,queryId?:string)=>queryId?marketURL+encodeURIComponent(league)+'/'+encodeURIComponent(queryId):undefined
@@ -135,14 +135,16 @@ const input={
   minSpeed:z.number().nonnegative().optional().describe('outfit 鞋子显式移速下限，默认不限。'),
   compareWeapon:z.boolean().optional().describe('item 主副手搜索时读取角色，对比挂牌原件单把物理 DPS、整套装备属性缺口并提示与另一手重复的原文。不改变排名。'),
   ...rotationScenario,file:name.optional().describe('省略时优先读取 pob_context 同步草稿。指定 file 读取磁盘。'),
-  action:z.enum(['status','rates','preview','search']).optional().describe('默认 search。status 查看连接，rates 查询国服每小时更新的参考汇率，preview 预览条件和链接。'),
+  action:z.enum(['status','rates','bulk','preview','search']).optional().describe('默认 search。status 查看连接，rates 查汇率，bulk 查同类物品买卖盘口，preview 预览条件和链接。'),
+  bulk:z.object({category:z.string().trim().min(1).max(30),names:z.array(z.string().trim().min(1).max(80)).min(1).max(6)}).optional().describe('如分类符文和国服物品全名。sell 为玩家卖出价，null 表示无有效报价。'),
   slot:z.enum(tradeSlots).optional().describe('单件搜索、预览必填，双戒和双持分别试穿。'),
   weaponType:name.optional().describe('主副手类型，如匕首、单手剑、盾。省略沿用已装备类型。'),
   league:z.string().refine(validLeague).optional().describe('交易区全名，默认取国服列表首项。'),
   status:z.enum(['securable','any']).optional().describe('默认立即购买'),
   price:z.number().positive().nullable().optional().describe('单件默认 1，null 表示不限价。outfit 必填整套总预算。'),
   currency:name.optional().describe('通货中文名或编号，默认崇高石 exalted，选崇高石等价物 equivalent 时自动折价。'),
-  potential:z.union([z.boolean(),z.enum(runeChoices)]).optional().describe('模拟满品质并补空孔。true 自动选择，或指定符文。保留已有符文，腐化不变。'),
+  potential:z.union([z.boolean(),z.enum(runeChoices)]).optional().describe('模拟满品质并补空孔。true 自动选择，或指定符文。默认保留已有符文，腐化不变。'),
+  replaceRunes:z.boolean().optional().describe('配合 potential，替换可核对的生命、属性、抗性或钢铁符文。腐化只用已有孔。'),
   maxLevel:z.int().min(1).max(100).nullable().optional().describe('默认当前等级。null 同时取消市集和候选试穿的等级限制，仍检查属性需求。'),
   base:name.optional().describe('只搜此完整中文基底，所有轮次生效。'),
   floors:z.partialRecord(z.enum(Object.keys(panelFields) as (keyof typeof panelFields)[]),z.number().positive()).optional().describe('所有轮次的市集面板下限，例如 dps、pdps、edps、ar、ev、es'),
@@ -164,6 +166,11 @@ const input={
 
 export const trade=tool('国服市集只读搜索和汇率查询。共用本机网页连接和每小时更新的国服汇率，按同步 BD 分批试穿并排名。禁止传入会话值。',input,async(args,signal=new AbortController().signal)=>{
   const {action='search',slot,scope='adaptive',limit=5}=args
+  if(action==='bulk'){
+    if(!args.bulk||args.league!==undefined&&args.league!==rateLeague)throw Error('请提供 bulk.category 和 bulk.names，仅支持国服当前普通赛季')
+    return bulkQuotes(args.bulk.category,args.bulk.names)
+  }
+  if(args.bulk)throw Error('请使用 action=bulk')
   let leagues=catalog.leagues,leagueSource=catalog.date+' 快照'
   if(action==='search'||action==='status'){
     const session=await post(status,signal,{action:'status'})
@@ -260,7 +267,10 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
   if(args.slots||args.dualLeech!=null||args.lifeArmour!=null||args.perItem||args.minSpeed!=null||args.weaponBudget||args.keepWeapons!=null||args.lockAttributes!=null)throw Error('整套参数请使用 searchMode: outfit')
   if(!slot)throw Error('请指定市集部位 slot')
   const {skill,part:choice,combo,weaponType}=args
-  const potential=args.potential?{rune:args.potential===true?undefined:args.potential,level:args.maxLevel??undefined}:undefined
+  function validateRunes(part:string){
+    if(args.replaceRunes&&(!args.potential||!upgradeOptions(part).defence))throw Error('replaceRunes 需要开启防具潜力比较。')
+  }
+  const potential=args.potential?{rune:args.potential===true?undefined:args.potential,level:args.maxLevel??undefined,replaceRunes:args.replaceRunes}:undefined
   const projected=(p?:Projection)=>p&&{note:p.note,panel:itemPanel(p.item),quality:p.item.quality}
   if(args.weaponSort&&args.searchMode!=='item')throw Error('weaponSort 仅适用于只看装备模式')
   if(args.compareWeapon&&(args.searchMode!=='item'||(slot!=='主手'&&slot!=='副手')))throw Error('compareWeapon 仅适用于只看装备的主副手搜索')
@@ -271,6 +281,7 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
     const hand=slot==='主手'||slot==='副手'
     const part=hand?canonicalPart(weaponType??''):slot==='左戒'||slot==='右戒'?'戒指':slot==='胸甲'?'护甲':slot
     if(hand?!handChoices(true)[slot].some(g=>g.parts.includes(part)):!!weaponType)throw Error('请仅为主手或副手指定有效的 weaponType。')
+    validateRunes(part)
     const category=(catalog.categories as Record<string,string>)[part]
     const filters:Filters={category,status:args.status??'securable',...pricing,level:args.maxLevel??undefined,
       price:args.price===undefined?1:args.price??undefined,base:args.base,floors:args.floors,required:resolveRequired(part,args.requiredAffixes)}
@@ -286,7 +297,8 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
     return {...header,...batch,belowFloor:items.length-rankedItems.length,rows:rankedItems.slice(0,limit).map(({listing:l,projection,itemScore,breakdown})=>({
       ...itemInfo(l.item),comparison:compare?.(l.item),potential:projected(projection),price:l.price,cost:l.cost,source:l.source,itemScore,breakdown,panel:itemPanel(l.item),attacksPerSecond:l.item.attacksPerSecond,criticalChance:l.item.criticalChance,
       mods:args.raw?undefined:l.item.mods.flatMap(m=>m.stats.map(s=>s.raw)),raw:args.raw?l.item.raw:undefined
-    })),note:args.weaponSort?'按'+panelFields[args.weaponSort]+'排名，同分优先低价。下限核对原始面板，启用潜力时按预测值排名。':'按装备分排名，同分优先低价。不检查穿戴，未列入明细的属性不计分。'}
+    })),note:args.weaponSort?'按'+panelFields[args.weaponSort]+'排名，同分优先低价。下限核对原始面板，启用潜力时按预测值排名。':
+      '按装备分排名，同分优先低价。不检查穿戴，未列入明细的属性不计分。'+(filters.floors?'各项下限均以挂牌当前面板复核，缺项或未达标的计入 belowFloor。':'')}
   }
   const before=skill!=null||choice!=null||combo?{skill,part:choice,combo}:undefined
   const {start,summary,library,info}=tradeContext({...args,before})
@@ -297,6 +309,7 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
   const scenario={level,weaponType:weaponType&&canonicalPart(weaponType),c:start.c,group:start.active?.g,
     choice:start.active?.selected,combo:start.combo,opts}
   const {category,part,worn,current}=tradeTarget(library,slot,scenario)
+  validateRunes(part)
   if(!category)throw Error('请指定该槽位可用的 weaponType。')
   const goal=args.goal??defaultTradeGoal
   if((goal==='dps'||goal==='output')&&start.dps==null)throw Error('当前无法计算输出，请核对技能、武器组或连招。')

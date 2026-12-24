@@ -227,7 +227,7 @@ export function ItemRanking({library,slot,part,league,search,error,evaluate,pote
       {(slot==='主手'||slot==='副手')&&<label><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/>对照当前{slot}和装备缺口（挂牌原件）</label>}
       <button disabled={busy||!!traveling||!listings.length} onClick={()=>{setListings([]);report({});reset(v=>v+1);showAll(false)}}>清空候选</button>
     </nav>
-    {listings.length>rows.length&&<small>按挂牌当前品质复核，已排除 {listings.length-rows.length} 件低于下限或面板不完整的武器。</small>}
+    {listings.length>rows.length&&<small>按挂牌当前品质复核，已排除 {listings.length-rows.length} 件低于下限或面板不完整的装备。</small>}
     <details className="rankContext listingExtra"><summary>{label}说明</summary>
       {weaponSort?<small>以武器平均每击伤害乘每秒攻击次数，按所选伤害类型排名。暴击率和角色加成不计入。缺失面板按零计。</small>:<>
       <small>每 1% 移速 4 分，每点生命 0.45 分，每 1% 元素抗性 1 分，每 1% 混沌抗性 1.5 分。全元素抗性按三项计算。</small>

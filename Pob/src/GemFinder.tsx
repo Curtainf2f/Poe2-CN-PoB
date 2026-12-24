@@ -5,7 +5,7 @@ import type {Output} from './gearCalculations'
 import {skills,socketed,supportChange,supports,type Link,type Skill,type Support} from './gems'
 import {effects,supportValues} from './reference'
 import {compareSupports,type SupportRating} from './supportRatings'
-import type {WeaponSkill} from './weaponSkills'
+import type {NativeSkill} from './weaponSkills'
 import {useRating} from './GlobalRating'
 
 type Gem=Skill|Support
@@ -37,7 +37,7 @@ export type LinkActions={
   replace?:number,choose:(index?:number)=>void,ratings?:Output<'supports'>
 }
 type Props=LinkActions&{
-  current?:Link,native?:WeaponSkill,addSkill:(s:Skill)=>void,connect:(next:Link)=>void,
+  current?:Link,native?:NativeSkill,addSkill:(s:Skill)=>void,connect:(next:Link)=>void,
   pick:boolean,toggle:(pick:boolean)=>void,sets:readonly WeaponSet[],mode:WeaponSet,simulate:(n:WeaponSet)=>void,
   error?:string
 }
@@ -132,7 +132,7 @@ export function Finder({current,native,addSkill,connect,pick,toggle,replace,choo
         <select aria-label="辅助试算起手武器组" value={mode} onChange={e=>simulate(+e.target.value as WeaponSet)}>
           {sets.map(n=><option key={n} value={n}>起手武器组 {weaponLabel(n)}</option>)}
         </select>}
-      <small>{native?'仅计算本组已解锁孔位的颜色收益。':
+      <small>{native?'node' in native?'计入已解锁孔位、精魂和已建模的全局效果。':'仅计算本组已解锁孔位的颜色收益。':
         '只试算，不切换面板。'+(current.weaponSet?'本技能限定武器组 '+weaponLabel(current.weaponSet)+'。':'连招沿用各步武器设置。')}</small>
     </div>
     <div className="filterBox">

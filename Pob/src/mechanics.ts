@@ -1,6 +1,6 @@
 import alternate from '../data/passiveQuality.json' with {type:'json'}
 import raw from '../data/mechanics.json' with {type:'json'}
-import {enabledIn,reservation,skills,socketed,type Link,type Loadout} from './gems.ts'
+import {enabledIn,grants,reservation,skills,socketed,type Link,type Loadout} from './gems.ts'
 import summons from '../data/minions.json' with {type:'json'}
 import {elements,damageIds,type Element} from './affixes.ts'
 
@@ -13,24 +13,25 @@ export const mechanics=raw.gems as unknown as Record<string,GemInfo>
 export const combat=raw.combat
 export const minionAttack=(id:string)=>Object.hasOwn(summons.attacks,id)?summons.attacks[id as keyof typeof summons.attacks]:undefined
 export function groupReservation(g:Link,mods:Map<string,number>){
-  const minion=skills.get(g.id)!.types.includes('Minion')
-  const efficiency=(skills.get(g.id)!.types.includes('Meta')?mods.get('元技能保留效能%')??0:0)+(mods.get('精魂保留效能%')??0)+(minion?mods.get('召唤生物保留效能%')??0:0)+
-    (skills.get(g.id)!.types.includes('Herald')?mods.get('捷技能保留效能%')??0:0)
+  const skill=skills.get(g.id)
+  const types=skill?.types??grants.get(g.id)!.types
+  const minion=types.includes('Minion')
+  const efficiency=(types.includes('Meta')?mods.get('元技能保留效能%')??0:0)+(mods.get('精魂保留效能%')??0)+(minion?mods.get('召唤生物保留效能%')??0:0)+
+    (types.includes('Herald')?mods.get('捷技能保留效能%')??0:0)
   const quality=qualityStat(g,'base_reservation_efficiency_+%',mods)
-  const baseEfficiency=Math.trunc(skills.get(g.id)!.efficiency*g.quality)
+  const baseEfficiency=Math.trunc((skill?.efficiency??0)*g.quality)
   const less=minion?0:(mods.get('非召唤保留效能总降%')??0)/100
-  const types=skills.get(g.id)!.types
   const companion=types.includes('Companion')||types.includes('CreatesCompanion')
   const rate=(1-less)*(1+(mods.get(companion?'伙伴保留效能总增%':'非伙伴保留效能总增%')??0)/100)
   const discount=types.includes('Buff')&&types.includes('Persistent')?mods.get('持续增益保留总降%')??0:0
-  return reservation(g,minion?effectiveLevel(g,mods):g.level,(Math.trunc(quality)+efficiency)*rate-baseEfficiency,discount)
+  return reservation(g,minion&&skill?effectiveLevel(g,mods):g.level,(Math.trunc(quality)+efficiency)*rate-baseEfficiency,discount)
 }
 export function at(s:Series|undefined,level:number){return (Array.isArray(s)?s[level-1]:s)??0}
 // Persistent support buffs are global while their host is active. Different
 // hosts reserve Spirit separately but grant only the strongest copy.
-export function applyReservationSupports(loadout:Loadout,stats:Map<string,number>,sign:1|-1=1){
+export function applyReservationSupports(loadout:Loadout,stats:Map<string,number>,sign:1|-1=1,granted:Link[]=[]){
   let precision=0,clarity=0
-  for(const group of loadout.groups){
+  for(const group of [...loadout.groups,...granted]){
     if(!enabledIn(group,loadout.mode))continue
     for(const id of group.supports){
       const values=mechanics[id]?.sets[0]?.stats
@@ -70,6 +71,10 @@ export function effectiveLevel(g:Link,mods:Map<string,number>){
     level+=mods.get('技能等级:'+tag)??0
     if(s.tags.includes('法术')&&elements.includes(tag as Element))level+=mods.get('技能等级:'+tag+'法术')??0
   }
+  return level+supportLevels(g)
+}
+export function supportLevels(g:Pick<Link,'supports'>){
+  let level=0
   for(const support of socketed(g))for(const [key,value] of Object.entries(mechanics[support.id].sets[0].stats))
     if(/^supported_\w+_skill_gem_level_\+$/.test(key))level+=at(value,1)
   return level

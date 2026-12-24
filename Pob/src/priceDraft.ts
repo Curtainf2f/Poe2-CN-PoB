@@ -33,6 +33,15 @@ function features(item:Item){
   return item.mods.flatMap(m=>m.stats.map(s=>{
     const origin=source(m)
     const matches=index.get([categoryOf(item),origin,id(s)].join('/'))??[]
+    // 市集用均值筛选武器点伤，回读挂牌时仍逐端比较。
+    if(item.rarity==='魔法'&&origin==='explicit'&&s.scope==='weapon'&&s.low&&s.high&&
+      matches.length===1&&/^附加 # - # (物理|冰霜|火焰|闪电|混沌)伤害$/.test(matches[0].text)&&
+      s.low.value>0&&s.high.value>=s.low.value){
+      const value=(s.low.value+s.high.value)/2
+      const floor=m.tier&&s.low.min!=null&&s.high.min!=null?(s.low.min+s.high.min)/2:0
+      return {key:origin+'/'+id(s),origin,raw:s.raw.trim(),effect:id(s),values:numbers(s),tier:m.tier,
+        floor:Math.min(value,floor),id:matches[0].id,reason:'',value,label:s.label+'均值'}
+    }
     const value=s.value
     const reason=!s.statId?'未识别原文':s.low||s.high||numbers(s).length>1?'复合数值，需逐项核对':
       !['implicit','explicit'].includes(origin)?'特殊来源，需核对':

@@ -202,6 +202,25 @@ function weaponMaster(){
     ]}
 }
 
+test('WeGame 斗场之血连接升华辅助，未读取时保留，明确空孔时清空',()=>{
+  const input=weaponMaster(),read={},warnings=[]
+  const gem=input.groups.find(g=>g.inventoryId==='AscendancySkills')
+  gem.socketedItems=[{baseType:'物理专精'}]
+  const library=convert(input,warnings,read)
+  assert.deepEqual(warnings,[])
+  assert.deepEqual(read.grantLinks,['WeaponmasterBloodLossReservationPlayer'])
+  assert.equal(character(library).grantedSkills[0].supports[0],'SupportPhysicalMasteryPlayer')
+  const update=groups=>{
+    const read={},source=convert({...input,groups},[],read)
+    return decode(encode(syncRole(library,source,read).library))
+  }
+  assert.equal(character(update(input.groups.filter(g=>g!==gem))).grantedSkills[0].supports.length,1)
+  delete gem.socketedItems
+  assert.equal(character(update(input.groups)).grantedSkills[0].supports.length,1)
+  gem.socketedItems=[]
+  assert.deepEqual(character(update(input.groups)).grantedSkills[0].supports,[])
+})
+
 test('WeGame 按组拼接专属天赋，缺装备沿用第一组，基础攻击分组计入 1、1、3 颗绿辅助',()=>{
   const input=weaponMaster(),read={},warnings=[]
   const lib=convert(input,warnings,read),p=lib.plans[0]

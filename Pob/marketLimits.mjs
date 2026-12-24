@@ -97,6 +97,9 @@ export function marketLimits(interval,state={}){
       wait:Math.ceil(delay(path,now)/1000),windows:policies.get(name).windows
     }]))
   }
-  return {delay,sent,observe,status,retryAfter:now=>Math.max(0,Math.ceil((blocked-now)/1000)),
+  function separateTradeQuotas(){
+    return routes.has('search')&&routes.has('fetch')&&routes.get('search')!==routes.get('fetch')
+  }
+  return {delay,sent,observe,status,separateTradeQuotas,retryAfter:now=>Math.max(0,Math.ceil((blocked-now)/1000)),
     snapshot:()=>({next,blocked,backoff,until,policies:[...policies],routes:[...routes]})}
 }

@@ -5,7 +5,7 @@ import {checkedCost,searchRates} from './tradePrices.ts'
 import {createDiscovery,discoveryBudget,type Discovery,type Measure} from './tradeDiscovery.ts'
 import {baseRound,bestBases,pickBases,roundSize,searchRounds,type Round,type Search,type SearchMode} from './tradeRounds.ts'
 
-export type Page={total:number,requested:number,items:{raw:string,price:string,occupied?:number,marketDps?:number,travelId?:string}[],cursor?:string,queryId?:string,travelSupported?:boolean}
+export type Page={total:number,requested:number,items:{raw:string,price:string,socketCount?:number,occupied?:number,marketDps?:number,travelId?:string}[],cursor?:string,queryId?:string,travelSupported?:boolean}
 export type Session={connected:boolean,verified:boolean,retryAfter?:number}
 export class MarketFailure extends Error {
   status:number
@@ -109,7 +109,7 @@ export async function autoSearch({search,discovery,part,league,mode,signal,score
           covered=false
           continue
         }
-        const listing:Listing={item,price:record.price,cost,occupied:record.occupied,marketDps:record.marketDps,source:name,queryId:page.queryId,
+        const listing:Listing={item,price:record.price,cost,socketCount:record.socketCount,occupied:record.occupied,marketDps:record.marketDps,source:name,queryId:page.queryId,
           travelId:record.travelId,travelSupported:page.travelSupported}
         const key=listingKey(listing)
         const index=seen.get(key)

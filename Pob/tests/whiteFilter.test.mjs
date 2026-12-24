@@ -191,7 +191,7 @@ test('本机导出等待最后一笔白底，缓存复用，取消或提前导�
   }
   w.eval(el('script').textContent)
   await wait(()=>el('.filterToolbar .primary')&&statusChecks===1)
-  const start=()=>el('.filterToolbar .primary').click()
+  const start=()=>(button('补查后导出')??el('.filterToolbar .primary')).click()
   assert.equal(requests.length,0)
   start()
   await wait(()=>requests.length===1&&button('取消导出'))
@@ -269,7 +269,7 @@ test('旧缓存可跨页面复用，立即导出不发请求，提前查价只�
   }
   w.eval(el('script').textContent)
   await wait(()=>status()?.includes('待查 2 项')&&requests.length===1)
-  button('立即导出（不补查）').click()
+  el('.filterToolbar .primary').click()
   assert.equal(files.length,1)
   assert.equal(requests.length,1)
   // A second tab completed one of the two missing targets while this page was open.
@@ -283,7 +283,7 @@ test('旧缓存可跨页面复用，立即导出不发请求，提前查价只�
   assert.deepEqual(requests.map(b=>b.base??b.action),['status','status',missing.base.name])
   assert.deepEqual(JSON.parse(w.localStorage.getItem(storage))[other.key],book[other.key])
   el('.filterToolbar .primary').click()
-  await wait(()=>status().includes('全部命中缓存'))
+  await wait(()=>files.length===2)
   assert.equal(files.length,2)
   assert.equal(requests.length,3)
   const hours=el('[aria-label="白底缓存时长"]')
@@ -291,4 +291,21 @@ test('旧缓存可跨页面复用，立即导出不发请求，提前查价只�
   hours.dispatchEvent(new w.Event('change',{bubbles:true}))
   await wait(()=>status().includes('待查 '+(rest.length+1)+' 项'))
   assert.equal(requests.length,3)
+})
+
+test('过期低价不补查也不提级，边界、缺汇率、空结果和少卖家继续补查',()=>{
+  const targets=whiteTargets({...options,watchOnly:true},[byEnglish.get(en)],()=>79)
+  const later=now+8*24*hour
+  const pending=(p,limit=10)=>whiteQueue(targets,data(p).white,league,later,6,limit).length
+  const low=sample([1,9,9,9])
+  assert.equal(options.stopBelow,10)
+  assert.equal(pending(low),0)
+  assert.equal(pending(low,0),1)
+  assert.equal(pending(low,9),1)
+  const row=gradeWhites(targets,whitePrefs({high:5}),{...data(low),now:later})[0]
+  assert.equal(row.stopped,true)
+  assert.equal(row.tier,0)
+  assert.equal(row.price,undefined)
+  for(const p of [sample([9,10,11]),sample([]),sample([1,1]),sample([1,1,1],'chaos'),
+    sample([1,1,3,6,6]),{...low,league:'永久'},{...low,minLevel:80}])assert.equal(pending(p),1)
 })

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {baseline} from '../src/assessment.ts'
+import {levelColdHit} from '../src/damage.ts'
+import {readCandidate} from '../src/rating.ts'
 import {defaults} from '../src/battleRules.ts'
 import {defaultCombo} from '../src/comboSteps.ts'
 import {decode,encode} from '../src/plans.ts'
@@ -18,6 +20,21 @@ import {baseRound,searchRounds} from '../src/tradeRounds.ts'
 import {weaponComparison,comparisonText} from '../src/weaponComparison.ts'
 
 const example=()=>decode(readFileSync('examples/双持测试.json','utf8'))
+test('市集试穿按玩家等级仅给击中武器附加冰伤，保留挂牌面板',()=>{
+  const lib=example(),plan=lib.plans[lib.active],index=plan.gear.主手
+  const raw=lib.items[index].raw+'\n{ 显式词缀 }\n使用该武器击中时，每有一级玩家等级，附加 4 - 7 的冰霜伤害'
+  const item=readCandidate(raw)
+  assert.deepEqual(levelColdHit(item,91),{min:364,max:637})
+  assert.equal(levelColdHit(lib.items[plan.gear.副手],91),undefined)
+  const start=baseline(lib.items,plan,defaults)
+  const level=start.before.loadout.level
+  const fixed=structuredClone(lib.items[index])
+  fixed.damage.冰霜={min:4*level,max:7*level,augmented:true}
+  const gain=item=>weaponTrials(start,'主手',[{item,price:'1 崇高石'}],preferences({}))[0].rating.dps
+  assert.ok(gain(item)>0)
+  assert.equal(gain(item),gain(fixed))
+  assert.equal(item.damage.冰霜,undefined)
+})
 test('只看装备对照两手的最大缺口，未达需求仍能比较原件物理面板',()=>{
   const lib=example(),[main,off]=lib.items
   main.requirements={敏捷:500}
@@ -27,6 +44,11 @@ test('只看装备对照两手的最大缺口，未达需求仍能比较原件�
   assert.equal(result.previousGaps.敏捷-result.gaps.敏捷,100)
   assert.equal(result.previousGaps.力量,result.gaps.力量)
   assert.match(comparisonText(result),/-5.00%/)
+  const mixed=check({...main,damage:{...main.damage,冰霜:{min:18,max:18,augmented:true}}})
+  assert.equal(mixed.pdpsChangePct,0)
+  assert.equal(mixed.dpsChangePct,100)
+  assert.match(comparisonText(mixed),/单把总 DPS \+100.00%/)
+  assert.ok(mixed.gapsBeforeShift.敏捷>0)
   assert.equal(check(off).matchesOtherHand,true)
   assert.deepEqual(encode(lib),saved)
 })

@@ -207,7 +207,10 @@ pnpm test
 - [Misc.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Data/Misc.lua) 的 1–100 级怪物命中、基础击中伤害和角色基础上限由 [extended.py](../scripts/extended.py) 提取。单击只按目标等级举例，未假定任何具体首领招式。怪物命中玩家参照 [CalcDefence.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9/src/Modules/CalcDefence.lua) 的 monsterHitChance。命中率按 1 − 0.95 × 闪避值 ÷（闪避值 + 4 × 命中值）取整到百分点。按副手面板格挡和已识别的天赋提高估算，基础上限 50%。
 - [平均承伤](https://poe2db.tw/cn/Evasion)按多次独立单属性击中估算。对每一类型用减免后单击伤害除以生命与护盾之和，[混沌](https://poe2db.tw/cn/Chaos_Damage)只计一半护盾。对所选类型取平均消耗比例，可再乘命中率、未格挡率与偏转后的平均伤害比例。单击原伤除以平均消耗比例得到等效承伤量。忽略回复、伤害转移、特殊格挡、暴击、持续伤害以及多种伤害混合击中时的护盾结算顺序。
 - [偏转](https://poe2db.tw/cn/Deflect)按最终闪避值与护甲各自乘获得比例，加上固定偏转值，再应用偏转值提高，最终向下取整。参考 [CalcDefence.lua](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcDefence.lua) 的 deflectChance，命中值 A、偏转值 D 对应的几率为 100 − round(150A / (A + 0.12D) − 50) 个百分点，上限 95%。幸运按两次判定至少一次成功计算。对通过闪避和格挡的击中，平均伤害再乘 1 − 偏转几率 × 阻挡比例，默认阻挡 40%。条件必定偏转仅按所选状态估算，不推算持续覆盖率。未模拟偏转后的吸纳、消耗耐力球、暴击专属减伤或按损失护甲、护盾动态获得偏转值。
-- 一击线以满血满盾、没有闪避、格挡或偏转时恰好耗尽为界。非物理取有效生命池除以 1 − 有效抗性，抗性上限按 75%，保留负抗。物理按护甲 ÷（护甲 + 10 × 原伤）和玩家 90% 减免上限求解临界原伤。五类等概率时取其中最低一击线，分类型列出下降和跨过测试伤害的风险。结果未经国服逐项实测。
+- [敏锐法令](https://poe2db.tw/cn/Decree_of_Acuity)的常驻[致盲](https://poe2db.tw/cn/Blind)反转后，闪避值和命中值分别总增 20%。[风舞者](https://poe2db.tw/cn/Wind_Dancer)读取当前武器组的精魂和宝石数据。战斗场景默认 3 层，每层 10% 闪避值总增，三层合计 30%，与反转致盲相乘后取整。选定层数只描述该受击状态，不计算消耗和重新叠满的时间占比。生命和魔力再生独立计算。
+- [基础属性转换](https://www.poe2wiki.net/wiki/Stat_conversion)及[社区 PoB2 按部位计算](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcDefence.lua#L1369-L1433)提供额外护甲计算顺序。按国服 91 级两张截图推定，头盔 26% 与将军的铁壁 8% 相加，头盔 507、胸甲 2201 和全局 222 基础闪避分别乘 34% 和护甲倍率 5 后向下取整，合计额外护甲 4979。物品护甲 1447 与腰带 278 合计放大后为 8625，最终 13604。0 层与 3 层闪避分别为 13466、17506，对应 84% 偏转为 11311、14705。两图装备相同，分部位取整仍需其他样本验证。
+- 面板参照按最高 82 级普通怪物命中、几率向下取整，复现上述样本的 58% / 58% 和 64% / 68% 闪避与偏转。该参照等级及取整为样本推定。装备评估仍按所选怪物等级和前述社区 PoB 几率公式计算。
+- 一击线以满血满盾、没有闪避、格挡或偏转时恰好耗尽为界。按[受击顺序](https://www.poe2wiki.net/wiki/Damage_taken_as)和[社区 PoB2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/blob/dev/src/Modules/CalcDefence.lua#L395-L421)，分拆转伤后，各类型的生效护甲按抗性前的击中计算减免，之后再计抗性与承伤倍率。用护甲 ÷（护甲 + 10 × 原伤）和玩家 90% 减免上限反解临界原伤，抗性基础上限 75%，保留负抗。五类等概率时取其中最低一击线，分类型列出下降和跨过测试伤害的风险。结果未经国服逐项实测。
 - 跑图用移速倍率、攻击位移频率和冷却传送的相对变化加权。通用攻击按双持的平均间隔和全局速度估算。选定攻击位移组后按技能面板频率、自身冷却和已录入的最短使用时间取限制最严的一项。传送默认用冷却回复速度，启用[闪现](https://poe2db.tw/cn/Blink)时用 BlinkPlayer 的距离除以实际冷却。已计入冷却回复辅助，未模拟地图障碍、充能释放、资源、特定距离附加动作和技能间互相占用时间。
 - [valuation.ts](../src/valuation.ts) 只使用用户提供的国服样本。同赛季同模式下按挂牌 ID 去重，保留最近一次。严格匹配类别、稀有度、基底、传奇名称、已解析词缀组合和未匹配文字。面板攻速、暴击、品质、防御、伤害区间和各词缀数值允许相差 20%。同通货内剔除低于中位数三分之一或高于三倍的挂牌，剩余至少三条且上四分位数不超过下四分位数三倍才报价。样本筛选范围和评分权重都是项目估算规则。
 
@@ -229,6 +232,8 @@ pnpm test
 第 9 版存档新增 `weapon3`、`route3` 和 `skills.weaponLinks`。武器大师的多面大师（50042）解锁第 Ⅲ 组。旧双树方案没有第三棵树时沿用 Ⅰ 的普通天赋和专精作为起点，之后可以分开编辑。未配置第三组主副手时沿用 Ⅰ 组，显式卸空则保留空组。各组共用职业、升华与预算，每组独立选一项免费专精。
 
 [武器自带技能](../src/weaponSkills.ts)按武器组、主副手和技能 ID 绑定，不依赖装备库编号。同类攻击共用相同的辅助兼容规则。基础攻击的等级和孔数参考[等级表](https://www.poe2wiki.net/wiki/Gem_socket)和[战弩射击](https://poe2db.tw/cn/Crossbow_Shot)。武器明示的「获得技能」按已收录的中文名匹配，优先取明示等级，缺失时按物品等级估算。未收录特殊授予技能和物品额外扩孔可能与游戏不同。用 `node scripts/weaponSkills.mjs --fetch` 从固定版本的社区 PoB 提取技能类型，`--check` 使用项目缓存校验。
+
+[天赋授予技能](../scripts/passive-grants.mjs)从当前树和已选分支生成，不占普通技能组编号。91 种技能覆盖 73 个节点。女王冲锋的类型和半径来自[技能表](https://poe2db.tw/us/Queens_Procession)。八项精灵指令将角色的指令类型和召唤物技能类型分开处理，见[纳薇拉之裂](https://poe2db.tw/us/Naviras_Fracturing)和[凯拉里之审判](https://poe2db.tw/us/Kelaris_Judgement)。按[角色等级](https://www.poe2wiki.net/wiki/Gem_socket)估算孔位，36、64、90 级各多一孔。可选字段 `skills.grantLinks` 按技能 ID 保留连接。只对已点亮的来源和已解锁孔位计算颜色、额外精魂和已支持的全局增益。授予技能不自动参与连招，未完整模拟所有辅助和触发效果。
 
 按各组实际镶嵌数合计红绿蓝辅助，独立统计同名辅助的各个副本，每个普通技能的辅助只计一次，停用和武器组绑定不影响计数。武器技能只计当前组满足穿戴条件的已解锁孔位。宝石爱好者、超自然坚韧、电光之拥、结晶抗性等按当前天赋树判定。武器辅助的伤害、精魂消耗与触发未模拟。跨组计数依照用户提供的国服场景建模，未独立实测。
 

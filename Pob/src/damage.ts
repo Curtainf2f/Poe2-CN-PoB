@@ -1,7 +1,7 @@
 import {skills,socketed,type Link} from './gems.ts'
 import {elements,damageIds,type Element} from './affixes.ts'
 import {weaponTypes,type Item} from './equipment.ts'
-import {round} from './character.ts'
+import {round,selfBlind} from './character.ts'
 import {skillProfile,usage,defaults,type Profile} from './battleRules.ts'
 import {at,combat,effectiveLevel,isMelee,mechanics,minionAttack,partsOf,skillValue} from './mechanics.ts'
 import summons from '../data/minions.json' with {type:'json'}
@@ -9,6 +9,14 @@ import {magazine} from './crossbow.ts'
 import {igniteStats} from './ignite.ts'
 
 type Range={min:number,max:number}
+// This on-hit roll belongs to one weapon and is absent from its trade panel.
+export function levelColdHit(item:Item,level:number):Range|undefined{
+  for(const mod of item.mods)for(const stat of mod.stats){
+    if(stat.statId!=='mod:使用该武器击中时,每有一级玩家等级,附加#-#的冰霜伤害')continue
+    const [low,high]=stat.values??[]
+    if(low&&high)return {min:low.value*level,max:high.value*level}
+  }
+}
 const sum=(ranges:Range[])=>ranges.reduce((n,r)=>({min:n.min+r.min,max:n.max+r.max}),{min:0,max:0})
 const factor=(n:number)=>Math.max(0,1+n/100)
 const types=(fn:(el:Element)=>number)=>Object.fromEntries(elements.map(el=>[el,fn(el)])) as Record<Element,number>
@@ -36,7 +44,8 @@ function accuracyAt(p:Profile,hand:'主手'|'副手',melee:boolean,bow:boolean,a
     (p.skillStats.get('力量提供命中')?p.rows.find(r=>r.name==='力量')!.value:0)+
     (p.skillStats.get('智慧提供命中')?p.rows.find(r=>r.name==='智慧')!.value:0)
   const increased=(p.skillStats.get('命中值%')??0)+(p.skillStats.get(hand+'命中值%')??0)+(bow?p.skillStats.get('弓类命中值%')??0:0)
-  const rating=Math.max(0,Math.floor((base+flat)*(100+increased)/100*(p.skillStats.get('命中值翻倍')?2:1)*factor(p.skillStats.get('窃取视野命中总增%')??0)))
+  const beforeBlind=(base+flat)*(100+increased)/100*(p.skillStats.get('命中值翻倍')?2:1)*factor(p.skillStats.get('窃取视野命中总增%')??0)
+  const rating=Math.max(0,Math.floor(beforeBlind*(100+selfBlind(p.skillStats))/100))
   const local=p.equipment.handStats[hand]
   const rules:AccuracyRules={}
   if(alwaysHit||local.has('必定命中')||p.skillStats.get('必定命中')||p.skillStats.get('必定命中%'))rules.alwaysHit=true
@@ -341,6 +350,10 @@ export function previewHit(g:Link,p:Profile,selection=0,ready=false,mode:'normal
       if(item&&item.damage[el])amounts.push(item.damage[el]!)
       else if(!item&&part.spell.includes(el))amounts.push({min:value('spell_minimum_base_'+damageIds[el]+'_damage'),
         max:value('spell_maximum_base_'+damageIds[el]+'_damage')})
+      if(attack&&item&&el==='冰霜'){
+        const extra=levelColdHit(item,p.loadout.level)
+        if(extra)amounts.push(extra)
+      }
       if(attack&&melee&&el==='物理'&&p.skillStats.has('碎片物理下限'))
         amounts.push({min:p.skillStats.get('碎片物理下限')!,max:p.skillStats.get('碎片物理上限')!})
       if(attack&&p.skillStats.has('攻击附加'+el+'下限'))

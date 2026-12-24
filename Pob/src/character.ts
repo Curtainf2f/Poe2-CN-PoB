@@ -6,7 +6,7 @@ import {summarize} from './totals.ts'
 import {giantsBlood,restore,weaponTypes} from './equipment.ts'
 import {treeFor} from './weaponTrees.ts'
 import {attributes,bondedActive,bonuses,profession} from './passives.ts'
-import {weaponSkills,supportCounts} from './weaponSkills.ts'
+import {grantedSkills,weaponSkills,supportCounts} from './weaponSkills.ts'
 import {attributeRequirement,emptyLoadout,spiritBudget} from './gems.ts'
 import filterBases from '../data/filterBases.json' with {type:'json'}
 
@@ -43,7 +43,21 @@ export function movementFromPenalties({chest,shield,ignore}:{chest:number,shield
   return {chest,shield,penalty,increased,raw,value,ignore}
 }
 export const displayMovement=(n:number)=>(n>0?'+':'')+n.toFixed(1)+'%'
-export type Row={name:string,base:number,gear:number,flat:number,story:number,penalty:number,storyInc:number,inc:number,value:number,percent?:boolean}
+export type Row={name:string,base:number,gear:number,flat:number,story:number,penalty:number,storyInc:number,inc:number,value:number,percent?:boolean,
+  evasionForArmour?:{global:number,slots:number[]}}
+export function selfBlind(stats:Map<string,number>){
+  if(!stats.get('自身常驻致盲')||stats.get('自身免疫致盲%'))return 0
+  return stats.get('自身致盲反转')?20:-20
+}
+// Gain is based on unscaled Evasion. Scale each slot and the global pool
+// with Armour modifiers, truncating their contributions as in the CN sample.
+export function extraArmour(r:Omit<Row,'value'>,stats:Map<string,number>){
+  const sources=r.evasionForArmour
+  if(!sources)return 0
+  const rate=(stats.get('闪避提供护甲%')??0)*(100+r.inc+r.storyInc)*(100+(stats.get('护甲总增%')??0))
+  const gain=(n:number)=>Math.floor(n*Math.max(0,rate)/1e6)
+  return sources.slots.reduce((sum,n)=>sum+gain(n),gain(sources.global))
+}
 // Final restrictions apply again after conditional modifiers have changed a row.
 export function rowValue(r:Omit<Row,'value'>,stats:Map<string,number>){
   const name=r.name
@@ -57,7 +71,9 @@ export function rowValue(r:Omit<Row,'value'>,stats:Map<string,number>){
   if(name==='混沌抗性'&&stats.get('混沌抗性翻倍'))value*=2
   if(r.percent)return Math.floor(value)
   const more=stats.get(name+'总增%')??0
-  const total=Math.max(0,value*(100+r.inc+r.storyInc)/100*(100+more)/100)
+  let total=Math.max(0,value*(100+r.inc+r.storyInc)/100*(100+more)/100)
+  if(name==='闪避值')total=total*(100+selfBlind(stats))/100
+  if(r.evasionForArmour)total+=extraArmour(r,stats)
   return attributes.includes(name)||name==='生命上限'||name==='魔力上限'?Math.round(total):Math.floor(total)
 }
 // A rounded attribute reaches an integer requirement at the half point.
@@ -85,7 +101,7 @@ export function character(library:Library,index=library.active,mode=library.plan
       const base=computeCharacter(library,index,n)
       const rows=plan.skills?.weaponLinks?.some(w=>w.mode===n)
         ?weaponSkills(plan,library.items,m=>m===n?base.activeGear:{}) : []
-      const colors=rows.length?supportCounts(base.loadout,rows):undefined
+      const colors=rows.length?supportCounts(base.loadout,[...rows,...base.grantedSkills]):undefined
       const values=colors?calculate(library,index,n,base.activeGear,colors):base
       profiles.set(n,{...base,...values,sets,alternate:(target=n===1?2:1)=>profile(target)})
     }
@@ -198,7 +214,9 @@ export function deflectionBase(rows:Row[],stats:Map<string,number>){
 function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?:ReturnType<typeof supportCounts>){
   const plan=library.plans[index],skills=plan.skills??emptyLoadout(),route=treeFor(plan,mode)
   const loadout=skills.mode===mode?skills:{...skills,mode}
-  colors??=supportCounts(loadout,[])
+  const granted=grantedSkills(route,loadout)
+  const grantGroups=granted.map(w=>w.group)
+  colors??=supportCounts(loadout,granted)
   const {role,asc}=profession(route)
   const giant=giantsBlood(plan,mode)
   const hands=weapons(library.items,worn,giant)
@@ -352,7 +370,7 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   const slotBonus=(key:string)=>((100+combined(key+'%'))*(100+get(key+'总增%'))-10000)/10000
   add('护甲',0,gear.armour+gearBonus('护甲')+str*gearBonus('每力量护甲')+mana*gearBonus('魔力提供护甲%')/100+
     (chest?.护甲??0)*slotBonus('胸甲护甲')+(off?.defences.护甲??0)*shield)
-  const evasion=add('闪避值',7,gear.evasion+gearBonus('闪避值')+(chest?.闪避值??0)*slotBonus('胸甲闪避')+(off?.defences.闪避值??0)*shield+
+  add('闪避值',7,gear.evasion+gearBonus('闪避值')+(chest?.闪避值??0)*slotBonus('胸甲闪避')+(off?.defences.闪避值??0)*shield+
     ((head?.defences.闪避值??0)+(gloves?.defences.闪避值??0)+(boots?.defences.闪避值??0))*get('头手鞋闪避总增%')/100)
   if(get('闪避转护甲')){
     const ev=rows.find(r=>r.name==='闪避值')!,ar=rows.find(r=>r.name==='护甲')!
@@ -360,9 +378,14 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
     ar.value=rowValue(ar,skillStats)
     ev.value=0
     skillStats.set('无法闪避',1)
-  }else if(get('闪避提供护甲%')){
-    const armour=rows.find(r=>r.name==='护甲')!
-    armour.base+=evasion*get('闪避提供护甲%')/100
+  }
+  if(combined('闪避提供护甲%')){
+    const armour=rows.find(r=>r.name==='护甲')!,ev=rows.find(r=>r.name==='闪避值')!
+    const {evasion,evasionBySlot}=equipment.itemDefences
+    armour.evasionForArmour={
+      global:ev.base+ev.flat+ev.story+gear.evasion-evasion+gearBonus('闪避值'),
+      slots:Object.entries(evasionBySlot).map(([slot,n])=>n*(1+(slot==='胸甲'?slotBonus('胸甲护甲'):slot==='副手'?shield:0)))
+    }
     armour.value=rowValue(armour,skillStats)
   }
   const armourThorns=Math.floor((chest?.护甲??0)*get('胸甲护甲提供荆棘%')/100)
@@ -384,9 +407,9 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   const weapon=hands.main
   const physical=weapon?.physicalDamage,aps=weapon?.attacksPerSecond
   const regen=baseRegen*(1+combined('生命回复速度%')/100)
-  const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats))
-  if(spirit.left>=0)applyReservationSupports(loadout,skillStats)
-  return {giant,role,asc,colors,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,inactive,trials,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
+  const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats),grantGroups)
+  if(spirit.left>=0)applyReservationSupports(loadout,skillStats,1,grantGroups)
+  return {giant,role,asc,colors,grantedSkills:granted,grantGroups,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,inactive,trials,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

@@ -14,30 +14,53 @@ export function physicalThreshold(pool:number,armour:number,extra=0,cap=combat.p
   const b=pool+armour*extra/1000
   return Math.min(pool/(1-cap),(b+Math.sqrt(b*b+0.4*armour*pool*remaining))/(2*remaining))
 }
-export function deflectChance(rating:number,accuracy:number){
+export function deflectChance(rating:number,accuracy:number,panel=false){
   if(rating<1)return 0
-  return clamp(100-Math.round(150*accuracy/(accuracy+0.12*rating)-50),0,95)
+  const chance=150*rating*12/(100*accuracy+12*rating)
+  return clamp(panel?Math.floor(chance):100-Math.round(100-chance),0,95)
+}
+function defences(p:Profile,level:number,shield:number,panel=false){
+  const armour=Math.max(0,row(p,'护甲')),evasion=Math.max(0,row(p,'闪避值'))
+  const accuracy=combat.monsterAccuracy[level-1]*factor(mod(p,'敌方命中距离惩罚%'))
+  const rawEvade=evasion?95*evasion/(evasion+4*accuracy):0
+  const chance=mod(p,'无法闪避')?0:Math.min(p.skillStats.get('固定闪避上限%')??95,panel?Math.floor(rawEvade):100-Math.round(100-rawEvade))
+  const evade=mod(p,'闪避不幸')?chance*chance/100:chance
+  const deflection=row(p,'偏转值'),baseChance=deflectChance(deflection,accuracy,panel)
+  const deflect=mod(p,'必定偏转%')?100:mod(p,'偏转幸运%')?baseChance*(2-baseChance/100):baseChance
+  const elementalArmour=mod(p,'护甲作用于元素%')+Math.floor(baseChance/5)*mod(p,'每5%偏转元素护甲%')
+  const prevented=clamp(40+mod(p,'偏转阻挡%'),0,100)
+  const multiplied=armour*factor(mod(p,'护甲防御总增%'))
+  const appliedTo=(type:string)=>{
+    if(type==='物理')return multiplied+shield*mod(p,'护盾提供防御护甲%')/100+(mod(p,'防御护甲附加闪避')?evasion:0)
+    const elemental=type!=='混沌'
+    return Math.floor((multiplied*(mod(p,'护甲作用于'+type+'%')+(elemental?elementalArmour:0))+
+      (elemental?evasion*mod(p,'闪避提供元素护甲%'):0))/100)
+  }
+  return {armour,evasion,accuracy,evade,deflection,deflect,prevented,appliedTo}
+}
+
+// Reference values inferred from the two level-91 CN character sheets.
+// Never replace the selected monster level or test hit in survival scoring.
+export function panelDefences(p:Profile){
+  const level=Math.min(82,p.loadout.level)
+  const {evade,deflect,prevented,appliedTo}=defences(p,level,row(p,'能量护盾上限'),true)
+  const {armour,evasion}=p.equipment.itemDefences
+  const applied=elements.map(type=>({type,armour:appliedTo(type)}))
+  return {level,itemArmour:armour,itemEvasion:evasion,evade,deflect,prevented,applied}
 }
 export function survival(p:Profile,offhand:Item|undefined,level:number,o:Preferences,emptyShield=false){
   const life=Math.floor(row(p,'生命上限')*Math.max(0,100-mod(p,'保留生命%'))/100)
   // 神圣仪式 scales with current shield. Leave maximum-shield stats on the profile intact.
   const shield=emptyShield?0:row(p,'能量护盾上限')
   const delayedLifePercent=mod(p,'击中生命损失延后%'),delay=delayedLifePercent/100
-  const armour=Math.max(0,row(p,'护甲')),evasion=Math.max(0,row(p,'闪避值'))
-  const accuracy=combat.monsterAccuracy[level-1]*factor(mod(p,'敌方命中距离惩罚%')),hit=o.hit||combat.monsterDamage[level-1]
-  const chance=mod(p,'无法闪避')?0:Math.min(p.skillStats.get('固定闪避上限%')??95,100-Math.round(100*(1-0.95*evasion/(evasion+4*accuracy))))
-  const evade=mod(p,'闪避不幸')?chance*chance/100:chance
+  const {armour,evasion,accuracy,evade,deflection,deflect,prevented,appliedTo}=defences(p,level,shield)
+  const hit=o.hit||combat.monsterDamage[level-1]
   const panel=offhand?.panel.格挡率??offhand?.panel.格挡几率??''
   const blockBase=p.hands.shield&&mod(p,'持盾替代格挡率%')||parseFloat(panel)||0
   const block=mod(p,'无法格挡')?0:clamp(blockBase*factor(mod(p,'格挡率%')),0,mod(p,'固定格挡上限%')||Math.min(90,combat.playerBlockCap+mod(p,'格挡率上限%')))
-  const deflection=row(p,'偏转值'),baseChance=deflectChance(deflection,accuracy)
-  const deflect=mod(p,'必定偏转%')?100:mod(p,'偏转幸运%')?baseChance*(2-baseChance/100):baseChance
-  const elementalArmour=mod(p,'护甲作用于元素%')+Math.floor(baseChance/5)*mod(p,'每5%偏转元素护甲%')
-  const prevented=clamp(40+mod(p,'偏转阻挡%'),0,100)
   const deflectReduction=deflect*prevented/100
   const through=o.avoid?(1-evade/100)*(1-block/100*(1-mod(p,'格挡剩余承伤%')/100))*(1-deflectReduction/100):1
   const double=clamp(mod(p,'双倍防御护甲几率%')/100)
-  const multiplied=armour*factor(mod(p,'护甲防御总增%'))
   const guard=mod(p,'巫术屏障%')?Math.min(5000,Math.floor((armour+evasion)*0.3)):0
   const helpers=['图腾','幽影','伙伴'].map(name=>({part:mod(p,name+'分摊%')/100,pool:mod(p,name+'实际生命%')||hit*mod(p,name+'可分摊%')/100})).filter(x=>x.part&&x.pool)
   const afterTransfer=(n:number)=>Math.max(0,n-helpers.reduce((s,h)=>s+Math.min(h.pool,h.part*n),0))
@@ -67,9 +90,8 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
     const maxRes=resistanceCap(p,type)
     const resist=type==='物理'?null:Math.min(maxRes,row(p,type+'抗性'))
     const adaptation=mod(p,type+'适应%')*mod(p,'适应每层减伤%')*(1+mod(p,'适应效果翻倍'))
-    const fraction=(1-(resist??0)/100)*critical*factor(mod(p,'承伤总增%'))*(elemental?factor(mod(p,'元素承伤总增%')):1)*factor(-adaptation)*factor(-mod(p,'衰弱敌人减伤%'))
-    const applied=type==='物理'?multiplied+shield*mod(p,'护盾提供防御护甲%')/100+(mod(p,'防御护甲附加闪避')?evasion:0):
-      multiplied*(mod(p,'护甲作用于'+type+'%')+(elemental?elementalArmour:0))/100+(elemental?evasion*mod(p,'闪避提供元素护甲%')/100:0)
+    const fraction=(1-(resist??0)/100)*factor(mod(p,'承伤总增%'))*(elemental?factor(mod(p,'元素承伤总增%')):1)*factor(-adaptation)*factor(-mod(p,'衰弱敌人减伤%'))
+    const applied=appliedTo(type)
     const extra=type==='物理'?mod(p,'额外物理减免%'):0
     const cap=(type==='物理'?p.skillStats.get('固定物理减免上限%')??combat.playerPhysicalCap:combat.playerPhysicalCap)/100
     // Only the life portion can be deferred. The full loss still enters the mean.
@@ -84,8 +106,9 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
     // An entered ally pool is finite, so a large hit cannot be mitigated
     // by scaling that pool up with the test hit.
     const strict=maxAfterTransfer(Math.max(effective,night)+flat)
-    const limit=immune?Infinity:physicalThreshold(strict,applied,extra,cap)/fraction
-    const suffered=mitigate(hit*fraction,applied,extra,cap)
+    // Armour sees the hit before resistances. Invert in the opposite order.
+    const limit=immune||!fraction||!critical?Infinity:physicalThreshold(strict/fraction,applied,extra,cap)/critical
+    const suffered=mitigate(hit*critical,applied,extra,cap)*fraction
     const unguarded=Math.max(0,afterTransfer(suffered)-flat)
     const taken=immune||unguarded<=night?0:unguarded
     const remainder=Math.max(taken*bypass,taken-shieldPool),manaLoss=Math.min(manaMax,remainder*share)
@@ -112,7 +135,7 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
       let raw=0
       for(const part of parts){
         const {line,share}=part
-        part.damage=mitigatePart(size*share*line.fraction,line.applied,line.extra,line.cap)
+        part.damage=mitigatePart(size*share*critical,line.applied,line.extra,line.cap)*line.fraction
         raw+=part.damage
       }
       // The ally pool and ward are shared across the hit. Flat physical

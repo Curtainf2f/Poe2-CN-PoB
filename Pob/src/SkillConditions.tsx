@@ -1,6 +1,6 @@
 import {useContext,useState} from 'react'
 import {Scenario,NumberField} from './BattlePanel'
-import {effectScale,equipped,flagStats,ids,mod,rageStats,skillProfile,type Conditions,type Profile} from './battleRules'
+import {effectScale,equipped,flagStats,ids,mod,rageStats,skillProfile,windDancerBuff,windDancerId,windDancerMax,type Conditions,type Profile} from './battleRules'
 import {canReserve,skills,type Link} from './gems'
 import {round} from './character'
 import {channel,dagger,resolveStep,shroudConditions,usesShroud,utility} from './comboSteps'
@@ -11,6 +11,17 @@ import {automaticKey,blindImmune,normalizePassiveOptions,passiveLabels,passiveVa
 import {combatSelection} from './combatSelection'
 import {engageParries} from './skillRotation'
 import './conditions.css'
+
+function WindDancer({g,p}:{g:Link,p:Profile}){
+  const {c}=useContext(Scenario)
+  const current=skillProfile(g,p,c)
+  const {stages,more,seconds}=windDancerBuff(g,current.skillStats,c.windDancerStages)
+  return <>
+    <NumberField k="windDancerStages" title="风舞者层数" min={0} max={windDancerMax}/>
+    {current.spirit.left<0?<small className="loss">精魂不足，风舞者未生效。</small>:
+      <small>按 {stages} 层估算，闪避值总增 {more}%。被敌人击中后清零，每 {seconds} 秒恢复一层。生存评分使用所选层数。</small>}
+  </>
+}
 
 function Switch({label,on,toggle}:{label:string,on:boolean,toggle:(v:boolean)=>void}){
   return <label className="effectSwitch"><input type="checkbox" role="switch" aria-label={label}
@@ -49,7 +60,7 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
   const attack=partsOf(id).some(part=>part.attack)
   const first=partsOf(id)[0]
   const pellets=first&&fragments(g,first.set,effectiveLevel(g,p.skillStats),p.skillStats)
-  const outside=!combat&&combo.enabled&&!steps.length&&!utility(id)
+  const outside=!combat&&combo.enabled&&!steps.length&&!utility(id)&&id!==windDancerId
   const field=(k:keyof Conditions,label:string,min:number,max:number,step=1)=>
     <NumberField k={k} title={label} min={min} max={max} step={step}/>
   const stepFlag=(i:number,k:'hold'|'frenzy',label:string)=>
@@ -59,6 +70,7 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
   const manual=!!(c[`more:${id}`]||c[`area:${id}`]||c[`speed:${id}`]||c[`taken:${id}`])
   const status=flag?c.banner===2?(c.simple?c.bannerEffect+'% 光环':'全程光环'):c.banner===1?'满荣耀放置':'关闭':
     id===ids.cry?c.intimidate?(c.simple?c.intimidateEffect+'% 威吓':'已威吓'):'关闭':id===ids.berserk?c.berserk?'开启':'关闭':
+    id===windDancerId?'闪避增益 · '+mod(p,'风舞者层数')+' 层':
     manual?'手填增益 '+round(effectScale(c,id)*100)+'%':outside?'未编入连招':steps.length?'连招中':'单技能'
   return <div className="skillCondition">
     <div className="skillOption">
@@ -70,6 +82,7 @@ export function SkillConditions({p,g,combat=false}:{p:Profile,g:Link,combat?:boo
     </div>
     {p.spirit.left<0&&(flag||id===ids.berserk||manual&&canReserve(g))&&<small className="loss">精魂不足，{name}的增益未生效。</small>}
     {open&&<div className="skillFields">
+      {id===windDancerId&&<WindDancer g={g} p={p}/>}
       {flag&&<>
         <small>战旗持续 {round(flag.seconds)} 秒，攻击伤害总增 {flag.damage}%，攻速提高 {flag.speed}%，命中值提高 {flag.accuracy}%。</small>
         {c.simple&&c.banner===2&&field('bannerEffect','战旗生效比例 %',0,100)}
@@ -249,6 +262,7 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
   const flag=aura&&flagStats(aura,p,c,0)
   const scaled=(value:number)=>round(value*c.bannerEffect/100)+'%'
   const rage=rageStats(p,c)
+  const wind=groups.find(g=>g.id===windDancerId)
   const cry=has(ids.cry)
   const linked=cry&&(acts(ids.cry)||(single||c.simple)&&c.intimidate)
   const earth=acts(ids.earth),charged=acts(ids.charged)
@@ -275,6 +289,7 @@ export function CombatControls({p,active,choice=0}:{p:Profile,active?:Link,choic
     </div>
     <small>生效比例按满效果的百分比折算，不占出招时间。{(cry||banner)&&(c.simple?'战旗和威吓跳过连招步骤。':single?'战旗和威吓按施放条件计算。':'战旗和威吓按连招步骤施放。')}</small>
     <div className="combatOptions">
+      {wind&&<WindDancer g={wind} p={p}/>}
       {banner&&c.simple&&<Switch label="战旗效果" on={c.banner===2} toggle={on=>change({...c,banner:on?2:0})}/>}
       {banner&&c.simple&&c.banner===2&&field('bannerEffect','战旗生效比例 %')}
       {flag&&(p.spirit.left<0?<small className="loss">当前武器组精魂不足，战旗未生效。</small>:

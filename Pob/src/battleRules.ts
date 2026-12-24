@@ -1,9 +1,8 @@
 import {applyReservationSupports,groupReservation} from './mechanics.ts'
-import {spiritBudget} from './gems.ts'
 import {at,combat,effectiveLevel,mechanics,qualityStat,skillValue} from './mechanics.ts'
 import {conditionalBonuses,hasSceneScaling} from './passiveExpansion.ts'
 import {presenceRadius} from './passiveMechanics.ts'
-import {canReserve,enabledIn,skills,socketed,type Link} from './gems.ts'
+import {canReserve,enabledIn,skillRequirements,skills,socketed,spiritBudget,type Link} from './gems.ts'
 import {type character,deflectionBase,lifeRecovery,movementFromPenalties,round,rowValue} from './character.ts'
 import {blindImmune,normalizePassiveOptions,passiveCounters,passiveDefaults,passiveValue} from './passiveConditions.ts'
 import {passiveAdjustment,validAdjustment,type PassiveAdjustment} from './passives.ts'
@@ -13,6 +12,9 @@ import {bossSettings,mappingSettings,monsterDefaults,monsterPower,resolveMonster
 type BaseProfile=ReturnType<typeof character>
 export type Profile=BaseProfile&{passiveState?:{base:BaseProfile,c:Conditions}}
 export const viperStrike='ViperStrikePlayer'
+export const windDancerId='WindDancerPlayer'
+const windStats=mechanics[windDancerId].sets[0]
+export const windDancerMax=at(windStats.stats.wind_dancer_maximum_number_of_stages,1)
 export const ids={blood:'ChannelledBloodiedBladePlayer',earth:'EarthrendPlayer',charged:'ChargedSlashPlayer',
   sand:'ChannelledSandScourPlayer',cry:'IntimidatePlayer',banner:'WarBannerReservationPlayer',
   dash:'RendingDashPlayer',berserk:'BerserkPlayer'}
@@ -21,7 +23,7 @@ const baseConditions={
   blades:3,overlap:1,charged:0,projectiles:1,disks:1,contact:100,driver:1,skipCooldown:false,
   simple:true,bannerEffect:100,intimidateEffect:100,berserkEffect:100,offeringEffect:100,rageEnabled:false,dynamicRage:false,rage:30,berserk:false,empowered:0,dashInterval:0,
   includeMinions:true,painOffering:false,danseMacabre:false,
-  hindered:false,maimed:false,skillMovePenalty:0,
+  hindered:false,maimed:false,skillMovePenalty:0,windDancerStages:windDancerMax,
   eviscerateNormal:0,eviscerateMagic:0,eviscerateRare:0,ancestorHits:2,
   intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,coldInterval:0,lightningInterval:0,freezeInterval:0,extraMana:0,
   critIncomingBonus:100,
@@ -41,6 +43,7 @@ export function isSkillOption(key:string,v:unknown):key is SkillOption{
       ['more','area','speed','taken'].includes(kind)&&Number.isInteger(v)&&v>=-99&&v<=500)
 }
 export const conditionRanges:Record<string,number[]>={
+  windDancerStages:[0,windDancerMax],
   eviscerateNormal:[0,100],eviscerateMagic:[0,100],eviscerateRare:[0,100],ancestorHits:[0,2],
   critIncomingBonus:[0,1000],
   ...Object.fromEntries(passiveCounters.map(k=>[k,[0,k.endsWith('BaseLife')||k==='blockedAmount'||k==='corpseLife'?1e9:1000]])),
@@ -76,9 +79,30 @@ export const row=(p:Profile,key:string)=>p.rows.find(r=>r.name===key)?.value??0
 export const mod=(p:Profile,key:string)=>p.skillStats.get(key)??0
 export const equipped=(p:Profile,id:string)=>p.loadout.groups.find(g=>enabledIn(g,p.loadout.mode)&&g.id===id&&
   !(mod(p,'无法使用战吼')&&skills.get(id)?.types.includes('Warcry')))
+export function windDancerBuff(g:Link,stats:Map<string,number>,stages:number){
+  const level=effectiveLevel(g,stats)
+  const value=(key:string)=>skillValue(g,windStats,level,'wind_dancer_'+key,stats)
+  const count=clamp(Math.round(stages),0,value('maximum_number_of_stages'))
+  return {stages:count,more:count*value('evasion_rating_+%_final_per_stage'),seconds:value('stages_gained_every_x_ms')/1000}
+}
 export function skillProfile(g:Link,p:Profile,c=p.passiveState?.c){
   const base=g.weaponSet&&g.weaponSet!==p.loadout.mode?p.alternate(g.weaponSet):p
   return c?withPassives(base,c):base
+}
+// Tooltips show the gem's base requirement even on a character with reduced
+// requirements. Keep the viewed weapon set distinct from the bound casting set.
+export function gemRequirements(g:Link,p:Profile){
+  const skill=skills.get(g.id)!,cast=skillProfile(g,p)
+  const base=skillRequirements(skill,g.level)
+  const sets=p.sets.map(mode=>{
+    const profile=p.alternate(mode)
+    const attributes=skillRequirements(skill,g.level,profile.skillStats).map(({name,value})=>{
+      const current=row(profile,name)
+      return {name,value,current,missing:Math.max(0,value-current)}
+    })
+    return {mode,effectiveLevel:effectiveLevel(g,profile.skillStats),attributes}
+  })
+  return {level:skill.req[g.level-1]||1,base,cast:cast.loadout.mode,sets}
 }
 export const rageCap=(p:Profile)=>Math.max(0,Math.floor((30+mod(p,'怒火上限')+mod(p,'怒火额外上限%'))*factor(mod(p,'怒火上限总增%'))))
 const rageStacks=(c:Conditions,cap:number)=>c.rageEnabled?clamp(c.dynamicRage?c.rage:Math.round(c.rage),0,cap):0
@@ -91,12 +115,14 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   if(p.passiveState?.c===c)return p
   const perRage=mod(p,'每点怒火延后生命损失%')
   const rageDefence=mod(p,'每点怒火护甲%')||mod(p,'每点怒火晕眩阈值%')
+  const wind=equipped(p,windDancerId)
   const scaling=hasSceneScaling(p.skillStats)||c.incomingCrit||p.passiveState?.c.incomingCrit
-  if(!scaling&&!p.conditional.length&&!perRage&&!rageDefence&&!p.passiveState&&!c.hindered&&!c.maimed&&!c.skillMovePenalty)return p
+  if(!wind&&!scaling&&!p.conditional.length&&!perRage&&!rageDefence&&!p.passiveState&&!c.hindered&&!c.maimed&&!c.skillMovePenalty)return p
   const delay=perRage?delayedLife(rageStacks(c,rageCap(p)),perRage):0
   if(p.passiveState){
     const previous=p.passiveState.c
-    if(!scaling&&!rageDefence&&previous.grade===c.grade&&previous.maimed===c.maimed&&previous.hindered===c.hindered&&
+    if(!scaling&&!rageDefence&&(!wind||previous.windDancerStages===c.windDancerStages)&&
+      previous.grade===c.grade&&previous.maimed===c.maimed&&previous.hindered===c.hindered&&
       previous.skillMovePenalty===c.skillMovePenalty&&delay===mod(p,'击中生命损失延后%')&&p.conditional.every(e=>
       passiveValue(e,previous)===passiveValue(e,c)))return p
     p=p.passiveState.base
@@ -123,12 +149,24 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   if(maimed)delta.set('闪避值',(delta.get('闪避值')??0)-15)
   if((maimed||hindered)&&!mod(p,'免疫减速'))delta.set('移动速度',(delta.get('移动速度')??0)-
     30*(Number(maimed)+Number(hindered))*factor(mod(p,'受到减速强度%')+(delta.get('受到减速强度')??0)))
-  if(!delta.size&&!c.skillMovePenalty)return p
+  if(!delta.size&&!c.skillMovePenalty&&!(wind&&c.windDancerStages&&p.spirit.left>=0))return p
   const skillStats=new Map(p.skillStats)
   for(const [stat,n] of delta){
     const key=stat+'%',base=mod(p,key)
     skillStats.set(key,stat.endsWith('总增')?(factor(base)*factor(n)-1)*100:base+n)
   }
+  const budget=delta.has('精魂保留效能')?spiritBudget({...p.loadout,spirit:p.spiritTotal},g=>groupReservation(g,skillStats),p.grantGroups):undefined
+  if(budget&&(budget.spirit.left>=0)!==(p.spirit.left>=0))
+    applyReservationSupports(p.loadout,skillStats,budget.spirit.left>=0?1:-1,p.grantGroups)
+  // A persistent buff needs no rotation step. Use the selected state on this
+  // weapon set, without feeding final Evasion back into extra Armour.
+  if(wind&&c.windDancerStages&&(budget?.spirit??p.spirit).left>=0){
+    const {stages,more}=windDancerBuff(wind,skillStats,c.windDancerStages)
+    skillStats.set('风舞者层数',stages)
+    skillStats.set('闪避值总增%',(100+(skillStats.get('闪避值总增%')??0))*(100+more)/100-100)
+  }
+  const evasionChanged=delta.has('闪避值总增')||delta.has('闪避值')||delta.has('固定闪避值')||
+    delta.has('自身免疫致盲')||skillStats.has('风舞者层数')
   const speed=delta.get('移动速度')??0
   if(p.equipment.preventIncreasedRarity)skillStats.set('物品稀有度%',Math.min(0,skillStats.get('物品稀有度%')??0))
   let movement=speed?movementFromPenalties(p.movement,p.movement.increased+speed):p.movement
@@ -140,19 +178,13 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   const rows=p.rows.map(r=>{
     if((speed||c.skillMovePenalty)&&r.name==='移动速度修正')return {...r,flat:r.flat+speed,inc:movement.increased,value:movement.value}
     const change=delta.get(r.name)??0,flatBonus=delta.get('固定'+r.name)??0
-    if(!change&&!flatBonus&&!delta.has(r.name+'总增'))return r
+    if(r.evasionForArmour&&delta.has('固定闪避值')){
+      const sources=r.evasionForArmour
+      r={...r,evasionForArmour:{...sources,global:sources.global+delta.get('固定闪避值')!}}
+    }else if(!change&&!flatBonus&&!delta.has(r.name+'总增')&&!(r.name==='闪避值'&&evasionChanged))return r
     const next={...r,inc:r.inc+(r.percent?0:change),flat:r.flat+flatBonus+(r.percent?change:0)}
     return {...next,value:r.name==='闪避值'&&mod(p,'闪避转护甲')?0:rowValue(next,skillStats)}
   })
-  // Character creation already included the unbuffed evasion contribution.
-  // Refresh that part before deriving deflection from both final ratings.
-  const evasionChanged=delta.has('闪避值总增')||delta.has('闪避值')||delta.has('固定闪避值')
-  if(evasionChanged&&mod(p,'闪避提供护甲%')&&!mod(p,'闪避转护甲')){
-    const index=rows.findIndex(r=>r.name==='护甲')
-    const base=rows[index].base+(rows.find(r=>r.name==='闪避值')!.value-row(p,'闪避值'))*mod(p,'闪避提供护甲%')/100
-    const armour={...rows[index],base}
-    rows[index]={...armour,value:rowValue(armour,skillStats)}
-  }
   const index=rows.findIndex(r=>r.name==='偏转值')
   if(index>=0&&(evasionChanged||delta.has('护甲')||delta.has('护甲总增')||delta.has('固定护甲'))){
     const next={...rows[index],base:deflectionBase(rows,skillStats)}
@@ -160,9 +192,6 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   }
   const recovery=lifeRecovery(p.equipment,skillStats,rows.find(r=>r.name==='生命上限')!.value)
   recovery.regen*=factor(skillStats.get('生命回复速度%')??0)
-  const budget=delta.has('精魂保留效能')?spiritBudget({...p.loadout,spirit:p.spiritTotal},g=>groupReservation(g,skillStats)):undefined
-  if(budget&&(budget.spirit.left>=0)!==(p.spirit.left>=0))
-    applyReservationSupports(p.loadout,skillStats,budget.spirit.left>=0?1:-1)
   return {...p,passiveState:{base:p,c},skillStats,rows,movement,...recovery,...budget}
 }
 
@@ -194,6 +223,13 @@ export function enemy(p:Profile,c:Conditions){
   target.resist.冰霜=Math.min(75,target.cold-(aura||c.exposeCold?target.exposure:0))
   target.resist.闪电=Math.min(75,target.lightning-(aura||c.exposeLightning?target.exposure:0))
   return target
+}
+
+export function manaRegeneration(p:Profile){
+  const base=(mod(p,'无固有魔力再生')?0:row(p,'魔力上限')*combat.manaPercentPerMinute/6000)+
+    row(p,'生命上限')*mod(p,'生命提供魔力再生%')/100
+  return (base+row(p,'魔力上限')*mod(p,'每秒再生魔力上限%')/100)*factor(mod(p,'魔力再生率%'))*
+    factor(mod(p,'魔力再生速度总增%'))*factor(mod(p,'魔力回复速度%'))*factor(mod(p,'魔力回复速度总增%'))
 }
 
 // Item recovery already includes quality and local recovery affixes. Model
@@ -265,10 +301,7 @@ export function supplies(p:Profile,c:Conditions){
   })
   const manaOnKill=noMana?0:((p.equipment.totals.mana_on_kill+mod(p,'击败回复魔力')+row(p,'魔力上限')*mod(p,'击败回复魔力%')/100)*c.kills+
     Math.min(c.kills,c.killsCrit)*mod(p,'暴击击杀回魔'))/c.seconds
-  const baseMana=(mod(p,'无固有魔力再生')?0:row(p,'魔力上限')*combat.manaPercentPerMinute/6000)+
-    row(p,'生命上限')*mod(p,'生命提供魔力再生%')/100
-  const regen=(baseMana+row(p,'魔力上限')*mod(p,'每秒再生魔力上限%')/100)*factor(mod(p,'魔力再生率%'))*factor(mod(p,'魔力再生速度总增%'))*factor(mod(p,'魔力回复速度%'))*factor(mod(p,'魔力回复速度总增%'))+
-    c.extraMana+manaOnKill-row(p,'魔力上限')*mod(p,'每秒损失魔力%')/100
+  const regen=manaRegeneration(p)+c.extraMana+manaOnKill-row(p,'魔力上限')*mod(p,'每秒损失魔力%')/100
   const manaShare=noMana?0:mod(p,'药剂生命同时回复魔力%')/100
   const lifeShare=noLife||mod(p,'药剂无法回复生命')?0:mod(p,'药剂魔力同时回复生命%')/100
   const mana=rows.reduce((s,r)=>s+(r.charm?0:r.rate*(r.life?manaShare:1))+(r.manaUsed-r.manaLost)/c.seconds,0)

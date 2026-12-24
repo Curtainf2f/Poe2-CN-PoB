@@ -136,6 +136,8 @@ export function summarize(items:Item[],gear:Gear,bonded=false,slotModifiers?:Rea
     }
   }
   const totals={} as Record<Key,number>
+  // Printed item defences exclude global flat modifiers, e.g. +Armour on belts.
+  const itemDefences={armour:0,evasion:0,evasionBySlot:{} as Partial<Record<Slot,number>>}
   for(const [,keys] of groups) for(const key of keys) totals[key]=0
   const sources:{slot:Slot,key:Key,value:number}[]=[]
   const excluded:Excluded[]=[]
@@ -161,7 +163,11 @@ export function summarize(items:Item[],gear:Gear,bonded=false,slotModifiers?:Rea
     }
     for(const [name,value] of Object.entries(item.defences)){
       const key=defences.get(name)
-      if(key) add(key,increased?Math.trunc(value*(100+increased)/100):value)
+      if(!key)continue
+      const amount=increased?Math.trunc(value*(100+increased)/100):value
+      add(key,amount)
+      if(key==='armour'||key==='evasion')itemDefences[key]+=amount
+      if(key==='evasion')itemDefences.evasionBySlot[slot]=amount
     }
     if(item.panel.精魂&&/^\+?\d+$/.test(item.panel.精魂)){bonus('精魂',+item.panel.精魂);details.push({slot,raw:'精魂 '+item.panel.精魂})}
     if(item.panel.偏转值&&/^\+?\d+$/.test(item.panel.偏转值)){
@@ -342,6 +348,6 @@ export function summarize(items:Item[],gear:Gear,bonded=false,slotModifiers?:Rea
     }
   }
   const hasConversion=Array.from(bonuses.keys()).some(k=>/转(火焰|冰霜|闪电|混沌)%$/.test(k))
-  return {totals,sources,excluded,bonuses,details,added,weaponAccuracy,weaponStun,weaponPenetration,handStats,conditional,attributeIncreases,pulse,hasConversion,
+  return {totals,itemDefences,sources,excluded,bonuses,details,added,weaponAccuracy,weaponStun,weaponPenetration,handStats,conditional,attributeIncreases,pulse,hasConversion,
     bonded,consumables,manaGuards,scaling,ignoreArmourPenalty,preventIncreasedRarity}
 }

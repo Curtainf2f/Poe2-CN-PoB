@@ -34,14 +34,15 @@ const lib=(r,items=[],gear={})=>({items,plans:[{name:'测试',gear,route:r,skill
 const skill=id=>link(skills.get(id))
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b)
 
-test('条件闪避改变时重算派生护甲与偏转，切回原场景不重复叠加',()=>{
+test('瘫痪只降低最终闪避，按基础闪避额外获得的护甲保持不变',()=>{
   const p=character(lib(route(17150),[item('手套',0,{闪避值:1000})],{手套:0}))
   p.skillStats.set('护甲获得偏转%',50)
   const q=withPassives(p,{...defaults,maimed:true})
-  const armour=Math.floor(row(q,'闪避值')*0.08)
+  const armour=Math.floor(1007*0.08)
   assert.equal(row(q,'护甲'),armour)
   assert.equal(row(q,'偏转值'),Math.floor(armour/2))
-  assert.ok(armour<row(p,'护甲'))
+  assert.ok(row(q,'闪避值')<row(p,'闪避值'))
+  assert.equal(armour,row(p,'护甲'))
   assert.equal(row(withPassives(q,defaults),'护甲'),row(p,'护甲'))
 })
 

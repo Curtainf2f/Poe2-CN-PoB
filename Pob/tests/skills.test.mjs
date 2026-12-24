@@ -95,6 +95,31 @@ test('威吓可同时辅助战吼和震波，分别检查类型、触发限制�
   assert.ok(conflict(base('AncestralCryPlayer'),rage))
   assert.ok(!skills.get(cry.id).types.includes('Melee'))
 })
+test('风舞者的飓风之力可连四个击中与范围辅助，和本体的精魂保留分开校验',()=>{
+  const wind={...base('WindDancerPlayer'),level:18,
+    supports:['SupportMagnifiedAreaPlayerTwo','SupportBlindPlayerTwo','SupportMaimPlayer','SupportPinPlayer']}
+  const sheet=readLoadout({...emptyLoadout(),level:91,spirit:30,groups:[wind]})
+  assert.deepEqual(sheet.groups[0],wind)
+  assert.deepEqual(ledger(sheet),{left:0,used:30,unknown:0})
+  assert.equal(conflict(wind,clarity),'')
+  assert.equal(reservation({...wind,supports:[...wind.supports,clarity.id]}).total,40)
+  assert.match(conflict(wind,supports.get('SupportMagnifiedAreaPlayer')),/同组/)
+  for(const id of ['SupportRapidAttacksPlayerTwo','SupportRagePlayer','SupportMomentumPlayer'])
+    assert.ok(conflict(wind,supports.get(id)),id)
+  assert.ok(conflict(wind,{...fast,need:['Hit','Persistent','AND'],ban:[]}))
+  assert.ok(conflict(base('BerserkPlayer'),supports.get('SupportMaimPlayer')))
+})
+test('巨狼猛扑的辅助可分别作用于跃击和掠食者印记，印记不能借用跃击的命中标签',()=>{
+  const pounce={...base('WolfPouncePlayer'),level:18,weaponSet:3,
+    supports:['SupportCooldownRecoveryPlayerTwo','SupportRapidAttacksPlayerTwo','SupportMarkForDeathPlayerTwo','SupportMarkOfSiphoningPlayerTwo']}
+  const sheet=readLoadout({...emptyLoadout(),level:91,mode:3,groups:[pounce]},true)
+  assert.deepEqual(sheet.groups[0],pounce)
+  assert.equal(conflict(pounce,supports.get('ProlongedDurationSupportPlayerTwo')),'')
+  assert.match(conflict(pounce,supports.get('SupportMarkOfSiphoningPlayer')),/同组/)
+  assert.ok(conflict(pounce,{...fast,need:['Hit','Mark','AND'],ban:[]}))
+  assert.ok(conflict(base('EngagePlayer'),supports.get('SupportMarkForDeathPlayerTwo')))
+  assert.ok(!skills.get(pounce.id).types.includes('Mark'))
+})
 test('逐级精魂，数量，辅助额外保留和倍率，品质效率，未知保留与手动覆盖',()=>{
   const sniper={...base('SummonSkeletalSnipersPlayer'),count:3}
   assert.equal(reservation(sniper).total,270)

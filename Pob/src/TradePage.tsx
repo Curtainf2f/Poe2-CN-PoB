@@ -42,6 +42,7 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
   const [itemFloors,setItemFloors]=useState<Floors>({})
   const [itemLevel,setItemLevel]=useState('')
   const [boost,setBoost]=useState(false)
+  const [replaceRunes,setReplaceRunes]=useState(false)
   const [rune,chooseRune]=useState<Potential['rune']>()
   const [metric,sortBy]=useState<Goal>(defaultTradeGoal)
   // New budgets and query filters invalidate fetched listings, but the
@@ -79,8 +80,8 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
   const upgrades=upgradeOptions(part)
   const selectedRune=upgrades.choices.find(n=>n===rune)??upgrades.choices[0]
   const runeLevel=level?(standalone?+level:Math.min(plan.skills?.level??100,+level)):undefined
-  const potential=useMemo(()=>boost&&upgrades.enabled?{rune:selectedRune,level:runeLevel}:undefined,
-    [boost,upgrades.enabled,selectedRune,runeLevel])
+  const potential=useMemo(()=>boost&&upgrades.enabled?{rune:selectedRune,level:runeLevel,replaceRunes:upgrades.defence&&replaceRunes}:undefined,
+    [boost,upgrades.enabled,upgrades.defence,replaceRunes,selectedRune,runeLevel])
   const {rules,skipSpeed,skip,ignoredEffects}=useMemo(()=>tradePolicy(part,metric,opts,{...settings.rules,ignoreLevel:level==='',potential},settings.settings.ids),
     [part,metric,opts,settings.rules,settings.settings.ids,level,potential])
   // Exclusions and multipliers change ranking only, not the white base probes.
@@ -107,7 +108,8 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
   const threshold=weapon?extraMin:minimum
   const panel=weapon&&part===current?panelDps(worn):undefined
   const weaponSort=attack&&standalone?sortWeapon:undefined
-  const floors:Floors=attack?(standalone?itemFloors:customFloors):{}
+  const armourFloors=standalone&&category?.startsWith('armour.')&&category!=='armour.quiver'
+  const floors:Floors=standalone?(attack||armourFloors?itemFloors:{}):attack?customFloors:{}
   const exclude=useMemo(()=>standalone||!rules.excluded?.size?undefined:excludedStats(part,rules),[standalone,part,rules])
   const filters:Filters={category,status,currency,rates,level:level?+level:undefined,price:price?+price:undefined,floors,exclude}
   const required=settings.settings.required??{}
@@ -196,15 +198,15 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
               {leagues.map(l=><option key={l}>{l}</option>)}</select></label>
           <label>交易状态<select value={status} onChange={e=>setStatus(e.target.value as Filters['status'])}>
             <option value="securable">立即购买</option><option value="any">不限</option></select></label>
-          {standalone&&attack&&<>
-            <label>武器排名<select value={weaponSort??''} onChange={e=>setSortWeapon(e.target.value as WeaponSort||undefined)}>
+          {standalone&&(attack||armourFloors)&&<>
+            {attack&&<label>武器排名<select value={weaponSort??''} onChange={e=>setSortWeapon(e.target.value as WeaponSort||undefined)}>
               <option value="">综合装备分</option>
               {(Object.keys(dpsFields) as WeaponSort[]).map(k=><option key={k} value={k}>{dpsFields[k]}</option>)}
-            </select></label>
+            </select></label>}
             <div className="tradeWide dpsFloors">
-              <small>下限按挂牌当前品质核对。选择 DPS 排名时，优先搜索该项，同分低价优先。启用潜力后按预测值排名。</small>
-              <div>{(Object.keys(dpsFields) as WeaponSort[]).map(k=>
-                <label key={k}>{dpsFields[k]} 下限<input type="number" min={0} step="any" placeholder="不限" value={itemFloors[k]??''}
+              <small>下限按挂牌当前品质核对。{attack?'选择 DPS 排名时，优先搜索该项，同分低价优先。':'同时填写护甲和闪避时，两项都须达标。'}启用潜力后按预测值排名。</small>
+              <div>{((attack?Object.keys(dpsFields):['ar','ev','es']) as PanelField[]).map(k=>
+                <label key={k}>{panelFields[k]} 下限<input type="number" min={0} step="any" placeholder="不限" value={itemFloors[k]??''}
                   onChange={e=>setItemFloors({...itemFloors,[k]:+e.target.value||undefined})}/></label>)}</div>
             </div>
           </>}
@@ -223,7 +225,9 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
               {!!upgrades.sockets&&<select aria-label="补孔符文" value={selectedRune} onChange={e=>chooseRune(e.target.value as Potential['rune'])}>
                 {upgrades.choices.map(n=><option key={n} value={n}>{n} · {n==='钢铁'&&!upgrades.martial?'法术':({身躯:'生命',钢铁:'物理',沙漠:'火焰',冰川:'冰霜',风暴:'闪电'})[n]}{upgrades.defence&&n!=='身躯'?'抗性':''}</option>)}
               </select>}
-              <small>品质补至 20%{upgrades.sockets?' · 补至 '+upgrades.sockets+' 孔，保留已有符文':''} · 腐化不改 · 材料另计</small>
+              {upgrades.defence&&<label><input type="checkbox" checked={replaceRunes} onChange={e=>setReplaceRunes(e.target.checked)}/>替换防具符文</label>}
+              <small>{potential.replaceRunes?'普通防具补至 20% 品质和常规孔数，腐化防具只用已有孔。覆盖可确认的生命、属性、抗性或钢铁符文，原符文会消失。':
+                '品质补至 20%'+(upgrades.sockets?' · 补至 '+upgrades.sockets+' 孔，保留已有符文':'')+' · 腐化不改'} · 材料另计</small>
             </>}
           </div>}
           <div className="tradeWide requiredStats">

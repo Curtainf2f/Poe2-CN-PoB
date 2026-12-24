@@ -148,7 +148,7 @@ export function encode({items,plans,active,weights,conditions,mappingConditions,
   const linked=plans.some(p=>p.wegame)
   const campaign=plans.some(p=>p.campaign)||linked
   const independent=plans.some(p=>p.route2||p.skills?.groups.some(g=>g.weaponSet))
-  const native=plans.some(p=>p.weapon3||p.route3||p.skills?.weaponLinks||p.skills?.mode===3||p.skills?.groups.some(g=>g.weaponSet===3))
+  const native=plans.some(p=>p.weapon3||p.route3||p.skills?.weaponLinks||p.skills?.grantLinks||p.skills?.mode===3||p.skills?.groups.some(g=>g.weaponSet===3))
   const pairs=plans.some(p=>p.weapon2||p.weapon3)
   if(!socketed&&!pairs&&!campaign&&!skills&&!routes&&!items.some(i=>i.simulation||i.locked)) return JSON.stringify({format:'pob-cn',version:1,raw:items.map(i=>i.raw),plans,active,...settings})
   return JSON.stringify({format:'pob-cn',version:socketed?10:native?9:independent?8:pairs?7:linked?6:campaign?5:skills?4:routes?3:2,
@@ -238,7 +238,7 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
         Object.keys(pair).some(k=>!weaponSlots.some(s=>s===k)))invalid()
       plan[field]=pair
     }
-    if(version<9&&p.skills?.weaponLinks!==undefined)invalid()
+    if(version<9&&(p.skills?.weaponLinks!==undefined||p.skills?.grantLinks!==undefined))invalid()
     if(typeof p.attackSkill==='string'&&p.attackSkill)plan.attackSkill=p.attackSkill
     if(p.previousFor!==undefined){
       const id=p.previousFor
@@ -358,7 +358,7 @@ export function merge(state:Library,incoming:Library):Library{
 }
 
 type ReadStatus={gear:boolean,weapon2?:boolean,weapon3?:boolean,route:boolean,treeSets?:WeaponSet[],sharedIds?:number[],unknownNodes?:boolean,
-  groups:boolean,weaponLinks?:string[],spirit:boolean}
+  groups:boolean,weaponLinks?:string[],grantLinks?:string[],spirit:boolean}
 
 // Unknown hashes are common across catalogue versions. Only accept such a
 // refresh when it cannot remove an existing known allocation or choice.
@@ -473,6 +473,8 @@ export function syncRole(state:Library,incoming:Library,read:ReadStatus,bind=fal
     if(previous){
       skills.mode=previous.mode
       const retained=previous.weaponLinks?.filter(w=>!read.weaponLinks?.includes(weaponKey(w)))
+      const grants=previous.grantLinks?.filter(w=>!read.grantLinks?.includes(w.id))
+      if(grants?.length)skills.grantLinks=[...skills.grantLinks??[],...grants]
       if(retained?.length)skills.weaponLinks=[...skills.weaponLinks??[],...retained]
       if(!read.spirit){skills.spirit=previous.spirit;notes.push('保留原精魂总量')}
       if(!read.groups){

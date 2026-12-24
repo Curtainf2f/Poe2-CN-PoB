@@ -78,6 +78,60 @@ test('已购双剑保留在原位，按剩余预算为四个空位分担属性�
   assert.deepEqual(plan.gear,{主手:0,副手:1})
 })
 
+test('近战项链按低价分别取生命和混抗，保留加权搜索和每件限价',()=>{
+  const lib=build()
+  lib.items=[sword('主剑',1).item]
+  lib.plans[0].gear={主手:0}
+  lib.plans[0].skills.level=90
+  const options={...opts,slots:['项链'],lifeArmour:true,perItem:65,equivalent:true,minimum:{...minimum,混沌:75}}
+  const search={league:'永久',options,deep:true,status:'securable'}
+  const low=s=>outfitRounds(lib,s).filter(r=>r.name.includes('低价近战'))
+  const rows=low(search)
+  assert.equal(rows.length,2)
+  for(const [i,{sort,limit,query}] of rows.entries()){
+    assert.equal(sort,'price')
+    assert.equal(limit,10)
+    assert.deepEqual(query.filters.trade_filters.filters.price,{max:65})
+    assert.deepEqual(query.stats,[{type:'and',filters:[
+      {id:'explicit.stat_9187492',value:{min:2}},
+      {id:i?'explicit.stat_2923486259':'explicit.stat_3299347043',value:{min:i?15:90}}]}])
+  }
+  assert.ok(outfitRounds(lib,search).some(r=>r.sort==='sum'))
+  assert.equal(low({...search,deep:false}).length,0)
+  assert.equal(low({...search,options:{...options,minimum}}).length,1)
+  assert.equal(low({...search,options:{...options,lifeArmour:false}}).length,0)
+})
+
+test('整套按近战核心和低价补抗分开取样，原币 1C 折算后再验价',async()=>{
+  const lib=build()
+  lib.items=[sword('主剑',1).item]
+  lib.plans[0].gear={主手:0}
+  lib.plans[0].skills.level=91
+  const options={...opts,slots:['手套','项链','腰带','左戒','右戒'],lifeArmour:true,budget:1800,
+    equivalent:true,chaosRate:35,perItem:850,minimum:{...minimum,混沌:75}}
+  const search={league:'永久',options,deep:true,status:'securable'}
+  const rounds=outfitRounds(lib,search)
+  const premium=rounds.filter(r=>r.name.includes('近战核心'))
+  assert.deepEqual(premium.map(r=>r.part),['手套','项链'])
+  for(const {part,query} of premium){
+    assert.deepEqual(query.filters.trade_filters.filters.price,{max:850})
+    assert.deepEqual(query.stats.find(g=>g.type==='and').filters,
+      [{id:'explicit.stat_9187492',value:{min:part==='手套'?2:3}}])
+  }
+  const low=s=>outfitRounds(lib,s).filter(r=>r.name.includes('1C 生命补抗'))
+  assert.deepEqual(low(search).map(r=>r.part),['腰带','戒指'])
+  assert.deepEqual(low(search)[0].query.filters.trade_filters.filters.price,{option:'chaos',max:1})
+  const raw=offer('腰带','试算',10,['+163 生命上限','混沌抗性 +19%']).item.raw
+  const result=await collectOutfit(search,[low(search)[0]],new AbortController().signal,()=>{},async()=>({
+    requested:2,total:2,items:['1 混沌石','2 混沌石'].map(price=>({raw,price}))
+  }))
+  assert.deepEqual(result.items.map(v=>v.price),['1 混沌石'])
+  for(const change of [{perItem:30},{equivalent:false},{chaosRate:undefined},{minimum}]){
+    assert.equal(low({...search,options:{...options,...change}}).length,0)
+  }
+  assert.equal(low({...search,deep:false}).length,0)
+})
+
 test('耗尽护盾只影响整套评分，保留面板与属性，混合底仍然可穿',()=>{
   const lib=build(false)
   const make=(name,panel)=>({price:'5 崇高石',item:parseItem(['物品类别: 护甲','稀有度: 稀有',name,'皮革背心','--------',

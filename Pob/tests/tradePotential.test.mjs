@@ -43,3 +43,48 @@ test('战弩按两个钢铁符文和品质折算，已有局部物理提高与�
   assert.equal(projectListing(weapon,{}).item.damage.物理.min,144)
   assert.equal(projectListing(listing('战弩'),{}).item.damage.物理.min,168)
 })
+
+test('换符文先扣原抗性，保留同类显式词条。腐化只用已有孔，品质与原文不变',()=>{
+  const l=listing('鞋子','{ 符文 }\n冰霜抗性 +18%\n{ 显式词缀 }\n冰霜抗性 +38%\n--------\n已腐化')
+  const before=structuredClone(l),opts={rune:'身躯',replaceRunes:true}
+  const x=projectListing(l,opts)
+  assert.equal(x.item.quality,10)
+  assert.equal(x.item.defences.能量护盾,110)
+  assert.deepEqual(x.item.mods.flatMap(m=>m.stats).filter(s=>s.statId==='cold_resistance').map(s=>s.value),[38])
+  assert.deepEqual(x.item.mods.filter(m=>m.type==='rune').map(m=>m.stats[0].value),[90])
+  assert.match(x.note,/覆盖原镶嵌 × 1/)
+  assert.deepEqual(l,before)
+  const empty=listing('胸甲','--------\n已腐化')
+  assert.equal(projectListing(empty,opts).item,empty.item)
+  assert.equal(projectListing({...empty,socketCount:1},opts).item.mods.filter(m=>m.type==='rune').length,1)
+  const merged=listing('鞋子','{ 符文 }\n+150 生命上限\n--------\n已腐化')
+  const swap=projectListing({...merged,occupied:2,socketCount:2},{rune:'冰川',replaceRunes:true})
+  assert.deepEqual(swap.item.mods.filter(m=>m.type==='rune').map(m=>m.stats[0].value),[22,22])
+})
+
+test('非腐化防具可同时补品质和换符文，未知孔、绑定、无法核对的局部防御与镜像不覆盖',()=>{
+  const opts={rune:'身躯',replaceRunes:true}
+  const l=listing('头盔','{ 符文 }\n+12 力量')
+  const p=projectListing(l,opts)
+  assert.equal(p.item.quality,20)
+  assert.equal(p.item.defences.能量护盾,120)
+  assert.deepEqual(p.item.mods.filter(m=>m.type==='rune').map(m=>m.stats[0].value),[90])
+  for(const x of [{...l,unknownSockets:true},listing('鞋子','{ 符文 }\n护甲、闪避和能量护盾提高 18%'),
+    listing('鞋子','{ 符文 }\n+12 力量\n插槽绑定'),listing('鞋子','{ 符文 }\n+12 力量\n--------\n已镜像')]){
+    assert.deepEqual(projectListing(x,opts).item.mods,x.item.mods)
+  }
+})
+
+test('换下两枚合并的钢铁符文，先回算挂牌闪避值，不能把原防御和新生命重复计分',()=>{
+  const raw=['物品类别: 护甲','稀有度: 稀有','试验 外套','滑击背心','--------','品质: +20%','闪避值: 2201',
+    '物品等级: 80','{ 符文 }','护甲、闪避和能量护盾提高 36%','{ 显式词缀 }','闪避值提高 105%','+242 点闪避值'].join('\n')
+  const l={item:readCandidate(raw),price:'1 神圣石',occupied:2,socketCount:2}
+  const x=projectListing(l,{rune:'身躯',replaceRunes:true})
+  assert.equal(l.item.defences.闪避值,2201)
+  assert.equal(x.item.defences.闪避值,1872)
+  assert.deepEqual(x.item.mods.filter(m=>m.type==='rune').map(m=>m.stats[0].value),[90,90])
+  assert.match(x.note,/已扣除/)
+  const mismatch=projectListing({...l,item:readCandidate(raw.replace('2201','2301'))},{replaceRunes:true})
+  assert.equal(mismatch.item.defences.闪避值,2301)
+  assert.match(mismatch.note,/跳过换符文/)
+})

@@ -93,7 +93,7 @@ export type FilterBuild=ReturnType<typeof filterBuild>
 export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0,upgrade:UpgradePrefs={}){
   const plan=library.plans[library.active],loadout=plan.skills
   const current=oneSet(library,upgrade,focus,combo,choice)
-  const {suggestions,notes,mode}=current
+  const {suggestions,notes,mode,grantGroups}=current
   const alternates:NonNullable<TierSetup['alternates']>=[]
   const sets=[current.set]
   const enabled=loadout?.groups.filter(g=>g.enabled)??[]
@@ -102,7 +102,7 @@ export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0,up
     const skill=skills.get(g.id)
     if(skill)gemLevels[skill.spirit||skill.types.includes('HasReservation')?'spirit':'skill'].push(g.level)
   }
-  const supportNames=[...new Set([...enabled,...(loadout?.weaponLinks??[])].flatMap(g=>g.supports)
+  const supportNames=[...new Set([...enabled,...grantGroups,...(loadout?.weaponLinks??[])].flatMap(g=>g.supports)
     .map(id=>supports.get(id)?.en).filter((s):s is string=>!!s))]
   const wornUniques=[...new Set([...equippedIds(plan)].flatMap(id=>{
     const item=library.items[id],b=identifyBase(item)
@@ -292,6 +292,6 @@ function oneSet(library:Library,upgrade:UpgradePrefs,focus?:Link,combo?:Combo,ch
   if(!stage)notes.push('剧情未设置，未扣章节抗性惩罚。')
   if(!types.length&&!main)notes.push('缺少明确的主手方向，可在下方手动关注。')
   const tierSetup={group:chosen,combo:rotation,choice}
-  return {set,hiddenFlasks,level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source,
+  return {set,grantGroups:p.grantGroups,hiddenFlasks,level,mode,stage:p.campaign.stage,endgame,pastStart,ready,attrs,resistances,types,source,
     tierSetup,suggestions,notes:[...new Set(notes)]}
 }

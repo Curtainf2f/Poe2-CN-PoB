@@ -20,6 +20,25 @@ async function read(path:string){
   return r.json()
 }
 
+export async function bulkQuotes(category:string,names:string[]){
+  const seasons=await read('season_list?version=poe2')
+  if(!Array.isArray(seasons)||seasons[0]!==rateSeason)throw Error('请核对国服赛季')
+  const quotes=[]
+  for(const name of new Set(names)){
+    const params=new URLSearchParams({version:'2',category_label:category,item_name:name})
+    const r=await read('db/latest?'+params).catch(()=>null)
+    const at=Date.parse(String(r?.datetime).replace(' ','T')+'+08:00')
+    if(r?.item_name!==name||r.category_label!==category||r.error||!['e','d'].includes(r.currency_unit)||
+      !validQuote({buy:1,at},Date.now())||positive(r.buy1)&&r.sell1>r.buy1){
+      quotes.push({name,warning:'报价缺失、过期或异常'})
+      continue
+    }
+    const side=(price:number,volume:number)=>positive(price)&&positive(volume)?{price,volume}:null
+    quotes.push({name,time:r.datetime,unit:r.currency_unit,buy:side(r.buy1,r.buy1_vol),sell:side(r.sell1,r.sell1_vol)})
+  }
+  return {league:rateLeague,category,source:'poecurrency.top OCR 北京时间',quotes}
+}
+
 async function quote(name:string,now:number){
   const params=new URLSearchParams({version:'2',category_label:'通货仓库',item_name:name,order:'DESC',limit:'1'})
   const rows=await read('db/price?'+params)

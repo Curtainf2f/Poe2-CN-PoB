@@ -121,6 +121,7 @@ test('购买清单只接受带名称、基底的立即购买传奇和匹配类�
   const result=marketItem({item,listing:{price:{amount:68,currency:'divine'}}},league,chest)
   assert.match(result.raw,/插槽: SSSS\n/)
   assert.equal(result.occupied,1)
+  assert.equal(result.socketCount,4)
 })
 
 test('市集同源授权与查询接口，限定交易区与查询结构，分批取回，清除后不可复用',async t=>{
@@ -592,6 +593,16 @@ test('市集切换只看装备，保留预算与必选移速，跨等级展示�
   await wait(()=>btn('30').getAttribute('aria-pressed')==='true')
   btn('只看装备').click()
   await wait(()=>!el('.tradeLimits')&&btn('一键搜索并排名')&&!btn('一键搜索并排名').disabled)
+  assert.deepEqual([...w.document.querySelectorAll('.dpsFloors label')].map(l=>l.textContent),['护甲 下限','闪避 下限','能量护盾 下限'])
+  const floor=el('.dpsFloors input')
+  const setFloor=value=>{
+    Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(floor,value)
+    floor.dispatchEvent(new w.Event('input',{bubbles:true}))
+  }
+  setFloor('200')
+  await wait(()=>floor.getAttribute('value')==='200')
+  setFloor('')
+  await wait(()=>floor.getAttribute('value')===''&&btn('一键搜索并排名')?.disabled===false)
   btn('一键搜索并排名').click()
   await wait(()=>el('.marketProgress progress')&&btn('停止搜索'))
   assert.match(el('.marketProgress').textContent,/等待首批挂牌.*第 1 \/ 4 轮/s)

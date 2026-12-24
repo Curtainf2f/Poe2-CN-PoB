@@ -6,18 +6,18 @@ import type {WhiteBook} from './whiteFilter.ts'
 import {hour,rateLeague,validQuote,type Exchange} from './tradeRates.ts'
 
 export const lifetime=6*hour
-export type Prices={league:string,base:string,at:number,complete:boolean,variants?:boolean,offers:{name:string,unit:string,amount:number,seller:number}[]}
+export type Prices={league:string,base:string,at:number,complete:boolean,sampledE?:number,variants?:boolean,offers:{name:string,unit:string,amount:number,seller:number}[]}
 export const tiers=['S','A','B','C','低于 C'] as const
 export const premium=new Set([...reference.unique.t1,...reference.unique.multispecialhigh])
 export const noteworthy=new Set([...reference.unique.t2,...reference.unique.multispecial])
 export const priority=(en:string)=>premium.has(en)?2:noteworthy.has(en)?1:0
-export type Limits={enabled:boolean,automatic:boolean,hidden:Record<typeof tiers[number],boolean>,c:number,b:number,a:number,s:number,divine:boolean}
+export type Limits={enabled:boolean,automatic:boolean,stopBelow:number,hidden:Record<typeof tiers[number],boolean>,c:number,b:number,a:number,s:number,divine:boolean}
 export function limits(v?:Partial<Limits>&{hide?:boolean}):Limits{
   const num=(n:number|undefined,f:number)=>typeof n==='number'&&Number.isFinite(n)&&n>0?n:f
   const h=v?.hidden
   return {enabled:v?.enabled===true,automatic:v?.automatic===true||v?.enabled==null,hidden:{S:h?.S===true,A:h?.A===true,B:h?.B===true,
     C:(h?.C??v?.hide)===true,'低于 C':h?.['低于 C']===true},
-    c:num(v?.c,0),b:num(v?.b,10),a:num(v?.a,50),s:num(v?.s,1),divine:v?.divine!==false}
+    stopBelow:v?.stopBelow===0?0:num(v?.stopBelow,10),c:num(v?.c,0),b:num(v?.b,10),a:num(v?.a,50),s:num(v?.s,1),divine:v?.divine!==false}
 }
 // Both lookup directions must be unambiguous for white and unique prices.
 function unambiguousBases(){
@@ -53,6 +53,43 @@ export function filterRates({league,rates,now}:Pick<MarketData,'league'|'rates'|
   const scale=(unit:string)=>unit==='exalted'?1:unit==='divine'?d:unit==='chaos'?c:unit==='regal'?regal:undefined
   return {d,c,regal,scale}
 }
+const byBase=new Map(uniqueBases.map(t=>[t.base.name,t]))
+function uniqueEstimate(p:Prices|undefined,names:string[],unitRate:ReturnType<typeof filterRates>['scale']){
+  const offers=p?.offers??[]
+  const sellers=new Set<number>(),byName=new Map<string,Map<number,number>>()
+  let uncertain=p?.complete!==true
+  for(const o of offers){
+    const scale=unitRate(o.unit)
+    if(!scale||!Number.isFinite(scale*o.amount)||!names.includes(o.name)){uncertain=true;continue}
+    sellers.add(o.seller)
+    if(!byName.has(o.name))byName.set(o.name,new Map())
+    const listings=byName.get(o.name)!
+    listings.set(o.seller,Math.max(listings.get(o.seller)??0,scale*o.amount))
+  }
+  // Three sellers of different uniques are not three quotes for one item.
+  const variants=names.map(name=>{
+    const values=[...(byName.get(name)?.values()??[])].sort((a,b)=>b-a)
+    return {name,count:values.length,peak:values[0],price:values[2]}
+  })
+  const peak=variants.map(v=>v.peak).filter(Boolean).sort((a,b)=>b-a)[0]
+  const price=variants.map(v=>v.price).filter(Boolean).sort((a,b)=>b-a)[0]
+  const covered=variants.every(v=>v.count>=3)
+  return {sellers,variants,peak,price,covered,uncertain}
+}
+
+// Stop only when every catalogued unique on this base has a comparable price.
+export function uniqueStopPrice(p:Prices,scale:ReturnType<typeof filterRates>['scale']=unit=>unit==='exalted'?1:undefined){
+  const target=byBase.get(p.base)
+  if(!target||!p.complete||p.offers.length<3*target.names.length)return
+  const {price,covered,uncertain}=uniqueEstimate(p,target.names,scale)
+  if(covered&&!uncertain)return price
+}
+export function uniqueStopped(p:Prices|undefined,league:string,base:string,now:number,stopBelow:number){
+  if(!stopBelow||!p||p.at>now||!fresh(p,league,base,p.at))return false
+  const price=p.sampledE??uniqueStopPrice(p)
+  return price!=null&&Number.isFinite(price)&&price>0&&price<stopBelow
+}
+
 export function gradeUniques(config:Limits,watch:string[],data:MarketData,worn:string[]=[]){
   const {league,quotes,now}=data
   const {d,c,regal,scale:unitRate}=filterRates(data)
@@ -62,25 +99,8 @@ export function gradeUniques(config:Limits,watch:string[],data:MarketData,worn:s
     const p=quotes[base.en]
     const known=fresh(p,league,base.name,now)
     const variable=random||p?.variants
-    const offers=known?p.offers:[]
-    const sellers=new Set<number>(),byName=new Map<string,Map<number,number>>()
-    let uncertain=!known||p.complete!==true
-    for(const o of offers){
-      const scale=unitRate(o.unit)
-      if(!scale||!Number.isFinite(scale*o.amount)||!names.includes(o.name)){uncertain=true;continue}
-      sellers.add(o.seller)
-      if(!byName.has(o.name))byName.set(o.name,new Map())
-      const listings=byName.get(o.name)!
-      listings.set(o.seller,Math.max(listings.get(o.seller)??0,scale*o.amount))
-    }
-    // Three sellers of different uniques are not three quotes for one item.
-    const variants=names.map(name=>{
-      const values=[...(byName.get(name)?.values()??[])].sort((a,b)=>b-a)
-      return {name,count:values.length,peak:values[0],price:values[2]}
-    })
-    const peak=variants.map(v=>v.peak).filter(Boolean).sort((a,b)=>b-a)[0]
-    const price=variants.map(v=>v.price).filter(Boolean).sort((a,b)=>b-a)[0]
-    const covered=variants.every(v=>v.count>=3)
+    const {sellers,variants,peak,price,covered,uncertain}=uniqueEstimate(known?p:undefined,names,unitRate)
+    const stopped=uniqueStopped(p,league,base.name,now,config.stopBelow)
     const protection=invalid?'门槛顺序有误':worn.includes(base.en)?'当前 BD 已装备':watch.includes(base.en)?'手动关注':
       !known?'待更新':uncertain?'样本或汇率不完整':
       !covered?'部分传奇不足三位卖家':variable?'随机或不同词条保护':
@@ -92,7 +112,7 @@ export function gradeUniques(config:Limits,watch:string[],data:MarketData,worn:s
     const ceiling=tier==='S'?Infinity:tier==='A'?top:tier==='B'?config.a:tier==='C'?config.b:config.c
     const reason=protection|| (tier==='未知'||peak>=(ceiling??Infinity)?'存在更高档报价':'')
     const hide=tier!=='未知'&&config.hidden[tier]&&!reason
-    return {base,names,variants,tier,price,peak,reason:reason||(hide?'按设置隐藏':'按设置显示'),hide,known,at:known?p.at:undefined,count:sellers.size}
+    return {base,names,stopped,variants,tier,price,peak,reason:reason||(hide?'按设置隐藏':'按设置显示'),hide,known,at:known?p.at:undefined,count:sellers.size}
   })
   return {rows,invalid,d,c,regal,top,high:config.a}
 }

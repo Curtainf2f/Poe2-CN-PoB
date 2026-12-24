@@ -261,9 +261,9 @@ export function penaltyMultiplier(s:Stats){
   return Math.max(0,100+(s.get('移动施放惩罚%')??0))*Math.max(0,100-(s.get('移动施放惩罚总降%')??0))/10000
 }
 // The mastery grants the skill. A grant alone does not turn on a reservation.
-export function arenaPreview(level:number,physicalHit:number,consumed:number,onKill:number){
+export function arenaPreview(level:number,physicalHit:number,consumed:number,onKill:number,bonus=0){
   const thresholds=[0,3,6,10,14,18,22,26,31,36,41,46,52,58,64,66,72,78,84,90]
-  const gemLevel=thresholds.filter(x=>x<=level).length
+  const gemLevel=thresholds.filter(x=>x<=level).length+bonus
   const usePct=10+Math.ceil(gemLevel/2),killPct=25+Math.floor(gemLevel/2)
   return {gemLevel,usePct,killPct,loss:physicalHit*0.2,leech:(consumed*usePct+onKill*killPct)/100}
 }
@@ -365,9 +365,10 @@ export function secondaryMetrics(p:Profile,physical?:{hit:number,taken:number}){
   add('自身免疫致盲',Number(!!get('自身免疫致盲%')))
   add('免疫中毒',get('免疫中毒'))
   add('免疫触电',get('免疫触电'))
-  if(get('赋予竞技场之血')){
-    const arena=arenaPreview(p.loadout.level,100,0,0)
-    add('竞技场之血可用等级（估计）',arena.gemLevel)
+  if(get('赋予斗场之血')){
+    const grant=p.grantedSkills?.find(w=>w.id==='WeaponmasterBloodLossReservationPlayer')
+    const arena=arenaPreview(p.loadout.level,100,0,0,grant?grant.effectiveLevel-grant.level:0)
+    add('斗场之血可用等级（估计）',arena.gemLevel)
     add('开启后每 100 物理击中产生失血',arena.loss)
     add('消耗失血时基础生命偷取',arena.usePct,'%')
     add('击杀时按剩余失血基础生命偷取',arena.killPct,'%')

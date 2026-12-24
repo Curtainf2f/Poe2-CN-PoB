@@ -120,5 +120,5 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     }
   })
   service.once('close',exchange.close)
-  return service
+  return Object.assign(service,{getExchange:exchange.get})
 }

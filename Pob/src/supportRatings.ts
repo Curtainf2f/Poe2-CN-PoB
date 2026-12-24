@@ -8,7 +8,7 @@ import {weaponLabel,type WeaponSet} from './equipment.ts'
 import {detach,socketed,supportChange,supports,type Link,type Support} from './gems.ts'
 import type {Plan} from './plans.ts'
 import {measures,rate,type Preferences} from './rating.ts'
-import {setWeaponLinks,weaponSkills,type WeaponSkill} from './weaponSkills.ts'
+import {setWeaponLinks,weaponSkills,type NativeSkill} from './weaponSkills.ts'
 
 type Start=ReturnType<typeof baseline>
 export type SupportTarget={index:number,weapon?:string,replace?:number}
@@ -38,7 +38,7 @@ function scene(d:Assessment['damage']){
 
 export function supportRatings(start:Start,opts:Preferences,{index,weapon,replace}:SupportTarget,options:Iterable<Support>=supports.values()){
   const {plan,before,items}=start
-  const native=weapon?weaponSkills(plan,items,n=>before.alternate(n).activeGear).find(w=>w.key===weapon):undefined
+  const native=weapon?.startsWith('grant/')?before.grantedSkills.find(w=>w.key===weapon):weapon?weaponSkills(plan,items,n=>before.alternate(n).activeGear).find(w=>w.key===weapon):undefined
   if(weapon&&!native)throw Error('找不到武器自带技能')
   const g:Link=native?weaponGroup(native):before.loadout.groups[index]
   const base=measures(before,before.gear,items,start,opts)
@@ -83,7 +83,7 @@ export function supportRatings(start:Start,opts:Preferences,{index,weapon,replac
     if(!native&&added&&ignored(after,next,added))warnings.push('新辅助未完整计入')
     const cast=native?after:skillProfile(next,after)
     const from=native?before:skillProfile(g,before)
-    if(!native&&g.enabled){
+    if((!native||'node' in native)&&g.enabled){
       if(cast.spirit.left<0&&!issues.some(s=>s.includes('精魂不足')))
         issues.push('武器组 '+weaponLabel(cast.loadout.mode)+' · 精魂不足，缺少 '+(-cast.spirit.left))
       if(cast.spirit.unknown||next.override!=null)warnings.push('精魂保留需复核')
@@ -98,19 +98,19 @@ export function supportRatings(start:Start,opts:Preferences,{index,weapon,replac
     return {count:linked.length-next.supports.length,rating:score(next,s)}
   })
   const candidates=new Map<string,ReturnType<typeof score>>()
-  // Native links only affect colour counts, so at most three trials are needed.
+  // Weapon links only affect colours. Granted skills may also reserve Spirit.
   const colors=new Map<number,ReturnType<typeof score>>()
   if(replace!=null||g.supports.length<(native?.limit??5))for(const s of options){
     const {next}=supportChange(g,s,replace,native?.skill,native?.limit)
     if(!next)continue
     const result=colors.get(s.color)??score(next,replace==null?undefined:linked[replace],s)
-    if(native)colors.set(s.color,result)
+    if(native&&'slot' in native)colors.set(s.color,result)
     candidates.set(s.id,result)
   }
   return {candidates,removals,notices,original}
 }
 
-export function weaponGroup(w:WeaponSkill):Link{
+export function weaponGroup(w:NativeSkill):Link{
   return {id:w.id,level:w.level,count:1,enabled:w.enabled,quality:0,supports:w.supports}
 }
 export type SupportRating=ReturnType<typeof supportRatings>['removals'][number]['rating']

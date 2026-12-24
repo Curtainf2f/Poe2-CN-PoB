@@ -399,6 +399,26 @@ test('MCP 单组、三树、旧标记试算和追加保存都不能绕过珠宝�
   assert.equal(readFileSync(disk,'utf8'),raw)
 })
 
+test('授予技能通过独立 key 试算与存盘，不占普通技能组',t=>{
+  const {file,context,simulate,save_plan,disk}=fixture(t)
+  const route=allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),30726,0,0,49529)
+  const bow=parseItem('物品类别: 战弩\n稀有度: 普通\n测试战弩\n--------\n物理伤害: 20-30\n每秒攻击次数: 1.5\n暴击率: 5%')
+  const plan={name:'原方案',gear:{主手:0},route,skills:{...emptyLoadout(),level:91,groups:[link(skills.get('ExplosiveGrenadePlayer'))]}}
+  writeFileSync(disk,encode({items:[bow],plans:[plan],active:0}))
+  const original=run(context,{file})
+  const [{key}]=original.grantedSkills
+  const trial={file,grantLinks:{[key]:['物理专精']}}
+  const s=run(simulate,trial)
+  assert.ok(s.validation,s.blocked)
+  assert.equal(s.after.supportCounts.blue,1)
+  assert.throws(()=>run(simulate,{file,grantLinks:{'grant/missing':[]}}),/找不到天赋/)
+  const saved=run(save_plan,{trial,name:'升华辅助',destination:file,validation:s.validation})
+  const next=run(context,{file,plan:saved.plan})
+  assert.deepEqual(next.skills,original.skills)
+  assert.deepEqual(next.grantedSkills[0].supports,['物理专精'])
+  assert.equal(next.grantedSkills[0].effectiveLevel,21)
+})
+
 test('助手可为旧存档试装 Ⅲ 组、独立选专精、分组统计绿辅助并保存为新方案',t=>{
   const {file,context,simulate,save_plan,disk}=fixture(t)
   const route=allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),32976)

@@ -1,3 +1,4 @@
+export {filterMarket} from './filterMarket.mjs'
 import {uniqueBases} from './src/uniqueFilter.ts'
 import {whiteBases} from './src/whiteFilter.ts'
 import {hour} from './src/tradeRates.ts'
@@ -135,7 +136,9 @@ export function marketItem(row,league,query){
   if(raw.length>32768)return
   const dps=i.extended?.dps
   const occupied=Array.isArray(i.socketedItems)&&i.socketedItems.length?i.socketedItems.length:undefined
-  return {raw,...(occupied?{occupied}:{}),price:priced?amount+' '+(currencies.get(unit)??unit):'',marketDps:Number.isFinite(dps)?dps:undefined}
+  // Keep the exact listing text stable for old shopping links.
+  const sockets=Array.isArray(i.sockets)?{socketCount:i.sockets.length}:{}
+  return {raw,...sockets,...(occupied?{occupied}:{}),price:priced?amount+' '+(currencies.get(unit)??unit):'',marketDps:Number.isFinite(dps)?dps:undefined}
 }
 
 class MarketError extends Error{

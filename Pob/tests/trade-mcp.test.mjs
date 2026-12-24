@@ -11,6 +11,39 @@ const file='Pob/examples/双持测试.json'
 const origin='http://127.0.0.1:18742'
 const league='测试区'
 const run=(args,signal)=>trade.run(trade.inputSchema.parse(args),signal)
+test('批量行情区分买入卖出，排除空盘和过期报价',async t=>{
+  const {rateSeason}=await import('../src/tradeRates.ts')
+  t.mock.method(globalThis,'fetch',async url=>{
+    const u=new URL(url)
+    if(u.pathname==='/api/season_list')return Response.json([rateSeason])
+    assert.equal(u.pathname,'/api/db/latest')
+    const name=u.searchParams.get('item_name')
+    const datetime=new Date(Date.now()+(name==='旧'?4:8)*3600000).toISOString().slice(0,19).replace('T',' ')
+    return Response.json({item_name:name,category_label:'符文',datetime,currency_unit:'e',
+      buy1:60,buy1_vol:3,sell1:15,sell1_vol:name==='空'?0:20})
+  })
+  const {quotes}=await run({action:'bulk',bulk:{category:'符文',names:['甲','空','旧']}})
+  assert.deepEqual(quotes[0].sell,{price:15,volume:20})
+  assert.equal(quotes[0].buy.price,60)
+  assert.equal(quotes[1].sell,null)
+  assert.ok(quotes[2].warning)
+})
+test('助手读取腐化防具实际孔数，只在选择替换时重算潜力，保留挂牌文本',async t=>{
+  const raw=['物品类别: 鞋子','稀有度: 稀有','兽语 行靴','沙誓鞋履','--------','品质: +10%','护甲: 110','物品等级: 81',
+    '{ 符文 }','冰霜抗性 +18%','{ 显式词缀 }','移动速度提高 35%','--------','已腐化'].join('\n')
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    if(JSON.parse(body).action==='status')return Response.json({connected:true,verified:true})
+    return Response.json({total:1,requested:1,items:[{raw,price:'1 崇高石',socketCount:2,occupied:1}]})
+  })
+  const params={searchMode:'item',slot:'鞋子',scope:'quick',raw:true,potential:'身躯'}
+  const keep=await run(params),swap=await run({...params,replaceRunes:true})
+  assert.match(swap.rows[0].potential.note,/完美身躯符文 × 2/)
+  assert.equal(swap.rows[0].potential.quality,10)
+  assert.equal(swap.rows[0].raw,raw)
+  assert.ok(swap.rows[0].itemScore>keep.rows[0].itemScore)
+  await assert.rejects(run({...params,replaceRunes:true,potential:false}),/防具潜力/)
+})
 const ring={file,slot:'左戒',price:1,scope:'quick'}
 const item=(name,level=15)=>({price:'1 崇高石',raw:['物品类别: 戒指','稀有度: 稀有',name,'红玉戒指','--------',
   '物品等级: 20','等级: '+level,'{ 显式词缀 }','+90 生命上限','火焰抗性 +30%'].join('\n')})
@@ -371,6 +404,25 @@ test('只看装备不读存档，按装备分排名，保留高等级高需求�
   await assert.rejects(run({...params,minDpsGain:0}),/换装门槛/)
   const weapon=await run({searchMode:'item',action:'preview',slot:'主手',weaponType:'战弩'})
   assert.equal(weapon.rounds[0].sort,'dps')
+})
+
+test('混防胸甲逐项复核挂牌下限，缺项和仅满品质后达标的装备不入榜',async t=>{
+  const params={searchMode:'item',slot:'胸甲',scope:'quick',floors:{ar:850,ev:800}}
+  const chest=(name,ar,ev)=>({price:'20 崇高石',raw:['物品类别: 护甲','稀有度: 稀有',name,'死亡锁甲','--------',
+    '护甲: '+ar,...(ev?['闪避值: '+ev]:[]),'物品等级: 82','等级: 75','{ 显式词缀 }','+145 生命上限'].join('\n')})
+  const items=[chest('两项达标',850,800),chest('缺少护甲',810,810),chest('缺少闪避',900,760),chest('单防',1000)]
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    if(JSON.parse(body).action==='status')return Response.json({connected:true,verified:true})
+    return Response.json({total:items.length,requested:items.length,items})
+  })
+  const preview=await run({...params,action:'preview',scope:'normal'})
+  for(const {query} of preview.rounds)assert.deepEqual(query.filters.equipment_filters.filters,{ar:{min:850},ev:{min:800}})
+  for(const potential of [false,true]){
+    const result=await run({...params,potential})
+    assert.equal(result.belowFloor,3)
+    assert.deepEqual(result.rows.map(r=>r.name),['两项达标'])
+  }
 })
 
 test('双手剑按物理 DPS 取样和排名，挂牌下限先于潜力，同分低价优先',async t=>{

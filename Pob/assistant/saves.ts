@@ -13,7 +13,8 @@ import {jewelPositions} from '../src/jewels.ts'
 import {itemJewel} from '../src/jewelStats.ts'
 import {weaponSkills} from '../src/weaponSkills.ts'
 import {giantsBlood,gearFor,slots,targets,weaponSlots,weaponSets,type Item,type WeaponSet} from '../src/equipment.ts'
-import {skillProfile} from '../src/battleRules.ts'
+import {gemRequirements,skillProfile,manaRegeneration,mod} from '../src/battleRules.ts'
+import {panelDefences} from '../src/survival.ts'
 import {unmodelled} from '../src/totals.ts'
 import {character,round} from '../src/character.ts'
 import {gearRequirements} from '../src/assessment.ts'
@@ -90,13 +91,14 @@ export function itemInfo(item:Item,id?:number){
 }
 export function groupInfo(g:Link,index:number,p:ReturnType<typeof character>){
   const s=skills.get(g.id)!,r=skillProfile(g,p).reservations.get(g)!
-  return {group:index+1,name:s.name,id:g.id,enabled:g.enabled,weaponSet:g.weaponSet,level:g.level,quality:g.quality,count:r.count,
+  return {group:index+1,name:s.name,id:g.id,requirements:gemRequirements(g,p),enabled:g.enabled,weaponSet:g.weaponSet,level:g.level,quality:g.quality,count:r.count,
     ...(isMulti(s)?{autoCount:r.auto,spiritEach:r.each,spiritTotal:r.total}:{}),
     supports:socketed(g).map(s=>s.name),parts:partsOf(g.id).map(p=>p.name)}
 }
 export function stats(p:ReturnType<typeof character>){
   return {supportCounts:p.colors,stats:Object.fromEntries(p.rows.map(r=>[r.name,r.value])),spirit:{total:p.spiritTotal,...p.spirit,fixed:!!p.loadout.spirit},
-    stage:p.campaign.stage,elementalPenalty:p.campaign.penalty}
+    stage:p.campaign.stage,elementalPenalty:p.campaign.penalty,manaRegen:round(manaRegeneration(p)),
+    panelDefences:{...panelDefences(p),windDancerStages:mod(p,'风舞者层数')}}
 }
 export function omissions(p:ReturnType<typeof character>){
   return {gear:p.excluded.filter(unmodelled)
@@ -114,6 +116,9 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
   const requirements=gearRequirements(library.items,plan,p)
   return {source,role:p.role.name,ascendancy:p.asc?.name,...stats(p),lifeRegen:round(p.regen),
     independentTrees:!!plan.route2,
+    grantedSkills:p.grantedSkills.map(w=>({
+      key:w.key,source:w.source,node:w.node,name:w.skill.name,level:w.level,effectiveLevel:w.effectiveLevel,
+      sockets:w.limit,supports:socketed(w).map(s=>s.name),spirit:p.reservations.get(w.group)?.total})),
     weaponSkills:weaponSkills(plan,library.items,n=>p.alternate(n).activeGear).map(w=>({
       key:w.key,mode:w.mode,slot:w.slot,name:w.skill.name,level:w.level,sockets:w.limit,enabled:w.enabled,
       supports:socketed(w).map(s=>s.name),counted:w.enabled&&w.mode===p.loadout.mode?Math.min(w.limit,w.supports.length):0})),

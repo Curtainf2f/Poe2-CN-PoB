@@ -6,7 +6,7 @@ import {createMarket} from '../market.mjs'
 import {decode,storageKey} from '../src/plans.ts'
 import {filterBuild} from '../src/filterBuild.ts'
 import {generateFilter,inspectDrop} from '../src/itemFilter.ts'
-import {gradeUniques,limits,lifetime} from '../src/uniqueFilter.ts'
+import {gradeUniques,limits,lifetime,uniqueBases} from '../src/uniqueFilter.ts'
 import {rateLeague as league,hour} from '../src/tradeRates.ts'
 
 const now=Date.now(),en='Glass Shank',base='玻璃利片',name='寒冬噬咬'
@@ -91,14 +91,14 @@ test('过滤器网页开启后自动更新，调整门槛写入方案偏好并�
   const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'http://127.0.0.1:18742/#filter',runScripts:'outside-only'})
   t.after(()=>w.close())
   w.localStorage.setItem(storageKey,raw)
-  w.localStorage.setItem('pob.cn.unique.1.'+league,JSON.stringify(market.quotes))
+
   let queried=false
   w.fetch=async(url,opts)=>{
     if(url==='/api/trade-leagues')return Response.json({leagues:[league]})
     if(url==='/api/trade-rates')return Response.json(market.rates)
-    if(url==='/api/trade'&&JSON.parse(opts.body).action==='uniqueBase'){
+    if(url==='/api/trade'&&JSON.parse(opts.body).action==='filterCache'){
       queried=true
-      return Response.json({...quote,base:JSON.parse(opts.body).base,offers:[],complete:false})
+      return Response.json({league,quotes:market.quotes,white:{}})
     }
     return Response.json({})
   }
@@ -126,4 +126,25 @@ test('过滤器网页开启后自动更新，调整门槛写入方案偏好并�
     await wait(()=>JSON.parse(w.localStorage.getItem(key)).unique.hidden[t])
   }
   assert.equal(JSON.parse(w.localStorage.getItem(key)).unique.c,1.5)
+})
+
+test('传奇低价停查要求同底各款均有三位卖家，停查独立于过期分级和隐藏',()=>{
+  const target=uniqueBases.find(t=>t.names.length===2)
+  const [a,b]=target.names
+  const row=(list,patch={},stopBelow=10)=>gradeUniques({...unique,stopBelow},[],{...market,
+    quotes:{[target.base.en]:{...quote,base:target.base.name,offers:list,...patch}}}).rows.find(r=>r.base.en===target.base.en)
+  const low=[...offers([1,2,3],a),...offers([9,10,11],b)]
+  assert.equal(unique.stopBelow,10)
+  assert.equal(row(low).stopped,true)
+  assert.equal(row(low,{},9).stopped,false)
+  assert.equal(row(low,{},0).stopped,false)
+  assert.equal(row(low.slice(1)).stopped,false)
+  assert.equal(row(low,{complete:false}).stopped,false)
+  assert.equal(row(low,{league:'永久'}).stopped,false)
+  assert.equal(row([...low,{...low[0],unit:'unknown'}]).stopped,false)
+  assert.equal(row([...offers([1,2,3],a),...offers([10,10,11],b)]).stopped,false)
+  const expired=gradeUniques(unique,[],{...market,now:now+lifetime}).rows.find(r=>r.base.en===en)
+  assert.equal(expired.stopped,true)
+  assert.equal(expired.hide,false)
+  assert.equal(expired.tier,'未知')
 })

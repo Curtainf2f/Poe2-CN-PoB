@@ -451,7 +451,7 @@ export function expandedModifier(id:number,name:string,line:string,add:Add,condi
   }
   if(line.startsWith('Grants Skill: ')){
     const skill=line.slice(14)
-    if(!Object.hasOwn(granted,skill)&&skill!=="Queen's Procession")return false
+    if(!Object.hasOwn(granted,skill))return false
     add('授予技能·'+skill,1)
     if(skill==='Sorcery Ward')cond('wardActive','巫术屏障',100)
     return true
@@ -590,13 +590,8 @@ export function expandedMetrics(p:Profile,add:(key:string,n:number,unit?:string)
   const level=p.loadout.level
   for(const key of p.skillStats.keys())if(key.startsWith('授予技能·')){
     const name=key.slice(5),skill=grantParams(name,level)
-    if(!skill){
-      if(name==="Queen's Procession"){
-        add('女王冲锋 · 奔跑时每秒击中次数',(1+get('冷却回复速度%')/100)/0.3)
-        add('女王冲锋 · 范围半径',3,' 米')
-      }
-      continue
-    }
+    if(!skill)continue
+    if(name==="Queen's Procession")add('女王冲锋 · 奔跑时每秒击中次数',(1+get('冷却回复速度%')/100)/0.3)
     const label=name+' · '
     add(label+'可用等级（估计）',skill.level)
     for(const [key,value] of skill.values)if(value)add(label+key,value)

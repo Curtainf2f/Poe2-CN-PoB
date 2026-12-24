@@ -254,3 +254,20 @@ test('魔法底材按物等、孔数和词缀数量比价，保留力量等阶�
   assert.ok(compare(raw.replace('物品等级','插槽: S\n物品等级')))
   assert.ok(compare(raw.replace('引路石掉落','{ 前缀 }\n+100 命中值')))
 })
+
+test('魔法武器点伤按均值和等阶下限搜索，回读仍检查两端',()=>{
+  const input=`物品类别: 节杖
+稀有度: 魔法
+埋葬的 月光节杖
+--------
+物品等级: 80
+--------
+{ 前缀属性 "埋葬的" (等阶：2) — 伤害, 元素, 冰霜, 攻击 }
+附加 95 (77-98) - 123 (115-148) 冰霜伤害`
+  const target=parseItem(input),draft=priceDraft(target)
+  assert.equal(draft.blocked,'')
+  assert.deepEqual(draft.query().stats[0].filters,[{id:'explicit.stat_1037193709',value:{min:96,max:130.8}}])
+  const candidate=roll=>parseItem(input.replace('95 (77-98) - 123 (115-148)',roll))
+  assert.equal(comparableItem(target,candidate('92 - 125'),draft,false),'')
+  assert.ok(comparableItem(target,candidate('65 - 153'),draft,false))
+})

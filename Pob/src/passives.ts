@@ -587,7 +587,7 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
       }
       if(id===30726&&original==='Select a clever trick learned in your youth'&&n.options?.some(o=>o.id===r.choices[id]))continue
       if(id===30726&&original==='Grants Skill: Blood of the Arena'){
-        add('赋予竞技场之血',1)
+        add('赋予斗场之血',1)
         continue
       }
       const side=context&&mixedModifier(original,context)

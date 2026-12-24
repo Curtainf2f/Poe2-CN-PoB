@@ -47,7 +47,8 @@ export function itemSearch(part:string,filters:Filters,potential?:Potential,weap
     return f?[{id:s.id,effect,weight:f[1]}]:[]
   })
   const basic=tradeQuery(filters,null)
-  for(const key of Object.keys(filters.floors??{})){
+  for(const [key,value] of Object.entries(filters.floors??{})){
+    if(value==null)continue
     if(!Object.hasOwn(basic.filters.equipment_filters?.filters??{},key))throw Error('此部位不支持面板下限 '+key)
   }
   const add=(name:string,rows:typeof stats)=>{
@@ -81,8 +82,8 @@ export function itemSearch(part:string,filters:Filters,potential?:Potential,weap
 }
 
 export function rankItems(part:string,listings:Listing[],potential?:Potential,{weaponSort,floors}:ItemOptions={}){
-  const minimum=(Object.keys(dpsFields) as WeaponSort[]).filter(k=>(floors?.[k]??0)>0)
-  // Market panels can include projected quality. Check the listed weapon before projecting upgrades.
+  const minimum=(Object.keys(panelFields) as PanelField[]).filter(k=>(floors?.[k]??0)>0)
+  // Market filters may assume full quality. Verify every floor on the listed item first.
   return listings.filter(({item})=>{
     if(!minimum.length)return true
     const panel=itemPanel(item)

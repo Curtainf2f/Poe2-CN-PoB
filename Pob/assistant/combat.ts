@@ -119,7 +119,7 @@ export function selection(args:RotationOptions,opened=openSave(args),base?:Condi
   const settings={seconds:c.seconds,distance:c.distance,targets:c.targets,moving:c.moving,electrocuted:c.electrocuted,banner:c.banner,parry:c.parry,
     manaLimited:c.manaLimited,simple:c.simple,intimidate:c.intimidate,empowered:c.empowered,rageEnabled:c.rageEnabled,dynamicRage:c.dynamicRage,rage:c.rage,frenzy:c.frenzy,
     bannerEffect:c.bannerEffect,intimidateEffect:c.intimidateEffect,berserk:c.berserk,berserkEffect:c.berserkEffect,
-    painOffering:c.painOffering,offeringEffect:c.offeringEffect,
+    painOffering:c.painOffering,offeringEffect:c.offeringEffect,windDancerStages:c.windDancerStages,
     ...Object.fromEntries(Object.entries(c).filter(([k,v])=>isSkillOption(k,v))),...args.conditions}
   return {library,plan,source,g,choice,c,settings,scene,saved}
 }

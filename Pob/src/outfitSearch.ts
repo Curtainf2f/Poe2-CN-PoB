@@ -124,6 +124,40 @@ export function outfitRounds(library:Library,{league,options:o,deep,status}:Outf
       const scale=Math.min(1,plan.skills!.level/80)
       const ar=({护甲:1450,头盔:480,鞋子:180,手套:100} as Record<string,number>)[part]
       const life=({护甲:150,头盔:120,腰带:125,戒指:80,鞋子:85,手套:75} as Record<string,number>)[part]
+      const meleeLevel=plan.skills!.level>=70?2:1
+      // Sample build-defining stats without asking the same piece to solve
+      // all resists. The full outfit still has to fit the original budget.
+      if(o.slots.length>1&&w['level:近战']>0&&plan.skills!.level>=70&&
+        (part==='项链'||part==='手套')&&stats.some(s=>s.id==='explicit.stat_9187492')){
+        const must={...required,'explicit.stat_9187492':part==='项链'?3:2}
+        const attack=stats.flatMap(s=>{
+          if(Object.hasOwn(must,s.id))return []
+          const key=effectOf(s.text)
+          const weight=key==='maximum_life'?0.5:key==='all_attributes'?3:
+            key==='attack_speed_increased'?5:/^attack_(fire|cold|lightning|physical)_damage$/.test(key)?3:0
+          return weight?[{id:s.id,weight}]:[]
+        })
+        if(attack.length)rounds.push({part,name:part+' · 近战核心与生命',limit,sort:'sum',
+          query:tradeQuery({...filters,price:Math.min(cap,Math.max(price,Math.ceil(o.budget/2))),required:must},attack)})
+      }
+      // A one-chaos sample is independent of the market's E conversion.
+      // Keep the wider rounds and don't impose this tier on the whole slot.
+      if(o.slots.length>1&&o.equivalent&&o.chaosRate&&o.chaosRate<=price&&hp&&life&&
+        (part==='腰带'||part==='戒指')&&need.slice(3,7).some(v=>v>0)){
+        const must={...required,[hp.id]:Math.ceil(life*scale)}
+        const rest=weights.filter(s=>!Object.hasOwn(must,s.id))
+        rounds.push({part,name:part+' · 1C 生命补抗',limit:10,sort:rest.length?'sum':'price',
+          query:tradeQuery({...filters,currency:'chaos',price:1,required:must},rest.length?rest:null)})
+      }
+      // A high weighted sum can hide inexpensive melee amulets. Keep a
+      // price-ordered sample independent of the resistance-heavy search.
+      if(part==='项链'&&w['level:近战']>0&&hp&&stats.some(s=>s.id==='explicit.stat_9187492')){
+        const level={'explicit.stat_9187492':meleeLevel}
+        rounds.push({part,name:'项链 · 低价近战等级与生命',limit:10,sort:'price',
+          query:tradeQuery({...filters,required:{...required,...level,[hp.id]:Math.ceil(90*scale)}},null)})
+        if(scarce&&chaos)rounds.push({part,name:'项链 · 低价近战等级与混抗',limit:10,sort:'price',
+          query:tradeQuery({...filters,required:{...required,...level,[chaos.id]:Math.min(need[6],Math.ceil(15*scale))}},null)})
+      }
       // Extra round only. A wand, shield or mixed base can still win via
       // the ordinary rounds. Never apply a body armour floor to jewellery.
       if(hp&&life){
@@ -144,7 +178,7 @@ export function outfitRounds(library:Library,{league,options:o,deep,status}:Outf
           rounds.push({part,name:part+' · '+label,limit,sort:rest.length?'sum':'price',
             query:tradeQuery({...filters,required:{...required,[id]:min}},rest.length?rest:null)})
         }
-        if(part==='项链'&&w['level:近战']>0)sample('近战等级与属性','explicit.stat_9187492',plan.skills!.level>=70?2:1)
+        if(part==='项链'&&w['level:近战']>0)sample('近战等级与属性','explicit.stat_9187492',meleeLevel)
         if(part==='戒指'&&scarce)sample('固有混抗与攻击词缀','implicit.stat_2923486259',1)
         const attr=need.slice(0,3)
         const index=attr.indexOf(Math.max(...attr))
@@ -242,7 +276,8 @@ export async function collectOutfit(search:OutfitSearch,rounds:OutfitRound[],sig
           if(!item||item.category!==part||unidentified(item)||!['普通','魔法','稀有'].includes(item.rarity))continue
           if(Object.hasOwn(weaponTypes,part)&&(!item.attacksPerSecond||item.criticalChance==null||!Object.keys(item.damage).length))continue
           const cost=exalted(record.price,o.rate,o.chaosRate)
-          const cap=query.filters.trade_filters?.filters.price.max??Infinity
+          const price=query.filters.trade_filters?.filters.price
+          const cap=price?.option==='chaos'?price.max*(o.chaosRate??0):price?.max??Infinity
           if(!Number.isFinite(cost)||cost>Math.min(o.perItem??Infinity,o.budget,cap))continue
           if(part==='鞋子'&&o.speed&&summarize([item],{鞋子:0}).totals.movement_speed_increased<o.speed)continue
           items.push({item,price:record.price,queryId:response.queryId,source:name,travelId:record.travelId,travelSupported:response.travelSupported})

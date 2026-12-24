@@ -34,6 +34,8 @@
 
 ```powershell
 node Pob/pob.mjs trade '{"action":"rates"}'
+# 国服普通赛季同类物品最多 6 件。sell 是玩家直接卖出的报价，null 表示无有效报价。按北京时间和单位复核。
+node Pob/pob.mjs trade '{"action":"bulk","bulk":{"category":"符文","names":["费努姆斯的痛苦符文","费努姆斯的流失符文","费努姆斯的飞旋符文"]}}'
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"item","slot":"鞋子","price":375,"equivalent":true}'
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"item","slot":"鞋子","price":375,"equivalent":true,"rate":415,"chaosRate":25,"requiredAffixes":{"移速":35}}'
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["鞋子","右戒"],"price":777,"currency":"equivalent","rate":415,"chaosRate":25,"minSpeed":35,"lockAttributes":true}'
@@ -78,6 +80,10 @@ node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主�
 市集角色试穿、整套选装、`pob_swap` 和 `pob_upgrades` 会在属性不足时尝试切换已点亮的过路属性点，每点 5 属性。结果有 `attributeShift` 时，评分已包含调整，向玩家说明 `note` 中的方向和数量。`changes` 逐组列出 `from`、`to` 和节点 `ids`，`mode` 为 0 表示共享，1 至 3 表示各组专属。试穿不写存档，单件建议不能叠加。读取当前角色和校验指定天赋方案仍按原分配。
 
 只看装备可用 `node Pob/pob.mjs trade '{"searchMode":"item","slot":"鞋子","price":30,"requiredAffixes":{"移速":30}}'`。不读取角色，主副手需传 `weaponType`，默认不限等级。用 `itemScore` 和 `breakdown` 查看总分和明细。默认分轮各取 30 件，快速只取前 10 件。省略 `searchMode` 时使用角色试穿。两种模式均可传 `"potential":true` 模拟满品质并补孔，或传 `"potential":"冰川"` 等指定符文。原始挂牌和预测面板分别返回，预算不计材料。
+
+角色试穿和只看装备可用 `{"slot":"鞋子","potential":"身躯","replaceRunes":true}` 估算替换防具符文。先扣除原有的生命、单属性、单抗或可回算防御的钢铁符文，再填入同一种所选符文。腐化防具仅使用已有孔并维持品质，镜像、绑定、孔位不明或无法安全扣除的镶嵌跳过替换。查看 `potential.note` 确认模拟结果。原文、挂牌定位和材料费口径不变。
+
+「只看装备」可同时设置多项面板下限，例如 `{"searchMode":"item","slot":"胸甲","floors":{"ar":800,"ev":700}}`。市集初筛可能包含按满品质预估的结果。PoB 先按挂牌原件逐项复核，缺项或低于下限的候选计入 `belowFloor`，再按所选潜力排名。
 
 物理剑示例 `node Pob/pob.mjs trade '{"searchMode":"item","slot":"主手","weaponType":"双手剑","price":50,"weaponSort":"pdps","floors":{"pdps":400}}'`。预算按单件计算。`weaponSort` 支持 dps、pdps、edps，优先按所选面板取样和排名，同分低价优先。省略时沿用综合装备分。DPS 下限按挂牌当前品质复核，`belowFloor` 统计低于下限或面板不完整的候选，开启潜力时按预测值排名。`attacksPerSecond` 和 `criticalChance` 为原始挂牌值。
 
@@ -229,6 +235,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 
 - `mode` 默认取存档武器组，可传 1、2，点出多面大师后可传 3，同时切换主副手及分组天赋。`build` 和 `context` 的 `weaponSets` 列出已解锁各组的主副手编号，`legacyShared` 表示仍沿用旧方案的同一对主副手。`gear` 列出当前组全部装备。`swap` 和 `upgrades` 试穿武器时只替换选中组，其他部位共用。
 - `build` 和 `context` 的 `points.budget` 为按等级、剧情和升华计算的总点数。`points.shared` 为共享点，`points.total` 为共享加最多的一组专属点。`points.sets` 分组列出已用专属点 `used`、界面显示的剩余额度 `remaining` 和受总点数限制后可新增的 `left`。节点的 `owners` 用 0 表示共享，用 1、2、3 表示对应组。旧存档的 `route.budget` 仅用于兼容。`simulate` 仍接受显式规划上限 `budget`，核对实际可用点请看返回的 `budget` 和 `pointNotes`。
+- `build` 和 `context` 的 `skills[].requirements` 列出原始需求、施放组和各武器组的可用属性、减需估算及缺口。天赋授予技能单列在 `grantedSkills`，按该项的 key 在 `simulate` 传入 `"grantLinks":{"grant/WeaponmasterBloodLossReservationPlayer":["物理专精"]}`，空数组清空。切换天赋选项保留原技能的辅助配置并暂停计入。
 - `build` 和 `context` 返回 `weaponSkills`（武器自带技能、独立孔数、辅助、实际计数）及 `supportCounts`（red、green、blue）。在 `simulate` 中按 `key` 指定连接，例如 `"weaponLinks":{"3/主手/MeleeCrossbow":["快速攻击 I","多重射击 I"]}`，空数组清空该技能。第三组可用 `"weapon3":{"主手":7}` 试装库内 7 号武器，省略的副手留空。普通技能组的 `links` 编号不变。
 - `context` 的 `route` 对应当前组，`trees` 返回分开的普通天赋树。在 `simulate` 中只传 `route` 时用 `treeSet` 选组，默认当前组。同时替换时传 `route`（Ⅰ组）和 `route2`（Ⅱ组），省略 `treeSet`，各传完整 ids、choices、jewels，职业和升华须一致，预算只在顶层传 budget。有第三组时可同时传 `route3`，或用 `treeSet:3` 单独修改。结果 `treeBudgets` 按武器组顺序排列。原样传 trial 与 validation 给 `save_plan` 可追加一个独立方案。
 - 普通节点只能归单组或全部启用组。共享路径必须连通，属性选择一致。免费武器专精可重复。旧方案的重复节点编号在 `points.conflicts` 中，修复前无法取得保存校验值。将专属节点改为共享时请同时提交各组完整路线。
@@ -237,6 +244,7 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"refund
 - `combo` 的未限定技能步骤可指定 `mode`，省略则沿用当前组，传 followCurrent:false 回到起手组。例如 `{"mode":1,"combo":[{"skill":6,"mode":1},{"skill":3,"mode":2}],"conditions":{"swapSeconds":0.2}}` 从 Ⅰ 组开始，分别在 Ⅰ、Ⅱ 组使用第 6、3 组技能，每次切换计 0.2 秒。`swapSeconds` 为估算参数，范围 0–10，默认 0。`rotation.rows`、`timeline` 记录实际武器组，`swaps` 和 `swapTime` 记录换组次数和总耗时。
 - `scene` 可选 `mapping`（刷图）或 `boss`（首领战）。省略时随指定目标或存档场景。刷图的 `conditions.targets` 含主目标，默认 5，范围 1–100。首领固定 1 个。刷图的 `dps` 为群体合计，`mainDps` 为主目标。可试算 `{"scene":"mapping","conditions":{"targets":6,"rounds":1,"banner":2,"bannerEffect":60}}`。
 - 输出选择优先采用显式参数，其次采用该方案在当前场景保存的选择。旧存档缺少配置时，`swap`、`upgrades` 优先使用可用的沙暴斩或地炼连招预设。指定目标优先使用 `list` 返回的唯一 `key`。
+- `build` 只取常驻属性，`context` 计入当前场景。两者的 `panelDefences` 列出参考等级、物品护甲与闪避、各伤害类型的生效护甲、闪避与偏转几率和实际计入的风舞者层数。战斗试算可传 `{"conditions":{"windDancerStages":0}}` 核对刚受击时的防御。可选 0～3 层，默认 3，技能未启用、当前武器组不符或精魂不足时按 0 层。该设置不改变精魂占用。
 - 地炼可传 `"combo":["黏油榴弹","燃烧射击"]`，或在燃烧射击前加入 `{"skill":"快速射击","repeat":5}` 攒热。用 `conditions` 下的 `hits:IncendiaryShotAmmoPlayer` 指定主目标每发融合碎片数，默认全中。单技能 `rotation.ammo` 给出装填、持续射速和观察期内的实际发数。连招的 `rotation.ignite` 已包含 `oilDps`，每步 `damage` 已含本步点燃贡献。
 - 输出步骤可用 `untilReady` 代替 `repeat`，值为前面同轮启用的冷却技能组编号、名称或 ID。例如 `"combo":[1,{"skill":2,"untilReady":1}]` 表示第 1 组施放后反复使用第 2 组，直到第 1 组恢复可用。第 2 组至少施放一次。多次使用的技能按剩余次数判断。技能专属条件见[计算说明](../data/README.md#匕首技能联动)。
 - `battle`、`gains`、`swap`、`upgrades`、`tree` 支持 `combo:true` 使用[预设连招](../README.md#编辑技能连招)，也可传最多 16 个有序步骤。与顶层 `skill`、`part` 互斥。技能用组编号、名称或对象，`repeat` 是连续次数，`every` 是间隔轮数，`hold` 指长按，`frenzy` 假定每次有狂怒球。自定义效果支持伤害总增、攻击速度提高、敌人承伤提高、护甲完全粉碎。`amount` 为百分数，`seconds` 和 `cast` 为持续及施放秒数。简化模式会跳过战旗和威吓步骤，详细模式按步骤施放。网页保存的编排随方案写入存档，两个场景独立。

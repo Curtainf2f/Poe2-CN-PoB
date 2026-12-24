@@ -47,6 +47,7 @@ const simulation={...input,target:rotationScenario.target,conditions:rotationSce
   route3:routeInput.optional().describe('与 route、route2 一同替换武器组 Ⅲ 天赋，须已点多面大师'),
   weapon3:z.strictObject({主手:z.int().positive().optional(),副手:z.int().positive().optional()}).optional()
     .describe('完整替换第 Ⅲ 组主副手，传入装备库编号（从 1 开始），空对象表示卸空'),
+  grantLinks:z.record(z.string(),z.array(name).max(5)).optional().describe('按 grantedSkills.key 替换天赋授予技能的辅助，空数组移除'),
   weaponLinks:z.record(z.string(),z.array(name).max(5)).optional().describe('按 context 或 build 返回的 weaponSkills.key 替换武器自带技能的辅助，空数组移除'),
   budget:z.int().min(1).max(999).optional().describe('可选的规划上限，实际点数始终按等级与已领剧情计算'),level:z.int().min(1).max(100).optional(),spirit:integer.max(99999).optional(),
   groups:z.array(group).max(100).optional().describe('完整替换技能组，含精魂。省略等级取最低阶，省略辅助视为空'),
@@ -166,16 +167,17 @@ function candidate(opened:Opened,args:Args){
     if(valid.主手!==pair.主手||valid.副手!==pair.副手)throw Error('武器组 Ⅲ 装备编号或搭配无效')
     plan.weapon3=valid
   }
-  if(plan.skills||args.groups||args.level||args.spirit!=null||args.weaponLinks)
+  if(plan.skills||args.groups||args.level||args.spirit!=null||args.weaponLinks||args.grantLinks)
     plan.skills=readLoadout({...s,level:args.level??s.level,spirit:args.spirit??s.spirit,groups},third)
   const library={...opened.library,plans:[...opened.library.plans]}
   library.plans[library.active]=plan
-  if(args.weaponLinks&&plan.skills){
+  if((args.weaponLinks||args.grantLinks)&&plan.skills){
     const p=character(library)
     const rows=weaponSkills(plan,library.items,n=>p.alternate(n).activeGear)
-    for(const [key,names] of Object.entries(args.weaponLinks)){
-      const row=rows.find(w=>w.key===key)
-      if(!row)throw Error('找不到武器自带技能 '+key)
+    for(const [key,names] of Object.entries({...args.weaponLinks,...args.grantLinks})){
+      const grant=Object.hasOwn(args.grantLinks??{},key)
+      const row=(grant?p.grantedSkills:rows).find(w=>w.key===key)
+      if(!row)throw Error((grant?'找不到天赋授予技能 ':'找不到武器自带技能 ')+key)
       if(names.length>row.limit)throw Error(row.skill.name+' 辅助插槽不足')
       plan.skills=setWeaponLinks(plan.skills,row,names.map(v=>gem(supports,v).id))
     }
@@ -238,7 +240,7 @@ function simulate(args:Args,root:string,path:string){
   const pointNotes=pointWarnings(budget)
   if(budget.conflicts.length)issues.push(...pointNotes.filter(note=>!issues.includes(note)))
   if(budget.total>(args.budget==null?budget.ordinary:args.budget+budget.granted)||budget.asc>8)issues.push('天赋点数超出预算')
-  if((args.route2||args.weapon3||args.weaponLinks||args.treeSet===3)&&next.plan.skills){
+  if((args.route2||args.weapon3||args.weaponLinks||args.grantLinks||args.treeSet===3)&&next.plan.skills){
     const library={...next.library,plans:[...next.library.plans]}
     library.plans[library.active]={...next.plan}
     for(const set of sets){
@@ -248,7 +250,7 @@ function simulate(args:Args,root:string,path:string){
   }
   const groups=next.plan.skills?.groups??[]
   const profile=character(next.library)
-  const native=weaponSkills(next.plan,next.library.items,n=>profile.alternate(n).activeGear)
+  const native=[...profile.grantedSkills,...weaponSkills(next.plan,next.library.items,n=>profile.alternate(n).activeGear)]
   const all=[...groups.flatMap(socketed),...native.filter(w=>w.enabled).flatMap(w=>socketed(w).slice(0,w.limit))]
   const {sockets=5,maxTier=Infinity,tier2=Infinity}=args.limits??{}
   if(groups.some(g=>g.supports.length>sockets)||native.some(w=>w.enabled&&w.supports.length>Math.min(w.limit,sockets)))issues.push('辅助插槽不足')
@@ -282,18 +284,18 @@ export function planTools(root=projectRoot,path=snapshotPath){
     const score=include('weights')?{weights,diskWeights}:{}
     if(args.sections?.every(part=>part==='weights'))return {...header,...score}
     const p=withPassives(character(opened.library),info.conditions)
-    const {role,ascendancy,gear,jewels,weaponSets,skills,weaponSkills,independentTrees,points,passives,gearIssues,attributeGaps,omitted,notes}=
+    const {role,ascendancy,gear,jewels,weaponSets,skills,weaponSkills,grantedSkills,independentTrees,points,passives,gearIssues,attributeGaps,omitted,notes}=
       describeBuild(opened,include('tree'))
     return {...header,...score,
       ...(include('stats')&&{role,ascendancy,...stats(p),lifeRegen:round(p.regen),campaign:opened.plan.campaign}),
       ...(include('gear')&&{gear,jewels,weaponSets}),
-      ...(include('skills')&&{skills,weaponSkills,loadout:p.loadout}),
+      ...(include('skills')&&{skills,weaponSkills,grantedSkills,loadout:p.loadout}),
       ...(include('tree')&&{independentTrees,points,passives,route:p.route,trees:opened.plan.route2?splitTrees(opened.plan):undefined}),
       ...(include('combat')&&{conditions:c,focus,combo,target:resolveMonster(p.loadout.level,c),
         passiveConditions:p.conditional.map(e=>({...e,label:passiveLabels[e.key],applied:passiveValue(e,c)}))}),
       ...(include('issues')&&{gearIssues,attributeGaps,omitted,notes})}
   })
-  const trial=tool('只读试算整套 BD，支持三组天赋和武器自带技能的辅助。保存需保留参数和 validation。',simulation,
+  const trial=tool('只读试算整套 BD，支持三组天赋、武器自带技能和天赋授予技能的辅助。保存需保留参数和 validation。',simulation,
     args=>simulate(args,root,path).result)
   const save=tool('重新验证并追加到现有个人存档，保留原方案和选中项。trial 原样传入试算参数。',{
     trial:z.strictObject(simulation),validation:name,name,destination:name.describe('试算返回的 boundFile')

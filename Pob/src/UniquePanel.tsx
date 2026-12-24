@@ -1,10 +1,10 @@
 import {useEffect,useMemo,useState} from 'react'
 import {localService} from './runtime'
 import {useLeagues} from './useLeagues'
-import {MarketFailure,tradeRequest} from './tradeAuto'
+import {tradeRequest} from './tradeAuto'
 import {rateLeague,readExchange} from './tradeRates'
 import {filterPricePath,type FilterPrices} from './filterPrices'
-import {fresh,tiers,uniqueBases,type Prices,type MarketData,type Limits} from './uniqueFilter'
+import {fresh,tiers,type Prices,type MarketData,type Limits} from './uniqueFilter'
 import type {Filter} from './itemFilter'
 import type {FilterBase} from './filterBuild'
 
@@ -31,7 +31,11 @@ export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
   const {league,online}=region
   const [data,set]=useState(()=>read(league))
   const [status,report]=useState('')
-  const [paused,pause]=useState(false)
+  const [paused,setPaused]=useState(()=>{try{return localStorage.getItem('pob.cn.unique.paused')==='1'}catch{return false}})
+  function pause(value:boolean){
+    setPaused(value)
+    try{localStorage.setItem('pob.cn.unique.paused',value?'1':'0')}catch{}
+  }
   const [exporting,reserve]=useState(false)
   const [retry,restart]=useState(0)
   const [failed,fail]=useState(false)
@@ -69,59 +73,56 @@ export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
     const tick=window.setInterval(()=>set(d=>({...d,now:Date.now()})),30000)
     return ()=>window.clearInterval(tick)
   },[enabled,prices,white])
+  useEffect(()=>set(read(league)),[league])
   useEffect(()=>{
-    if(!enabled){set(read(league));return}
-    if(exporting){report('白底查价期间暂停');return}
-    let current=read(league)
-    set(previous=>previous.league===league?{...previous,now:Date.now()}:current)
-    const controller=new AbortController(),{signal}=controller
-    let timer:number
-    async function run(){
-      if(!localService){report('离线版无法联网，请在本机服务中更新并导出。');return}
-      if(!valid){report('请重新选择国服交易区');return}
-      if(paused){report('已暂停');return}
-      let delay=3000
-      try{
-        if(league===rateLeague&&(!current.rates||current.rates.nextUpdate<=Date.now())){
-          const rates=await readExchange(signal)
-          if(signal.aborted)return
-          current={...current,rates,now:Date.now()}
-          set(current)
-        }
-        const target=uniqueBases.find(({base})=>!fresh(current.quotes[base.en],league,base.name,Date.now()))
-        if(!target){
-          report('本轮已完成，每 6 小时更新')
-          delay=30000
-        }else{
-          const {base}=target
-          report('正在查询 '+base.name)
-          const p=await tradeRequest<Prices>({action:'uniqueBase',league,base:base.name},signal)
-          if(signal.aborted)return
-          if(!fresh(p,league,base.name,Date.now()))throw Error('返回的行情无效')
-          current={...current,now:Date.now(),quotes:{...current.quotes,[base.en]:p}}
-          set(current)
-          try{localStorage.setItem(cacheKey(league),JSON.stringify(current.quotes));fail(false)}catch{fail(true)}
-        }
-      }catch(e){
-        if(signal.aborted)return
-        const code=e instanceof MarketFailure?e.status:0
-        if(code===401||code===403||code===404||code===400){
-          report(code===400?'请重启本机服务并核对交易区。':e instanceof Error?e.message:'请检查市集连接')
-          return
-        }
-        const message=e instanceof Error?e.message:'行情暂不可用'
-        delay=code===429?Math.max(60,(e instanceof MarketFailure&&e.retryAfter)||Number(message.match(/(\d+) 秒/)?.[1])||0)*1000:code===409?10000:60000
-        if(delay>2147483647){report(message);return}
-        report(message+' · '+delay/1000+' 秒后重试')
-      }
-      if(!signal.aborted)timer=window.setTimeout(run,delay)
+    if(!localService||!valid||league!==rateLeague||(!enabled&&!white))return
+    const c=new AbortController()
+    async function rates(){
+      const rates=await readExchange(c.signal).catch(()=>undefined)
+      if(!c.signal.aborted)set(d=>({...d,rates,now:Date.now()}))
     }
-    void run()
-    return ()=>{controller.abort();window.clearTimeout(timer)}
-  },[league,valid,enabled,paused,retry,exporting])
+    void rates()
+    const timer=window.setInterval(rates,3600000)
+    return ()=>{c.abort();window.clearInterval(timer)}
+  },[league,valid,enabled,white,retry])
+  const [plan,configure]=useState('')
+  useEffect(()=>{
+    if(!localService){report('离线版使用参考分组');return}
+    if(!valid){report('请重新选择国服交易区');return}
+    const c=new AbortController()
+    let timer:number
+    let submitted=false
+    async function sync(){
+      try{
+        const config=plan&&JSON.parse(plan)
+        const result=await tradeRequest<Pick<MarketData,'league'|'white'|'quotes'>&{warning:string,failed:boolean}>({
+          action:'filterCache',league,plan:!submitted&&config?.league===league?config:undefined
+        },c.signal)
+        if(c.signal.aborted)return
+        if(result.league!==league||!result.quotes||!result.white)throw Error()
+        submitted=true
+        set(d=>{
+          const current=d.league===league?d:read(league)
+          const now=Date.now(),quotes={...current.quotes}
+          for(const [en,p] of Object.entries(result.quotes)){
+            if(fresh(p,league,p.base,p.at)&&p.at<=now&&p.at>=(quotes[en]?.at??0))quotes[en]=p
+          }
+          return {...current,quotes,white:result.white,now}
+        })
+        fail(result.failed)
+        report(result.warning||'后台低频更新')
+      }catch{
+        if(c.signal.aborted)return
+        report('后台缓存不可用，请检查本机服务')
+      }
+      timer=window.setTimeout(sync,30000)
+    }
+    void sync()
+    return ()=>{c.abort();window.clearTimeout(timer)}
+  },[league,valid,plan,retry])
   const snapshot=useMemo(()=>data.league===league&&valid?{...data,materials,now:Date.now()}:read(''),[data,league,valid,materials])
   const priceStatus=!prices?'已关闭':!localService?'离线参考分组':!valid||league!==rateLeague?'此交易区无批量行情':message
-  return {region,enabled,data:snapshot,status,priceStatus,failed,paused,pause,retry:()=>restart(n=>n+1),exporting,reserve}
+  return {region,valid,configure,enabled,data:snapshot,status,priceStatus,failed,paused,pause,retry:()=>restart(n=>n+1),exporting,reserve}
 }
 
 export function UniquePanel({prefs,change,market,grades,simulate}:{
@@ -146,14 +147,14 @@ export function UniquePanel({prefs,change,market,grades,simulate}:{
           {!region.leagues.includes(region.league)&&<option>{region.league}</option>}
           {region.leagues.map(l=><option key={l}>{l}</option>)}
         </select>
-        <small>已查 {rows.filter(r=>r.known).length}/{rows.length} · {status} {latest>0&&' · 最近 '+new Date(latest).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间'}</small>
+        <small>已查 {rows.filter(r=>r.known).length}/{rows.length} · 低价停查 {rows.filter(r=>r.stopped).length} 项 · {paused?'已暂停':status} {latest>0&&' · 最近 '+new Date(latest).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间'}</small>
         {localService&&<><button onClick={()=>pause(!paused)}>{paused?'继续更新':'暂停更新'}</button>
           {!paused&&<button onClick={market.retry}>重试</button>}</>}
       </>}
     </div>
     {prefs.enabled&&grades&&<>
       {grades.invalid&&<em>请设置 S ≥ A ≥ B ≥ C，当前保留全部传奇。</em>}
-      {market.failed&&<em>行情缓存写入失败，离开页面可能丢失进度。</em>}
+      {market.failed&&<em>后台缓存写入失败，重启服务可能丢失进度。</em>}
       <details><summary>传奇门槛与报价　{groups.map(t=>t+' '+count(t)).join('　')} · 隐藏 {rows.filter(r=>r.hide).length}</summary>
       <div className="uniqueLevels">
         {([['S','s'],['A','a'],['B','b'],['C','c']] as const).map(([t,k])=><div key={k}>
@@ -164,16 +165,22 @@ export function UniquePanel({prefs,change,market,grades,simulate}:{
           {k==='s'?<select aria-label="传奇 S 单位" value={prefs.divine?'D':'E'} onChange={e=>change({divine:e.target.value==='D'})}><option>D</option><option>E</option></select>:'E'}
           </label>{visibility(t)}
         </div>)}
+        <div><label>停查 &lt;
+          <input aria-label="传奇停查门槛" type="number" min={0} step="any" key={prefs.stopBelow}
+            defaultValue={prefs.stopBelow} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+            onBlur={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=0)change({stopBelow:n});else e.target.value=String(prefs.stopBelow)}}/> E
+        </label></div>
         {prefs.c>0&&<div><small>低于 C（{prefs.c} E）</small>{visibility('低于 C')}</div>}
       </div>
       <small>{grades.d?'1D ≈ '+grades.d+' E':'无 D 汇率'} · {grades.c?'1C ≈ '+grades.c+' E':'无混沌石汇率'} · {grades.regal?'1 富豪石 ≈ '+grades.regal+' E':'无富豪石汇率'}</small>
+      <small>同底每种传奇均有至少 3 位卖家，且各自第三高价都低于停查线时停止更新。设为 0 恢复查询。过期报价不参与分级和隐藏。</small>
       <small>近一天最新 10 条即时挂牌，按传奇名称分别取不同卖家的第三高价，共用底子取最高档。样本不全、关注、稀有候选和特殊变体均保护。开启换装时还会保护在用传奇。市集价格不代表成交价，未鉴定时无法区分同底传奇。更新后需重新导出。</small>
         <div className="filterLine"><input type="search" placeholder="搜索传奇或底子" value={term} onChange={e=>search(e.target.value)}/>
           <select aria-label="传奇分级" value={tier} onChange={e=>pick(e.target.value)}><option value="">全部</option>{groups.map(t=><option key={t}>{t}</option>)}</select>
           <small>点击底子模拟掉落，可在预览中关注以免隐藏。</small></div>
         <div className="uniqueRows">{shown.map(r=><button key={r.base.en} onClick={()=>simulate(r.base)}>
           <b>{r.hide?'隐藏 · ':''}{r.tier} · {r.base.name}</b><span>{r.variants.map(v=>v.name+(v.count?'（'+v.count+' 人'+(v.price?' · '+Number(v.price.toFixed(2))+' E':'')+'）':'')).join('、')}</span>
-          <small>{r.count} 位卖家 {r.price?'· 第三高 '+r.price.toFixed(2)+' E ':''}{r.peak?'· 最高 '+r.peak.toFixed(2)+' E ':''}· {r.reason}</small>
+          <small>{r.count} 位卖家 {r.price?'· 第三高 '+r.price.toFixed(2)+' E ':''}{r.peak?'· 最高 '+r.peak.toFixed(2)+' E ':''}· {r.stopped?(r.known?'低价停查 · '+r.reason:'低价停查 · 报价已过期'):r.reason}{r.at&&' · '+new Date(r.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间'}</small>
         </button>)}{!shown.length&&<small>暂无匹配底子</small>}</div>
       </details>
     </>}

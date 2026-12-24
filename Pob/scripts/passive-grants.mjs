@@ -8,6 +8,15 @@ const bodies=['other','act_str','act_int','act_dex','minion'].flatMap(file=>
     ({id:s.split('"')[0],name:s.match(/\n\s*name = "([^"]+)"/)?.[1],s})))
 const aliases={'Fire Spell on Hit':'MetaCastFireSpellOnHitPlayer','Demon Magus':'DemonMagusPlayer','Honourbound Blade':'HonourboundBladeEmpowermentPlayer'}
 const table={}
+const thresholds=[0,3,6,10,14,18,22,26,31,36,41,46,52,58,64,66,72,78,84,90]
+// The Lua rows for these names describe the minion, not the player's command.
+// Command IDs and types from the corresponding PoE2DB skill pages.
+const commands={
+  ChilledGroundBurstWaterDjinn:'CommandWaterDjinnGroundBurst',ESRechargeForceRestartWaterDjinn:'CommandWaterDjinnESRecharge',
+  ChilledGroundOasisConvertWaterDjinn:'CommandWaterDjinnOasis',ExplosiveTeleportSandDjinn:'CommandSandExplodeTeleport',
+  HandSlamSandDjinn:'CommandSandDaggerSlam',FireRuneFireDjinn:'CommandFireDjinnFlameRunes',
+  MeteorFireDjinn:'CommandFireDjinnMeteor',MassFusilladeFireDjinn:'CommandFireDjinnMassFusillade'
+}
 const value=(s,key)=>Number(s?.match(new RegExp('\\b'+key+' = ([-.\\d]+)'))?.[1])||0
 const attrs={cooldown:'基础冷却（秒）',storedUses:'储存次数',baseMultiplier:'基础攻击倍率',Mana:'基础魔力消耗',Life:'基础生命消耗',Spirit:'基础精魂保留',critChance:'基础暴击率 %'}
 const keys={
@@ -19,6 +28,7 @@ const keys={
   'aegis_unique_shield_max_value_from_%_armour_evasion':['护甲闪避转屏障 %',1],aegis_unique_shield_max_value_unscalable_cap:['屏障上限',1]
 }
 const rows=audit().rows
+const types=(s,key)=>[...(s.match(new RegExp('\\b'+key+' = \\{([^}]*)\\}'))?.[1]??'').matchAll(/SkillType\.(\w+)/g)].map(m=>m[1])
 for(const row of rows){
   for(const line of row.english){
     if(!line.startsWith('Grants Skill: '))continue
@@ -51,11 +61,25 @@ for(const row of rows){
     }
     const time=value(main,'castTime')
     if(time)stats['基础施放时间（秒）']=[time]
-    table[name]={id:skill.id,req,stats}
+    const label=row.effects.find(x=>/^(?:获得|赋予)技能[:：]/.test(x))?.replace(/^[^:：]+[:：]\s*/,'')
+    if(!label)throw Error('Missing skill name: '+name)
+    if(commands[skill.id]){
+      const action=commands[skill.id]==='CommandSandDaggerSlam'?['Channel','GamepadDeflectable']:['UsableWhileShapeshifted']
+      table[name]={id:commands[skill.id]+'Player',name:label,req:thresholds,stats:{},
+        types:['CommandsMinions','UsableWhileMoving',...action],minions:types(main,'skillTypes')}
+      continue
+    }
+    table[name]={id:skill.id,name:label,
+      types:types(main,'skillTypes'),minions:types(main,'minionSkillTypes'),req,stats}
   }
 }
+// Missing from the pinned Lua release. https://poe2db.tw/us/Queens_Procession
+table["Queen's Procession"]??={id:'QueensProcessionReservationPlayer',name:'女王冲锋',
+  types:['OngoingSkill','HasReservation','Buff','Persistent','DodgeReplacement','AttackInPlace','Attack','Hit','Area','Physical','NoAttackOrCastTime','AffectedByCooldownRate'],
+  minions:[],req:thresholds,stats:{'基础半径（米）':[3.5]}}
 const missing=[...new Set(rows.flatMap(x=>x.english.filter(l=>l.startsWith('Grants Skill: ')&&!table[l.slice(14)])))]
-console.log(Object.keys(table).length,missing,Object.entries(table).filter(([,v])=>!Object.keys(v.stats).length).map(([n])=>n))
+if(missing.length)throw Error('Missing granted skills: '+missing.join(', '))
+console.log(Object.keys(table).length+' granted skills')
 writeFileSync(new URL('../data/passiveGrants.json',import.meta.url),JSON.stringify({commit:manifest.commit,table})+'\n')
 
 const quality={}

@@ -1,3 +1,4 @@
+import grantData from '../data/passiveGrants.json' with {type:'json'}
 import weaponData from '../data/weaponSkills.json' with {type:'json'}
 import type {WeaponSet} from './equipment.ts'
 import snapshot from '../data/gems.json' with {type:'json'}
@@ -27,13 +28,15 @@ export type Support=Gem&{support:true,need:string[],ban:string[],add:string[],ig
 export type Link={id:string,level:number,quality:number,enabled:boolean,count:number,autoCount?:boolean,supports:string[],override?:number,weaponSet?:WeaponSet}
 export const nativeSkills=weaponData.skills
 export type NativeId=keyof typeof nativeSkills
+export type GrantLink={id:string,supports:string[]}
+export const grants=new Map(Object.entries(grantData.table).map(([en,g])=>[g.id,{...g,en}]))
 export type WeaponLink={mode:WeaponSet,slot:'主手'|'副手',id:NativeId,supports:string[]}
 export const weaponKey=(w:Omit<WeaponLink,'supports'>)=>[w.mode,w.slot,w.id].join('/')
 export type SkillReference={source:'升华'|'技能槽',name:string,level:number,sockets:string[],reserve?:number,
   levels?:number[],count?:number,spark?:boolean,hits?:number}
 export const isZealot=(r:SkillReference)=>/^灵体[：:]混沌狂热者$/.test(r.name)
 export const isMagus=(r:SkillReference)=>r.source==='升华'&&r.name==='恶魔术士'
-export type Loadout={version:string,spirit:number,level:number,mode:WeaponSet,groups:Link[],weaponLinks?:WeaponLink[],references?:SkillReference[]}
+export type Loadout={version:string,spirit:number,level:number,mode:WeaponSet,groups:Link[],weaponLinks?:WeaponLink[],grantLinks?:GrantLink[],references?:SkillReference[]}
 const gems=snapshot.gems as unknown as (Skill|Support)[]
 export const skills=new Map(gems.filter((g):g is Skill=>!g.support).map(g=>[g.id,g]))
 export const supports=new Map(gems.filter((g):g is Support=>!!g.support).map(g=>[g.id,g]))
@@ -56,11 +59,15 @@ export function matches(tokens:string[],types:Set<string>){
   return stack.some(Boolean)
 }
 export type SupportTarget=Pick<Skill,'types'|'minions'>
-// act_str.lua lists TriggeredIntimidateShockwavePlayer separately. Test each
-// effect on its own so the warcry never gains the shockwave's attack types.
-const intimidateShockwave:SupportTarget={
-  types:['Attack','Hit','Area','Triggerable','Triggered','InbuiltTrigger','AttackInPlace','Melee'],minions:[]
-}
+// Check a built-in effect separately from its parent. A leap's Hit tag
+// and the triggered mark's Mark tag cannot satisfy a single AND expression.
+const triggeredHit=['Attack','Hit','Area','Triggerable','Triggered','InbuiltTrigger','AttackInPlace']
+const triggeredEffects=new Map<string,SupportTarget>([
+  ['IntimidatePlayer',{types:[...triggeredHit,'Melee'],minions:[]}],
+  ['WindDancerPlayer',{types:[...triggeredHit,'Cooldown','NoAttackOrCastTime'],minions:[]}],
+  // WolfPounceMarkPlayer, act_str.lua. Pounce itself has no Mark or Duration tag.
+  ['WolfPouncePlayer',{types:['Triggered','InbuiltTrigger','Triggerable','Mark','Limit','Duration','AttackInPlace','Wolf'],minions:[]}]
+])
 function supportConflict(target:SupportTarget,support:Support,added:string[]){
   const types=new Set([...target.types,...added])
   if(matches(support.ban,types))return '命中排除条件'
@@ -80,7 +87,8 @@ export function conflict(g:Pick<Link,'id'|'supports'>,candidate:Support,main:Sup
     if(main.types.includes('CrossbowAmmoSkill')&&skills.get(g.id)?.tags.includes('效果区域'))added.push('Area')
     const reason=supportConflict(main,support,added)
     if(!reason)continue
-    if(g.id==='IntimidatePlayer'&&!supportConflict(intimidateShockwave,support,added))continue
+    const triggered=triggeredEffects.get(g.id)
+    if(triggered&&!supportConflict(triggered,support,added))continue
     return (support===candidate?'':'会令「'+support.name+'」失效 · ')+reason
   }
   return g.supports.length>=limit?'已有 '+limit+' 个辅助':''
@@ -112,22 +120,23 @@ export function detach(g:Link,id:string,main?:SupportTarget){
   return next
 }
 export function reservation(g:Link,level=g.level,bonusEfficiency=0,discount=0){
-  const skill=skills.get(g.id)!, links=socketed(g)
+  const skill=skills.get(g.id), links=socketed(g)
   const extraLevels:Record<string,number[]>=summons.spirit
-  const base=level>20&&skill.spirit?extraLevels[g.id]?.[level-21]:skill.spirit?.[level-1]
+  // Granted skills in this snapshot have no intrinsic Spirit cost.
+  const base=grants.has(g.id)?0:level>20&&skill?.spirit?extraLevels[g.id]?.[level-21]:skill?.spirit?.[level-1]
   const extra=links.reduce((total,s)=>total+s.extra,0)
   const multiplier=Math.floor(links.reduce((n,s)=>n*(1+s.reserve/100),1)*10000+1e-7)/10000
-  const efficiency=Math.trunc(skill.efficiency*g.quality)+bonusEfficiency
-  const each=base===undefined&&skill.types.includes('HasReservation')?null:
+  const efficiency=Math.trunc((skill?.efficiency??0)*g.quality)+bonusEfficiency
+  const each=base===undefined&&skill?.types.includes('HasReservation')?null:
     Math.round(((base??0)+extra)*multiplier*(1-discount/100)/(1+efficiency/100))
-  const estimate=each===null?null:each*(isMulti(skill)?g.count:1)
+  const estimate=each===null?null:each*(skill&&isMulti(skill)?g.count:1)
   return {base,extra,multiplier,efficiency,each,estimate,total:g.override??estimate}
 }
 export const enabledIn=(g:Link,mode:WeaponSet)=>g.enabled&&(!g.weaponSet||g.weaponSet===mode)
 
 // Keep the saved count as the manual setting. Only this weapon set's
 // effective reservations participate, and no allocation mutates the loadout.
-export function spiritBudget(plan:Loadout,reserve:(group:Link)=>ReturnType<typeof reservation>=reservation){
+export function spiritBudget(plan:Loadout,reserve:(group:Link)=>ReturnType<typeof reservation>=reservation,granted:Link[]=[]){
   let used=0,unknown=0
   // The share gives the actual per-spectre reservation after modifiers.
   // The ascendancy grants a free companion. Its spells consume mana instead.
@@ -138,11 +147,11 @@ export function spiritBudget(plan:Loadout,reserve:(group:Link)=>ReturnType<typeo
   }
   const reservations=new Map<Link,ReturnType<typeof reservation>&{auto:boolean,count:number}>()
   const multi=plan.groups.filter(g=>enabledIn(g,plan.mode)&&isMulti(skills.get(g.id)!))
-  for(const group of plan.groups){
+  for(const group of [...granted,...plan.groups]){
     const r=reserve(group)
     // Legacy imports stored 1 even if the share did not supply a count.
     // Preserve explicit counts and mixed rosters unless the user opts in.
-    const auto=group.override===undefined&&isMulti(skills.get(group.id)!)&&
+    const auto=group.override===undefined&&!grants.has(group.id)&&isMulti(skills.get(group.id)!)&&
       (group.autoCount??(group.count===1&&multi.length===1&&multi[0]===group))
     reservations.set(group,{...r,auto,count:group.count})
     if(!enabledIn(group,plan.mode))continue
@@ -208,6 +217,22 @@ export function readLoadout(data:Loadout,third=false):Loadout{
       if(spark!==undefined)result.spark=spark
       if(hits!==undefined)result.hits=hits
       return result
+    })
+  }
+  if(data.grantLinks!==undefined){
+    if(!Array.isArray(data.grantLinks))invalid()
+    const seen=new Set<string>()
+    result.grantLinks=data.grantLinks.map(w=>{
+      const skill=grants.get(w?.id)
+      if(!skill||!Array.isArray(w.supports)||seen.has(w.id))invalid()
+      seen.add(w.id)
+      const next:GrantLink={id:w.id,supports:[]}
+      for(const id of w.supports){
+        const s=supports.get(id)
+        if(!s||conflict(next,s,skill))invalid()
+        next.supports.push(id)
+      }
+      return next
     })
   }
   if(data.weaponLinks!==undefined){

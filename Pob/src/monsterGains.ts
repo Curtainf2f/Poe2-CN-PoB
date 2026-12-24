@@ -71,7 +71,7 @@ export function trialGains(g:Link,p:Profile,c:Conditions,choice:number,sim:Simul
   const addLevel=(tag:string)=>test('所有'+tag+'技能等级 +1',base=>{
     const skillStats=new Map(base.skillStats),key='技能等级:'+tag
     skillStats.set(key,(skillStats.get(key)??0)+1)
-    const budget=spiritBudget({...base.loadout,spirit:base.spiritTotal},g=>groupReservation(g,skillStats))
+    const budget=spiritBudget({...base.loadout,spirit:base.spiritTotal},g=>groupReservation(g,skillStats),base.grantGroups)
     return {...base,skillStats,...budget}
   })
   if(sim.minions.length){

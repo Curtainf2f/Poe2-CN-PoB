@@ -1,4 +1,4 @@
-import {useContext,useMemo,useState} from 'react'
+import {useContext,useEffect,useMemo,useState} from 'react'
 import {Scenario} from './BattlePanel'
 import {baseSummary,byEnglish,filterBases,filterBuild,requirement,type FilterBase} from './filterBuild'
 import {baseDrop,effectivePreset,generateFilter,inspectDrop,rarities,replayItem,samples,settings,strategies,
@@ -148,6 +148,11 @@ export function FilterPage({library}:{library:Library}){
       {...prefs,unique:{...prefs.unique,enabled:market.enabled}},{...data,now})
   }
   const filter=useMemo(()=>makeFilter(Date.now()),[endgame,prepared,build,prefs,white.snapshot,market.enabled])
+  const plan=filter&&market.valid?JSON.stringify({
+    league:market.region.league,unique:(prefs.unique.automatic||market.enabled)&&!market.paused,
+    uniqueStopBelow:prefs.unique.stopBelow,stopBelow:prefs.white.stopBelow,hours:prefs.white.cacheHours,targets:filter.candidates.map(t=>[t.base.name,t.minLevel,t.watched])
+  }):''
+  useEffect(()=>market.configure(plan),[plan,market.configure])
   if(!filter)return <div className="loot"><section className="filterToolbar" role="status">正在试算各基底的最高阶有效词缀…</section></div>
   const {preset,minLevel,watched}=filter
   const level=build.level??1
@@ -184,7 +189,7 @@ export function FilterPage({library}:{library:Library}){
           onChange={e=>{change(endgame?{replaceMaps:e.target.checked}:{replaceCampaign:e.target.checked});select(undefined)}}/>
           换装推荐 <span>{replace?'开启':'只看价值'}</span></label>
         <button className="primary" disabled={market.exporting}
-          onClick={()=>white.run(filter.candidates,data=>download(makeFilter(Date.now(),data)!))}>
+          onClick={()=>download(makeFilter(Date.now())!)}>
           {market.exporting?'白底查价中…':'导出'+gradeName(filter.strategy)+' .filter'}</button>
       </div>
       <FilterOptions filter={filter} prefs={prefs} change={change} build={build}/>
@@ -215,7 +220,7 @@ export function FilterPage({library}:{library:Library}){
       {failed&&<em>当前设置未能保存到浏览器。</em>}
     </section>
     <WhitePanel market={market} filter={filter} prefs={prefs.white} change={patch=>change({white:{...prefs.white,...patch}})}
-      job={white} skip={()=>{white.cancel();download(makeFilter(Date.now())!)}} simulate={drop=>{select(drop);open('模拟掉落')}}/>
+      job={white} supplement={()=>white.run(filter.candidates,data=>download(makeFilter(Date.now(),data)!))} skip={()=>{white.cancel();download(makeFilter(Date.now())!)}} simulate={drop=>{select(drop);open('模拟掉落')}}/>
     <PriceOptions filter={filter} prefs={prefs} change={change} market={market} simulate={drop=>{select(drop);open('模拟掉落')}}/>
     <UniquePanel prefs={{...prefs.unique,enabled:market.enabled}} change={patch=>change({unique:{...prefs.unique,...patch}})}
       market={market} grades={filter.grades} simulate={base=>{select(baseDrop(base,'传奇',level));open('模拟掉落')}}/>

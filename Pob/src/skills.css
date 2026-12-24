@@ -1,5 +1,7 @@
 .skillPage{font-variant-numeric:tabular-nums}
 .skillPage .movementNote{padding:11px 16px;background:#192730;line-height:1.6}
+.skillPage .defenceNotes{display:grid;gap:4px;border-bottom:1px solid #364650}
+.defenceNotes input{width:64px;margin-left:8px}
 .movementStat strong,.movementNote strong{color:#91dfcf;white-space:nowrap}
 .skillPage input,.skillPage select{background:#101820;color:#f1d399;padding:6px 9px;border:1px solid #5c574d;border-radius:6px;color-scheme:dark;font:inherit;max-width:100%}
 .skillPage input[type=number]{width:78px;margin-left:8px}

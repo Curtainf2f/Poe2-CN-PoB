@@ -130,7 +130,8 @@ export function armourAndAilments(stream:Stream,p:Profile,c:Conditions,target:Ta
   const set=partsOf(g.id)[index].set
   const val=(key:string)=>skillValue(g,set,hit.level,key,p.skillStats)
   const blindEffect=clamp(0.2*factor(mod(p,'致盲效果%')))
-  const rating=(hand.accuracy?.rating??0)*(1-blindEffect*reflected)
+  // A reflected Blind cannot stack a second penalty on a permanent Blind.
+  const rating=(hand.accuracy?.rating??0)*(mod(p,'自身常驻致盲')||mod(p,'自身免疫致盲%')?1:1-blindEffect*reflected)
   const unblinded=hand.accuracy?hitChance(rating,c.distance,target.evasion,hand.accuracy)/100:1
   const blinded=hand.accuracy?hitChance(rating,c.distance,target.evasion*(1-blindEffect),hand.accuracy)/100:1
   const parryChance=parried?1:stream.parryEffect?.chance??0

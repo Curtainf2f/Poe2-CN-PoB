@@ -7,7 +7,7 @@ import type {Query} from './tradeSearch.ts'
 import {checkedCost,matchesPrice,priceAmount,type Rates} from './tradePrices.ts'
 export {priceAmount} from './tradePrices.ts'
 
-export type Listing={item:Item,price:string,cost?:number,occupied?:number,unknownSockets?:boolean,marketDps?:number,source?:string,queryId?:string,travelId?:string,travelSupported?:boolean}
+export type Listing={item:Item,price:string,cost?:number,socketCount?:number,occupied?:number,unknownSockets?:boolean,marketDps?:number,source?:string,queryId?:string,travelId?:string,travelSupported?:boolean}
 export const listingCost=(l:Listing)=>l.cost??priceAmount(l.price)
 export const listingPrice=(l:Listing)=>l.cost==null?l.price||'未标价':l.price+' · 折 '+Number(l.cost.toFixed(4))+' E'
 export const listingLimit=1200

@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {parseItems,parseItem} from './src/parser.ts'
 import {decode,encode} from './src/plans.ts'
 import {giantsBlood,targets,weaponSets,weaponPair,gearFor} from './src/equipment.ts'
-import {weaponSkills} from './src/weaponSkills.ts'
+import {grantedSkills,weaponSkills} from './src/weaponSkills.ts'
 import {checkTrees} from './src/weaponTrees.ts'
 import {emptyRoute,roles,node,prune,readRoute,resolve as resolvePassive} from './src/passives.ts'
 import {emptyLoadout,skills,supports,link as makeLink,conflict} from './src/gems.ts'
@@ -174,6 +174,7 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
   if(third&&!read.weapon3)Object.assign(weapon3,weaponPair(gear))
   const plan={name,gear,weapon2,...(third||read.weapon3?{weapon3}:{}),...trees,skills:sheet,wegame,campaign:split.campaign}
   const rows=weaponSkills(plan,items,n=>gearFor(plan,n))
+  const grants=trees.route?grantedSkills(trees.route,sheet):[]
   const ordinary=[],readLinks=[]
   function record(gem,source){
     const name=clean(gem.baseType||gem.typeLine)
@@ -212,6 +213,18 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
         if(group.supports.length)(sheet.weaponLinks??=[]).push(group)
       }
     }else if(gem.inventoryId==='AscendancySkills'){
+      const row=grants.find(w=>w.skill.name===name||w.skill.en===name||
+        (name==='竞技场之血'&&w.skill.name==='斗场之血')||tree?.skill_overrides?.[w.node]?.stats?.some(s=>s.includes('{'+name+'}')))
+      if(row&&name!=='恶魔术士'){
+        if(!Array.isArray(gem.socketedItems))continue
+        const group={id:row.id,supports:[]}
+        if(read.grantLinks?.includes(row.id))warnings.push('重复的升华技能 '+name)
+        else if(connect(gem,group,row.skill,row.limit)){
+          ;(read.grantLinks??=[]).push(row.id)
+          if(group.supports.length)(sheet.grantLinks??=[]).push(group)
+        }else if(gem.socketedItems?.length)record(gem,'升华')
+        continue
+      }
       const granted=trees.route?.ids.some(id=>tree?.skill_overrides?.[id]?.stats?.some(s=>s.includes('{'+name+'}'))||
         resolvePassive(trees.route,id).stats.some(s=>s.replace(/^获得技能[:：]\s*/,'')===name))
       if(!granted)warnings.push('未导入升华技能或辅助 '+name)

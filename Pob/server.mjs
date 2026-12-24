@@ -19,14 +19,20 @@ const control=serviceControl(port)
 export const app=entry&&isMainThread&&!dev?undefined:(await import('./service.mjs')).app
 
 async function serve(){
-  const {createMarket}=await import('./market.mjs')
+  const {createMarket,filterMarket}=await import('./market.mjs')
   const vite=dev?await (await import('vite')).createServer({server:{middlewareMode:true}}):null
   const store=trayPort&&port!==18742?undefined:marketSession()
   parentPort?.postMessage('prepared')
   const [state]=parentPort?await once(parentPort,'message'):[]
   const limits=marketLimits(2200,state)
   const market=createMarket(fetch,2200,store,limits)
-  const server=app(undefined,vite,undefined,undefined,market)
+  const background=filterMarket(market,resolve(dirname(control.path),'filter-'+port+'.json'),Date.now,limits.separateTradeQuotas,()=>server.getExchange())
+  const server=app(undefined,vite,undefined,undefined,background.handle)
+  if(!dev){
+    const timer=setInterval(()=>background.tick().catch(()=>console.error('过滤器后台查价失败')),5000)
+    timer.unref()
+    server.once('close',()=>{clearInterval(timer);background.stop()})
+  }
   if(parentPort){
     server.prependListener('request',(req,res)=>{
       if(req.url==='/health'){

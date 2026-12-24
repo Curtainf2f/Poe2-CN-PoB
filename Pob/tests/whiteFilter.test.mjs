@@ -6,7 +6,7 @@ import {createMarket} from '../market.mjs'
 import {decode,storageKey} from '../src/plans.ts'
 import {filterBuild,byEnglish} from '../src/filterBuild.ts'
 import {generateFilter,inspectDrop,settings} from '../src/itemFilter.ts'
-import {gradeWhites,whitePrefs,whiteTargets} from '../src/whiteFilter.ts'
+import {gradeWhites,whitePrefs,whiteQueue,whiteTargets} from '../src/whiteFilter.ts'
 import {hour,rateLeague as league} from '../src/tradeRates.ts'
 
 const raw=readFileSync('examples/双持测试.json','utf8'),now=Date.now()
@@ -25,6 +25,31 @@ test('白底查价按基底和最低物等去重，覆盖手动关注、机会�
   assert.deepEqual(whiteTargets({...options,watchOnly:true},watched,()=>80).map(t=>t.key),[en+'@80'])
   assert.deepEqual(settings({white:{enabled:0,high:-1,top:'10'}}).white,options)
   assert.equal(whitePrefs({high:60}).top,60)
+})
+test('白底缓存按所选时长和挂牌时效判断，空结果可复用，缺项优先于已过期的前缀',()=>{
+  const targets=whiteTargets(options,[],()=>1)
+  const [first,second,third]=targets
+  const quote=(t,hours)=>({league,base:t.base.name,minLevel:t.minLevel,at:now-hours*hour,offers:[]})
+  const book={[first.key]:quote(first,2),[second.key]:quote(second,3)}
+  const queue=(hours,rows=targets.slice(0,3))=>whiteQueue(rows,book,league,now,hours)
+  assert.equal(options.cacheHours,6)
+  assert.equal(whitePrefs({cacheHours:72}).cacheHours,6)
+  assert.deepEqual(queue(options.cacheHours),[third])
+  assert.deepEqual(queue(1),[third,second,first])
+  assert.deepEqual(whiteQueue(targets.slice(0,3),book,league,now+24*hour,24),[third,second,first])
+  assert.deepEqual(queue(1,[{...first,watched:true},second,third]).map(t=>t.key),[first.key,third.key,second.key])
+  assert.equal(whiteQueue([first],book,'永久',now,24).length,1)
+  const robe=queue(6,targets).filter(t=>t.base.en==='Vile Robe')
+  assert.deepEqual(robe.map(t=>t.minLevel),[79,81,82])
+  const target=targets.find(t=>t.key===key)
+  const p=sample([55,55,55])
+  const tier=(hours,age)=>gradeWhites([target],whitePrefs({cacheHours:hours}),{...data(p),now:now+age*hour})[0].tier
+  assert.equal(tier(1,1),0)
+  assert.equal(tier(6,2),2)
+  assert.equal(tier(6,6),0)
+  assert.equal(tier(24,8),2)
+  p.offers[0].indexed=now-20*hour
+  assert.equal(tier(24,8),0)
 })
 test('按卖家最低价去重，剔除离群报价，缺汇率、跨区、过期和样本不足不升级',()=>{
   const targets=whiteTargets({...options,watchOnly:true},[byEnglish.get(en)],()=>79)
@@ -85,6 +110,54 @@ test('市集白底限已知基底、普通、最低物等、近一天即时低�
   assert.equal(status,200)
   assert.deepEqual(p.offers.map(o=>o.seller),[0,0])
   assert.ok(!JSON.stringify(p).includes('private'))
+})
+
+test('同底复用完整样本时逐件检查物等，截断后不足十件须重新搜索，切区和换会话隔离',async()=>{
+  let searches=0,details=0,levels=[79,80,82,83,84],total=5
+  const m=createMarket(async(url,opts)=>{
+    if(opts.body){
+      searches++
+      return Response.json({id:'test',total,result:levels.map((_,i)=>'id'+i)})
+    }
+    details++
+    return Response.json({result:levels.map((ilvl,i)=>({id:'id'+i,item:{frameType:0,league,baseType:base,ilvl},
+      listing:{indexed:new Date(now).toISOString(),price:{amount:i+1,currency:'exalted'},account:{name:'seller'+i}}}))})
+  },0)
+  const connect=()=>m({action:'connect',session:'a'.repeat(30)})
+  const run=async(minLevel,region=league)=>{
+    const [status,p]=await m({action:'whiteBase',league:region,base,minLevel},new AbortController().signal)
+    assert.equal(status,200)
+    assert.equal(p.minLevel,minLevel)
+    return p
+  }
+  await connect()
+  const low=await run(79)
+  const high=await run(82)
+  assert.equal(high.at,low.at)
+  assert.deepEqual(high.offers.map(o=>o.amount),[3,4,5])
+  assert.deepEqual(await run(79),low)
+  assert.deepEqual([searches,details],[1,1])
+  await run(82,'永久')
+  assert.equal(searches,2)
+  await connect()
+  levels=Array(10).fill(82)
+  total=11
+  await run(79)
+  assert.equal((await run(82)).offers.length,10)
+  assert.equal(searches,3)
+  levels=Array(10).fill(83)
+  await run(83)
+  assert.equal(searches,4)
+  await run(80)
+  assert.equal(searches,4)
+  await run(78)
+  assert.equal(searches,5)
+  await connect()
+  levels=[]
+  total=0
+  await run(79)
+  assert.deepEqual((await run(82)).offers,[])
+  assert.deepEqual([searches,details],[6,5])
 })
 
 test('本机导出等待最后一笔白底，缓存复用，取消或提前导出只下载指定文件',async t=>{
@@ -160,4 +233,62 @@ test('本机导出等待最后一笔白底，缓存复用，取消或提前导�
   select.dispatchEvent(new w.Event('change',{bubbles:true}))
   await wait(()=>!el('.filterCode').textContent.includes('国服高价白底'))
   assert.equal(files.length,3)
+})
+
+test('旧缓存可跨页面复用，立即导出不发请求，提前查价只补缺项且不下载',async t=>{
+  const w=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'http://127.0.0.1:18742/#filter',runScripts:'outside-only'}).window
+  t.after(()=>w.close())
+  const el=s=>w.document.querySelector(s)
+  const button=text=>[...w.document.querySelectorAll('button')].find(b=>b.textContent===text)
+  const status=()=>el('.lootPrices [role=status]')?.textContent
+  const wait=async fn=>{
+    for(let i=0;i<250;i++){if(fn())return;await new Promise(r=>setTimeout(r,20))}
+    assert.fail(String(fn)+' · '+status())
+  }
+  const storage='pob.cn.white.1.'+league
+  const [missing,other,...rest]=whiteTargets(options,[],()=>1)
+  const cached=t=>({base:t.base.name,minLevel:t.minLevel,at:now-2*hour,league,offers:[]})
+  const book=Object.fromEntries(rest.map(t=>[t.key,cached(t)]))
+  w.localStorage.setItem(storageKey,raw)
+  w.localStorage.setItem(storage,JSON.stringify(book))
+  const files=[],requests=[]
+  w.URL.createObjectURL=b=>{files.push(b);return 'blob:test'}
+  w.HTMLAnchorElement.prototype.click=()=>{}
+  w.fetch=async(url,opts)=>{
+    if(url==='/api/trade-leagues')return Response.json({leagues:[league]})
+    const body=opts.body&&JSON.parse(opts.body)
+    if(body?.action==='status'){
+      requests.push(body)
+      return Response.json({connected:requests.length>1})
+    }
+    if(body?.action==='whiteBase'){
+      requests.push(body)
+      return Response.json({...cached(missing),at:now})
+    }
+    return Response.json({})
+  }
+  w.eval(el('script').textContent)
+  await wait(()=>status()?.includes('待查 2 项')&&requests.length===1)
+  button('立即导出（不补查）').click()
+  assert.equal(files.length,1)
+  assert.equal(requests.length,1)
+  // A second tab completed one of the two missing targets while this page was open.
+  book[other.key]=cached(other)
+  w.localStorage.setItem(storage,JSON.stringify(book))
+  w.dispatchEvent(new w.StorageEvent('storage',{key:storage}))
+  await wait(()=>status().includes('待查 1 项'))
+  button('提前查价').click()
+  await wait(()=>status().includes('查价完成'))
+  assert.equal(files.length,1)
+  assert.deepEqual(requests.map(b=>b.base??b.action),['status','status',missing.base.name])
+  assert.deepEqual(JSON.parse(w.localStorage.getItem(storage))[other.key],book[other.key])
+  el('.filterToolbar .primary').click()
+  await wait(()=>status().includes('全部命中缓存'))
+  assert.equal(files.length,2)
+  assert.equal(requests.length,3)
+  const hours=el('[aria-label="白底缓存时长"]')
+  hours.value='1'
+  hours.dispatchEvent(new w.Event('change',{bubbles:true}))
+  await wait(()=>status().includes('待查 '+(rest.length+1)+' 项'))
+  assert.equal(requests.length,3)
 })

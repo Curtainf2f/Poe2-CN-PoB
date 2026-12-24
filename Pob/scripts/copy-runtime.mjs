@@ -30,5 +30,5 @@ function copy(source){
   }
 }
 // WeGame reads these two text samples via readFileSync.
-for(const entry of ['server.mjs','src/batch.txt','src/gloves.txt'])copy(resolve(root,entry))
+for(const entry of ['server.mjs','service.mjs','src/batch.txt','src/gloves.txt'])copy(resolve(root,entry))
 console.log('Portable service files:',visited.size)

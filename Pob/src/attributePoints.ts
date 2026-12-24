@@ -1,4 +1,4 @@
-import {character,equipmentRequirement,plannedStats,requiredFlatAttribute,rowValue,wearAttributes,type Row} from './character.ts'
+import {character,plannedStats,requiredFlatAttribute,rowValue,wearAttributes,wearRequirement,type Row} from './character.ts'
 import {slots,weaponLabel,weaponSets,type Item,type WeaponSet} from './equipment.ts'
 import {attributeRequirement,enabledIn,skillRequirements,skills,type Link} from './gems.ts'
 import {active,attributes,attributeStep,node,type Mode,type Route} from './passives.ts'
@@ -115,7 +115,7 @@ function minimums(items:Item[],plan:Plan,p:Profile,useSkill?:SkillFilter){
         const alt=p.alternate(m)
         if(alt.activeGear[slot]===p.gear[slot]){min=keep;break}
         const row=alt.rows.find(r=>r.name===key)!
-        const initial=equipmentRequirement(item,key,alt)
+        const initial=wearRequirement(item,key,alt)
         min=Math.max(keep,Math.min(min,pointDelta(row,initial,alt.skillStats)))
       }
       need[i]=Math.max(need[i],min)
@@ -157,7 +157,8 @@ export function baseAttributeCost(items:Item[],plan:Plan,p:Profile,martial:boole
   const available=pool(mode,p.route,attributePoints(p.route,mode))
   const limits=minimums(items,plan,p)
   const rows=attributes.map(k=>p.rows.find(r=>r.name===k)!)
-  return (base:{str:number,dex:number,int:number})=>{
+  return (base:{str:number,dex:number,int:number,category?:string})=>{
+    if(base.category==='手套'&&p.skillStats.has('手套免属性需求'))return 0
     const extra=[base.str,base.dex,base.int].map((v,i)=>{
       const need=attributeRequirement(v*(p.giant&&martial?3:1),p.skillStats,martial)
       return pointDelta(rows[i],need,p.skillStats)

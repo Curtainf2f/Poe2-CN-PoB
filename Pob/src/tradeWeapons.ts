@@ -3,7 +3,7 @@ import {tryEquip,type Item} from './equipment.ts'
 import {measures,rateSwap,type Preferences} from './rating.ts'
 import type {Goal,TradeSlot} from './tradeGains.ts'
 import {projectListing} from './tradePotential.ts'
-import {listingKey,type Listing} from './tradeListings.ts'
+import {listingCost,listingKey,type Listing} from './tradeListings.ts'
 import {customTrial,hasEffect,trialItem,type TrialRules} from './tradeScoring.ts'
 
 export function panelDps(item?:Item){
@@ -131,6 +131,6 @@ export function rankTrials<T extends {issues:string[],rating?:ReturnType<typeof 
     return {...row,issues,gain:eligible?gain:null}
   }).sort((a,b)=>a.gain==null?Number(b.gain!=null):b.gain==null?-1:
     Number(b.gain>0)-Number(a.gain>0)||(b.preference??b.gain)-(a.preference??a.gain)||b.gain-a.gain||
-    (b.rating?.score??0)-(a.rating?.score??0)||(a.listing.cost??0)-(b.listing.cost??0)||
+    (b.rating?.score??0)-(a.rating?.score??0)||listingCost(a.listing)-listingCost(b.listing)||
     listingKey(a.listing).localeCompare(listingKey(b.listing),'zh-CN'))
 }

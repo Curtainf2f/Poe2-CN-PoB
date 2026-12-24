@@ -4,6 +4,16 @@ import catalog from '../data/trade.json' with {type:'json'}
 export const searchCurrencies=[{id:'equivalent',text:'崇高石等价物'},...catalog.currencies]
 export const defaultRate=380
 export type Rates={rate:number,chaosRate?:number}
+const currencyIds=new Map(catalog.currencies.map(c=>[c.text,c.id]))
+// The market's combined E/D option only admits these two currencies.
+// Equivalent listings keep their real price until checkedCost converts them.
+export function matchesPrice(amount:number,currency:string,limit:{max:number,option?:string}){
+  if(!Number.isFinite(amount)||amount<=0||!currency)return false
+  const unit=currencyIds.get(currency)??currency
+  if(!limit.option)return unit!=='exalted'||amount<=limit.max
+  const allowed=limit.option==='exalted_divine'?unit==='exalted'||unit==='divine':unit===limit.option
+  return allowed&&amount<=limit.max
+}
 
 export function searchRates({currency,rates}:{currency:string,rates?:Rates}){
   if(currency!=='equivalent')return

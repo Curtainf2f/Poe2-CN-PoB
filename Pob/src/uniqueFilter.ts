@@ -19,10 +19,24 @@ export function limits(v?:Partial<Limits>&{hide?:boolean}):Limits{
     C:(h?.C??v?.hide)===true,'低于 C':h?.['低于 C']===true},
     c:num(v?.c,0),b:num(v?.b,10),a:num(v?.a,50),s:num(v?.s,1),divine:v?.divine!==false}
 }
-// Only ship exact, unambiguous internal base names to the filter.
-export const uniqueBases=catalog.bases.flatMap(base=>{
-  const items=equipment.uniques.filter(i=>i.base===base.name)
-  if(!items.length||catalog.bases.some(b=>b!==base&&(b.name===base.name||b.en===base.en)))return []
+// Both lookup directions must be unambiguous for white and unique prices.
+function unambiguousBases(){
+  const names=new Map<string,number>(),english=new Map<string,number>()
+  for(const {name,en} of catalog.bases){
+    names.set(name,(names.get(name)??0)+1)
+    english.set(en,(english.get(en)??0)+1)
+  }
+  return catalog.bases.filter(b=>names.get(b.name)===1&&english.get(b.en)===1)
+}
+export const marketBases=unambiguousBases()
+const uniquesByBase=new Map<string,typeof equipment.uniques>()
+for(const item of equipment.uniques){
+  if(!uniquesByBase.has(item.base))uniquesByBase.set(item.base,[])
+  uniquesByBase.get(item.base)!.push(item)
+}
+export const uniqueBases=marketBases.flatMap(base=>{
+  const items=uniquesByBase.get(base.name)
+  if(!items)return []
   return [{base,names:items.map(i=>i.name),random:items.some(i=>i.explicit.some(m=>/随机|任意一种/.test(m)))}]
 }).sort((a,b)=>priority(b.base.en)-priority(a.base.en)||b.names.length-a.names.length)
 export type MarketData={league:string,quotes:Record<string,Prices>,rates?:Exchange,now:number,materials?:FilterPrices,white?:WhiteBook}

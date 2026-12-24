@@ -581,7 +581,8 @@ export function conditionalBonuses(p:Profile,c:State,delta:Map<string,number>){
   if(v('当前护盾提供物理护甲%')&&c.fullShield)add('护盾提供防御护甲',v('当前护盾提供物理护甲%'))
   if(c.critIncomingBonus&&c.incomingCrit&&delta.has('禁止受暴击'))delta.set('受击额外暴击伤害',0)
 }
-export const hasSceneScaling=(s:ReadonlyMap<string,number>)=>s.has('敌人命中衰减')||s.has('每点威力额外消耗冻结几率%')||s.has('时之沙周期')||s.has('秘术增强常驻')||s.has('每点威力阻挡物理吸纳为护盾%')||
+export const hasSceneScaling=(s:ReadonlyMap<string,number>)=>s.has('凋零强度%')||s.has('秘术增强效果%')||s.has('每损失10魔力秘术增强效果%')||
+  s.has('敌人命中衰减')||s.has('每点威力额外消耗冻结几率%')||s.has('时之沙周期')||s.has('秘术增强常驻')||s.has('每点威力阻挡物理吸纳为护盾%')||
   s.has('近距投射物总增%')||s.has('远距投射物总增%')||s.has('箭矢七米暴击伤害%')||s.has('当前护盾提供物理护甲%')||s.has('秘术增强改为生命再生')
 export function expandedMetrics(p:Profile,add:(key:string,n:number,unit?:string)=>unknown){
   const get=(k:string)=>p.skillStats.get(k)??0

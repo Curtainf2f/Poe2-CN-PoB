@@ -36,7 +36,11 @@ const settings=origin+'/#trade'
 // No session needed for public rates. With an old or stopped tray service,
 // keep a one-hour on-demand cache in this MCP process.
 const standaloneRates=createExchangeRates(undefined,false)
-const status=z.object({connected:z.boolean(),verified:z.boolean()})
+const pacing=z.object({wait:z.int().nonnegative(),windows:z.array(z.object({
+  max:z.int().positive(),seconds:z.int().positive(),used:z.int().nonnegative()
+})).optional()})
+const status=z.object({connected:z.boolean(),verified:z.boolean(),retryAfter:z.int().positive().optional(),
+  pacing:z.object({search:pacing.optional(),fetch:pacing.optional()}).optional()})
 const id=z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/)
 const page=z.object({
   total:z.int().nonnegative(),requested:z.int().min(0).max(10),cursor:z.uuid().optional(),queryId:id.optional(),
@@ -51,16 +55,16 @@ async function post<T>(schema:z.ZodType<T>,signal:AbortSignal,body?:object):Prom
   try{
     const response=await fetch(origin+(body?'/api/trade':'/api/trade-leagues'),{
       method:'POST',headers:{origin,'Content-Type':'application/json'},redirect:'error',
-      signal:AbortSignal.any([signal,AbortSignal.timeout(36000)]),body:body&&JSON.stringify(body)
+      signal:AbortSignal.any([signal,AbortSignal.timeout(65000)]),body:body&&JSON.stringify(body)
     })
     const data=await response.json()
     if(!response.ok){
       if(response.status===400&&data?.error==='请检查市集筛选条件或会话格式。'&&body&&'query' in body&&
         (body.query as ReturnType<typeof itemSearch>['primary']).filters.type_filters.filters.category.option==='jewel')
-        throw new MarketFailure(400,'本机服务未接受珠宝查询，请从装备解析器托盘菜单重启服务。')
+        throw new MarketFailure(400,'本机服务未接受珠宝查询。助手可调用 pob_restart_service 加载新版后重试。')
       if(response.status===400&&data?.error==='请检查市集筛选条件或会话格式。'&&body&&'query' in body&&
         (body.query as ReturnType<typeof itemSearch>['primary']).stats.some(g=>g.type==='and'))
-        throw new MarketFailure(400,'本机服务未接受必选词条，请从装备解析器托盘菜单重启服务。')
+        throw new MarketFailure(400,'本机服务未接受必选词条。助手可调用 pob_restart_service 加载新版后重试。')
       const advice:Record<number,string>={
         400:'市集未接受查询条件，请调整筛选或排序。',
         401:'请在 '+settings+' 的「POESESSID 设置」中连接市集。',
@@ -69,7 +73,9 @@ async function post<T>(schema:z.ZodType<T>,signal:AbortSignal,body?:object):Prom
         429:'市集限流，请稍后重试。'
       }
       const wait=response.status===429&&String(data?.error).match(/(\d+) 秒/)
-      throw new MarketFailure(response.status,wait?'市集限流，等待 '+wait[1]+' 秒后再搜。':advice[response.status]??'市集服务请求失败，请检查本机服务与网络。')
+      const seconds=Number.isSafeInteger(data?.retryAfter)&&data.retryAfter>0?data.retryAfter:wait&&wait[1]
+      throw new MarketFailure(response.status,response.status===429&&seconds?'市集限流，等待 '+seconds+' 秒后再搜。':
+        advice[response.status]??'市集服务请求失败，请检查本机服务与网络。',data)
     }
     const parsed=schema.safeParse(data)
     if(!parsed.success)throw new MarketFailure(502,'本机市集响应不完整，请检查服务版本。')
@@ -77,7 +83,7 @@ async function post<T>(schema:z.ZodType<T>,signal:AbortSignal,body?:object):Prom
   }catch(e){
     signal.throwIfAborted()
     if(e instanceof MarketFailure)throw e
-    throw new MarketFailure(503,'无法读取本机市集，请启动国服 PoB 本机服务并检查 '+settings)
+    throw new MarketFailure(503,'无法读取本机市集。若服务未运行，助手可调用 pob_restart_service 启动并检查 '+settings)
   }
 }
 

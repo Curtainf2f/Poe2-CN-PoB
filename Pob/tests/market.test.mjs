@@ -110,6 +110,17 @@ test('购买清单只接受带名称、基底的立即购买传奇和匹配类�
   assert.equal(await search(unique),200)
   assert.equal(await search(flask),200)
   assert.equal(calls,2)
+  const chest=tradeQuery({category:'armour.chest',status:'securable',base:'恢弘盛装',price:80,currency:'divine',
+    required:{'explicit.stat_150391334':55,'explicit.stat_2593651571':9,'explicit.stat_1123023256':10}},null)
+  chest.name='无生之辱'
+  chest.filters.type_filters.filters.rarity.option='unique'
+  assert.equal(chest.stats[0].filters.length,3)
+  assert.equal(await search(chest),200)
+  assert.equal(await search({...unique,stats:chest.stats}),400)
+  const item={name:chest.name,baseType:chest.type,frameType:3,ilvl:84,sockets:[{},{},{},{}],socketedItems:[{}]}
+  const result=marketItem({item,listing:{price:{amount:68,currency:'divine'}}},league,chest)
+  assert.match(result.raw,/插槽: SSSS\n/)
+  assert.equal(result.occupied,1)
 })
 
 test('市集同源授权与查询接口，限定交易区与查询结构，分批取回，清除后不可复用',async t=>{

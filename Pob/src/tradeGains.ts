@@ -19,7 +19,13 @@ export type Goal=keyof typeof goals
 export const defaultTradeGoal:Goal='score'
 const categories:Record<string,string>=catalog.categories
 // Multiple shield bases share one market category.
-export const marketStats=(part:string)=>catalog.stats.filter(s=>categories[part]&&s.parts.some(p=>categories[p]===categories[part]))
+const byCategory=new Map<string,typeof catalog.stats>()
+for(const stat of catalog.stats)for(const category of new Set(stat.parts.map(p=>categories[p]))){
+  if(!category)continue
+  if(!byCategory.has(category))byCategory.set(category,[])
+  byCategory.get(category)!.push(stat)
+}
+export const marketStats=(part:string)=>byCategory.get(categories[part])??[]
 export const excludedStats=(part:string,rules:TrialRules)=>marketStats(part)
   .filter(s=>rules.excluded?.has(effectOf(s.text))).map(s=>s.id)
 

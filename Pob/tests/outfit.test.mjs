@@ -32,6 +32,19 @@ const opts={slots:['主手','副手'],rate:380,budget:100,minimum}
 const run=(lib,items,options={})=>optimizeOutfit(baseline(lib.items,lib.plans[0],defaults,undefined,0,1,undefined,'cycles',lib),
   ratingDefaults,items,{...opts,...options})
 
+test('石拳之道的手套免属性需求同时作用于整套穿戴顺序和锁定槽缺口，仍需满足等级',()=>{
+  const lib=build(false),plan=lib.plans[0]
+  const gloves=offer('手套','石拳',3,[],['力量: 500'])
+  const options={slots:['手套'],lockAttributes:true}
+  assert.equal(run(lib,[gloves],options).rows.length,0)
+  plan.route.ids=[39595]
+  const result=run(lib,[gloves],options)
+  assert.deepEqual(result.rows[0].order,[{slot:'手套',mode:1}])
+  assert.equal(run(lib,[{...gloves,item:{...gloves.item,requiredLevel:80}}],options).rows.length,0)
+  plan.gear={手套:0}
+  assert.equal(outfitNeeds([gloves.item],plan,{...opts,slots:['腰带']}).need[0],0)
+})
+
 test('生命护甲偏好保留常规轮次，多轮另按成品护甲和高生命混抗取样',()=>{
   const lib=build()
   const search={league:'永久',deep:true,status:'securable',options:{...opts,slots:['胸甲','左戒','右戒','鞋子'],
@@ -222,6 +235,10 @@ test('整套多轮补搜用显式精魂，元素军械双剑与双偷取手套�
   const has=(r,id)=>r.query.stats.some(g=>g.type==='and'&&g.filters.some(f=>f.id==='explicit.stat_'+id))
   assert.deepEqual(rounds.filter(r=>has(r,3981240776)).map(r=>r.part),['护甲','项链'])
   assert.ok(rounds.some(r=>r.part==='双手剑'&&has(r,387439868)&&has(r,9187492)))
+  const tiers=rounds.filter(r=>r.part==='双手剑'&&has(r,9187492)).map(r=>[
+    r.query.filters.trade_filters.filters.price.max,...r.query.stats.find(g=>g.type==='and').filters.map(f=>f.value.min)])
+  assert.ok(tiers.some(([price,level,element])=>price===50&&level===4&&element===80))
+  assert.ok(tiers.some(([price,level])=>price===100&&level===5))
   assert.ok(rounds.some(r=>r.part==='手套'&&has(r,2557965901)&&has(r,707457662)))
   assert.ok(rounds.some(r=>r.part==='戒指'&&r.query.stats[0].filters.some(f=>f.id==='explicit.stat_1050105434')))
   const supply=rounds.find(r=>r.part==='戒指'&&has(r,707457662))

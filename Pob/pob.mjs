@@ -11,8 +11,9 @@ import {filter} from './assistant/filter.ts'
 import {planTools} from './assistant/plans.ts'
 import {compareTool} from './assistant/compare.ts'
 import {trade} from './assistant/trade.ts'
+import {restartService} from './assistant/service.ts'
 
-const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,trade,compare:compareTool(),...planTools()}
+const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,trade,compare:compareTool(),...planTools(),restart_service:restartService}
 const entries=Object.entries(tools)
 
 // Keep CLI and stdio results identical. Preserve integers (including IDs)
@@ -25,8 +26,8 @@ async function serve(){
   const {StdioServerTransport}=await import('@modelcontextprotocol/sdk/server/stdio.js')
   const server=new McpServer({name:'pob_cn',version:pkg.version})
   for(const [key,{description,inputSchema,run}] of entries){
-    const writes=key==='save_plan'||key==='save_weights'
-    const annotations={readOnlyHint:!writes,destructiveHint:key==='save_weights',idempotentHint:!writes,openWorldHint:key==='trade'}
+    const writes=key==='save_plan'||key==='save_weights'||key==='restart_service'
+    const annotations={readOnlyHint:!writes,destructiveHint:key==='save_weights'||key==='restart_service',idempotentHint:!writes,openWorldHint:key==='trade'}
     server.registerTool('pob_'+key,{description,inputSchema,annotations},async(args,extra)=>{
       const text=encode(await run(args,extra.signal))
       return {content:[{type:'text',text}],structuredContent:JSON.parse(text)}

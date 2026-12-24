@@ -4,14 +4,14 @@ import {marketStats,tradeTarget} from './tradeGains.ts'
 import {tradeQuery,validLeague,type Query} from './tradeSearch.ts'
 import {readCandidate,unidentified} from './rating.ts'
 import {effectOf} from './tradeScoring.ts'
-import {tradeRequest,type Page} from './tradeAuto.ts'
+import {readPage,tradeRequest,type Page} from './tradeAuto.ts'
 import type {Listing} from './tradeListings.ts'
 import {dimensions,exalted,outfitNeeds,type OutfitOptions} from './outfit.ts'
 import {summarize} from './totals.ts'
 
 export type OutfitRound={name:string,part:string,query:Query,sort:'sum'|'dps'|'pdps'|'price',limit:10|30}
 export type OutfitSearch={league:string,options:OutfitOptions,deep:boolean,status:'any'|'securable'}
-export type OutfitProgress={name:string,read:number,total?:number,queryId?:string}
+export type OutfitProgress={name:string,read:number,total?:number,queryId?:string,phase?:string}
 export function outfitRounds(library:Library,{league,options:o,deep,status}:OutfitSearch){
   if(!validLeague(league))throw Error('请核对国服交易区。')
   const plan=library.plans[library.active]
@@ -60,6 +60,13 @@ export function outfitRounds(library:Library,{league,options:o,deep,status}:Outf
         if(melee&&elemental&&plan.skills!.groups.some(g=>g.enabled&&g.supports.some(id=>id.startsWith('SupportElementalArmament')))){
           rounds.push({part,name:part+' · 元素军械与近战等级',
             query:tradeQuery({...filters,required:{[melee.id]:2,[elemental.id]:40}},null),sort:'dps',limit})
+          // Panel DPS omits global levels and elemental attack damage.
+          if(part==='双手剑'&&o.slots.includes('主手')&&o.slots.includes('副手')){
+            rounds.push({part,name:part+' · 高元素伤与近战等级',
+              query:tradeQuery({...filters,price:Math.min(max,Math.ceil(max/2)),required:{[melee.id]:4,[elemental.id]:80}},null),sort:'dps',limit})
+            rounds.push({part,name:part+' · 近战等级 +5',
+              query:tradeQuery({...filters,required:{[melee.id]:5}},null),sort:'dps',limit})
+          }
         }
         if(melee)for(const price of new Set([Math.min(max,Math.ceil(max/2)),max])){
           rounds.push({part,name:part+' · 近战等级与总 DPS · '+price+'E',
@@ -223,7 +230,8 @@ export async function collectOutfit(search:OutfitSearch,rounds:OutfitRound[],sig
       let cursor:string|undefined
       for(let page=0;page<limit/10;page++){
         signal.throwIfAborted()
-        const response:Page=await request(cursor?{action:'next',cursor}:{action:'search',league,query,sort,limit},signal)
+        const response:Page=await readPage(request,cursor?{action:'next',cursor}:{action:'search',league,query,sort,limit},signal,
+          phase=>progress({...step,phase}))
         signal.throwIfAborted()
         if(response.requested>10||response.items.length>response.requested)throw Error('市集返回数量异常。')
         step.read+=response.requested

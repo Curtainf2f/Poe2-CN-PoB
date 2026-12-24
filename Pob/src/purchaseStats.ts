@@ -5,6 +5,16 @@ export const consumableCategories:Record<string,string>={
 }
 const flasks=['flask.life','flask.mana']
 export const purchaseStats=[
+  {id:'explicit.stat_4163415912',text:'每个镶嵌的插槽使精魂 #',categories:['armour.chest']},
+  {id:'explicit.stat_2593651571',text:'每个镶嵌的插槽使所有元素抗性 +#%',categories:['armour.chest']},
+  {id:'explicit.stat_1123023256',text:'每个镶嵌的插槽使混沌抗性 #%',categories:['armour.chest']},
+  {id:'explicit.stat_150391334',text:'每个镶嵌的插槽使生命上限 #',categories:['armour.chest']},
+  {id:'explicit.stat_933768533',text:'每个镶嵌的插槽使全局护甲，闪避与能量护盾提高 #%',categories:['armour.chest']},
+  {id:'explicit.stat_3474271079',text:'每个镶嵌的插槽使所有属性 #',categories:['armour.chest']},
+  {id:'explicit.stat_332337290',text:'每个镶嵌的插槽每秒再生 # 生命',categories:['armour.chest']},
+  {id:'explicit.stat_1036267537',text:'每个镶嵌的插槽使魔力上限 #',categories:['armour.chest']},
+  {id:'explicit.stat_701923421',text:'每个镶嵌的插槽使对你的击中的暴击伤害加成降低 #%',categories:['armour.chest']},
+  {id:'explicit.stat_3679769182',text:'每个镶嵌的插槽使晕眩阈值 #',categories:['armour.chest']},
   {id:'implicit.stat_2427429583',text:'被招架额外持续 +# 秒',categories:['weapon.onesword']},
   {id:'explicit.stat_1873752457',text:'每秒获得 # 次充能',categories:[...flasks,'flask.charm']},
   {id:'explicit.stat_700317374',text:'回复量提高 #%',categories:flasks},

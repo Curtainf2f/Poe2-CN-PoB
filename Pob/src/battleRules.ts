@@ -144,8 +144,17 @@ export function withPassives(p:Profile,c:Conditions):Profile{
     const next={...r,inc:r.inc+(r.percent?0:change),flat:r.flat+flatBonus+(r.percent?change:0)}
     return {...next,value:r.name==='闪避值'&&mod(p,'闪避转护甲')?0:rowValue(next,skillStats)}
   })
+  // Character creation already included the unbuffed evasion contribution.
+  // Refresh that part before deriving deflection from both final ratings.
+  const evasionChanged=delta.has('闪避值总增')||delta.has('闪避值')||delta.has('固定闪避值')
+  if(evasionChanged&&mod(p,'闪避提供护甲%')&&!mod(p,'闪避转护甲')){
+    const index=rows.findIndex(r=>r.name==='护甲')
+    const base=rows[index].base+(rows.find(r=>r.name==='闪避值')!.value-row(p,'闪避值'))*mod(p,'闪避提供护甲%')/100
+    const armour={...rows[index],base}
+    rows[index]={...armour,value:rowValue(armour,skillStats)}
+  }
   const index=rows.findIndex(r=>r.name==='偏转值')
-  if(index>=0&&(delta.has('闪避值总增')||delta.has('闪避值')||delta.has('护甲')||delta.has('固定护甲')||delta.has('固定闪避值'))){
+  if(index>=0&&(evasionChanged||delta.has('护甲')||delta.has('护甲总增')||delta.has('固定护甲'))){
     const next={...rows[index],base:deflectionBase(rows,skillStats)}
     rows[index]={...next,value:rowValue(next,skillStats)}
   }

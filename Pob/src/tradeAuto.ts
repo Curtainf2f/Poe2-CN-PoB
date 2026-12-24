@@ -6,10 +6,27 @@ import {createDiscovery,discoveryBudget,type Discovery,type Measure} from './tra
 import {baseRound,bestBases,pickBases,roundSize,searchRounds,type Round,type Search,type SearchMode} from './tradeRounds.ts'
 
 export type Page={total:number,requested:number,items:{raw:string,price:string,occupied?:number,marketDps?:number,travelId?:string}[],cursor?:string,queryId?:string,travelSupported?:boolean}
-export type Session={connected:boolean,verified:boolean}
+export type Session={connected:boolean,verified:boolean,retryAfter?:number}
 export class MarketFailure extends Error {
   status:number
-  constructor(status:number,message:string){super(message);this.status=status}
+  retryAfter?:number
+  cursor?:string
+  constructor(status:number,message:string,data?:{retryAfter?:number,cursor?:string}){
+    super(message)
+    this.status=status
+    if(status===429&&data?.retryAfter&&Number.isSafeInteger(data.retryAfter)&&data.retryAfter>0){
+      this.retryAfter=data.retryAfter
+      if(typeof data.cursor==='string'&&/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(data.cursor))this.cursor=data.cursor
+    }
+  }
+}
+export function waitForMarket(seconds:number,signal:AbortSignal){
+  signal.throwIfAborted()
+  return new Promise<void>((resolve,reject)=>{
+    const abort=()=>{clearTimeout(timer);reject(signal.reason)}
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},seconds*1000)
+    signal.addEventListener('abort',abort,{once:true})
+  })
 }
 export async function tradeRequest<T=Session>(body:object,signal?:AbortSignal):Promise<T>{
   const response=await fetch('/api/trade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,redirect:'error'})
@@ -21,15 +38,30 @@ export async function tradeRequest<T=Session>(body:object,signal?:AbortSignal):P
   if(response.status===400&&data.error==='请检查市集筛选条件或会话格式。'&&
     'query' in body&&(body.query as Round['query']).stats.some(g=>g.type==='and'))
     throw new MarketFailure(400,'本机服务未接受必选词条。请在装备解析器托盘菜单点「重启服务」，再刷新页面。')
-  if(!response.ok)throw new MarketFailure(response.status,data.error||'国服市集连接失败。')
+  if(!response.ok)throw new MarketFailure(response.status,data.error||'国服市集连接失败。',data)
   return data
 }
 
+type PageInput={action:'search',league:string,query:Round['query'],sort:string,limit:number}|{action:'next',cursor:string}
+type ReadPage=(body:PageInput,signal:AbortSignal)=>Promise<Page>
+// Only read operations may resume. A retry consumes neither a new page of
+// the sampling budget nor another search when the server saved a cursor.
+export async function readPage(request:ReadPage,body:PageInput,signal:AbortSignal,phase?:(label:string)=>void){
+  try{return await request(body,signal)}
+  catch(e){
+    if(!(e instanceof MarketFailure)||!e.retryAfter||e.retryAfter>90)throw e
+    phase?.('市集限流，'+e.retryAfter+' 秒后继续读取当前批次')
+    await waitForMarket(e.retryAfter,signal)
+    signal.throwIfAborted()
+    phase?.('继续读取当前批次')
+    return request(e.cursor?{action:'next',cursor:e.cursor}:body,signal)
+  }
+}
 export type LiveMode=SearchMode|'adaptive'
 type Options={
   search?:Search,discovery?:Discovery,part:string,league:string,mode:LiveMode,signal:AbortSignal,
   score:Measure,update:(listings:Listing[])=>void,
-  request?:(body:{action:'search',league:string,query:Round['query'],sort:string,limit:number}|{action:'next',cursor:string},signal:AbortSignal)=>Promise<Page>,
+  request?:ReadPage,
   phase?:(label:string)=>void,progress:(value:Progress)=>void
 }
 // The market returns details in pages of ten. Charge the budget before deduplication,
@@ -56,8 +88,8 @@ export async function autoSearch({search,discovery,part,league,mode,signal,score
       signal.throwIfAborted()
       phase?.(cursor?'读取第 '+(Math.floor(read/10)+1)+' 批挂牌':'提交筛选条件，等待首批挂牌')
       pages--
-      const page=await request(cursor?{action:'next',cursor}:
-        {action:'search',league,query:stage.query,sort:stage.sort??'price',limit},signal)
+      const page=await readPage(request,cursor?{action:'next',cursor}:
+        {action:'search',league,query:stage.query,sort:stage.sort??'price',limit},signal,phase)
       signal.throwIfAborted()
       if(page.requested>Math.min(10,remaining,limit-read)||page.items.length>page.requested)
         throw new MarketFailure(502,'市集返回数量超出本次取样上限。')

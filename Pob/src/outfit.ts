@@ -2,7 +2,7 @@ import {assessPlan,baseline,checkRequirements} from './assessment.ts'
 import {applyAttributeShift,attributePoints,fitAttributes,type AttributeShift} from './attributePoints.ts'
 import {attributeStep} from './passives.ts'
 import {row} from './battleRules.ts'
-import {character,equipmentRequirement,requiredFlatAttribute,resistanceCap,round} from './character.ts'
+import {character,requiredFlatAttribute,resistanceCap,round,wearRequirement} from './character.ts'
 import {simulateCombo} from './combo.ts'
 import {gearFor,giantsBlood,targets,tryEquip,weaponLabel,weaponTypes,withGear,type Gear,type Item,type WeaponSet} from './equipment.ts'
 import {enabledIn,skillRequirements,skills} from './gems.ts'
@@ -64,7 +64,7 @@ export function outfitNeeds(items:Item[],plan:Plan,o:OutfitOptions){
       room[i]=Math.min(room[i],Math.round(flat*ratio))
       let target=0
       for(const [slot,id] of Object.entries(p.gear)){
-        const req=equipmentRequirement(items[id],name,p)
+        const req=wearRequirement(items[id],name,p)
         const own=sources.reduce((n,s)=>s.slot===slot&&s.key===keys[i]?n+s.value:n,0)
         if(req)target=Math.max(target,requiredFlatAttribute(req,ratio)+own)
       }
@@ -99,18 +99,20 @@ export function outfitNeeds(items:Item[],plan:Plan,o:OutfitOptions){
 type Picked={slot:TradeSlot,listing:Listing,cost:number}
 type Choice=Picked&{id:number,values:number[],requires:number[],quality:number,ringManaLeech:number}
 type State={picks:Choice[],cost:number,values:number[],requires:number[],quality:number,priority:number}
-function option(slot:TradeSlot,listing:Listing,id:number,cost:number,room:number[],base:Profile,lifeArmour=false){
+function option(slot:TradeSlot,listing:Listing,id:number,cost:number,room:number[],base:Profile,o:OutfitOptions){
   const {item}=listing
   const {totals:t,bonuses}=summarize([item],{[slot]:0})
+  if(slot==='鞋子'&&o.speed&&t.movement_speed_increased<o.speed)return
+  if(slot==='手套'&&o.dualLeech&&!['生命','魔力'].every(k=>(bonuses.get('物理攻击'+k+'偷取%')??0)>0))return
   const values=[...keys.map(k=>t[k]),bonuses.get('精魂')??0]
   const martial=Object.hasOwn(weaponTypes,item.category)
   const requires=attributes.map((name,i)=>{
-    const n=equipmentRequirement(item,name,base)
+    const n=wearRequirement(item,name,base)
     const stat=base.rows.find(r=>r.name===name)!
     return n?Math.ceil((n-room[i])/Math.max(0.01,1+(stat.inc+stat.storyInc)/100))+values[i]:-Infinity
   })
   // Tie breakers for the bounded search only. Never substitute these for a trial.
-  const defence=lifeArmour?0.10*t.armour+0.015*t.evasion+2*(bonuses.get('护甲%')??0)+
+  const defence=o.lifeArmour?0.10*t.armour+0.015*t.evasion+2*(bonuses.get('护甲%')??0)+
     2*(bonuses.get('护甲作用于元素%')??0):0.055*(t.armour+t.evasion)+t.energy_shield
   const quality=t.maximum_life+defence+8*t.movement_speed_increased+
     (itemPanel(item).dps??0)+item.mods.flatMap(m=>m.stats).reduce((n,s)=>n+
@@ -248,15 +250,16 @@ function wearOrder(items:Item[],bare:Plan,state:State,vacant:Profile){
   const pending=state.picks.slice(),order:{slot:TradeSlot,mode:WeaponSet}[]=[]
   while(pending.length){
     const p=order.length?profile(items,current):vacant
-    const step=pending.flatMap(({slot,id},i)=>{
-      const hand=slot==='主手'||slot==='副手'
-      const mode=[p.loadout.mode,...p.sets.filter(m=>!hand&&m!==p.loadout.mode)].find(m=>{
+    let step
+    for(const [i,{slot,id}] of pending.entries()){
+      const modes=hand(slot)?[p.loadout.mode]:[p.loadout.mode,...p.sets.filter(m=>m!==p.loadout.mode)]
+      const mode=modes.find(m=>{
         const alt=p.alternate(m),item=items[id]
         if(slot==='副手'&&!alt.hands.main)return false
-        return attributes.every(k=>row(alt,k)>=equipmentRequirement(item,k,alt))
+        return attributes.every(k=>row(alt,k)>=wearRequirement(item,k,alt))
       })
-      return mode?[{i,slot,id,mode}]:[]
-    })[0]
+      if(mode){step={i,slot,id,mode};break}
+    }
     if(!step)return
     const {i,slot,id,mode}=step
     current=withGear(current,{...gearFor(current),[slot]:id})
@@ -288,14 +291,9 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
   const groups=o.slots.map(slot=>choices.flatMap(({listing,id,cost})=>{
     if(hand(slot)&&cost&&o.weaponType&&listing.item.category!==o.weaponType)return []
     if(!targets(listing.item,base.giant).includes(slot))return []
-    if(slot==='手套'&&o.dualLeech){
-      const {bonuses}=summarize([listing.item],{手套:0})
-      if(!['生命','魔力'].every(k=>(bonuses.get('物理攻击'+k+'偷取%')??0)>0))return []
-    }
     if(hand(slot)&&cost>0&&o.keepWeapons&&['主手','副手'].some(k=>items[base.gear[k as keyof Gear]!]?.raw===listing.item.raw))return []
-    const pick=option(slot,listing,id,cost,room,estimate,o.lifeArmour)
-    if(slot==='鞋子'&&o.speed&&summarize([listing.item],{鞋子:0}).totals.movement_speed_increased<o.speed)return []
-    return [pick]
+    const pick=option(slot,listing,id,cost,room,estimate,o)
+    return pick?[pick]:[]
   }))
   const counts=Object.fromEntries(groups.map((g,i)=>[o.slots[i],g.length]))
   const missing=o.slots.filter(k=>!counts[k])
@@ -390,7 +388,8 @@ export function outfitChoices(rows:OutfitRow[],limit=5){
   }
   const cheapest=rows.reduce((a,b)=>a.cost<=b.cost?a:b)
   const choices=new Set([rows[0],cheapest])
-  const sustain=rows.filter(r=>r.ringManaLeech).sort((a,b)=>(b.manaTrial?.dps??-1)-(a.manaTrial?.dps??-1))[0]
+  let sustain:OutfitRow|undefined
+  for(const row of rows)if(row.ringManaLeech&&(!sustain||(row.manaTrial?.dps??-1)>(sustain.manaTrial?.dps??-1)))sustain=row
   if(limit>=3&&sustain)choices.add(sustain)
   for(const row of rows){
     if(choices.size>=limit)break

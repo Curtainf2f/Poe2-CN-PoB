@@ -110,7 +110,8 @@ export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
           return
         }
         const message=e instanceof Error?e.message:'行情暂不可用'
-        delay=code===429?Math.max(60,Number(message.match(/(\d+) 秒/)?.[1])||0)*1000:code===409?10000:60000
+        delay=code===429?Math.max(60,(e instanceof MarketFailure&&e.retryAfter)||Number(message.match(/(\d+) 秒/)?.[1])||0)*1000:code===409?10000:60000
+        if(delay>2147483647){report(message);return}
         report(message+' · '+delay/1000+' 秒后重试')
       }
       if(!signal.aborted)timer=window.setTimeout(run,delay)

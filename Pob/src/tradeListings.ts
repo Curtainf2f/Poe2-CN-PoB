@@ -4,7 +4,7 @@ import {weaponTypes,type Item} from './equipment.ts'
 import {readCandidate,unidentified} from './rating.ts'
 import {canonicalPart} from './tradeGains.ts'
 import type {Query} from './tradeSearch.ts'
-import {checkedCost,priceAmount,type Rates} from './tradePrices.ts'
+import {checkedCost,matchesPrice,priceAmount,type Rates} from './tradePrices.ts'
 export {priceAmount} from './tradePrices.ts'
 
 export type Listing={item:Item,price:string,cost?:number,occupied?:number,unknownSockets?:boolean,marketDps?:number,source?:string,queryId?:string,travelId?:string,travelSupported?:boolean}
@@ -16,11 +16,17 @@ const categories:Record<string,string>={...catalog.categories,珠宝:'jewel'}
 const marketPart=(name:string)=>name==='胸甲'?'护甲':canonicalPart(name)
 // Magic listings can have an affix and base on the same line. Prefer the
 // longest known suffix for that slot, never the full generated magic name.
-const knownBases=[...bases.bases].sort((a,b)=>b.name.length-a.name.length)
+const knownBases=new Map<string,string[]>()
+for(const {category,name} of bases.bases){
+  const part=marketPart(category)
+  if(!knownBases.has(part))knownBases.set(part,[])
+  knownBases.get(part)!.push(name)
+}
+for(const names of knownBases.values())names.sort((a,b)=>b.length-a.length)
 export function listingBase(item:Item){
   if(item.base&&item.rarity!=='魔法')return item.base
   const name=item.base||item.name
-  return knownBases.find(b=>marketPart(b.category)===marketPart(item.category)&&name.endsWith(b.name))?.name
+  return knownBases.get(marketPart(item.category))?.find(base=>name.endsWith(base))
 }
 const priceLine=/^~(?:b\/o|price)\s+([\d.,/]+)\s+([\w-]+)$/i
 const tail=/^(?:Sum\s*[:：]|~(?:b\/o|price)\s|每秒(?:造成|物理|元素|混沌)伤害|询价\s*[:：]|一口价\s*[:：]|费用\s*[:：]|上架|.*#\d+\s*上架|前往藏身处|忽略玩家|加载更多|©)/i
@@ -90,10 +96,9 @@ export function importListings(text:string,part:string,previous:Listing[]=[],que
     const cost=checkedCost(listing.price,rates,budget?.max)
     if(cost===null){outside++;continue}
     if(listing.values){
-      const quote=listing.quote
+      const unit=listing.quote?.[2]??listing.price.split('×')[1]?.trim()??''
       if(level&&item.requiredLevel!=null&&item.requiredLevel>level||
-        budget&&quote&&(budget.option?((budget.option!=='exalted_divine'&&quote[2]!==budget.option)||priceAmount(quote[1])>budget.max):
-          quote[2]==='exalted'&&priceAmount(quote[1])>budget.max)){
+        budget&&!matchesPrice(priceAmount(listing.price),unit,budget)){
         outside++;continue
       }
       values.push(listing.values)

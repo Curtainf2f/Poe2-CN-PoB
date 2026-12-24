@@ -145,6 +145,10 @@ export function equipmentRequirement(item:Item,key:string,p:{giant:boolean,skill
   }
   return attributeRequirement(shown*factor,p.skillStats,martial)
 }
+// Ignoring an equip check does not erase the printed requirement used by armour bonuses.
+export function wearRequirement(item:Item,key:string,p:Parameters<typeof equipmentRequirement>[2]){
+  return item.category==='手套'&&p.skillStats.has('手套免属性需求')?0:equipmentRequirement(item,key,p)
+}
 // For planning only. A disabled item may come back online after a point change
 // and supply attributes to other slots. Always validate with character() again.
 export function plannedStats(items:Item[],plan:Library['plans'][number],mode:WeaponSet){
@@ -153,8 +157,7 @@ export function plannedStats(items:Item[],plan:Library['plans'][number],mode:Wea
 export function wearAttributes(p:ReturnType<typeof calculate>,slot:Slot,item:Item){
   const checks=[]
   for(const [key,id] of attributeIds){
-    if(slot==='手套'&&p.skillStats.has('手套免属性需求'))continue
-    const needed=equipmentRequirement(item,key,p)
+    const needed=wearRequirement(item,key,p)
     if(!needed)continue
     const stat=p.rows.find(r=>r.name===key)!
     // Initial equip excludes the item's own flat and percentage bonuses.

@@ -55,6 +55,19 @@ test('分轮区分快速、推荐和深搜，限定条件不变，满页和全�
   assert.equal(parse(page(1).replace('1 exalted','3/2 exalted')).outside,1)
   assert.equal(parse(page(1).replace('1 exalted','1/2 exalted')).added,1)
   assert.equal(parse(page(1).replace('1 exalted','1/0 exalted')).added,0)
+  const plain=page(1).replace('~b/o 1 exalted','')
+  assert.equal(parse(plain).added,1)
+  for(const price of ['1×混沌石','3/2 × 崇高石',''])assert.equal(parse(plain.replace('1×崇高石',price)).outside,1)
+  const both=tradeQuery({...f,currency:'exalted_divine'},null)
+  assert.equal(importListings(plain.replace('崇高石','混沌石'),'单手剑',[],both).outside,1)
+})
+
+test('角色试穿同分按实际价格排序，优先使用折价，缺价放末尾',()=>{
+  const {item}=importListings(page(1),'单手剑').listings[0]
+  const rows=['10 崇高石','2 崇高石','','1 神圣石'].map(price=>({
+    issues:[],rating:{score:5},listing:{item,price,cost:price==='1 神圣石'?400:undefined}
+  }))
+  assert.deepEqual(rankTrials(rows,'score').map(r=>r.listing.price),['2 崇高石','10 崇高石','1 神圣石',''])
 })
 
 test('国服戒指与手套文本按对应槽位评估，区分市集满品质和装备面板',()=>{

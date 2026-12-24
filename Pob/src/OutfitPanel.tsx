@@ -179,7 +179,7 @@ export function OutfitPanel({library:original,region,modes,evaluate,exchange}:Pr
         <details open={!localService}><summary>手动导入挂牌</summary>
           <textarea className="tradePaste" value={text} onChange={e=>paste(e.target.value)} placeholder="粘贴市集结果，保留价格"/>
           <button disabled={locked||!text||!preview.rounds} onClick={load}>追加并试穿</button></details>
-        <div role="status">{busy&&progress&&pending.current?history.length+' / '+preview.rounds?.length+'　'+progress.name+' · 已读 '+progress.read:note}</div>
+        <div role="status">{busy&&progress&&pending.current?history.length+' / '+preview.rounds?.length+'　'+progress.name+' · '+(progress.phase??'已读 '+progress.read):note}</div>
         <small>{fixed?'保持过路属性点不变':'试穿会按需切换过路属性点'}，所有武器组均需满足穿戴、技能、精魂及抗性要求。候选有限，未计后续打造费用。</small>
         {ready&&!result&&<strong>正在组合与试穿…</strong>}
         {result?.error&&<em>{result.error}</em>}

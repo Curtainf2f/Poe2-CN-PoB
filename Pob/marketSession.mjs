@@ -14,7 +14,7 @@ function dpapi(operation,input){
   `
   const exe=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
   const result=spawnSync(exe,['-NoProfile','-NonInteractive','-Command',script],{
-    input:input.toString('base64'),encoding:'utf8',windowsHide:true,timeout:5000
+    input:input.toString('base64'),encoding:'utf8',windowsHide:true,timeout:15000
   })
   if(result.status!==0||!result.stdout)throw Error('Windows 会话加解密失败')
   return Buffer.from(result.stdout,'base64')

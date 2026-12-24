@@ -5,7 +5,7 @@ import {tradeSlots,type TradeSlot} from './tradeGains.ts'
 import {listingBase,priceAmount,type Listing} from './tradeListings.ts'
 import {jewelSearchStats} from './jewelStats.ts'
 import {consumableCategories,purchaseStats} from './purchaseStats.ts'
-import {tradeRequest,type Page} from './tradeAuto.ts'
+import {readPage,tradeRequest,type Page} from './tradeAuto.ts'
 
 const shoppingSlots=[...tradeSlots,'二组主手','二组副手','三组主手','三组副手','珠宝','生命药剂','魔力药剂','咒符一','咒符二','咒符三'] as const
 export type ShoppingItem={slot:typeof shoppingSlots[number],listing:Listing}
@@ -79,7 +79,7 @@ export async function locateListing(league:string,listing:Listing,signal:AbortSi
   let cursor:string|undefined
   for(let i=0;i<3;i++){
     signal.throwIfAborted()
-    const page:Page=await request(cursor?{action:'next',cursor}:{action:'search',league,query,sort:'price',limit:30},signal)
+    const page:Page=await readPage(request,cursor?{action:'next',cursor}:{action:'search',league,query,sort:'price',limit:30},signal)
     signal.throwIfAborted()
     const match=page.items.find(v=>v.price===listing.price&&v.raw===listing.item.raw)
     if(match)return {...listing,queryId:page.queryId,travelSupported:page.travelSupported,travelId:match.travelId}

@@ -34,6 +34,37 @@ const lib=(r,items=[],gear={})=>({items,plans:[{name:'测试',gear,route:r,skill
 const skill=id=>link(skills.get(id))
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' ≠ '+b)
 
+test('条件闪避改变时重算派生护甲与偏转，切回原场景不重复叠加',()=>{
+  const p=character(lib(route(17150),[item('手套',0,{闪避值:1000})],{手套:0}))
+  p.skillStats.set('护甲获得偏转%',50)
+  const q=withPassives(p,{...defaults,maimed:true})
+  const armour=Math.floor(row(q,'闪避值')*0.08)
+  assert.equal(row(q,'护甲'),armour)
+  assert.equal(row(q,'偏转值'),Math.floor(armour/2))
+  assert.ok(armour<row(p,'护甲'))
+  assert.equal(row(withPassives(q,defaults),'护甲'),row(p,'护甲'))
+})
+
+test('单独点凋零强度也按层数生效，损失魔力不变时切换秘术增强会刷新加成',()=>{
+  const p=character(lib(route(26762)))
+  const q=withPassives(p,{...defaults,witheredStacks:5})
+  close(q.skillStats.get('凋零持续承伤%'),27.5)
+  close(withPassives(q,{...defaults,witheredStacks:2}).skillStats.get('凋零持续承伤%'),11)
+  const c={...defaults,manaMissingPct:50,arcaneSurge:false}
+  const base=withPassives(character(lib(route(39204))),c)
+  const surge=withPassives(base,{...c,arcaneSurge:true})
+  assert.equal(surge.skillStats.get('施法速度%'),30)
+  assert.equal(withPassives(surge,c).skillStats.has('施法速度%'),false)
+})
+
+test('神圣仪式只取当前护盾，按耗尽评价时移除防御护甲但保留护盾上限',()=>{
+  const p=withPassives(character(lib(route(56857),[item('手套',0,{能量护盾:500})],{手套:0})),{...defaults,fullShield:true})
+  const line=empty=>survival(p,undefined,75,preferences(),empty).lines.find(l=>l.type==='物理')
+  assert.equal(line(false).applied,300)
+  assert.equal(line(true).applied,0)
+  assert.equal(row(p,'能量护盾上限'),500)
+})
+
 test('全副武装只读取有效头手鞋，先应用非武器需求减免，再逐件取整，最后叠全局护甲',()=>{
   const l=lib(route(59589,18146,3084,44952),[item('头盔',9),item('手套',3),item('鞋子',6),item('胸甲',6)],
     {头盔:0,手套:1,鞋子:2,胸甲:3})

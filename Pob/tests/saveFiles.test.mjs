@@ -249,3 +249,108 @@ test('重开同一文件恢复连招，同名不同文件和另存副本各自�
   const reopened=await openDisk()
   assert.equal(readCombo(cache[key(reopened)],groups).steps[0].repeat,7)
 })
+
+test('离线版从旧浏览器导出偏好和白底缓存，另一浏览器打开后可修改和另存',async t=>{
+  const {whiteBases}=await import('../src/whiteFilter.ts')
+  const {rateLeague}=await import('../src/tradeRates.ts')
+  const base=[...whiteBases.values()][0],key=base.en+'@80',at=Date.now()-3000
+  const book={[key]:{league:rateLeague,at,base:base.name,minLevel:80,offers:[],travelId:'不应备份'}}
+  const first=await page(t,{cache:[[storageKey,sample],['pob.cn.trade.league',rateLeague],
+    ['pob.cn.white.1.'+rateLeague,JSON.stringify(book)],['pob.cn.reference.stars.1','["test"]']]})
+  const {w}=first
+  let blob
+  w.URL.createObjectURL=value=>{blob=value;return 'blob:test'}
+  w.HTMLAnchorElement.prototype.click=()=>{}
+  await first.click('市集')
+  const price=d=>[...d.querySelectorAll('.tradeFields label')].find(l=>l.textContent.startsWith('一口价上限'))?.querySelector('input')
+  const field=price(first.d)
+  Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(field,'27')
+  field.dispatchEvent(new w.Event('input',{bubbles:true}))
+  await new Promise(resolve=>setTimeout(resolve,100))
+  await first.click('导出全部方案')
+  const value=await new Promise(resolve=>{
+    const r=new w.FileReader()
+    r.onload=()=>resolve(r.result)
+    r.readAsText(blob)
+  })
+  assert.doesNotMatch(value,/不应备份/)
+  const read=disk('导出.json',value),write=disk('副本.json')
+  const second=await page(t,{handles:{read,write},cache:[['pob.cn.reference.stars.1','["新浏览器"]']]})
+  await second.click('打开存档')
+  await second.click('市集')
+  assert.equal(price(second.d).value,'27')
+  await second.click('整套选装')
+  await second.click('双持组合')
+  await second.click('另存为')
+  const result=decode(write.value)
+  assert.deepEqual(result.preferences.stars,['test'])
+  assert.equal(result.marketCache[rateLeague].white[key].at,at)
+  const prefs=result.plans[result.active].preferences.options
+  assert.deepEqual(prefs.outfit.selected,['主手','副手'])
+  assert.equal(prefs.outfit.unit,'E')
+  assert.equal(prefs.outfit.price,'100')
+  assert.equal(prefs.trade.outfit,true)
+  assert.doesNotMatch(second.info(),/有未保存/)
+})
+
+test('没有文件写入权限时可从 JSON 恢复整库副本，保留已有同名档',async t=>{
+  const existing='pob.cn.save.1.导出'
+  const {w,d,click,info}=await page(t,{cache:[[existing,sample]]})
+  await click('打开存档')
+  const file=d.querySelector('[aria-label="选择完整备份"]')
+  const text=encode({...decode(other),preferences:{stars:['收藏'],currency:'equivalent'}})
+  Object.defineProperty(file,'files',{value:[{name:'导出.json',text:async()=>text}]})
+  file.dispatchEvent(new w.Event('change',{bubbles:true}))
+  for(let i=0;i<50&&!info().includes('导出 (2)');i++)await new Promise(r=>setTimeout(r,30))
+  assert.match(info(),/导出 \(2\)/)
+  assert.equal(w.localStorage.getItem(existing),sample)
+  assert.equal(decode(w.localStorage.getItem(existing+' (2)')).preferences.currency,'equivalent')
+  assert.doesNotMatch(info(),/有未保存/)
+})
+
+test('未进入过滤器时导出也读取当前区后台缓存，不触发查价，服务故障仍可下载',async t=>{
+  const {rateLeague:league}=await import('../src/tradeRates.ts')
+  const {uniqueBases}=await import('../src/uniqueFilter.ts')
+  const {base}=uniqueBases[0],at=Date.now()-5000
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'http://127.0.0.1:5173',runScripts:'outside-only'})
+  t.after(()=>w.close())
+  const requests=[],backups=[]
+  let offline=false
+  w.localStorage.setItem(storageKey,sample)
+  w.localStorage.setItem('pob.cn.trade.league',league)
+  w.fetch=async(url,{body})=>{
+    if(url!=='/api/trade')return Response.json({})
+    requests.push(JSON.parse(body))
+    if(offline)throw Error('offline')
+    return Response.json({league,white:{},quotes:{[base.en]:{league,base:base.name,at,complete:true,offers:[],token:'禁止导出'}}})
+  }
+  w.URL.createObjectURL=blob=>{backups.push(blob);return 'blob:test'}
+  w.HTMLAnchorElement.prototype.click=()=>{}
+  const d=w.document
+  w.eval(d.querySelector('script').textContent)
+  const wait=async fn=>{
+    for(let i=0;i<100&&!fn();i++)await new Promise(resolve=>setTimeout(resolve,25))
+    assert.ok(fn())
+  }
+  const button=()=>[...d.querySelectorAll('button')].find(b=>b.textContent==='导出全部方案')
+  await wait(button)
+  button().click()
+  await wait(()=>backups[0])
+  const value=await new Promise(resolve=>{
+    const reader=new w.FileReader()
+    reader.onload=()=>resolve(reader.result)
+    reader.readAsText(backups[0])
+  })
+  assert.deepEqual(requests,[{action:'filterCache',league}])
+  assert.equal(decode(value).marketCache[league].quotes[base.en].at,at)
+  assert.doesNotMatch(value,/禁止导出/)
+  offline=true
+  button().click()
+  await wait(()=>backups[1])
+  const retry=await new Promise(resolve=>{
+    const reader=new w.FileReader()
+    reader.onload=()=>resolve(reader.result)
+    reader.readAsText(backups[1])
+  })
+  assert.equal(decode(retry).marketCache[league].quotes[base.en].at,at)
+})

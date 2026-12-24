@@ -1,37 +1,13 @@
 import {addNames,lines,matches,rarities,styles,type Drop,type Rarity,type Rule} from './filterRules.ts'
 export {rarities,type Drop,type Rarity} from './filterRules.ts'
-import {byEnglish,filterBases,identifyBase,upgrades,type UpgradePrefs,type FilterBase,type FilterBuild} from './filterBuild.ts'
+import {byEnglish,filterBases,identifyBase,type FilterBase,type FilterBuild} from './filterBuild.ts'
 import type {Item} from './equipment.ts'
-import {gradeUniques,limits,type Limits,type MarketData} from './uniqueFilter.ts'
-import {gradeWhites,whitePrefs,whiteTargets,type WhitePrefs} from './whiteFilter.ts'
-import {extraGear,lootOptions,lootPlan,materialRules,notice,profiles,progression,protectGear,uniqueRules,type LootOptions} from './filterLoot.ts'
+import {gradeUniques,type MarketData} from './uniqueFilter.ts'
+import {gradeWhites,whiteTargets} from './whiteFilter.ts'
+import {extraGear,lootPlan,materialRules,notice,profiles,progression,protectGear,uniqueRules} from './filterLoot.ts'
 
-export type Preset='自动'|'开荒'|'成型'
-export const strategies=['自动','基底优先','保留黄装','只留好底','直接换装优先'] as const
-export type FilterSettings=LootOptions&{
-  unique:Limits
-  white:WhitePrefs
-  upgrade:UpgradePrefs
-  strategy:typeof strategies[number]
-  preset:Preset,minLevel?:number,sound:boolean,watch:string[],skip:string[]
-}
-export function settings(raw?:unknown):FilterSettings{
-  const value=raw as Partial<FilterSettings>|undefined
-  const level=value?.minLevel
-  const list=(v:unknown)=>Array.isArray(v)?[...new Set<string>(v.filter(s=>byEnglish.has(s)))]:[]
-  const upgrade:UpgradePrefs={}
-  for(const mode of [1,2,3] as const){
-    const choice=value?.upgrade?.[mode]
-    if(choice&&upgrades.includes(choice)&&choice!=='自动')upgrade[mode]=choice
-  }
-  return {
-    ...lootOptions(value),upgrade,unique:limits(value?.unique),white:whitePrefs(value?.white),
-    strategy:value?.strategy&&strategies.includes(value.strategy)?value.strategy:'自动',
-    preset:value?.preset==='成型'||value?.preset==='开荒'?value.preset:'自动',
-    minLevel:level!==undefined&&Number.isInteger(level)&&level>=1&&level<=100?level:undefined,
-    sound:value?.sound!==false,watch:list(value?.watch),skip:list(value?.skip)
-  }
-}
+import {settings,type FilterSettings,type Preset} from './filterSettings.ts'
+export {settings,strategies,type FilterSettings,type Preset} from './filterSettings.ts'
 
 export type Filter=ReturnType<typeof generateFilter>
 const gearClasses=[...new Set(filterBases.map(b=>b.cls))]

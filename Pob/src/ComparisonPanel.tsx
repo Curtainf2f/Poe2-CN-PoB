@@ -1,3 +1,4 @@
+import {usePreferences} from './usePreferences'
 import {useMemo,useState} from 'react'
 import {round} from './character'
 import {captureComparison,comparisonReport,evidence,modelVersion,replayComparison,type Comparison} from './comparisonSnapshot'
@@ -5,13 +6,7 @@ import {categories} from './diagnostics'
 import type {Item} from './equipment'
 import type {Library} from './plans'
 
-const storage='pob.cn.comparisons.1'
 type Report=ReturnType<typeof comparisonReport>
-function read(){
-  const entries:Comparison[]=JSON.parse(localStorage.getItem(storage)??'[]')
-  if(!Array.isArray(entries)||entries.some(s=>typeof s?.source!=='string'||typeof s.name!=='string'))throw Error('比较快照损坏')
-  return entries
-}
 const fmt=(n?:number|null)=>n===Infinity?'∞':n==null||!Number.isFinite(n)?'—':round(n)
 const pair=([a,b]:(number|null|undefined)[])=>fmt(a)+(b===undefined?'':' → '+fmt(b))
 function ReportView({report:r}:{report:Report}){
@@ -39,22 +34,21 @@ function ReportView({report:r}:{report:Report}){
 type Props={library:Library,item?:Item,params:Parameters<typeof comparisonReport>}
 export function ComparisonPanel({library,item,params:[start,opts,trial,jewel]}:Props){
   const report=useMemo(()=>comparisonReport(start,opts,trial,jewel),[start,opts,trial,jewel])
-  const [list,update]=useState(()=>{try{return read()}catch{return []}})
+  const {shared:{comparisons:list=[]},change:save}=usePreferences()
   const [name,edit]=useState('')
   const [selected,select]=useState('')
   const [error,warn]=useState('')
   const [history,show]=useState<{entry:Comparison,report:Report}>()
   function change(action:'save'|'read'|'remove'){
     try{
-      const current=read()
+      const current=list
       const entry=action==='save'?captureComparison(name,library,item,trial?.slot,jewel?.summary.hole):current.find(s=>s.name===selected)
       if(!entry)throw Error('未找到该比较，请刷新页面。')
       if(action==='save'&&current.some(s=>s.name===entry.name))throw Error('快照已存在，请使用新名称。')
       const replay=action==='remove'?undefined:replayComparison(entry)
       if(action==='save'&&JSON.stringify(replay)!==JSON.stringify(report))throw Error('重放结果不一致，未保存。请核对方案数据。')
       const next=action==='save'?[entry,...current]:action==='remove'?current.filter(s=>s!==entry):current
-      if(action!=='read')localStorage.setItem(storage,JSON.stringify(next))
-      update(next)
+      if(action!=='read')save({comparisons:next})
       select(replay?entry.name:'')
       show(replay?{entry,report:replay}:undefined)
       if(action==='save')edit('')
@@ -77,7 +71,7 @@ export function ComparisonPanel({library,item,params:[start,opts,trial,jewel]}:P
         <button disabled={!selected} onClick={()=>change('read')}>载入重算</button>
         <button disabled={!selected} onClick={()=>{if(confirm('删除比较快照「'+selected+'」？'))change('remove')}}>删除</button>
       </div>}
-      <small>快照仅存此浏览器，包含两套战斗设置、评分权重和装备。重算不会更改当前方案。</small>
+      <small>快照随存档保存，包含两套战斗设置、评分权重和装备。重算不会更改当前方案。</small>
       {error&&<em role="alert">{error}</em>}
       {history&&<div className="diagHistory">
         <button onClick={()=>show(undefined)}>收起快照</button>

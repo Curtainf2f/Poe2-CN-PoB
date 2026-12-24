@@ -1,3 +1,5 @@
+import {useOption,usePreferences} from './usePreferences'
+import {addCache,cachedQuote} from './portableMarket'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Item,Slot} from './equipment'
 import type {Library} from './plans'
@@ -22,12 +24,17 @@ export function useOnlinePrice(item?:Item){
     if(!item)return {}
     try{return {draft:priceDraft(item)}}catch(e){return {error:(e as Error).message}}
   },[item])
-  const [fill,mode]=useState(false)
+  const [fill,mode]=useOption('valuation','fill',false)
   const region=useLeagues(!!parsed.draft)
   const {league,online}=region
   const [auto,toggle]=useState(false)
   const key=JSON.stringify([league,item?.raw])
-  const [state,set]=useState<State>({key})
+  const {archive}=usePreferences()
+  function restore():State{
+    const cache=archive[league]
+    return {key,strict:cachedQuote(cache,key,league,false),loose:cachedQuote(cache,key,league,true)}
+  }
+  const [state,set]=useState<State>(restore)
   const current=state.key===key?state:{key}
   const ctrl=useRef<AbortController|null>(null)
   const reason=!localService?'离线或静态版可打开查询链接，在线取样请启动本机服务。':
@@ -45,6 +52,7 @@ export function useOnlinePrice(item?:Item){
       const result=await tradeRequest<Quote>({action:'quote',league,raw:item.raw,relaxed},controller.signal)
       if(controller.signal.aborted)return
       if(result.league!==league||result.relaxed!==relaxed||!Array.isArray(result.groups))throw Error()
+      addCache(archive,league,{online:{[JSON.stringify([key,relaxed])]:result}})
       set({...base,[relaxed?'loose':'strict']:result})
     }catch(e){
       if(!controller.signal.aborted)set({...base,error:e instanceof MarketFailure?
@@ -52,7 +60,7 @@ export function useOnlinePrice(item?:Item){
     }finally{if(ctrl.current===controller)ctrl.current=null}
   }
   useEffect(()=>{
-    set(prev=>prev.key===key&&!reason?{...prev,pending:false}:{key})
+    set(prev=>prev.key===key?{...prev,pending:false}:restore())
     const timer=auto&&!reason&&parsed.draft&&(!fill||parsed.draft.unique||parsed.draft.baseFilter)?setTimeout(()=>request(),650):undefined
     return ()=>{clearTimeout(timer);stop()}
   },[key,auto,reason,fill])
@@ -92,9 +100,9 @@ function QuoteResult({quote:q}:{quote:Quote}){
 }
 type Offers={offers:{raw:string,price:number}[],total:number,requested:number,queryId?:string}
 function UniqueOffers({item,league,busy}:{item:Item,league:string,busy?:boolean}){
-  const [budget,setBudget]=useState('25'),[result,setResult]=useState<Offers>()
+  const [budget,setBudget]=useOption('valuation','budget','25'),[result,setResult]=useState<Offers>()
   const [pending,setPending]=useState(false),[error,setError]=useState('')
-  const [order,sort]=useState('价格'),[copied,copy]=useState('')
+  const [order,sort]=useOption('valuation','order','价格'),[copied,copy]=useState('')
   const ctrl=useRef<AbortController|null>(null)
   useEffect(()=>()=>ctrl.current?.abort(),[])
   async function search(){
@@ -200,7 +208,7 @@ export function OnlinePrice({item,slot,library,live}:Props){
         {current.pending&&<small role="status">正在查询国服挂牌…</small>}
         {current.error&&<em role="alert">{current.error}</em>}
         {current.strict&&<QuoteResult quote={current.strict}/>}
-        {current.strict&&!!draft.optional.length&&<>
+        {!reason&&current.strict&&!!draft.optional.length&&<>
           <small>可放宽 · {draft.optional.map(r=>r.raw).join('、')}</small>
           <button disabled={current.pending} onClick={()=>request(true)}>放宽次要条件并单独取样</button>
         </>}

@@ -1,3 +1,4 @@
+import {useOption} from './usePreferences'
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {baseRound,bestBases,checkRound,mismatchedBase,pickBases,roundSize,searchModes,searchRounds,type BasePick,type Scored,type Search,type SearchMode} from './tradeRounds'
 import {goals,type Goal} from './tradeGains'
@@ -34,11 +35,11 @@ type Props={league:string,part:string,goal:Goal,pending:boolean,rows:Scored[],se
 type Step={count:number,skipped?:boolean,covered?:boolean}
 
 export function TradeGuide({league,part,goal,pending,rows,search,error,listings,update}:Props){
-  const [mode,setMode]=useState<SearchMode>('normal')
+  const [mode,setMode]=useOption<SearchMode>('guide','mode','normal')
   const [steps,setSteps]=useState<Step[]>([])
   const [sample,setSample]=useState(new Set<string>())
   const [frozen,freeze]=useState<BasePick[]>()
-  const [limit,setLimit]=useState(3)
+  const [limit,setLimit]=useOption('guide','limit',3)
   const [processed,mark]=useState<Step[]>([])
   const [complete,finish]=useState(false)
   const [message,report]=useState('')

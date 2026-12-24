@@ -66,6 +66,13 @@ export function outfitRounds(library:Library,{league,options:o,deep,status}:Outf
               query:tradeQuery({...filters,price:Math.min(max,Math.ceil(max/2)),required:{[melee.id]:4,[elemental.id]:80}},null),sort:'dps',limit})
             rounds.push({part,name:part+' · 近战等级 +5',
               query:tradeQuery({...filters,required:{[melee.id]:5}},null),sort:'dps',limit})
+            // Neither high panel DPS nor a half-budget cap covers a costly
+            // elemental sword paired with a much cheaper second weapon.
+            rounds.push({part,name:part+' · 近战等级 +5 与高元素伤',
+              query:tradeQuery({...filters,required:{[melee.id]:5,[elemental.id]:80}},null),sort:'dps',limit})
+            const rune=marketStats(part).find(s=>s.id.startsWith('rune.')&&s.text===elemental.text)
+            if(rune)rounds.push({part,name:part+' · 近战等级 +5 与元素伤符文',
+              query:tradeQuery({...filters,required:{[melee.id]:5,[rune.id]:40}},null),sort:'dps',limit})
           }
         }
         if(melee)for(const price of new Set([Math.min(max,Math.ceil(max/2)),max])){

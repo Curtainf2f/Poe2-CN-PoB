@@ -1,3 +1,4 @@
+import {readPreferences,readPlanPreferences} from './savePreferences.ts'
 import {decode,encode,newPlanId,planStorageKey,storageKey,readWeights,readChoice,type Library,type Plan} from './plans.ts'
 import {readConditions} from './battleRules.ts'
 import {monsterKey} from './monster.ts'
@@ -25,7 +26,36 @@ export function withSettings(library:Library,token='local'):Library{
       }
     }catch{}
   }
+  // Import browser-only settings once, before a copy or merge changes identities.
+  let preferences=library.preferences
+  const trade=new Map<string,Record<string,unknown>>()
+  if(!preferences){
+    const json=(key:string)=>{try{return JSON.parse(localStorage.getItem('pob.cn.'+key)??'null')}catch{}}
+    const legacyPrefs=readPreferences({comparisons:json('comparisons.1'),stars:json('reference.stars.1'),templates:json('queryTemplates.1'),
+      market:json('market.1'),paused:json('unique.paused')===1?true:undefined})
+    if(legacyPrefs&&Object.keys(legacyPrefs).length)preferences=legacyPrefs
+    const prefix='pob.cn.trade.zero.1.'
+    try{
+      const league=localStorage.getItem('pob.cn.trade.league')
+      if(league)preferences={...preferences,league}
+      for(const k of Object.keys(localStorage)){
+        if(!k.startsWith(prefix))continue
+        try{
+          const parts=JSON.parse(k.slice(prefix.length))
+          if(!Array.isArray(parts)||parts.length!==3)continue
+          const [owner,slot,part]=parts
+          const rules=trade.get(owner)??{}
+          rules[JSON.stringify([slot,part])]=JSON.parse(localStorage.getItem(k)!)
+          trade.set(owner,rules)
+        }catch{}
+      }
+    }catch{}
+  }
   const plans=library.plans.map(plan=>{
+    if(!library.preferences&&!plan.preferences){
+      const filter=read('pob.cn.filter.1.'+id(plan)),rules=trade.get(id(plan))
+      if(filter||rules)plan={...plan,preferences:readPlanPreferences({filter,trade:rules})}
+    }
     if(!plan.uid&&!library.weights){
       const attackSkill=plan.attackSkill??saved?.attackSkills?.[id(plan)]??read(legacy+id(plan))?.attackSkill
       if(typeof attackSkill==='string'&&attackSkill)plan={...plan,attackSkill}
@@ -38,16 +68,23 @@ export function withSettings(library:Library,token='local'):Library{
     }
     return plan
   })
-  return {...library,plans,weights:library.weights??readWeights(saved??old),
+  return {...library,...(preferences?{preferences}:{}),plans,weights:library.weights??readWeights(saved??old),
     conditions:library.conditions??readConditions(read('pob.cn.battle.1'),read(monsterKey))}
 }
 
+const homePrefs='pob.cn.homePreferences.1'
 const focusKey='pob.cn.skillFocus.1',comboKey='pob.cn.combos.1'
 // Keep the unnamed home library compatible with its separate browser keys.
 // Full exports, named files and recovery drafts always carry both rotations.
 export function rememberHome(library:Library,text:string){
-  // Stable IDs mark snapshots that no longer need name-based keys.
-  if(library.plans.every(p=>p.uid))return remember(undefined,text)
+  // Keep browser-only home preferences separate from the character record.
+  // Named documents and downloads always use the full, self-contained library.
+  const prefs=Object.fromEntries(library.plans.filter(p=>p.preferences).map(p=>[planStorageKey('local',p),p.preferences]))
+  const hasPrefs=library.preferences||Object.keys(prefs).length
+  if(hasPrefs)localStorage.setItem(homePrefs,JSON.stringify({shared:library.preferences,plans:prefs}))
+  else if(localStorage.getItem(homePrefs)!==null)localStorage.removeItem(homePrefs)
+  if(hasPrefs)library={...library,preferences:undefined,plans:library.plans.map(({preferences,...p})=>p)}
+  if(library.plans.every(p=>p.uid))return remember(undefined,hasPrefs?encode(library):text)
   const focus=read(focusKey)??{},combos=read(comboKey)??{}
   const plans=library.plans.map(original=>{
     if(original.uid)return original
@@ -109,7 +146,15 @@ export const conflictText='存档已在别处修改。为避免覆盖，请另�
 export function localSession(fallback:()=>Library):Session{
   try{
     const saved=localStorage.getItem(storageKey)
-    if(saved!==null) return {library:withSettings(decode(saved))}
+    if(saved!==null){
+      const library=decode(saved)
+      const prefs=read(homePrefs)
+      if(prefs){
+        library.preferences??=readPreferences(prefs.shared)
+        for(const plan of library.plans)plan.preferences??=readPlanPreferences(prefs.plans?.[planStorageKey('local',plan)])
+      }
+      return {library:withSettings(library)}
+    }
     const legacy=localStorage.getItem('pob.cn.gear.1')
     if(legacy!==null) return {library:withSettings(decode(legacy,true))}
   }catch{
@@ -242,6 +287,13 @@ export async function openDisk(){
 export function slots(){
   return Object.keys(localStorage).filter(k=>k.startsWith(slotPrefix)).map(k=>k.slice(slotPrefix.length)).sort()
 }
+export async function readBackup(file:File){
+  const base=file.name.replace(/\.json$/i,'').trim()||'导入的存档'
+  const used=new Set(slots())
+  let name=base
+  for(let i=2;used.has(name);i++)name=base+' ('+i+')'
+  return fromText(name,await file.text())
+}
 export function openSlot(name:string){
   const raw=localStorage.getItem(slotPrefix+name)
   if(raw===null)throw new SaveIssue('未找到该存档。')
@@ -259,7 +311,7 @@ export function saveSlot(name:string,text:string,previous?:Target){
 export function suggestedName(name:string){
   return (name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,90).trim().replace(/[. ]+$/,'')||'PoB 配装')+'.json'
 }
-export async function saveDisk(text:string,suggestion:string,previous?:Target,asCopy=false){
+export async function saveDisk(content:string|Promise<string>,suggestion:string,previous?:Target,asCopy=false){
   const direct=!!previous&&!asCopy
   if(direct&&!previous.handle&&!api().showOpenFilePicker)throw new SaveIssue('请在支持直接写入文件的浏览器中打开存档。')
   const handle=direct?previous.handle??(await pick(api().showOpenFilePicker!(pickerOptions)))[0]
@@ -269,6 +321,7 @@ export async function saveDisk(text:string,suggestion:string,previous?:Target,as
   if(direct&&handle.requestPermission&&await handle.requestPermission({mode:'readwrite'})!=='granted')
     throw new SaveIssue('没有文件写入权限，修改仍在页面中。可重试或另存为。')
   // Even a Save As picker can point back at the current file.
+  const text=await content
   const same=direct||!!(previous?.handle&&await handle.isSameEntry(previous.handle))
   if(same&&await (await handle.getFile()).text()!==previous!.original) throw new SaveIssue(conflictText)
   const token=same?previous!.token:await identity(handle)

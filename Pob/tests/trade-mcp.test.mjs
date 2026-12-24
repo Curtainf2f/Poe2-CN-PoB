@@ -18,15 +18,19 @@ test('批量行情区分买入卖出，排除空盘和过期报价',async t=>{
     if(u.pathname==='/api/season_list')return Response.json([rateSeason])
     assert.equal(u.pathname,'/api/db/latest')
     const name=u.searchParams.get('item_name')
+    if(name==='缺')return new Response('no data found',{status:404})
     const datetime=new Date(Date.now()+(name==='旧'?4:8)*3600000).toISOString().slice(0,19).replace('T',' ')
     return Response.json({item_name:name,category_label:'符文',datetime,currency_unit:'e',
       buy1:60,buy1_vol:3,sell1:15,sell1_vol:name==='空'?0:20})
   })
-  const {quotes}=await run({action:'bulk',bulk:{category:'符文',names:['甲','空','旧']}})
+  const {quotes}=await run({action:'bulk',bulk:{category:'符文',names:['甲','空','旧','缺']}})
   assert.deepEqual(quotes[0].sell,{price:15,volume:20})
   assert.equal(quotes[0].buy.price,60)
   assert.equal(quotes[1].sell,null)
-  assert.ok(quotes[2].warning)
+  assert.match(quotes[2].warning,/超过 3 小时/)
+  assert.ok(quotes[2].time)
+  assert.equal(quotes[2].buy,undefined)
+  assert.match(quotes[3].warning,/未取得报价/)
 })
 test('助手读取腐化防具实际孔数，只在选择替换时重算潜力，保留挂牌文本',async t=>{
   const raw=['物品类别: 鞋子','稀有度: 稀有','兽语 行靴','沙誓鞋履','--------','品质: +10%','护甲: 110','物品等级: 81',

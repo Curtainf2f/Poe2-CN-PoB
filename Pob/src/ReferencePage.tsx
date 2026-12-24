@@ -1,3 +1,4 @@
+import {usePreferences} from './usePreferences'
 import {useMemo,useState,type ReactNode} from 'react'
 import {specialParts,specialVersion,type Special} from './affixes'
 import {equipmentVersion,levelLabel,runeCategories,runeEffects,runes,runeSeries,uniques,type Rune,type UniqueItem} from './equipmentLibrary'
@@ -21,14 +22,6 @@ export type Actions={
 }
 type Jump=(kind:Category,id:string|number)=>void
 const db='https://poe2db.tw/cn/'
-const starKey='pob.cn.reference.stars.1'
-function readStars():Set<string>{
-  try{
-    const values=JSON.parse(localStorage.getItem(starKey)??'[]')
-    if(Array.isArray(values))return new Set(values.filter(v=>typeof v==='string'))
-  }catch{}
-  return new Set()
-}
 const labels={mod:['装备部位','词缀类型'],special:['装备部位','词条来源'],desecrated:['装备部位','来源名称'],rune:['适用部位','增幅器类型'],unique:['装备部位','装备大类'],
   base:['基底类别'],passive:['天赋类型','天赋分支'],skill:['宝石属性','宝石等阶'],support:['宝石属性','宝石等阶']}
 function Select({label,options,value,change}:{label:string,options:string[],value:string,change:(s:string)=>void}){
@@ -301,8 +294,8 @@ function SymbolMark({entry}:{entry:Entry}){
 
 type Props={actions:Actions,q:Filter,set:(q:Filter)=>void}
 export function ReferencePage({actions,q,set}:Props){
-  const [stars,favorite]=useState(readStars)
-  const [warning,warn]=useState('')
+  const {shared,change:save}=usePreferences()
+  const stars=useMemo(()=>new Set(shared.stars),[shared.stars])
   const [trail,back]=useState<Filter[]>([])
   const {counts,rows}=useMemo(()=>searchEntries(q,stars),[q,stars])
   const maxPage=Math.max(0,Math.ceil(rows.length/pageSize)-1)
@@ -317,9 +310,7 @@ export function ReferencePage({actions,q,set}:Props){
     const next=new Set(stars)
     if(next.has(e.key))next.delete(e.key)
     else next.add(e.key)
-    favorite(next)
-    try{localStorage.setItem(starKey,JSON.stringify([...next]));warn('')}
-    catch{warn('无法在此浏览器中保存收藏，本次浏览仍可使用。')}
+    save({stars:[...next]})
   }
   return <div className="refPage">
     <section className="refTop">
@@ -329,7 +320,6 @@ export function ReferencePage({actions,q,set}:Props){
       <button onClick={()=>{back([]);set(fresh(q.category))}}>重置筛选</button>
       <small>离线数据 · {q.category==='rune'||q.category==='unique'?equipmentVersion:q.category==='special'||q.category==='desecrated'?specialVersion:version}　国服版本待核对</small>
     </section>
-    {warning&&<small role="alert">{warning}</small>}
     <div className="refGrid">
       <section className="refRail">
         <nav><h2>分类</h2><small>匹配数</small></nav>

@@ -1,14 +1,12 @@
+import {usePreferences} from './usePreferences'
 import {useEffect,useState} from 'react'
 import catalog from '../data/trade.json' with {type:'json'}
 import {localService} from './runtime'
 import {validLeague} from './tradeSearch'
 
-const savedLeague='pob.cn.trade.league'
 export function useLeagues(enabled=true){
   const [online,load]=useState<string[]>()
-  const [chosen,select]=useState(()=>{
-    try{return localStorage.getItem(savedLeague)??''}catch{return ''}
-  })
+  const {shared:{league:chosen},change}=usePreferences()
   useEffect(()=>{
     if(!enabled||!localService||!window.fetch)return
     const controller=new AbortController()
@@ -19,8 +17,5 @@ export function useLeagues(enabled=true){
     return ()=>controller.abort()
   },[enabled])
   const leagues=online??catalog.leagues
-  return {leagues,online,league:chosen||leagues[0],choose:(value:string)=>{
-    select(value)
-    try{localStorage.setItem(savedLeague,value)}catch{}
-  }}
+  return {leagues,online,league:chosen||leagues[0],choose:(league:string)=>change({league})}
 }

@@ -10,7 +10,7 @@
 
 下载 [纯离线版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.22.0/Poe2-CN-PoB-v0.22.0-offline.zip)，解压后双击 **装备解析器.html**。此包不含 Node.js，无需启动本机服务。
 
-下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.22.0/Poe2-CN-PoB-v0.22.0-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
+下载 [Windows x64 免安装版](https://github.com/Curtainf2f/Poe2-CN-PoB/releases/download/v0.23.0/Poe2-CN-PoB-v0.23.0-win-x64.zip)，右键选择「全部解压」，进入解压后的文件夹，双击 **装备解析器.exe**。包内已带 Node.js 和运行依赖。请保留 `runtime` 文件夹和 `装备解析器.html`。推荐使用 Edge 或 Chrome。
 
 | 使用方式 | 启动步骤 | 适合的场景 |
 | --- | --- | --- |

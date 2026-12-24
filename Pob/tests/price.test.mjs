@@ -250,11 +250,37 @@ test('魔法底材按物等、孔数和词缀数量比价，保留力量等阶�
   assert.equal(query.stats[0].filters[0].value.min,28)
   const compare=text=>comparableItem(target,parseItem(text),draft,false)
   assert.equal(compare(raw.replace('引路石掉落','').replace('+30 (28-30)','+28')),'')
-  assert.ok(compare(raw.replace('81','82')))
-  assert.ok(compare(raw.replace('物品等级','插槽: S\n物品等级')))
-  assert.ok(compare(raw.replace('引路石掉落','{ 前缀 }\n+100 命中值')))
+  assert.equal(compare(raw.replace('物品等级: 81','物品等级: 82')),'基底物品等级不同')
+  assert.equal(compare(raw.replace('物品等级','插槽: S\n物品等级')),'基底插槽数量不同')
+  assert.equal(compare(raw.replace('引路石掉落','{ 前缀 }\n+100 命中值')),'基底词缀数量不同')
 })
 
+test('魔法手套按攻击点伤均值和混抗一起比价，过滤端点异常的挂牌',()=>{
+  const input=`物品类别: 手套
+稀有度: 魔法
+埋葬的 流亡之 海妖之鳞手套
+--------
+能量护盾: 54
+--------
+需求： 等级 80, 93 (augmented) 智慧
+--------
+物品等级: 80
+--------
+{ 前缀属性 "埋葬的" (等阶：1) — 伤害, 元素, 冰霜, 攻击 }
+攻击附加 24 (21-24) - 34 (32-37) 基础冰霜伤害
+{ 后缀属性 "流亡之" (等阶：2) — 混沌, 抗性 }
+混沌抗性 +21 (20-23)%
+--------
+引路石掉落`
+  const target=parseItem(input),draft=priceDraft(target)
+  assert.deepEqual(draft.query().stats[0].filters,[
+    {id:'explicit.stat_4067062424',value:{min:26.5,max:34.8}},
+    {id:'explicit.stat_2923486259',value:{min:20,max:25.2}}
+  ])
+  const candidate=roll=>parseItem(input.replace('24 (21-24) - 34 (32-37)',roll))
+  assert.equal(comparableItem(target,candidate('22 - 32'),draft,false),'')
+  assert.ok(comparableItem(target,candidate('18 - 40'),draft,false))
+})
 test('魔法武器点伤按均值和等阶下限搜索，回读仍检查两端',()=>{
   const input=`物品类别: 节杖
 稀有度: 魔法

@@ -25,7 +25,7 @@ export type Comparison={name:string,at:number,version:string,source:string,id?:n
 export function captureComparison(name:string,library:Library,item?:Item,slot?:Slot,hole?:number):Comparison{
   if(!name.trim()||name.length>80)throw Error('请为比较填写 1 至 80 字的名称。')
   const compact=trialLibrary(library)
-  const {wegame,previousFor,...plan}=compact.plans[0]
+  const {wegame,previousFor,preferences,...plan}=compact.plans[0]
   const items=[...compact.items]
   const id=item?(items.includes(item)?items.indexOf(item):items.push(item)-1):undefined
   const groups=plan.skills?.groups??[]

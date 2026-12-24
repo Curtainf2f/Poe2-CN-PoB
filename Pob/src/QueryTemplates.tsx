@@ -1,3 +1,4 @@
+import {usePreferences} from './usePreferences'
 import {useEffect,useRef,useState} from 'react'
 import {readTradeLink,tradeLink} from './tradeSearch'
 
@@ -11,17 +12,10 @@ export function useTradeLink(league:string,query?:object){
   },[league,data])
   return result.league===league&&result.data===data?result.url:''
 }
-const key='pob.cn.queryTemplates.1'
-type Template={name:string,url:string}
-function load():Template[]{
-  const data=JSON.parse(localStorage.getItem(key)??'[]')
-  if(!Array.isArray(data)||!data.every(s=>typeof s?.name==='string'&&typeof s.url==='string'))throw Error('无法读取模板')
-  return data
-}
 export function QueryTemplates({url}:{url:string}){
   const [link,change]=useState('')
   const [name,rename]=useState('')
-  const [templates,update]=useState(()=>{try{return load()}catch{return []}})
+  const {shared:{templates=[]},change:saveTemplates}=usePreferences()
   const [message,report]=useState('')
   const [decoded,set]=useState<Awaited<ReturnType<typeof readTradeLink>> & {url:string}>()
   const seq=useRef(0)
@@ -40,11 +34,10 @@ export function QueryTemplates({url}:{url:string}){
   }
   function save(remove?:string){
     try{
-      const existing=load(),title=name.trim()
+      const existing=templates,title=name.trim()
       if(!remove&&existing.some(t=>t.name===title))throw Error('模板已存在，请更换名称。')
       const next=remove?existing.filter(t=>t.name!==remove):[...existing,{name:title,url:decoded!.url}]
-      localStorage.setItem(key,JSON.stringify(next))
-      update(next);rename('');report(remove?'模板已删除':'已保存回读条件')
+      saveTemplates({templates:next});rename('');report(remove?'模板已删除':'已保存回读条件')
     }catch(e){report((e as Error).message)}
   }
   return <details className="templates"><summary>回读国服链接 · 条件模板 {templates.length}</summary>

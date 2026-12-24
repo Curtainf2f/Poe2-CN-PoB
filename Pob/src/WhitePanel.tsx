@@ -1,3 +1,5 @@
+import {usePreferences} from './usePreferences'
+import {addCache} from './portableMarket'
 import {useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {localService} from './runtime'
 import {MarketFailure,tradeRequest,waitForMarket} from './tradeAuto'
@@ -39,7 +41,8 @@ function combine(data:MarketData,s:Snapshot):MarketData{
 // A user export owns the single market slot until it finishes or is cancelled.
 export function useWhiteExport(market:Market,prefs:WhitePrefs){
   const {data,reserve,region:{league,online}}=market
-  const [book,set]=useState(()=>read(league))
+  const {archive}=usePreferences()
+  const [book,set]=useState(()=>read(league,archive[league]?.white))
   const [status,report]=useState('')
   const [failed,fail]=useState(false)
   const [preparing,prepare]=useState(false)
@@ -60,7 +63,7 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
   useLayoutEffect(()=>{
     if(book.league!==league){
       cancel()
-      set(read(league))
+      set(read(league,archive[league]?.white))
     }
     const sync=(e:StorageEvent)=>{
       if(e.key===cacheKey(league))set(s=>({...read(league,s.white),rates:s.rates}))
@@ -124,6 +127,7 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
         current={...read(league,{...current.white,[t.key]:p}),rates:current.rates}
         set(current)
         try{
+          addCache(archive,league,{white:current.white,rates:current.rates})
           localStorage.setItem(cacheKey(league),JSON.stringify(current.white))
           fail(false)
         }catch{fail(true)}
@@ -168,7 +172,7 @@ export function WhitePanel({market,prefs,change,filter,job,supplement,skip,simul
     <div>
       <label><input type="checkbox" checked={prefs.enabled} disabled={exporting}
         onChange={e=>change({enabled:e.target.checked})}/>白底后台查价</label>
-      {!localService?<small>离线版沿用参考分组，查价请在本机服务中导出。</small>:prefs.enabled&&<>
+      {!localService?<small>离线版使用有效缓存和参考分组，查价请在本机服务中导出。</small>:prefs.enabled&&<>
         <select aria-label="白底行情交易区" disabled={exporting} value={region.league} onChange={e=>region.choose(e.target.value)}>
           {!region.leagues.includes(region.league)&&<option>{region.league}</option>}
           {region.leagues.map(l=><option key={l}>{l}</option>)}

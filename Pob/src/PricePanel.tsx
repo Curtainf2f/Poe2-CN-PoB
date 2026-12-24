@@ -1,19 +1,12 @@
-import {useEffect,useMemo,useState,type Dispatch,type SetStateAction} from 'react'
+import {useOption,usePreferences} from './usePreferences'
+import {useEffect,useMemo,useState} from 'react'
 import type {Item} from './equipment'
 import {fingerprint,importListings,manualQuotes,marketURL,valuation,type Listing} from './valuation'
 
-const marketKey='pob.cn.market.1'
-function loadMarket(){
-  try{
-    const m=JSON.parse(localStorage.getItem(marketKey)??'{}')
-    if(typeof m.league==='string'&&typeof m.mode==='string')return {league:String(m.league),mode:String(m.mode)}
-  }catch{}
-  return {league:'',mode:'普通'}
-}
-export type Prices={quotes:Listing[],setQuotes:Dispatch<SetStateAction<Listing[]>>}
+export type Prices={quotes:Listing[],setQuotes:(listings:Listing[])=>void}
 const price=(n:number)=>Number(n.toPrecision(5))
 export function useValuation(quotes:Listing[],item?:Item){
-  const [market,select]=useState(loadMarket)
+  const {shared:{market={league:'',mode:'普通'}},change:save}=usePreferences()
   const [time,tick]=useState(Date.now)
   const match=useMemo(()=>item&&fingerprint(item),[item])
   const scope={league:market.league.trim(),mode:market.mode.trim()}
@@ -25,16 +18,14 @@ export function useValuation(quotes:Listing[],item?:Item){
     return ()=>clearInterval(interval)
   },[quotes])
   function change(patch:Partial<typeof market>){
-    const next={...market,...patch}
-    select(next)
-    try{localStorage.setItem(marketKey,JSON.stringify(next))}catch{}
+    save({market:{...market,...patch}})
   }
   const summary=result?.groups.flatMap(q=>q.estimate?[price(q.estimate.median)+' '+q.currency+'（'+q.count+' 条）']:[]).join(' · ')
   return {market,change,match,result,scope,activeMarket,summary,tick}
 }
 export function PricePanel({quotes,setQuotes,item,pricing}:{item?:Item,pricing:ReturnType<typeof useValuation>}&Prices){
   const {market,change,match,result,scope,activeMarket,tick}=pricing
-  const [currency,unit]=useState('崇高石')
+  const [currency,unit]=useOption('valuation','currency','崇高石')
   const [prices,enter]=useState('')
   const [message,report]=useState('')
   useEffect(()=>{enter('');report('')},[item])
@@ -88,7 +79,7 @@ export function PricePanel({quotes,setQuotes,item,pricing}:{item?:Item,pricing:R
       </form>}
       <details>
         <summary>导入挂牌库 · {quotes.length} 条</summary>
-        <small>选择国服 JSON 数组替换本页样本。只保留到刷新，同条件手填报价会覆盖该组。请先去掉重复挂牌。</small>
+        <small>选择国服 JSON 数组替换本页样本。样本随存档保存，同条件手填报价会覆盖该组。请先去掉重复挂牌。</small>
         <input aria-label="导入挂牌库" type="file" accept=".json" onChange={e=>{
           const file=e.target.files?.[0]
           e.target.value=''

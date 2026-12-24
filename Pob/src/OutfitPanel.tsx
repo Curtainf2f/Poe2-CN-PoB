@@ -1,3 +1,4 @@
+import {useOption} from './usePreferences'
 import {useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {Scenario} from './BattlePanel'
 import {useRating} from './GlobalRating'
@@ -34,7 +35,7 @@ export function OutfitPanel({library:original,region,modes,evaluate,exchange}:Pr
   const {group,c,choice,combo}=useContext(Scenario)
   const {opts}=useRating()
   const source=original.plans[original.active]
-  const [omit,omitSupport]=useState<string[]>([])
+  const [omit,omitSupport]=useOption<string[]>('outfit','omit',[])
   const reservations=source.skills?.groups.flatMap((g,i)=>g.enabled&&g.override==null?
     socketed(g).flatMap(s=>s.extra>0?[{key:i+'-'+g.id+'-'+s.id,label:skills.get(g.id)?.name+' · '+s.name+'（基础 '+s.extra+' 精魂）'}]:[]):[])??[]
   const library=useMemo(()=>{
@@ -47,15 +48,15 @@ export function OutfitPanel({library:original,region,modes,evaluate,exchange}:Pr
   const plan=library.plans[library.active]
   const market=useMarketResults(league,'主手',evaluate)
   const {busy,setBusy,traveling,listings,setListings}=market
-  const [selected,select]=useState<TradeSlot[]>(()=>emptySlots(plan))
-  const [price,setPrice]=useState('2'),[unit,setUnit]=useState('D')
+  const [selected,select]=useOption<TradeSlot[]>('outfit','selected',()=>emptySlots(plan))
+  const [price,setPrice]=useOption('outfit','price','2'),[unit,setUnit]=useOption('outfit','unit','D')
   const {rate,chaosRate}=exchange.rates
-  const [equivalent,setEquivalent]=useState(false)
-  const [dualLeech,setDualLeech]=useState(false)
-  const [lifeArmour,setLifeArmour]=useState(false)
-  const [max,setMax]=useState(''),[weapon,setWeapon]=useState('100'),[speed,setSpeed]=useState('')
-  const [keep,setKeep]=useState(true),[chaos,setChaos]=useState(true),[deep,setDeep]=useState(true)
-  const [fixed,setFixed]=useState(false),[weaponType,setWeaponType]=useState('')
+  const [equivalent,setEquivalent]=useOption('outfit','equivalent',false)
+  const [dualLeech,setDualLeech]=useOption('outfit','dualLeech',false)
+  const [lifeArmour,setLifeArmour]=useOption('outfit','lifeArmour',false)
+  const [max,setMax]=useOption('outfit','max',''),[weapon,setWeapon]=useOption('outfit','weapon','100'),[speed,setSpeed]=useOption('outfit','speed','')
+  const [keep,setKeep]=useOption('outfit','keep',true),[chaos,setChaos]=useOption('outfit','chaos',true),[deep,setDeep]=useOption('outfit','deep',true)
+  const [fixed,setFixed]=useOption('outfit','fixed',false),[weaponType,setWeaponType]=useOption('outfit','weaponType','')
   const [note,report]=useState(''),[history,record]=useState<OutfitProgress[]>([])
   const [text,paste]=useState(''),[links,setLinks]=useState<string[]>([])
   const pending=useRef<AbortController|null>(null)
@@ -211,6 +212,7 @@ function Result({row:r,index,library,league,market,budget}:{row:OutfitRow,index:
       <small>评分相对{r.referenceCost!=null?'首套可穿组合（'+r.referenceCost+' E）':'当前方案'}。抗性按火 / 冰 / 电 / 混沌列出未封顶值。</small>
       {r.modes.map(({mode,stats:s,spirit})=><div key={mode}>组 {weaponLabel(mode)}　力敏智 {s.力量} / {s.敏捷} / {s.智慧}　抗性 {resistTypes.map(k=>s[k+'抗性']).join(' / ')}　生命 {s.生命上限}　护甲 {s.护甲}　闪避值 {s.闪避值}　护盾 {s.能量护盾上限}　余精魂 {spirit}</div>)}
       {r.defenceModel&&<small>当前组 · 护盾耗尽　物理一击线 {r.defenceModel.physicalLimit}　对火焰击中生效的护甲 {r.defenceModel.fireArmour}　闪避率 {round(r.defenceModel.evade)}%</small>}
+      {r.weaponLifeLeech&&<small>武器物理伤害生命偷取　主手 {r.weaponLifeLeech.主手}%　副手 {r.weaponLifeLeech.副手}%　各手单独生效，不含其他来源。</small>}
       {!!r.ringManaLeech&&<small>待购戒指 · 物理攻击魔力偷取 {r.ringManaLeech}%</small>}
       {r.manaTrial&&<small>{r.manaTrial.scene==='mapping'?'刷图':'首领'} · 另测魔力受限 {r.manaTrial.rounds} 轮，平均秒伤 {r.manaTrial.dps}，累计等蓝 {r.manaTrial.wait} 秒。综合分沿用原战斗设置。</small>}
       {r.attributeShift&&<strong>{r.attributeShift.note}。导出方案会包含调整。</strong>}

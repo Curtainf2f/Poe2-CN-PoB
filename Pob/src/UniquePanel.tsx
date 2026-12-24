@@ -1,3 +1,5 @@
+import {addCache,mergeCache} from './portableMarket'
+import {usePreferences} from './usePreferences'
 import {useEffect,useMemo,useState} from 'react'
 import {localService} from './runtime'
 import {useLeagues} from './useLeagues'
@@ -19,6 +21,7 @@ function read(league:string):MarketData{
 }
 
 export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
+  const {archive,shared:{paused=false},change}=usePreferences()
   const [connected,connect]=useState(false)
   useEffect(()=>{
     if(!prefs.automatic||!localService||!window.fetch)return
@@ -31,11 +34,7 @@ export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
   const {league,online}=region
   const [data,set]=useState(()=>read(league))
   const [status,report]=useState('')
-  const [paused,setPaused]=useState(()=>{try{return localStorage.getItem('pob.cn.unique.paused')==='1'}catch{return false}})
-  function pause(value:boolean){
-    setPaused(value)
-    try{localStorage.setItem('pob.cn.unique.paused',value?'1':'0')}catch{}
-  }
+  const pause=(paused:boolean)=>change({paused})
   const [exporting,reserve]=useState(false)
   const [retry,restart]=useState(0)
   const [failed,fail]=useState(false)
@@ -87,7 +86,7 @@ export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
   },[league,valid,enabled,white,retry])
   const [plan,configure]=useState('')
   useEffect(()=>{
-    if(!localService){report('离线版使用参考分组');return}
+    if(!localService){report('离线版使用有效缓存和参考分组');return}
     if(!valid){report('请重新选择国服交易区');return}
     const c=new AbortController()
     let timer:number
@@ -120,9 +119,17 @@ export function useUniqueMarket(prefs:Limits,prices:boolean,white:boolean){
     void sync()
     return ()=>{c.abort();window.clearTimeout(timer)}
   },[league,valid,plan,retry])
-  const snapshot=useMemo(()=>data.league===league&&valid?{...data,materials,now:Date.now()}:read(''),[data,league,valid,materials])
-  const priceStatus=!prices?'已关闭':!localService?'离线参考分组':!valid||league!==rateLeague?'此交易区无批量行情':message
-  return {region,valid,configure,enabled,data:snapshot,status,priceStatus,failed,paused,pause,retry:()=>restart(n=>n+1),exporting,reserve}
+  const snapshot=useMemo(()=>{
+    if(data.league!==league||!valid)return read('')
+    const saved=archive[league]
+    const cache={quotes:{...saved?.quotes},white:{...saved?.white},rates:saved?.rates,materials:saved?.materials}
+    mergeCache(cache,league,{...data,materials})
+    return {...cache,league,now:Date.now(),materials:prices?cache.materials:undefined}
+  },[data,league,valid,materials,prices,archive])
+  useEffect(()=>{if(snapshot.league)addCache(archive,snapshot.league,snapshot)},[archive,snapshot])
+  const priceStatus=!prices?'已关闭':!localService?(snapshot.materials?'已读取缓存':'离线参考分组'):!valid||league!==rateLeague?'此交易区无批量行情':message
+  const cached=prefs.automatic&&Object.values(snapshot.quotes).some(p=>fresh(p,league,p.base,snapshot.now))
+  return {region,valid,configure,enabled:enabled||cached,data:snapshot,status,priceStatus,failed,paused,pause,retry:()=>restart(n=>n+1),exporting,reserve}
 }
 
 export function UniquePanel({prefs,change,market,grades,simulate}:{

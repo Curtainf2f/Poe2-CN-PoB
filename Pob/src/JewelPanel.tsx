@@ -1,3 +1,4 @@
+import {useOption} from './usePreferences'
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {AutoTrade} from './AutoTrade'
 import {TradeGuide} from './TradeGuide'
@@ -19,10 +20,10 @@ const change=(n?:number|null)=>n==null?'—':(n>0?'+':'')+n.toFixed(2)+'%'
 
 export function JewelPanel({start,opts,region,modes,addJewel,exchange}:Props){
   const {league,leagues,choose}=region
-  const [price,setPrice]=useState('30')
-  const [base,setBase]=useState('')
-  const [goal,setGoal]=useState<Goal>('score')
-  const [required,setRequired]=useState<Record<string,number>>({})
+  const [price,setPrice]=useOption('jewel','price','30')
+  const [base,setBase]=useOption('jewel','base','')
+  const [goal,setGoal]=useOption<Goal>('jewel','goal','score')
+  const [required,setRequired]=useOption<Record<string,number>>('jewel','required',{})
   const level=start.plan.skills?.level
   const {currency,rates,controls}=useTradeCurrency(exchange)
   const filters=useMemo(()=>({base:base||undefined,price:+price,currency,rates,level,

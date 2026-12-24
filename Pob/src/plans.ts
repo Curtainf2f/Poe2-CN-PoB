@@ -1,3 +1,5 @@
+import {readArchive,type MarketArchive} from './portableMarket.ts'
+import {readPreferences,readPlanPreferences,type Preferences as SavedPreferences,type PlanPreferences} from './savePreferences.ts'
 import {checkStoredTrees,checkTrees,checkWeaponTrees,combinedTree,projectTree,passiveBudget,pointWarnings,splitTrees,syncJewels} from './weaponTrees.ts'
 import {readCampaign,type Campaign} from './campaign.ts'
 import {parseItem} from './parser.ts'
@@ -20,8 +22,8 @@ export function readWeights(source:unknown){
   return weights
 }
 export type CombatChoice={combo?:Combo,focus?:Focus}
-export type Plan={uid?:string,combat?:Partial<Record<Scene,CombatChoice>>,attackSkill?:string,name:string,gear:Gear,weapon2?:WeaponPair,weapon3?:WeaponPair,route?:Route,route2?:Route,route3?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
-export type Library={items:Item[],plans:Plan[],active:number,weights?:Weights,conditions?:Conditions,mappingConditions?:Conditions,scene?:Scene}
+export type Plan={preferences?:PlanPreferences,uid?:string,combat?:Partial<Record<Scene,CombatChoice>>,attackSkill?:string,name:string,gear:Gear,weapon2?:WeaponPair,weapon3?:WeaponPair,route?:Route,route2?:Route,route3?:Route,skills?:Loadout,campaign?:Campaign,previousFor?:string,wegame?:{id:string,label:string}}
+export type Library={marketCache?:MarketArchive,preferences?:SavedPreferences,items:Item[],plans:Plan[],active:number,weights?:Weights,conditions?:Conditions,mappingConditions?:Conditions,scene?:Scene}
 
 export function sceneConditions(library:Pick<Library,'scene'|'mappingConditions'|'conditions'>,scene:Scene=library.scene??'boss'){
   const c=(scene==='mapping'?library.mappingConditions:library.conditions)??sceneDefaults(scene)
@@ -129,10 +131,10 @@ export function unique(plans:Plan[],base:string){
   return name
 }
 
-export function encode({items,plans,active,weights,conditions,mappingConditions,scene}:Library){
+export function encode({marketCache,preferences,items,plans,active,weights,conditions,mappingConditions,scene}:Library){
   // The owning field defines the scene, including for older callers that
   // initialize both sets of conditions from the same defaults.
-  const settings={weights,conditions:conditions&&{...conditions,scene:'boss'},
+  const settings={marketCache,preferences,weights,conditions:conditions&&{...conditions,scene:'boss'},
     mappingConditions:mappingConditions&&{...mappingConditions,scene:'mapping'},scene}
   // A second tree or weapon set can be added after skills. Match the field
   // order produced on reload regardless of the order in which they were edited.
@@ -141,7 +143,7 @@ export function encode({items,plans,active,weights,conditions,mappingConditions,
     checkStoredTrees(plan,'方案「'+plan.name+'」')
     if(validateJewels(plan,items))socketed=true
     const {name,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat}=plan
-    return {name,uid:plan.uid,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat:readCombat(combat,plan)}
+    return {name,preferences:plan.preferences,uid:plan.uid,gear,weapon2,weapon3,previousFor,wegame,campaign,route,route2,route3,skills,attackSkill,combat:readCombat(combat,plan)}
   })
   const routes=plans.some(p=>p.route)
   const skills=plans.some(p=>p.skills)
@@ -301,6 +303,8 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
       if(Object.keys(worn).length!==Object.keys(p[field]).length)invalid()
       plan[field]=worn
     }
+    const prefs=readPlanPreferences(p.preferences)
+    if(prefs)plan.preferences=prefs
     const combat=readCombat(p.combat,plan)
     if(combat)plan.combat=combat
     if(normalizeSets(plan)!==plan)invalid()
@@ -311,7 +315,11 @@ function readLibrary(text:string,legacy:boolean,report?:ImportReport):Library{
   // A partial recovery may have skipped the linked character.
   for(const p of checked)if(p.previousFor&&!checked.some(q=>q.wegame?.id===p.previousFor))delete p.previousFor
   restoreLegacyJewels(checked,items)
+  const marketCache=readArchive(data.marketCache)
+  const preferences=readPreferences(data.preferences)
   return {items,plans:checked,active:selected,
+    ...(Object.keys(marketCache).length?{marketCache}:{}),
+    ...(preferences?{preferences}:{}),
     ...(data.weights?{weights:readWeights(data.weights)}:{}),
     ...(data.conditions?{conditions:readConditions(data.conditions)}:{}),
     ...(data.mappingConditions?{mappingConditions:readConditions(data.mappingConditions,data.mappingConditions,'mapping')}:{}),

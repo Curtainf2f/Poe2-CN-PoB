@@ -33,9 +33,10 @@ function features(item:Item){
   return item.mods.flatMap(m=>m.stats.map(s=>{
     const origin=source(m)
     const matches=index.get([categoryOf(item),origin,id(s)].join('/'))??[]
-    // 市集用均值筛选武器点伤，回读挂牌时仍逐端比较。
-    if(item.rarity==='魔法'&&origin==='explicit'&&s.scope==='weapon'&&s.low&&s.high&&
-      matches.length===1&&/^附加 # - # (物理|冰霜|火焰|闪电|混沌)伤害$/.test(matches[0].text)&&
+    // 市集用均值筛选点伤，回读挂牌时仍逐端比较。
+    if(item.rarity==='魔法'&&origin==='explicit'&&s.low&&s.high&&matches.length===1&&
+      (s.scope==='weapon'&&/^附加 # - # (物理|冰霜|火焰|闪电|混沌)伤害$/.test(matches[0].text)||
+       s.scope==='attack'&&/^攻击附加 # - # 基础(物理|冰霜|火焰|闪电|混沌)伤害$/.test(matches[0].text))&&
       s.low.value>0&&s.high.value>=s.low.value){
       const value=(s.low.value+s.high.value)/2
       const floor=m.tier&&s.low.min!=null&&s.high.min!=null?(s.low.min+s.high.min)/2:0
@@ -129,8 +130,11 @@ export type Draft=ReturnType<typeof priceDraft>
 export function comparableItem(item:Item,candidate:Item,draft:Draft,relaxed:boolean){
   if(categoryOf(candidate)!==draft.category||item.base!==candidate.base||item.rarity!==candidate.rarity||
     draft.unique&&item.name!==candidate.name)return '名称、类别或基底不同'
-  if(draft.baseFilter&&(item.itemLevel!==candidate.itemLevel||socketCount(item)!==socketCount(candidate)||
-    item.mods.length!==candidate.mods.length))return '基底物等、插槽或词缀数量不同'
+  if(draft.baseFilter){
+    if(item.itemLevel!==candidate.itemLevel)return '基底物品等级不同'
+    if(socketCount(item)!==socketCount(candidate))return '基底插槽数量不同'
+    if(item.mods.length!==candidate.mods.length)return '基底词缀数量不同'
+  }
   if(status(item)!==status(candidate))return '腐化、镜像、分裂或品质不同'
   const residual=(i:Item)=>i.unmatched.map(s=>s.trim()).filter(s=>!ignoredLine(i,s)).sort()
   if(JSON.stringify(residual(item))!==JSON.stringify(residual(candidate))||candidate.unknownElements.length)return '未映射文本或元素面板不同'

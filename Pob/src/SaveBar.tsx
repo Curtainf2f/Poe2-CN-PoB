@@ -1,11 +1,13 @@
+import {collectArchive} from './browserArchive'
+import type {MarketArchive} from './portableMarket'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {encode,SnapshotMismatch,type Library} from './plans'
-import {conflictText,hasFiles,localSession,openDisk,openSlot,reconnect,refresh,remember,rememberHome,rememberHandle,
+import {conflictText,hasFiles,localSession,openDisk,openSlot,readBackup,reconnect,refresh,remember,rememberHome,rememberHandle,
   resumeKey,saveDisk,saveSlot,slots,suggestedName,SaveIssue,PickerCancelled,type Session,type Target} from './saveFiles'
 import './save.css'
 
 type Action='open'|'save'|'copy'|'home'|'reload'
-export function useSaves(initial:Session,library:Library,fallback:()=>Library,replace:(next:Library)=>void){
+export function useSaves(initial:Session,library:Library,fallback:()=>Library,archive:MarketArchive,savedCache:(data:MarketArchive)=>void,replace:(next:Library)=>void){
   const [target,setTarget]=useState(initial.target)
   const [notice,report]=useState(initial.notice??'')
   const [busy,lock]=useState(!!initial.target)
@@ -13,6 +15,10 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
   const [protectedLocal,protect]=useState(initial.protected??false)
   const [when,time]=useState('')
   const text=useMemo(()=>encode(library),[library])
+  async function backup(){
+    const marketCache=await collectArchive(archive,library.preferences?.league)
+    return Object.keys(marketCache).length?{text:encode({...library,marketCache}),marketCache}:{text}
+  }
   const current=useRef(text)
   current.current=text
   const dirty=!!target&&target.canonical!==text
@@ -64,14 +70,14 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
       catch{report('当前文件已连接，但浏览器无法记住文件权限。重开后请重新选择文件。')}
     }
   }
-  async function run(action:Action,slotName?:string){
+  async function run(action:Action,slotName?:string,source?:File){
     if(busy)return
     lock(true)
     const opening=action==='open'||action==='home'||action==='reload'
     try{
       if(opening){
         const session:Session|undefined=action==='home'?localSession(fallback):action==='reload'?await refresh(target!,true):
-          slotName?openSlot(slotName):await openDisk()
+          source?await readBackup(source):slotName?openSlot(slotName):await openDisk()
         if(!session){
           report('原文件内容没有变化。'+(dirty?'当前修改仍未写入文件。':''))
           return
@@ -81,6 +87,13 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
         if(action==='home'){
           if(session.protected)throw new SaveIssue('本机方案库无法读取，已保留当前存档。')
           localStorage.removeItem(resumeKey)
+        }
+        if(source&&session.target){
+          try{session.target=saveSlot(session.target.name,session.target.canonical)}
+          catch(e){
+            if(e instanceof SaveIssue)throw e
+            throw new SaveIssue('浏览器空间不足或不可写，无法保存备份副本。已保留当前存档。')
+          }
         }
         replace(session.library)
         protect(false)
@@ -93,7 +106,10 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
         const name=slotName??target?.name
         const slot=(asCopy||!target)?!hasFiles():target.kind==='slot'
         const hint=suggestedName(target?target.name.replace(/\.json$/i,'')+' 副本':library.plans[library.active].name)
-        const next=slot?saveSlot(name!,text,asCopy?undefined:target):await saveDisk(text,hint,target,asCopy)
+        const snapshot=backup()
+        const next=slot?saveSlot(name!,(await snapshot).text,asCopy?undefined:target):await saveDisk(snapshot.then(s=>s.text),hint,target,asCopy)
+        const {marketCache}=await snapshot
+        if(marketCache)savedCache(marketCache)
         report('')
         time(new Date().toLocaleTimeString('zh-CN',{hour12:false}))
         protect(false)
@@ -109,7 +125,7 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,re
       else report('写入失败。请检查存储空间和权限，或另存为。')
     }finally{lock(false)}
   }
-  return {text,target,notice,busy,cached,dirty,when,run,report,planName:library.plans[library.active].name}
+  return {text,backup,target,notice,busy,cached,dirty,when,run,report,planName:library.plans[library.active].name}
 }
 export type SaveControls=ReturnType<typeof useSaves>
 
@@ -118,6 +134,7 @@ export function SaveBar({files,disabled}:{files:SaveControls,disabled:boolean}){
   const [dialog,show]=useState<'save'|'copy'|'open'|null>(null)
   const [name,setName]=useState('')
   const [saved,list]=useState<string[]>([])
+  const backupFile=useRef<HTMLInputElement>(null)
   const browserOnly=!hasFiles()
   const blocked=busy||disabled
   function act(action:Action){
@@ -171,6 +188,13 @@ export function SaveBar({files,disabled}:{files:SaveControls,disabled:boolean}){
       {dialog==='open'?saved.length?<select aria-label="浏览器存档" value={name} onChange={e=>setName(e.target.value)}>
         {saved.map(n=><option key={n}>{n}</option>)}</select>:<span>此浏览器还没有命名存档</span>:
         <input autoFocus aria-label="存档名称" value={name} maxLength={100} onFocus={e=>e.target.select()} onChange={e=>setName(e.target.value)}/>}
+      {dialog==='open'&&<>
+        <input hidden ref={backupFile} type="file" aria-label="选择完整备份" accept=".json,application/json" onChange={e=>{
+          const source=e.target.files?.[0]
+          if(source){show(null);void run('open',undefined,source)}
+        }}/>
+        <button type="button" disabled={blocked} onClick={()=>backupFile.current?.click()}>从 JSON 打开副本</button>
+      </>}
       <button className="primary" disabled={!name.trim()||blocked}>{dialog==='open'?'打开':'确认保存'}</button>
       <button type="button" onClick={()=>show(null)}>取消</button>
     </form>}

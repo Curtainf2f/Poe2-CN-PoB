@@ -1,3 +1,5 @@
+import {usePreferences} from './usePreferences'
+import type {TradeSettings as Settings} from './savePreferences'
 import {useMemo,useState} from 'react'
 import {goals,type Goal,type TradeRow,type TradeSlot} from './tradeGains'
 import {ranked,scale} from './tradeSearch'
@@ -7,37 +9,29 @@ import {localService} from './runtime'
 const sources:Record<string,string>={explicit:'显式',implicit:'固有',rune:'符文',desecrated:'渎灵',trial:'仅试算'}
 const kinds=Object.keys(sources)
 const source=(id:string)=>sources[id.split('.')[0]]
-type Settings={required?:Record<string,number>,ids:string[],effects:string[],fixed:boolean,excluded:string[],multipliers:Record<string,number>}
 const defaults:Settings={ids:[],effects:[],fixed:false,excluded:[],multipliers:{}}
-function readSettings(key:string):Settings{
-  try{
-    const value=JSON.parse(localStorage.getItem(key)??'null')
-    if(Array.isArray(value))return {...defaults,ids:value}
-    if(Array.isArray(value?.ids)&&Array.isArray(value.effects))
-      return {required:value.required,ids:value.ids,effects:value.effects,fixed:value.fixed===true,
-        excluded:Array.isArray(value.excluded)?value.excluded:[],
-        multipliers:Object.fromEntries(Object.entries(value.multipliers??{}).filter((v):v is [string,number]=>typeof v[1]==='number'&&v[1]>0&&v[1]<=10))}
-  }catch{}
-  return defaults
-}
-
 export function useTradeSettings(planKey:string,slot:TradeSlot,part:string,rate:number){
   const key='pob.cn.trade.zero.1.'+JSON.stringify([planKey,slot,part])
-  const [edits,store]=useState<Record<string,{settings:Settings,failed:boolean}>>({})
-  const settings=useMemo(()=>edits[key]?.settings??readSettings(key),[edits,key])
+  const {plan,changePlan,home}=usePreferences()
+  const [failed,fail]=useState(false)
+  const pair=JSON.stringify([slot,part])
+  const settings=plan.trade?.[pair]??defaults
   const {effects,fixed,excluded,multipliers}=settings
   const rules=useMemo(()=>({effects:new Set(effects),fixedRate:fixed?rate:undefined,excluded:new Set(excluded),multipliers}),
     [effects,fixed,rate,excluded,multipliers])
   function save(settings:Settings){
-    let failed=false
-    try{
-      if(Object.keys(settings.required??{}).length||settings.ids.length||settings.effects.length||settings.fixed||settings.excluded.length||Object.keys(settings.multipliers).length)
-        localStorage.setItem(key,JSON.stringify(settings))
+    const trade={...plan.trade}
+    const used=Object.keys(settings.required??{}).length||settings.ids.length||settings.effects.length||settings.fixed||settings.excluded.length||Object.keys(settings.multipliers).length
+    if(used)trade[pair]=settings
+    else delete trade[pair]
+    changePlan({trade})
+    if(home)try{
+      if(used)localStorage.setItem(key,JSON.stringify(settings))
       else localStorage.removeItem(key)
-    }catch{failed=true}
-    store({...edits,[key]:{settings,failed}})
+      fail(false)
+    }catch{fail(true)}
   }
-  return {settings,save,rules,rate,failed:edits[key]?.failed}
+  return {settings,save,rules,rate,failed}
 }
 
 export function tradeWeights({settings,save,rules,rate,failed}:ReturnType<typeof useTradeSettings>,rows:TradeRow[],goal:Goal){

@@ -99,7 +99,7 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
         return
       }
       set(previous=>merge(previous,incoming))
-      notify(['已追加 '+incoming.plans.length+' 套方案，同名方案自动编号。',...notes].join(' '))
+      notify(['已追加 '+incoming.plans.length+' 套方案，同名方案自动编号。保留当前共享设置，完整恢复请用「打开存档」。',...notes].join(' '))
     }catch(error){
       if(error instanceof SnapshotMismatch)return notify(error.message)
       if(String(error).includes('技能组合')) return notify('技能组合或宝石版本不兼容，未导入。现有方案已保留。')
@@ -107,8 +107,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       notify(incompatible?'天赋路线或树版本不兼容，未导入。现有方案已保留。':'导入失败，请选择“导出全部方案”生成的 JSON 文件。现有方案已保留。')
     }finally{busy(false)}
   }
-  function download(){
-    const url=URL.createObjectURL(new Blob([files.text],{type:'application/json'}))
+  async function download(){
+    const url=URL.createObjectURL(new Blob([(await files.backup()).text],{type:'application/json'}))
     const link=document.createElement('a')
     link.href=url
     link.download='PoB-全部配装.json'
@@ -142,8 +142,8 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
         e.target.value=''
         if(source) void read(source)
       }}/>
-      <button onClick={download}>导出全部方案</button>
-      <small>「导入方案」追加到当前库，沿用本库战斗条件及权重。「打开存档」切换整个库。</small>
+      <button onClick={download} title="包含战斗、评分、过滤器、市集设置、查询模板、词条收藏和查价缓存。用「打开存档」完整恢复。">导出全部方案</button>
+      <small>「导出全部方案」包含设置和查价缓存。用「打开存档」完整恢复。「导入方案」只追加方案和装备，保留本库共享设置。</small>
       </div></details>
     </div> : <form className="line" onSubmit={e=>{e.preventDefault();save()}}>
       {mode==='删除'?<span>删除「{current.name}」？装备库和其他方案会保留。</span>:<>

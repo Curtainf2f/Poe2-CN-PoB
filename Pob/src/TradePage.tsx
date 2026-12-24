@@ -1,4 +1,5 @@
-import {useContext,useMemo,useState} from 'react'
+import {useOption} from './usePreferences'
+import {useContext,useMemo} from 'react'
 import {SectionLinks} from './SectionLinks'
 import {useLeagues} from './useLeagues'
 import catalog from '../data/trade.json' with {type:'json'}
@@ -32,28 +33,28 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
   const {planKey,c,group,choice,combo,notice}=useContext(Scenario)
   const {opts}=useRating()
   const plan=library.plans[library.active]
-  const [slot,pick]=useState<TradeSlot>('左戒')
+  const [slot,pick]=useOption<TradeSlot>('trade','slot','左戒')
   const hand=slot==='主手'||slot==='副手'
-  const [weaponType,setWeaponType]=useState('')
-  const [standalone,setStandalone]=useState(false)
-  const [outfit,setOutfit]=useState(false)
-  const [jewels,setJewels]=useState(false)
-  const [sortWeapon,setSortWeapon]=useState<WeaponSort>()
-  const [itemFloors,setItemFloors]=useState<Floors>({})
-  const [itemLevel,setItemLevel]=useState('')
-  const [boost,setBoost]=useState(false)
-  const [replaceRunes,setReplaceRunes]=useState(false)
-  const [rune,chooseRune]=useState<Potential['rune']>()
-  const [metric,sortBy]=useState<Goal>(defaultTradeGoal)
+  const [weaponType,setWeaponType]=useOption('trade','weaponType','')
+  const [standalone,setStandalone]=useOption('trade','standalone',false)
+  const [outfit,setOutfit]=useOption('trade','outfit',false)
+  const [jewels,setJewels]=useOption('trade','jewels',false)
+  const [sortWeapon,setSortWeapon]=useOption<WeaponSort|undefined>('trade','sortWeapon')
+  const [itemFloors,setItemFloors]=useOption<Floors>('trade','itemFloors',{})
+  const [itemLevel,setItemLevel]=useOption('trade','itemLevel','')
+  const [boost,setBoost]=useOption('trade','boost',false)
+  const [replaceRunes,setReplaceRunes]=useOption('trade','replaceRunes',false)
+  const [rune,chooseRune]=useOption<Potential['rune']|undefined>('trade','rune')
+  const [metric,sortBy]=useOption<Goal>('trade','metric',defaultTradeGoal)
   // New budgets and query filters invalidate fetched listings, but the
   // character requirements should survive retries for the same slot.
-  const [limits,filter]=useState<TradeLimits>({})
-  const [extras,enableExtras]=useState(false)
-  const [customFloors,setFloors]=useState<Floors>({})
-  const [extraMin,setExtraMin]=useState('')
-  const [customBase,chooseBase]=useState('')
-  const [customField,chooseField]=useState<PanelField>()
-  const [customFloor,tune]=useState('')
+  const [limits,filter]=useOption<TradeLimits>('trade','limits',{})
+  const [extras,enableExtras]=useOption('trade','extras',false)
+  const [customFloors,setFloors]=useOption<Floors>('trade','customFloors',{})
+  const [extraMin,setExtraMin]=useOption('trade','extraMin','')
+  const [customBase,chooseBase]=useOption('trade','customBase','')
+  const [customField,chooseField]=useOption<PanelField|undefined>('trade','customField')
+  const [customFloor,tune]=useOption('trade','customFloor','')
   function resetType(){
     filter({})
     chooseBase('')
@@ -65,11 +66,11 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
     setExtraMin('')
     enableExtras(false)
   }
-  const [customLevel,setLevel]=useState<string>()
+  const [customLevel,setLevel]=useOption<string|undefined>('trade','customLevel')
   const level=standalone?itemLevel:customLevel??String(plan.skills?.level??'')
-  const [price,setPrice]=useState('1')
-  const [minimum,setMinimum]=useState('')
-  const [status,setStatus]=useState<Filters['status']>('securable')
+  const [price,setPrice]=useOption('trade','price','1')
+  const [minimum,setMinimum]=useOption('trade','minimum','')
+  const [status,setStatus]=useOption<Filters['status']>('trade','status','securable')
   const region=useLeagues()
   const {leagues,league,choose,online}=region
   const exchange=useTradeRates(league)

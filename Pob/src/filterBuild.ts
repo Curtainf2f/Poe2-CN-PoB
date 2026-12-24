@@ -1,4 +1,5 @@
-import data from '../data/filterBases.json' with {type:'json'}
+import {byEnglish,filterBases,upgrades,type FilterBase} from './filterSettings.ts'
+export {byEnglish,filterBases,upgrades,type FilterBase} from './filterSettings.ts'
 import {gearRequirements} from './assessment.ts'
 import {baseAttributeCost,fitAttributes} from './attributePoints.ts'
 import {row} from './battleRules.ts'
@@ -9,9 +10,6 @@ import {skills,supports,type Link,type Skill} from './gems.ts'
 import {filterTiers,type TierSetup} from './filterTiers.ts'
 import type {Library} from './plans.ts'
 
-export const filterBases=data.bases
-export type FilterBase=typeof filterBases[number]
-export const byEnglish=new Map(filterBases.map(b=>[b.en,b]))
 const byCategory=new Map<string,FilterBase[]>()
 for(const b of filterBases){
   if(!byCategory.has(b.category))byCategory.set(b.category,[])
@@ -87,7 +85,6 @@ function weaponChoices(skill:Skill,current:string){
 
 type Topic='goal'|'weapon'|'gap'|'armour'|'flask'
 export type Suggestion={base:FilterBase,topic:Topic,reason:string}
-export const upgrades=['自动','找替换','不换'] as const
 export type UpgradePrefs=Partial<Record<WeaponSet,typeof upgrades[number]>>
 export type FilterBuild=ReturnType<typeof filterBuild>
 export function filterBuild(library:Library,focus?:Link,combo?:Combo,choice=0,upgrade:UpgradePrefs={}){

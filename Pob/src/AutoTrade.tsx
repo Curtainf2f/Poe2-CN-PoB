@@ -1,3 +1,4 @@
+import {useOption} from './usePreferences'
 import {useLayoutEffect,useRef,useState} from 'react'
 import {autoSearch,liveBudget,MarketFailure,tradeRequest,type Session,type Progress,type LiveMode} from './tradeAuto'
 import {searchModes,searchRounds,type Search,type Scored} from './tradeRounds'
@@ -8,7 +9,8 @@ import type {Listing} from './tradeListings'
 type Props={league:string,part:string,search?:Search,discovery?:Discovery,error:string,update:(items:Listing[])=>void,
   score:(items:Listing[],probe?:boolean,signal?:AbortSignal)=>Promise<Scored[]>,busy:boolean,setBusy:(state:boolean)=>void,traveling:boolean}
 export function AutoTrade({league,part,search,discovery,error,update,score,busy,setBusy,traveling}:Props){
-  const [mode,setMode]=useState<LiveMode>(discovery?'adaptive':'normal')
+  const [savedMode,setMode]=useOption<LiveMode>('guide','live',discovery?'adaptive':'normal')
+  const mode=savedMode==='adaptive'&&!discovery?'normal':savedMode
   const [phase,setPhase]=useState('')
   const [started,setStarted]=useState(0)
   const [ended,setEnded]=useState(0)

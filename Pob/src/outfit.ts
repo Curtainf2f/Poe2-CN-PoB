@@ -8,7 +8,7 @@ import {gearFor,giantsBlood,targets,tryEquip,weaponLabel,weaponTypes,withGear,ty
 import {enabledIn,skillRequirements,skills} from './gems.ts'
 import type {Link} from './gems.ts'
 import {copyPlan,trialLibrary,type Library,type Plan} from './plans.ts'
-import {measures,rateSwap,unidentified,type Preferences} from './rating.ts'
+import {combinedOutput,measures,rateSwap,unidentified,type Preferences} from './rating.ts'
 import {summarize} from './totals.ts'
 import {tradeSlots,type TradeSlot} from './tradeGains.ts'
 import type {Listing} from './tradeListings.ts'
@@ -128,7 +128,8 @@ function option(slot:TradeSlot,listing:Listing,id:number,cost:number,room:number
 // Bounded beam. Reserve the cheapest remaining slots, look ahead at their
 // actual supply, and keep both inexpensive and high-stat paths in each bucket.
 const hand=(s:TradeSlot)=>s==='主手'||s==='副手'
-function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weaponBudget,slots}:OutfitOptions,keepMana:boolean){
+function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weaponBudget,slots}:OutfitOptions,keepMana:boolean,
+  preview?:(g:Choice)=>number){
   const initial=spare.map((n,i)=>need[i]-n*attributeStep)
   let states:State[]=[{picks:[],cost:0,values:need.map(()=>0),requires:initial,quality:0,priority:0}]
   const future=groups.map(group=>({
@@ -172,6 +173,14 @@ function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weapon
     }
     const order=(a:State,b:State)=>a.priority-b.priority||a.cost-b.cost
     next.sort(order)
+    // Only supplement a truncated weapon pool. Each preview changes one
+    // hand against the original partner. Final scores always use both items.
+    const reserveWeapons=()=>{
+      if(!preview)return []
+      const ranked=next.map(s=>({s,gain:total(s.picks.map(preview))}))
+        .filter(r=>Number.isFinite(r.gain)).sort((a,b)=>b.gain-a.gain||a.s.cost-b.s.cost)
+      return ranked.slice(0,32).map(r=>r.s)
+    }
     if(!rest.length){
       const best=next.slice(0,80)
       const cheap=next.slice(0,1000).sort((a,b)=>a.cost-b.cost).slice(0,32)
@@ -191,6 +200,7 @@ function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weapon
         }
       }
       if(pairs){
+        extra.push(...reserveWeapons())
         // Retain representatives for keeping either weapon and for buying two.
         // Compare both orientations even if one would fall outside the cut.
         const byHand=new Map<string,State>()
@@ -212,6 +222,7 @@ function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weapon
       if(next.length>220)trimmed=true
       states=next.slice(0,220)
       const seen=new Set(states)
+      if(next.length>220)for(const s of reserveWeapons())if(!seen.has(s)){states.push(s);seen.add(s)}
       const buckets=new Set<string>()
       for(const s of next){
         if(states.length>=600)break
@@ -318,6 +329,9 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
       fireArmour:Math.floor(after.survival.lines.find(x=>x.type==='火焰')!.applied),evade:after.survival.evade}:undefined
     const rating=rateSwap(ref,gear,before,after,trial,opts)
     const purchases=state.picks.map(({slot,listing,cost})=>({slot,listing,cost}))
+    const {handStats}=trial.after.equipment
+    const weaponLifeLeech=o.slots.length===2&&o.slots.every(hand)?
+      {主手:handStats.主手.get('物理生命偷取%')??0,副手:handStats.副手.get('物理生命偷取%')??0}:undefined
     const ringManaLeech=keepMana?round(total(state.picks.map(p=>p.ringManaLeech))):undefined
     // Keep the configured ranking intact. A separate sustained rotation lets
     // us compare actual recovery, including regeneration and physical damage.
@@ -326,13 +340,23 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
       simulateCombo(trial.after,{...ref.c,manaLimited:true,rounds},ref.combo,'cycles'):undefined
     const manaTrial=rotation?.dps!=null?{scene:ref.c.scene,rounds,wait:round(rotation.wait),dps:round(rotation.dps)}:undefined
     if(attributeShift)check.notes.unshift(attributeShift.note)
-    return {purchases,cost:round(state.cost),referenceCost,order,attributeShift,modes:check.modes,defenceModel,ringManaLeech,manaTrial,notes:[...new Set([...check.notes,...trial.notes])],
+    return {purchases,cost:round(state.cost),referenceCost,order,attributeShift,modes:check.modes,defenceModel,weaponLifeLeech,ringManaLeech,manaTrial,notes:[...new Set([...check.notes,...trial.notes])],
       score:rating.score,partial:rating.missing,defence:rating.defence,travel:rating.travel,output:rating.output,
       skill:trial.damage?.name,dps:trial.damage?.to}
   }
   const rows:ReturnType<typeof score>[]=[]
   if(problems.length)return {...header,problems,rows}
-  const {states,expanded,allPairs}=shortlist(groups,unadjusted,spare,o,keepMana)
+  const cache=new Map<Choice,number>()
+  const preview=!rebase&&base.hands.dual&&o.slots.length===2&&o.slots.every(hand)&&start.dps?
+    (g:Choice)=>{
+      if(!cache.has(g)){
+        const {next,blocked}=tryEquip(base.gear,items,g.slot,g.id,base.giant)
+        const trial=blocked?undefined:assessPlan({...start,items},withGear(start.plan,next))
+        cache.set(g,trial&&!trial.issues.length?combinedOutput(trial,opts).output??-Infinity:-Infinity)
+      }
+      return cache.get(g)!
+    }:undefined
+  const {states,expanded,allPairs}=shortlist(groups,unadjusted,spare,o,keepMana,preview)
   if(!states.length)problems.push('总预算不足或没有足够的不同挂牌。')
   let nearest:string[]|undefined
   for(const state of states){

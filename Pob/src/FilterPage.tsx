@@ -1,3 +1,4 @@
+import {usePreferences} from './usePreferences'
 import {useContext,useEffect,useMemo,useState} from 'react'
 import {Scenario} from './BattlePanel'
 import {baseSummary,byEnglish,filterBases,filterBuild,requirement,type FilterBase} from './filterBuild'
@@ -12,9 +13,6 @@ import {FilterOptions,PriceOptions,SetOptions,ValueTargets} from './FilterOption
 
 const tabs=['模拟掉落','装备库回放','规则文件'] as const
 type Tab=typeof tabs[number]
-function load(key:string){
-  try{return settings(JSON.parse(localStorage.getItem(key)??'null'))}catch{return settings()}
-}
 const gradeNames:Record<string,string>={'基底优先':'宽松','保留黄装':'标准','只留好底':'严格'}
 function gradeName(strategy:string){
   return gradeNames[strategy]??strategy
@@ -123,7 +121,8 @@ function Preview({filter,library,selected,select,level,watch,replay}:{
 export function FilterPage({library}:{library:Library}){
   const {planKey,group,combo,choice}=useContext(Scenario)
   const key='pob.cn.filter.1.'+planKey
-  const [prefs,set]=useState(()=>load(key))
+  const {plan:saved,changePlan,home}=usePreferences()
+  const [prefs,set]=useState(()=>saved.filter??settings())
   const market=useUniqueMarket(prefs.unique,prefs.prices,prefs.white.enabled)
   const white=useWhiteExport(market,prefs.white)
   const [initialWatch]=useState(prefs.watch)
@@ -161,7 +160,8 @@ export function FilterPage({library}:{library:Library}){
     const next=settings({...prefs,...patch})
     if(!patch.upgrade)next.upgrade=prefs.upgrade
     set(next)
-    try{localStorage.setItem(key,JSON.stringify(next));fail(false)}catch{fail(true)}
+    changePlan({filter:next})
+    if(home)try{localStorage.setItem(key,JSON.stringify(next));fail(false)}catch{fail(true)}
   }
   function toggle(list:'skip'|'watch',base:FilterBase){
     const before=prefs[list]
@@ -275,7 +275,7 @@ export function FilterPage({library}:{library:Library}){
           <div>只按掉落时可见的信息判断。移除推荐后，稀有装备仍可能命中通用规则。鉴定后请到「装备评估」核对收益。</div>
           <details><summary>如何加载过滤器</summary>
             导出后，从游戏设置中的物品过滤器入口打开目录，将新文件放入目录，刷新并选中它。请保留旧文件，若加载报错可切回。
-            <div>基底采用英文内部名，国服加载效果待实测。手动设置按方案保存在当前浏览器，不写入存档。</div>
+            <div>基底采用英文内部名，国服加载效果待实测。过滤设置随各自方案保存。</div>
           </details>
         </footer>
       </section>

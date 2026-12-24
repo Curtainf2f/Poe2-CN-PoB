@@ -1,3 +1,5 @@
+import {browserArchive} from './browserArchive'
+import {SavePreferences,useCalculationLibrary} from './usePreferences'
 import './style.css'
 import pkg from '../package.json' with {type:'json'}
 import {CampaignPage} from './CampaignPage'
@@ -20,7 +22,7 @@ import {PlanBar} from './PlanBar'
 import {type Library,type Plan} from './plans'
 import {restore} from './saveFiles'
 import {useSaves} from './SaveBar'
-import {Activity,useEffect,useLayoutEffect,useRef,useState} from 'react'
+import {Activity,useMemo,useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import batch from './batch.txt?raw'
 import sample from './gloves.txt?raw'
@@ -57,6 +59,7 @@ function App(){
   const [revision,bump]=useState(0)
   const {items,plans,active}=state
   const plan=plans[active]
+  const calculation=useCalculationLibrary(state)
   const [id,choose]=useState(0)
   const [draft,edit]=useState<string|null>(null)
   const [work,start]=useState<{draft:Draft,original?:Item}|null>(null)
@@ -67,7 +70,8 @@ function App(){
   const more=useRef<HTMLDetailsElement>(null)
   const [candidate,inspect]=useState<Candidate>()
   const [visitedTrade,visitTrade]=useState(page==='trade')
-  const [quotes,setQuotes]=useState<Listing[]>([])
+  const quotes=state.preferences?.listings??[]
+  const setQuotes=(listings:Listing[])=>set(s=>({...s,preferences:{...s.preferences,listings}}))
   const [lookup,browse]=useState(()=>fresh())
   const [destination,focus]=useState<{node?:number,group?:number}>({})
   const importing=draft!==null
@@ -101,7 +105,8 @@ function App(){
     if(work||draft?.trim())window.addEventListener('beforeunload',warn)
     return ()=>{window.removeEventListener('hashchange',onHash);window.removeEventListener('beforeunload',warn)}
   },[page,work,draft])
-  const files=useSaves(session,state,initial,next=>{
+  const archive=useMemo(()=>browserArchive(state.marketCache),[revision])
+  const files=useSaves(session,state,initial,archive,marketCache=>set(s=>({...s,marketCache})),next=>{
     set(next)
     inspect(undefined)
     positions.current.clear();searchTree('')
@@ -152,8 +157,8 @@ function App(){
   function content(){
     switch(page){
       case 'trade':return null
-      case 'filter':return <FilterPage key={scenario.planKey} library={state}/>
-      case 'rating':return <RatingPage library={state} candidate={candidate} inspect={inspect}
+      case 'filter':return <FilterPage key={scenario.planKey} library={calculation}/>
+      case 'rating':return <RatingPage key={key} library={state} candidate={candidate} inspect={inspect}
         equipJewel={(items,hole,id,item)=>{
           const trees=changeJewel(plan,items,hole,item)
           set({...state,items,plans:plans.map((p,i)=>i===active?{...p,...trees}:p)})
@@ -194,7 +199,14 @@ function App(){
         evaluate={(item,hole)=>evaluate({item,hole,source:'装备库'})}/>
     }
   }
-  return <Scenario.Provider value={scenario}><RatingProvider home={!files.target} key={revision} loadout={plan.skills}
+  return <SavePreferences.Provider value={{archive,shared:state.preferences??{},plan:plan.preferences??{},home:!files.target,
+    change:patch=>set(s=>({...s,preferences:{...s.preferences,...patch}})),
+    changePlan:patch=>set(s=>({...s,plans:s.plans.map((p,i)=>{
+      if(i!==active)return p
+      const update=typeof patch==='function'?patch(p.preferences??{}):patch
+      return {...p,preferences:{...p.preferences,...update}}
+    })}))
+  }}><Scenario.Provider value={scenario}><RatingProvider home={!files.target} key={revision} loadout={plan.skills}
     weights={state.weights!} attackSkill={plan.attackSkill} update={(weights,attackSkill)=>set(s=>({...s,weights,
       plans:s.plans.map((p,i)=>i===s.active?{...p,attackSkill:attackSkill||undefined}:p)}))}>
     {localService&&!files.busy&&<AssistantSync library={files.text} state={state} target={files.target}/>}
@@ -220,11 +232,11 @@ function App(){
         <RatingButton/></div>}</header>
       {!importing&&<PlanBar key={revision} state={state} set={set} files={files}/>}
       {visitedTrade&&<Activity mode={page==='trade'?'visible':'hidden'}>
-        <TradePage key={key+scenario.planKey+'-'+(plan.skills?.mode??1)} library={state} addJewel={saveItem}
+        <TradePage key={key+scenario.planKey+'-'+(plan.skills?.mode??1)} library={calculation} addJewel={saveItem}
           evaluate={(item,slot)=>evaluate({item,slot,source:'国服市集'})}/>
       </Activity>}
       {content()}
     </main>}
-  </RatingProvider></Scenario.Provider>
+  </RatingProvider></Scenario.Provider></SavePreferences.Provider>
 }
 createRoot(document.getElementById('root')!).render(location.hash.startsWith('#buy=')?<PurchasePage/>:<App/>)

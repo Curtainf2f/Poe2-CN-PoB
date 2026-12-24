@@ -293,12 +293,51 @@ test('整套多轮补搜用显式精魂，元素军械双剑与双偷取手套�
     r.query.filters.trade_filters.filters.price.max,...r.query.stats.find(g=>g.type==='and').filters.map(f=>f.value.min)])
   assert.ok(tiers.some(([price,level,element])=>price===50&&level===4&&element===80))
   assert.ok(tiers.some(([price,level])=>price===100&&level===5))
+  assert.ok(tiers.some(([price,level,element])=>price===100&&level===5&&element===80))
+  assert.ok(!rounds.some(r=>has(r,55876295)))
+  p.skills.groups[0].supports.push('SupportBloodMagicPlayer')
+  const dual={league:'永久',options:{...options,weaponBudget:90},deep:true,status:'securable'}
+  const rune=r=>r.query.stats.some(g=>g.type==='and'&&g.filters.some(f=>f.id==='rune.stat_387439868'&&f.value.min===40))
+  const probe=outfitRounds(lib,dual).find(rune)
+  assert.ok(probe&&!has(probe,387439868)&&has(probe,9187492)&&!has(probe,55876295))
+  assert.equal(probe.query.filters.trade_filters.filters.price.max,90)
+  assert.ok(!outfitRounds(lib,{...dual,deep:false}).some(rune))
   assert.ok(rounds.some(r=>r.part==='手套'&&has(r,2557965901)&&has(r,707457662)))
   assert.ok(rounds.some(r=>r.part==='戒指'&&r.query.stats[0].filters.some(f=>f.id==='explicit.stat_1050105434')))
   const supply=rounds.find(r=>r.part==='戒指'&&has(r,707457662))
   assert.ok(supply.query.stats.find(g=>g.type==='weight').filters.some(f=>f.id==='explicit.stat_1050105434'))
   assert.ok(rounds.some(r=>r.part==='戒指'&&!has(r,707457662)))
   assert.ok(rounds.some(r=>r.part==='护甲'&&!has(r,3981240776)))
+})
+
+test('双剑大样本保留单手试算高收益，按两把实际组合核算，生命偷取仅在对应手显示',()=>{
+  const lib=build(),plan=lib.plans[0]
+  lib.items=[sword('原剑甲',1).item,sword('原剑乙',1).item,ring.item]
+  plan.gear={主手:0,副手:1,左戒:2}
+  plan.skills.groups=[{id:'EvisceratePlayer',level:1,quality:0,count:1,enabled:true,supports:[]}]
+  const common=Array.from({length:221},(_,i)=>offer('双手剑','普通剑'+i,2,['+10 生命上限']))
+  const critical=(name,crit,mods=[])=>{
+    const listing=offer('双手剑',name,10,mods)
+    return {...listing,item:parseItem(listing.item.raw.replace('暴击率: 5%', '暴击率: '+crit+'%'))}
+  }
+  const special=[critical('甲',60),critical('乙',55),critical('丙',40),critical('吸血',25,['物理伤害的 7.5% 转化为生命偷取'])]
+  const config={lockAttributes:true,weaponBudget:20}
+  const result=run(lib,[...common,...special],config)
+  assert.equal(result.allPairs,false)
+  assert.ok(result.checked<500)
+  const best=run(lib,special,config).rows[0]
+  assert.ok(best.dps>0)
+  assert.equal(result.rows[0].dps,best.dps)
+  assert.equal(result.rows[0].cost,20)
+  const [top,second]=outfitChoices(result.rows,2)
+  assert.deepEqual(top.weaponLifeLeech,{主手:0,副手:0})
+  assert.deepEqual(second.weaponLifeLeech,{主手:0,副手:0})
+  const leech=result.rows.find(r=>r.purchases.some(p=>p.listing.item.name==='吸血'))
+  const slot=leech.purchases.find(p=>p.listing.item.name==='吸血').slot
+  assert.equal(leech.weaponLifeLeech[slot],7.5)
+  assert.equal(leech.weaponLifeLeech[slot==='主手'?'副手':'主手'],0)
+  assert.ok(leech.dps<top.dps)
+  assert.deepEqual(plan.gear,{主手:0,副手:1,左戒:2})
 })
 
 test('剔骨多抗缺口补搜固有全抗和魔力偷取，代表方案同时保留高分、续航和低价',()=>{

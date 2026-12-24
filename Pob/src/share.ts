@@ -19,7 +19,7 @@ export function parseShare(input:string):Share|undefined{
 }
 
 function unlinked(state:Library):Library{
-  return {...state,plans:state.plans.map(({uid,wegame,previousFor,...plan})=>plan)}
+  return {...state,marketCache:undefined,preferences:undefined,plans:state.plans.map(({preferences,uid,wegame,previousFor,...plan})=>plan)}
 }
 
 export function snapshot(state:Library,all:boolean){

@@ -28,9 +28,17 @@ export async function bulkQuotes(category:string,names:string[]){
     const params=new URLSearchParams({version:'2',category_label:category,item_name:name})
     const r=await read('db/latest?'+params).catch(()=>null)
     const at=Date.parse(String(r?.datetime).replace(' ','T')+'+08:00')
-    if(r?.item_name!==name||r.category_label!==category||r.error||!['e','d'].includes(r.currency_unit)||
+    if(!r){
+      quotes.push({name,warning:'未取得报价，请核对分类、名称和等级或稍后重试'})
+      continue
+    }
+    if(r.item_name===name&&r.category_label===category&&Date.now()-at>3*hour){
+      quotes.push({name,time:r.datetime,warning:'报价已超过 3 小时'})
+      continue
+    }
+    if(r.item_name!==name||r.category_label!==category||r.error||!['e','d'].includes(r.currency_unit)||
       !validQuote({buy:1,at},Date.now())||positive(r.buy1)&&r.sell1>r.buy1){
-      quotes.push({name,warning:'报价缺失、过期或异常'})
+      quotes.push({name,warning:'报价异常或与查询条件不符'})
       continue
     }
     const side=(price:number,volume:number)=>positive(price)&&positive(volume)?{price,volume}:null

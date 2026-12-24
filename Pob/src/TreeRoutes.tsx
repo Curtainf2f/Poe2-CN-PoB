@@ -1,3 +1,4 @@
+import {useOption,useCalculationLibrary} from './usePreferences'
 import {useContext,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import {Scenario} from './BattlePanel'
 import {round} from './character'
@@ -159,24 +160,24 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   const {opts:weights}=useRating()
   const {role,asc}=profession(r),ascendancy=!!node(start).branch
   const removing=action==='refund',ranking=action==='rank'
-  const [limit,setLimit]=useState(routeLimit)
-  const [kind,setKind]=useState('all')
-  const [state,setState]=useState('all')
-  const [metric,setMetric]=useState<RankMetric>('branch')
+  const [limit,setLimit]=useOption('tree','limit',routeLimit)
+  const [kind,setKind]=useOption('tree','kind','all')
+  const [state,setState]=useOption('tree','state','all')
+  const [metric,setMetric]=useOption<RankMetric>('tree','metric','branch')
   const [overlay,setOverlay]=useState<RankMetric>()
   const source=library.plans[library.active],selected=source.skills?.mode??1
   const baseBudget=useMemo(()=>treeBudget(source,shared?0:selected,ascendancy),[source,shared,selected,ascendancy])
-  const [override,edit]=useState<string>()
+  const [override,edit]=useOption<string|undefined>('tree','override')
   const budget=override??(removing?'1':!source.skills&&!ascendancy&&!baseBudget.story.total?'5':String(baseBudget.left))
-  const [core,setCore]=useState<number>()
+  const [core,setCore]=useOption<number|undefined>('tree','core')
   const [pickCore,setPickCore]=useState(false)
-  const [preferCore,setPreferCore]=useState(false)
-  const [keep,setKeep]=useState<number[]>([])
-  const [goal,setGoal]=useState<keyof typeof goals>(initial?'manual':'weighted')
-  const [sort,setSort]=useState<TreeRequest['sort']>()
-  const [targets,setTargets]=useState(initial?[initial]:[])
-  const [attribute,setAttr]=useState<TreeRequest['attr']>(attr?attr as 1|2:undefined)
-  const [choices,setChoices]=useState<Record<number,number>>(initial&&option!=null?{[initial]:option}:{})
+  const [preferCore,setPreferCore]=useOption('tree','preferCore',false)
+  const [keep,setKeep]=useOption<number[]>('tree','keep',[])
+  const [goal,setGoal]=useOption<keyof typeof goals>('tree','goal',initial?'manual':'weighted',!!initial)
+  const [sort,setSort]=useOption<TreeRequest['sort']|undefined>('tree','sort')
+  const [targets,setTargets]=useOption('tree','targets',initial?[initial]:[],!!initial)
+  const [attribute,setAttr]=useOption<TreeRequest['attr']>('tree','attribute',attr?attr as 1|2:undefined)
+  const [choices,setChoices]=useOption<Record<number,number>>('tree','choices',initial&&option!=null?{[initial]:option}:{},!!initial)
   const [picked,pick]=useState(initial)
   const [position,seek]=useState<number>()
   const [warning,warn]=useState('')
@@ -186,11 +187,12 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   const valid=budget!==''&&Number.isInteger(+budget)&&+budget>=min&&+budget<=999
   // Changing this stage's allowance only moves the cut along the ranked paths.
   const points=ranking?999:valid?+budget:min
-  const request=useMemo(()=>({library,c,group,choice,options:{
+  const calculation=useCalculationLibrary(library)
+  const request=useMemo(()=>({library:calculation,c,group,choice,options:{
     action,points,core:allowCore?core:undefined,preferCore,goal:goal==='manual'?undefined:goal,mode,ascendancy,shared,weights,combo,
     limit:removing?maxCombinations:routeLimit,
     ...(removing?{keep}:{targets:goal==='manual'?targets:undefined,attr:attribute,choices,sort})
-  }}),[library,c,combo,action,points,removing,keep,targets,goal,mode,ascendancy,shared,attribute,choices,group,choice,weights,sort,allowCore,core,preferCore])
+  }}),[calculation,c,combo,action,points,removing,keep,targets,goal,mode,ascendancy,shared,attribute,choices,group,choice,weights,sort,allowCore,core,preferCore])
   const job=useTreeCalculation(request,valid)
   const outcome=useMemo(()=>{
     const all=job.value

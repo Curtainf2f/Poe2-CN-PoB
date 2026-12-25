@@ -31,7 +31,8 @@ try{
   assert.equal(await (await fetch(origin+'/health')).text(),'poe2-cn-pob')
   const market=await fetch(origin+'/api/trade',{method:'POST',headers:{origin,'Content-Type':'application/json'},
     body:JSON.stringify({action:'status'})})
-  assert.deepEqual(await market.json(),{connected:false,verified:false})
+  assert.deepEqual(await market.json(),{connected:false,verified:false,
+    traffic:{mode:'normal',active:false,queued:0,wait:0}})
   const page=await fetch(origin+'/')
   assert.equal(page.status,200)
   assert.deepEqual(Buffer.from(await page.arrayBuffer()),file('装备解析器.html'))

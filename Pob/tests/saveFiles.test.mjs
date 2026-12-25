@@ -93,19 +93,38 @@ async function page(t,{cache=[],handles,confirm=false}={}){
   w.confirm=()=>confirm
   w.HTMLAnchorElement.prototype.click=()=>assert.fail('保存不能触发下载')
   w.eval(d.querySelector('script').textContent)
-  await sleep(230)
-  const click=async label=>{
+  const waitFor=async (ready,label)=>{
+    const deadline=Date.now()+10000
+    while(!ready()){
+      if(Date.now()>=deadline)assert.fail(label+'超时，'+d.querySelector('.saveArea')?.textContent)
+      await sleep(20)
+    }
+  }
+  // 初次渲染时按钮已可用，但缓存尚未建立，此时打开文件会触发放弃修改确认。
+  const idle=()=>d.querySelector('.saveButtons .primary')?.disabled===false&&!d.querySelector('.saveLamp.error')
+  await waitFor(()=>idle()&&d.querySelector('#plan'),'初始化存档')
+  const click=async (label,ready)=>{
     const node=[...d.querySelectorAll('button')].find(b=>b.textContent===label)
     assert.ok(node&&!node.disabled,label)
+    const fileAction=handles&&node.closest('.saveButtons')
     node.click()
-    await sleep(75)
+    if(ready)await waitFor(ready,label)
+    else if(fileAction){
+      await Promise.resolve() // 先让 React 提交点击事件中的 busy 状态
+      await waitFor(idle,label)
+    }
+    else await sleep(75)
   }
   const select=async value=>{
     d.querySelector('#plan').value=String(value)
     d.querySelector('#plan').dispatchEvent(new w.Event('change',{bubbles:true}))
-    await sleep(75)
+    await waitFor(()=>{
+      const record=JSON.parse(w.localStorage.getItem(resumeKey))
+      const text=record?(record.draft??record.original):w.localStorage.getItem(storageKey)
+      return text&&JSON.parse(text).active===value
+    },'缓存方案 '+value)
   }
-  return {w,d,snapshot,click,select,info:()=>d.querySelector('.saveArea').textContent}
+  return {w,d,snapshot,click,select,waitFor,info:()=>d.querySelector('.saveArea').textContent}
 }
 
 test('全局评分优先继承当前方案，切换存档和重开后沿用，取消调整不写回',async t=>{
@@ -189,7 +208,7 @@ test('重新打开恢复上次文件及未保存修改，无法保留句柄时�
 })
 
 test('重新读取可放弃草稿或获取外部更新，取消、读取中编辑和损坏文件不覆盖当前方案',async t=>{
-  const handle=disk(),{w,d,click,select,info}=await page(t,{handles:{read:handle}})
+  const handle=disk(),{w,d,click,select,info,waitFor}=await page(t,{handles:{read:handle}})
   await click('打开存档')
   await select(1)
   await click('重新读取原文件')
@@ -209,10 +228,10 @@ test('重新读取可放弃草稿或获取外部更新，取消、读取中编�
   assert.equal(d.querySelector('#plan').value,'1')
   let finish
   handle.getFile=async()=>({text:()=>new Promise(resolve=>{finish=resolve})})
-  await click('重新读取原文件')
+  await click('重新读取原文件',()=>!!finish)
   await select(0)
   finish(other)
-  await new Promise(resolve=>setTimeout(resolve,75))
+  await waitFor(()=>info().includes('读取时配装已更改'),'读取中编辑')
   assert.match(info(),/读取时配装已更改/)
   assert.equal(d.querySelector('#plan').value,'0')
   assert.equal(handle.writes,0)
@@ -221,19 +240,26 @@ test('重新读取可放弃草稿或获取外部更新，取消、读取中编�
 test('无文件选择器时，浏览器内命名存档可保存、恢复、切回本机并再次打开',async t=>{
   const first=await page(t,{cache:[[storageKey,encode(decode(sample))]]})
   await first.click('保存')
-  await first.click('确认保存')
+  // React 提交保存结果后才会在 effect 中更新恢复记录。不能在旧草稿仍存在时复制缓存。
+  const saved=active=>{
+    const record=JSON.parse(first.w.localStorage.getItem(resumeKey))
+    return record?.kind==='slot'&&record.draft===undefined&&JSON.parse(record.original).active===active
+      &&first.d.querySelector('.saveInfo [role=status]').textContent.startsWith('已保存')
+  }
+  await first.click('确认保存',()=>saved(0))
   await first.select(1)
   first.w.confirm=()=>true
-  await first.click('重新读取存档')
+  await first.click('重新读取存档',()=>first.d.querySelector('#plan').value==='0'&&first.info().includes('已重新读取存档'))
   assert.equal(first.d.querySelector('#plan').value,'0')
   await first.select(1)
-  await first.click('保存')
+  await first.click('保存',()=>saved(1))
   const again=await page(t,{cache:first.snapshot()})
   assert.equal(again.d.querySelector('#plan').value,'1')
-  await again.click('返回本机方案库')
+  assert.doesNotMatch(again.info(),/未保存|别处修改/)
+  await again.click('返回本机方案库',()=>again.d.querySelector('.saveKind').textContent==='本机方案库')
   assert.equal(again.d.querySelector('#plan').value,'0')
   await again.click('打开存档')
-  await again.click('打开')
+  await again.click('打开',()=>again.d.querySelector('.saveKind').textContent==='浏览器存档')
   assert.equal(again.d.querySelector('#plan').value,'1')
 })
 

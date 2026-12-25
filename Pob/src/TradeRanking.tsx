@@ -291,7 +291,7 @@ function EquipmentFacts({item}:{item:Item}){
   ].filter(Boolean)
   const requirements=Object.entries(item.requirements).map(([k,v])=>k+' '+v)
   if(item.requiredLevel!=null)requirements.unshift(item.requiredLevel+' 级')
-  const labels={rune:'符文',implicit:'固有',prefix:'前缀',suffix:'后缀',explicit:'词缀',unique:'传奇',other:'其他'}
+  const labels={rune:'符文',implicit:'固有',prefix:'前缀',suffix:'后缀',explicit:'词缀',unique:'传奇',enchant:'强化',other:'其他'}
   return <div className="equipmentFacts">
     <div className="listingPanel">
       {panel.map((s,i)=><span key={i}>{s}</span>)}
@@ -299,7 +299,7 @@ function EquipmentFacts({item}:{item:Item}){
     </div>
     {item.mods.map((m,i)=>m.stats.map((stat,j)=>
       <div className="listingMod" key={i+'-'+j}>
-        <small title={m.header}>{labels[m.type]}{m.tier?' T'+m.tier:''}</small>
+        <small title={m.header}>{stat.anointments?'涂油':labels[m.type]}{m.tier?' T'+m.tier:''}</small>
         <span>{stat.raw.trim().split(/([+-]?\d+(?:\.\d+)?%?)/).map((s,k)=>k%2?<b key={k}>{s}</b>:s)}</span>
       </div>))}
     {item.skills.map(s=><div key={s}>技能 · {s}</div>)}

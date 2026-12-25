@@ -5,7 +5,8 @@ import {applyReservationSupports,combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
 import {giantsBlood,restore,weaponTypes} from './equipment.ts'
 import {treeFor} from './weaponTrees.ts'
-import {attributes,bondedActive,bonuses,profession} from './passives.ts'
+import {active,attributes,bondedActive,bonuses,profession,type Route} from './passives.ts'
+import {recipes} from './anointments.ts'
 import {grantedSkills,weaponSkills,supportCounts} from './weaponSkills.ts'
 import {attributeRequirement,emptyLoadout,spiritBudget} from './gems.ts'
 import filterBases from '../data/filterBases.json' with {type:'json'}
@@ -172,6 +173,14 @@ export function plannedStats(items:Item[],plan:Library['plans'][number],mode:Wea
 }
 export function wearAttributes(p:ReturnType<typeof calculate>,slot:Slot,item:Item){
   const checks=[]
+  // An item cannot satisfy its own requirement via an anointment. Keep the
+  // passive if it is also granted by the tree or by a different equipped item.
+  let ownPassives:Map<string,number>|undefined
+  if(item.anointments.length&&Object.keys(item.requirements).length){
+    const ids=p.anointments.filter(a=>a.slot===slot&&!a.duplicate&&
+      !p.anointments.some(b=>b.slot!==slot&&b.id===a.id)).map(a=>a.id)
+    if(ids.length)ownPassives=bonuses({...p.route,ids,weapons:{}},p.loadout.mode,p.hands,p.colors).totals
+  }
   for(const [key,id] of attributeIds){
     const needed=wearRequirement(item,key,p)
     if(!needed)continue
@@ -179,7 +188,8 @@ export function wearAttributes(p:ReturnType<typeof calculate>,slot:Slot,item:Ite
     // Initial equip excludes the item's own flat and percentage bonuses.
     const own=p.equipment.sources.reduce((n,s)=>n+(s.slot===slot&&s.key===id?s.value:0),0)
     const ownInc=p.equipment.attributeIncreases.get(slot)?.get(key+'%')??0
-    const other={...stat,gear:stat.gear-own,inc:stat.inc-ownInc}
+    const other={...stat,gear:stat.gear-own,flat:stat.flat-(ownPassives?.get(key)??0),
+      inc:stat.inc-ownInc-(ownPassives?.get(key+'%')??0)}
     checks.push({key,needed,stat,other})
   }
   return checks
@@ -211,16 +221,41 @@ export function deflectionBase(rows:Row[],stats:Map<string,number>){
   return (from('闪避值','闪避获得偏转%')+from('护甲','护甲获得偏转%'))/100
 }
 
+// The temporary IDs are for evaluation only. Never put them in the plan,
+// spend points on them, or use them as anchors for pathfinding.
+function equippedPassives(items:Item[],worn:Gear,route:Route,mode:WeaponSet){
+  const anointments:{slot:Slot,id:number,name:string,duplicate?:'tree'|'gear'}[]=[]
+  const granted:number[]=[]
+  const toMinions=route.ids.includes(39935)&&active(route,39935,mode)
+  for(const slot of slots){
+    const index=worn[slot]
+    if(index==null||slot==='项链'&&toMinions)continue
+    for(const key of items[index].anointments){
+      const {passive:id,name}=recipes.get(key)!
+      const duplicate=route.ids.includes(id)&&active(route,id,mode)?'tree':granted.includes(id)?'gear':undefined
+      anointments.push({slot,id,name,duplicate})
+      if(!duplicate)granted.push(id)
+    }
+  }
+  if(!granted.length)return {anointments,effectRoute:route}
+  // Legacy saves can keep an inactive, weapon-specific copy of this ID.
+  const ids=route.ids.filter(id=>!granted.includes(id))
+  const weapons={...route.weapons}
+  for(const id of granted)delete weapons[id]
+  return {anointments,effectRoute:{...route,ids:ids.concat(granted),weapons}}
+}
+
 function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?:ReturnType<typeof supportCounts>){
   const plan=library.plans[index],skills=plan.skills??emptyLoadout(),route=treeFor(plan,mode)
   const loadout=skills.mode===mode?skills:{...skills,mode}
-  const granted=grantedSkills(route,loadout)
+  const {anointments,effectRoute}=equippedPassives(library.items,worn,route,mode)
+  const granted=grantedSkills(effectRoute,loadout)
   const grantGroups=granted.map(w=>w.group)
   colors??=supportCounts(loadout,granted)
   const {role,asc}=profession(route)
   const giant=giantsBlood(plan,mode)
   const hands=weapons(library.items,worn,giant)
-  const {totals,extra,inactive,trials,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(route,loadout.mode,hands,colors,library.items)
+  const {totals,extra,inactive,trials,recentKillDamage,ignoreArmourPenalty,conditional,scaling}=bonuses(effectRoute,loadout.mode,hands,colors,library.items)
   const jewel=(plan as Plan&{[trialJewel]?:ReadonlyMap<string,number>})[trialJewel]
   if(jewel)for(const [key,value] of jewel)totals.set(key,(totals.get(key)??0)+value)
   const get=(key:string)=>totals.get(key)??0
@@ -257,6 +292,9 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   }
   const helmetDiff=(head?.defences.护甲??0)-(head?.defences.闪避值??0)
   if(minionAmulet){
+    for(const key of library.items[worn.项链!].anointments)
+      excluded.push({slot:'项链',raw:'配置 '+recipes.get(key)!.name,code:'unsupported',reason:'通灵魔符的涂油效果尚未计入召唤生物'})
+    excluded.push(...minionAmulet.excluded.filter(e=>e.stat?.anointments))
     for(const [key,n] of minionAmulet.bonuses)grant('召唤生物'+key,n)
     grant('召唤生物攻击速度%',minionAmulet.totals.attack_speed_increased)
     grant('召唤生物固定生命',minionAmulet.totals.maximum_life)
@@ -276,7 +314,11 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
     grant(key+'抗性%',Math.floor((gear.fire_resistance+get('火焰抗性%'))*get('火焰抗性提供冰电抗性%')/100))
     if(get('火焰上限提供冰电上限'))grant(key+'抗性上限%',combined('火焰抗性上限%'))
   }
-  if(get('每个空咒符槽精魂'))grant('精魂',get('每个空咒符槽精魂')*Math.max(0,3-equipment.consumables.filter(s=>s.item.category==='咒符').length))
+  if(get('每个空咒符槽精魂')||get('每个空咒符槽咒符效果%')){
+    const empty=Math.max(0,3-equipment.consumables.filter(s=>s.item.category==='咒符').length)
+    grant('精魂',get('每个空咒符槽精魂')*empty)
+    grant('咒符效果%',get('每个空咒符槽咒符效果%')*empty)
+  }
   if(get('每格挡率伤害%')||get('每2格挡率盾牌技能伤害%')){
     const base=hands.shield&&combined('持盾替代格挡率%')||parseFloat(off?.panel.格挡率??off?.panel.格挡几率??'')||0
     const block=combined('无法格挡')?0:Math.min(combined('固定格挡上限%')||Math.min(90,combat.playerBlockCap+combined('格挡率上限%')),Math.floor(base*(1+combined('格挡率%')/100)))
@@ -409,7 +451,7 @@ function calculate(library:Library,index:number,mode:WeaponSet,worn:Gear,colors?
   const regen=baseRegen*(1+combined('生命回复速度%')/100)
   const {spirit,reservations}=spiritBudget({...loadout,spirit:spiritTotal},g=>groupReservation(g,skillStats),grantGroups)
   if(spirit.left>=0)applyReservationSupports(loadout,skillStats,1,grantGroups)
-  return {giant,role,asc,colors,grantedSkills:granted,grantGroups,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,inactive,trials,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,
+  return {giant,role,asc,colors,grantedSkills:granted,grantGroups,rows,hands,equipment,skillStats,regen,pulseLife,excluded,extra,inactive,trials,totals,recentKillDamage,conditional,movement,loadout,campaign,storySpirit,autoSpirit,spiritTotal,spirit,reservations,route,anointments,effectRoute,
     weapon:physical&&aps?{...physical,aps,dps:round((physical.min+physical.max)/2*aps)}:null}
 }
 

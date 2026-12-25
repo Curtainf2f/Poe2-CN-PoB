@@ -14,6 +14,7 @@ import {preferences,type Preferences} from './rating.ts'
 import {readConditions,sceneDefaults,type Conditions} from './battleRules.ts'
 import {readCombo,type Combo} from './comboSteps.ts'
 import type {Focus} from './encounter.ts'
+import {changeLoadout} from './skillBindings.ts'
 import type {Scene} from './monster.ts'
 
 export type Weights=Omit<Preferences,'attackSkill'>
@@ -71,11 +72,11 @@ export const storageKey='pob.cn.plans.1'
 export function normalizeSets(plan:Plan):Plan{
   const s=plan.skills
   if(!s||weaponSets(plan).includes(3)||s.mode!==3&&!s.groups.some(g=>g.weaponSet===3))return plan
-  return {...plan,skills:{...s,mode:s.mode===3?1:s.mode,groups:s.groups.map(g=>{
+  return {...plan,...changeLoadout(plan,{...s,mode:s.mode===3?1:s.mode,groups:s.groups.map(g=>{
     if(g.weaponSet!==3)return g
     const {weaponSet,...group}=g
     return group
-  })}}
+  })})}
 }
 
 export function switchWeaponSet(state:Library,mode:WeaponSet):Library{

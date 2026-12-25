@@ -69,6 +69,7 @@ const attributes:Record<string,Key>={力量:'strength',敏捷:'dexterity',智慧
 const resistances:Record<string,Key>={火焰:'fire_resistance',冰霜:'cold_resistance',闪电:'lightning_resistance',混沌:'chaos_resistance'}
 
 const reasons={
+  ambiguous:'涂油天赋重名，请在名称后补上 #编号',conflict:'涂油天赋编号与本地天赋树版本冲突',
   bonded:'羁绊未激活',hiddenPrefix:'导入缺少前缀详情',hiddenSuffix:'导入缺少后缀详情',
   unknown:'未识别',missing:'缺少描述',charm:'咒符触发效果',flask:'药剂效果',spirit:'按装备精魂面板计算',
   unverified:'词缀类型待确认',requirement:'局部需求按装备面板计算',defence:'局部防御按装备面板计算',weapon:'局部属性按武器面板计算',
@@ -82,7 +83,8 @@ const accountedSupplies=new Set([
   'mod:使用时会移除魔力,等同于生命回复值的#%','mod:使用时会扣除生命,等同于魔力回复值的#%',
   'charge_capacity_increased','charges_per_second','recovery_increased','mod:回复速度提高#%','mod:回复量降低#%',
   'mod:能量球上限提高#%','mod:每次使用消耗的充能次数降低#%','mod:获得的充能提高#%',
-  'mod:击败敌人时有#%的几率获得一个能量球','mod:立即回复#%回复量','mod:立即回复',
+  'charge_on_kill','mod:击败敌人时有#%的几率获得一个能量球','mod:立即回复#%回复量','mod:立即回复',
+  'mod:你开始流血时自动使用','mod:可以免疫流血',
   'mod:恢复效果在低血状态下使用时总增#%','mod:回复效果在低魔下使用时总增#%',
   'mod:使用时回复#生命','mod:使用时回复#魔力','mod:使用时给予一个狂怒球','mod:可以免疫冻结',
   'mod:陷入冻结时自动使用','mod:当你受到击中冰霜伤害时使用','mod:当你受到击中火焰伤害时使用',
@@ -196,11 +198,13 @@ export function summarize(items:Item[],gear:Gear,bonded=false,slotModifiers?:Rea
         const ambush='mod:伏击使用此武器击中会在击中时'
         const blood='mod:施加等同于所造成伤害#%的腐化之血'
         if(status&&!enabled) skip(original,status)
+        else if(!key&&stat.anointments) skip(original,stat.anointments.length>1?'ambiguous':'conflict')
         else if(!key) skip(original,'unknown')
         else if(item.category==='咒符') skip(stat,'charm')
         else if(item.category.endsWith('药剂')) skip(stat,'flask')
         else if(key==='spirit'&&item.panel.精魂)skip(stat,'spirit')
         else if(mod.type==='other') skip(stat,'unverified')
+        else if(stat.anointments)details.push({slot,raw:stat.raw+'（计入天赋）'})
         else if(text==='副手装备时,迅猛突刺击中时会施加被招架'||text==='主手装备时,击中时不会移除被招架减益'){
           if(text.startsWith(slot))bonus(slot==='主手'?'保留被招架':'迅猛突刺施加被招架',1)
           details.push({slot,raw:stat.raw})

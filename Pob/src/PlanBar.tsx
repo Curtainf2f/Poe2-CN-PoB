@@ -145,7 +145,9 @@ export function PlanBar({state,set,files}:{state:Library,set:Dispatch<SetStateAc
       <button onClick={download} title="包含战斗、评分、过滤器、市集设置、查询模板、词条收藏和查价缓存。用「打开存档」完整恢复。">导出全部方案</button>
       <small>「导出全部方案」包含设置和查价缓存。用「打开存档」完整恢复。「导入方案」只追加方案和装备，保留本库共享设置。</small>
       </div></details>
-    </div> : <form className="line" onSubmit={e=>{e.preventDefault();save()}}>
+    </div> : <form className="line" onKeyDown={e=>{
+      if(e.key==='Escape'&&!e.nativeEvent.isComposing)edit(null)
+    }} onSubmit={e=>{e.preventDefault();save()}}>
       {mode==='删除'?<span>删除「{current.name}」？装备库和其他方案会保留。</span>:<>
         <label htmlFor="title">{mode}方案</label>
         <input autoFocus id="title" value={name} onFocus={e=>e.target.select()} onChange={e=>type(e.target.value)}/>

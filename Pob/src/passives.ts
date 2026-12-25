@@ -1,5 +1,6 @@
 import {aspectOfTheSistersNode,defaultTreeBudget,giantsBloodNode,weaponMasterNode,supportMilestones,supportResistance} from './passiveRules.ts'
 import snapshot from '../data/passives.json' with {type:'json'}
+import {anointmentOnly} from './anointments.ts'
 import {socketJewel,type JewelSlot} from './jewelStats.ts'
 import type {Item} from './equipment.ts'
 import {passiveEffect,type PassiveEffect} from './passiveConditions.ts'
@@ -63,11 +64,11 @@ export function validAdjustment(key:string,value:unknown):key is PassiveAdjustme
   if(typeof value!=='number'||!Number.isInteger(value)||value< -99||value>500)return false
   const m=key.match(/^passiveMore:(\d+):([A-Za-z0-9]+):(\d+)$/)
   if(!m)return false
-  const n=m[2]==='base'?tree.get(+m[1]):data.overrides[m[2]]?.[+m[1]]
+  const n=m[2]==='base'?tree.get(+m[1])??anointmentOnly.get(+m[1]):data.overrides[m[2]]?.[+m[1]]
   return !!n&&(n.options?n.options.some(o=>o.id===+m[3]):m[3]==='0')
 }
 export function resolve(r:Route,id:number):Passive{
-  const n=node(id)
+  const n=tree.get(id)??anointmentOnly.get(id)!
   const override=data.overrides[r.asc]?.[id]??data.overrides[r.role]?.[id]
   if(override) return {...n,cn:false,fallback:false,options:undefined,englishStats:[],...override}
   if(n.kind==='start'){
@@ -737,6 +738,7 @@ export function bonuses(r:Route,mode:Mode,context?:WeaponContext,colors?:Support
       else if(line==='30% chance when you Reload a Crossbow to be immediate')add('立即装填几率%',30)
       else if(line==='Grenade Skills have +1 Cooldown Use')add('榴弹冷却使用次数',1)
       else if(regen)add('每秒再生生命上限%',+regen[1])
+      else if(fixed && fixed[3]==='all Maximum Elemental Resistances')add('元素抗性上限%',+fixed[1])
       else if(fixed && Object.hasOwn(flat,fixed[3])) add(flat[fixed[3]]+fixed[2],+fixed[1])
       else if(fixed && fixed[3]==='all Attributes') for(const key of attributes) add(key,+fixed[1])
       else if(fixed && !fixed[2] && /^(Strength|Dexterity) and (Dexterity|Intelligence)$/.test(fixed[3]))

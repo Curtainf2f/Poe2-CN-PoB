@@ -24,17 +24,19 @@
 
 ## 搜索国服市集
 
+助手与网页各模块、独立购买页和后台查价共用[本机市集频率](../README.md#市集限流与续读)。`action:"status"` 的 `traffic` 给出本机服务档位 `mode`、是否正在查询 `active`、等候数 `queued` 和共用间隔剩余秒数 `wait`。市集另有策略窗口和冷却。若 `mode` 为 `paused`，需在网页顶部恢复后再搜索。助手不能修改全局开关。
+
 `pob_trade {"action":"status"}` 中的 `pacing.search` 和 `pacing.fetch` 分别显示提交筛选与取详情的等待秒数 `wait`，以及最近一次响应的窗口计数 `windows`。每个窗口内 `seconds` 为周期秒数，`max` 为限额，`used` 为已用次数，缺少上游计数时按本地请求估计。市集未提供限额时省略对应信息。
 
 角色、装备、珠宝和整套搜索都支持 `equivalent:true` 或 `currency:"equivalent"`。上限 `price` 以 E 计，整套也可用 `equivalent:true,currency:"divine"` 以 D 填总预算。手动汇率 `rate` 和 `chaosRate` 分别为每 D 和每 C 折多少 E。先用 `status` 检查区服与连接，预览后将 `action` 改为 `search`。
 
 用 `pob_trade {"action":"rates"}` 单独查汇率，无需角色和市集登录。整套选装或等价物预览、搜索会自动读取同一份行情，一次搜索的所有轮次固定使用同一份汇率。查看 `rates`、`rateSource`、`rateTimes`（各币种采集时间和下次更新，UTC）与 `rateWarning`。可只指定一种通货，另一种仍默认自动获取。传 `rate` 并同时传 `chaosRate` 数值或 `null` 即可完全离线预览。网页手动修改只影响该页面，MCP 按本次参数覆盖。
 
-当前支持普通赛季「瓦尔克拉斯征服者」。本机服务每小时更新一次 [poecurrency.top 公开 OCR 买入价](https://poecurrency.top/api.html#price)，仅限个人非商业参考。旧服务未提供接口或未启动时，MCP 可自行核对腾讯公开交易区并读取社区行情，进程内按需缓存一小时，不传角色或会话。缺少有效报价时，神圣石沿用固定参考值 380E，混沌石不计入，并标明原因。
+当前支持普通赛季「瓦尔克拉斯征服者」。本机服务按采集时间更新 [poecurrency.top 公开 OCR 买入价](https://poecurrency.top/api.html#price)，仅限个人非商业参考。旧服务未提供接口或未启动时，MCP 可自行核对腾讯公开交易区并读取社区行情，进程内按需缓存至下一轮报价，缺价或落后时 5 分钟后复查，不传角色或会话。市集搜索缺少有效报价时，神圣石沿用参考值 380E，混沌石不计入，并标明原因。过滤器分档只使用有效报价。
 
 ```powershell
 node Pob/pob.mjs trade '{"action":"rates"}'
-# 国服普通赛季同类物品最多 6 件。sell 是玩家直接卖出的报价，null 表示无有效报价。按北京时间和单位复核。
+# 国服普通赛季同类物品最多 12 件。quickSell 按币种分别列出有效收购价，从高到低排列，零量和异常报价不参与。sell 是玩家直接卖出的报价，null 表示无有效报价。按北京时间和单位复核。
 node Pob/pob.mjs trade '{"action":"bulk","bulk":{"category":"符文","names":["费努姆斯的痛苦符文","费努姆斯的流失符文","费努姆斯的飞旋符文"]}}'
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"item","slot":"鞋子","price":375,"equivalent":true}'
 node Pob/pob.mjs trade '{"action":"preview","searchMode":"item","slot":"鞋子","price":375,"equivalent":true,"rate":415,"chaosRate":25,"requiredAffixes":{"移速":35}}'
@@ -69,7 +71,9 @@ node Pob/pob.mjs trade '{"action":"preview","searchMode":"outfit","slots":["主�
 
 省略 `slots` 时补空缺防具与首饰。未选槽位锁定。预算 `price` 必填，默认单位 E，用 D 时按本次汇率换算。附加限制 `perItem`、`weaponBudget` 分别按每件 E 和两把武器合计 E。勾选双手时 `keepWeapons:true` 可保留已有武器，保留部分不计支出。默认各组四抗封顶，可用 `minResists` 覆盖个别下限。快速取样用 `scope:"quick"`，其余模式多轮补搜。各轮按顺序请求，限流时会保留已取回的结果。
 
-只选主副手时，`weaponLifeLeech` 分手列出武器物理伤害生命偷取百分比，不作筛选条件。使用元素军械的双持双手剑多轮搜索会分别查近战等级 +5 搭配高元素伤显式词缀或元素伤符文。大样本会利用原双持的单手试算补充组合，`checked` 只统计最终复核的组合数。`allPairs:false` 表示没有穷举所有排列。
+仅选武器时，`weaponLifeLeech` 分手列出武器物理伤害生命偷取百分比，不作筛选条件。使用元素军械的双手剑多轮搜索会分别查近战等级 +5 搭配高元素伤显式词缀、元素伤符文或额外元素伤害，也会补查攻击等级 +3 搭配额外元素伤害。
+
+只换一把时，传 `slots:["主手"]` 或 `slots:["副手"]` 锁定另一手，按单把预算逐件复核取回的候选，不按武器面板提前截断。两手都换时，大样本会利用原双持的单手试算补充组合，`allPairs:false` 表示没有穷举所有排列。`checked` 只统计最终复核的数量。
 
 指定 `weaponType` 时，选中的主副手按该类型取样，允许从空手起步，仍需满足双持规则。指定 `lockAttributes:true` 时，预估缺口和试穿均不切换属性点。原武器失效或选中空武器位时，按首套能穿的方案计算相对评分。
 
@@ -203,7 +207,7 @@ node Pob/pob.mjs help swap
 
 ## 生成物品过滤器
 
-`pob_filter` 按磁盘方案生成文本，可指定 `file`、`plan`、`mode`、`skill`，省略技能时沿用方案连招或启用的输出技能。助手使用离线参考分组，不读浏览器的行情、收藏和隐藏设置。
+`pob_filter` 按磁盘方案生成文本，可指定 `file`、`plan`、`mode`、`skill`，省略技能时沿用方案连招或启用的输出技能。助手可用该存档内未过期的行情、价格门槛、提示样式与关注列表。不会额外联网或读取浏览器未保存的设置。`prices:false` 跳过存档行情，`minPrice`、`minStack` 分别覆盖装备单件和全站行情满堆门槛，填 0 关闭对应门槛。`marketItems` 返回命中的站内报价数，`preview` 包含样式及提示音。
 
 - `preset` 支持自动、开荒、成型。开荒默认找替换，成型默认只看价值。用 `replace` 控制总开关。开启时可传 `upgrade:{"2":"不换","3":"自动"}`，可选自动、找替换、不换。自动按手跳过实装传奇。返回 `sets` 列出可用武器组的判断，`loot.replace` 决定是否实际推荐。
 - `profile` 为 0–6 的整体严格度，`strategy` 单独覆盖装备策略。可传 `minSkill`、`minSpirit`（1–20）、`minWaystone`（1–16）、`minGold`（0–5000）和 `salvage`。省略跟随自动门槛。超品质、多孔、高阶未鉴定、热门底材和传奇独立保护。用 `sound:false` 关闭提示音。

@@ -8,6 +8,9 @@ import {bases,blank,pool,rollFor,saveDraft} from '../src/craft.ts'
 import {parseItem} from '../src/parser.ts'
 import {filterBases,filterBuild,byEnglish,identifyBase} from '../src/filterBuild.ts'
 import {generateFilter,baseDrop,inspectDrop,samples,settings,replayItem,rarities} from '../src/itemFilter.ts'
+import {marketItems} from '../src/filterPrices.ts'
+import {dropBands,dropStyle,presentation} from '../src/filterPresentation.ts'
+import {hour,rateLeague as league} from '../src/tradeRates.ts'
 import reference from '../data/filterReference.json' with {type:'json'}
 import {weaponMasterNode} from '../src/passiveRules.ts'
 
@@ -182,8 +185,8 @@ test('首条命中优先，关注、静音、物等边界与稀有度只影响�
   assert.deepEqual(unique.also,[])
   assert.equal(f.watched.length,1)
   assert.ok(!f.text.includes('PlayAlertSound'))
-  assert.equal(inspectDrop(f,{en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'重点通货')
-  assert.equal(inspectDrop(f,{en:'Exalted Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'常规通货')
+  assert.equal(inspectDrop(f,{en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'行情物品 S')
+  assert.equal(inspectDrop(f,{en:'Exalted Orb',cls:'Stackable Currency',rarity:'普通'}).rule.name,'行情物品 C')
   const early=generateFilter(build,{strategy:'基底优先',minLevel:30})
   assert.equal(result(generateFilter(build,{preset:'开荒',minLevel:30,watch:['Ruby Ring']}),'Ruby Ring','普通',1).rule.name,'手动关注')
   assert.equal(result(early,weapon,'稀有',29).rule.name,'其他稀有装备')
@@ -209,7 +212,9 @@ test('只跟踪当前方案已穿戴的模拟目标，不推断未鉴定词缀',
   lib.items[0]=saveDraft({...blank(base),level:90,rolls:[rollFor(base,low)]})
   const goal=generateFilter(filterBuild(lib),{preset:'成型',replaceMaps:true})
   assert.equal(result(goal,'Amber Amulet','普通',73).rule.name,'隐藏普通装备')
-  const hit=result(goal,'Amber Amulet','普通',74)
+  assert.equal(result(goal,'Amber Amulet','普通',74).rule.name,'隐藏普通装备')
+  assert.equal(result(goal,'Amber Amulet','普通',82).rule.name,'目标基底')
+  const hit=result(goal,'Amber Amulet','魔法',74)
   assert.equal(hit.rule.name,'目标基底')
   assert.equal(hit.threshold.tier.source,'做装目标')
   assert.match(hit.threshold.tier.affixes.join(),/力量/)
@@ -230,7 +235,8 @@ test('终局按各基底最高阶有效词缀取门槛，零权重、手填下�
   assert.match(filter.thresholds.get('Scimitar').tier.affixes.join(),/近战技能等级/)
   assert.equal(filter.thresholds.get('Ruby Ring').minLevel,82)
   const run=compile(filter.text)
-  for(const [en,n] of [['Scimitar',81],['Ruby Ring',82]]){
+  assert.equal(result(filter,'Scimitar','魔法',81).rule.name,'手动关注')
+  for(const [en,n] of [['Scimitar',82],['Ruby Ring',82]]){
     for(const level of [n-1,n]){
       const d=baseDrop(byEnglish.get(en),'普通',level)
       assert.equal(filter.rules[run(d)].name,level===n?'手动关注':'原样显示')
@@ -291,7 +297,7 @@ test('异界自动隐藏卷轴与基础碎片，开荒保留，完整通货和�
     assert.equal(inspectDrop(early,drop).rule.name,'常规通货')
   }
   for(const en of ['Chance Shard','Orb of Transmutation','Orb of Augmentation','Regal Orb','Orb of Alchemy',"Artificer's Orb"]){
-    assert.equal(inspectDrop(maps,{en,cls:'Stackable Currency',rarity:'普通'}).rule.name,'常规通货')
+    assert.equal(inspectDrop(maps,{en,cls:'Stackable Currency',rarity:'普通'}).rule.name,en==='Chance Shard'?'常规通货':'行情物品')
   }
 })
 
@@ -341,7 +347,7 @@ function compile(text){
     }else if(key==='SetFontSize')assert.ok(+tail>=1&&+tail<=45)
     else if(key==='PlayAlertSound')assert.match(tail,/^[1-9] 180$/)
     else if(key==='PlayEffect')assert.match(tail,/^(Orange|Red|Purple|Cyan)( Temp)?$/)
-    else if(key==='MinimapIcon')assert.match(tail,/^[012] (Orange|Red|Purple|Cyan|Blue) (Star|Diamond|Circle)$/)
+    else if(key==='MinimapIcon')assert.match(tail,/^[012] (Orange|Red|Purple|Cyan|Blue|White) (Star|Diamond|Circle)$/)
     else assert.fail(line)
   }
   return d=>{
@@ -349,6 +355,37 @@ function compile(text){
     return rules.findIndex(tests=>tests.every(fn=>fn(input)))
   }
 }
+
+test('回读全站各类物品从一件到满堆的全部数量，同价装备和堆叠物共用颜色、字号与提示音',()=>{
+  const now=Date.now(),feed={league,fetchedAt:now,nextUpdate:now+hour}
+  const rates={...feed,divine:{buy:400,at:now},chaos:{buy:20,at:now}}
+  const config=presentation({sounds:{SS:9,S:7,A:5,B:4,C:3,D:2}})
+  const scale=dropBands(config,400,20)
+  const prices={}
+  let i=0
+  for(const [en,{category,name}] of marketItems){
+    const unit={'Chaos Orb':20,'Divine Orb':400,'Exalted Orb':1,'Regal Orb':.25,'Adept Rune':25}[en]
+    const buy=unit??[.03,.3,1.7,20,79,200,400,5000][i++%8]
+    prices[en]={category,name,at:now,buy,unit:'e',raw:buy,active:true}
+  }
+  const offers=[1,2,3].map(seller=>({name:'寒冬噬咬',unit:'exalted',amount:50,seller}))
+  const f=generateFilter(filterBuild(example()),{unique:{...config,enabled:true},sound:true},
+    {league,now,rates,quotes:{'Glass Shank':{league,at:now,base:'玻璃利片',complete:true,offers}},materials:{...feed,prices}})
+  const run=compile(f.text)
+  for(const [en,{cap}] of marketItems){
+    const {buy}=prices[en]
+    for(let stack=1;stack<=cap;stack++){
+      const drop={en,stack,rarity:'普通'}
+      const index=run(drop),rule=f.rules[index]
+      assert.equal(index,inspectDrop(f,drop).index,en+' × '+stack)
+      if(buy*cap<5){assert.ok(rule.hide);continue}
+      const tier=scale.tier(buy*stack)
+      assert.deepEqual(rule.style,dropStyle(tier,config,scale.step(tier,buy*stack)),en+' × '+stack)
+      assert.ok(f.blocks[index].includes('PlayAlertSound '+config.sounds[tier]+' 180'))
+    }
+  }
+  assert.deepEqual(f.rules[run({en:'Adept Rune',stack:2})].style,f.rules[run({en:'Glass Shank',rarity:'传奇'})].style)
+})
 
 test('导出文本独立回读，两个预设对所有目录基底的首条命中与预览一致',()=>{
   const build=filterBuild(example())
@@ -424,7 +461,7 @@ test('自动拾取以章节优先，缺剧情才按等级，双戒均达标才�
   assert.equal(result(strict,'Topaz Ring','普通').rule.name,'手动关注')
   for(const b of filterBases)for(const r of rarities){
     const hide=['普通','魔法'].includes(r)&&!['Charms','Life Flasks','Mana Flasks'].includes(b.cls)&&b.en!=='Topaz Ring'&&
-      !reference.exotic.includes(b.en)&&!(r==='普通'&&reference.chance.includes(b.en))
+      !(r==='魔法'&&reference.exotic.includes(b.en))&&!(r==='普通'&&reference.chance.includes(b.en))
     assert.equal(!!result(strict,b.en,r).rule.hide,hide,b.en)
   }
 })
@@ -469,6 +506,28 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   const master=()=>el('[aria-label="自动换装"]')
   assert.equal(master().checked,false)
   assert.equal(el('.lootWeapons'),null)
+  el('.quoteTabs button:nth-child(3)').click()
+  change('[aria-label="搜索白底行情"]','握扣权杖')
+  await wait(()=>el('.craftPrices .craftSearchRow button'))
+  assert.match(el('.craftPrices .craftSearchRow').textContent,/握扣权杖 · 物等 ≥ 82/)
+  el('.craftPrices .craftSearchRow button').click()
+  await wait(()=>el('.dropInspect select')?.value==='普通'&&el('.dropInspect').textContent.includes('握扣权杖'))
+  change('.dropInspect input','80')
+  await wait(()=>el('.dropInspect').textContent.includes('做装还差 2 级'))
+  change('[aria-label="搜索白底行情"]','巨型护手 79')
+  await wait(()=>el('.craftPrices .floorQuote button')?.textContent.includes('巨型护手 · 物等 ≥ 79'))
+  el('.craftPrices .floorQuote button').click()
+  await wait(()=>el('.dropInspect input').value==='79'&&el('.dropInspect').textContent.includes('巨型护手'))
+  assert.ok(!el('.craftPrices .uniqueRows').textContent.includes('物等 ≥ 82'))
+  click('白装基底')
+  change('[aria-label="搜索价值候选"]','握扣权杖')
+  const results=()=>el('.filterTargets .filterList').textContent
+  await wait(()=>results().includes('握扣权杖')&&results().includes('物等 ≥ 82'))
+  click('机会石白装')
+  change('[aria-label="搜索价值候选"]','重革腰带')
+  await wait(()=>results().includes('重革腰带')&&results().includes('机会石'))
+  click('传奇')
+  await wait(()=>results().includes('重革腰带')&&!results().includes('机会石'))
   master().click()
   await wait(()=>el('.lootWeapons'))
   assert.equal(master().checked,true)
@@ -481,6 +540,8 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.dropResult').textContent.includes('手动关注'))
   change('.dropInspect select','传奇')
   await wait(()=>el('.dropResult').textContent.includes('传奇优先'))
+  assert.match(el('.dropResult').textContent,/暂无估价/)
+  assert.match(el('.dropInspect pre').textContent,/MinimapIcon 1 White Diamond/)
   click('规则文件')
   await wait(()=>el('.filterCode'))
   const text=el('.filterCode').textContent
@@ -507,9 +568,26 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
     assert.match(exported,/手动关注[\s\S]*"Topaz Ring"\s+ItemLevel >= 82/)
   }
   assert.equal(w.localStorage.getItem(storageKey),raw)
+  const full=()=>el('[aria-label="行情满堆门槛"]')
+  assert.equal(full().value,'5')
+  full().focus();full().value='2.5';full().blur()
+  await wait(()=>el('.filterCode').textContent.includes('行情物品满堆门槛 2.5 E'))
+  const common=()=>el('[aria-label="通用低价门槛"]')
+  common().focus()
+  common().value='7.5'
+  common().blur()
+  await wait(()=>el('.filterCode').textContent.includes('通用低价门槛 7.5 E'))
   change('#plan','1')
   await wait(()=>el('.filterProfile').textContent.includes('电弧'))
+  assert.equal(common().value,'7.5')
+  assert.equal(full().value,'2.5')
+  full().focus();full().value='5';full().blur()
+  await wait(()=>full().defaultValue==='5')
   assert.equal(el('.filterPins'),null)
+  common().focus()
+  common().value='10'
+  common().blur()
+  await wait(()=>common().defaultValue==='10')
   change('#plan','0')
   await wait(()=>el('.filterPins'))
   click('规则文件')

@@ -2,6 +2,12 @@ import {damageIds,elements,parseStat,type Element} from './affixes.ts'
 import {legacyJewel} from './jewelStats.ts'
 
 type Damage={min:number,max:number,augmented:boolean}
+// Some unique items have no quotation marks. Keep unknown effects visible
+// even when they appear in the last section next to lore.
+const unquotedFlavour=new Set([
+  '愿骑手能百发百中。','平静与愤怒有时是一体两面。',
+  '艾兹麦首批拓荒者中，几位心有所感之人','循微光乘舟而去。在雾霭笼罩的林中岛上，','塔斯的布莉姬正静候他们的到来。'
+])
 function readDamage(text:string):Damage|null{
   const m=text.match(/^(\d+)\s*[-–—~至]\s*(\d+)\s*(\((?:augmented|已增强)\))?$/i)
   return m?{min:+m[1],max:+m[2],augmented:!!m[3]}:null
@@ -10,7 +16,7 @@ function readDamage(text:string):Damage|null{
 type Mod = {
   fractured?: boolean
   header: string
-  type: 'prefix' | 'suffix' | 'implicit' | 'explicit' | 'unique' | 'rune' | 'other'
+  type: 'prefix' | 'suffix' | 'implicit' | 'explicit' | 'unique' | 'rune' | 'enchant' | 'other'
   name: string | null
   tier: number | null
   tags: string[]
@@ -45,7 +51,7 @@ export function parseItem(raw: string) {
     criticalChance: null as number | null, attacksPerSecond: null as number | null,
     skills: [] as string[], flask: null as Flask | null,
     defences: {} as Record<string, number>,
-    mods: [] as Mod[], unmatched: [] as string[], flavour: [] as string[]
+    mods: [] as Mod[], unmatched: [] as string[], flavour: [] as string[], anointments: [] as number[]
   }
   let current: Mod | undefined
   // Keep the original note verbatim. A historical roll list has no asserted
@@ -74,6 +80,17 @@ export function parseItem(raw: string) {
       inQuote=!line.includes('”')&&!line.startsWith('—')
       continue
     }
+    if(!heading&&!current&&(
+      item.category==='珠宝'&&line==='放置到一个天赋树的珠宝插槽中以产生效果。右键点击以移出插槽。'||
+      item.category==='箭袋'&&line==='只能在使用弓时装备。')){
+      item.properties.push(original)
+      continue
+    }
+    if(!heading&&!current&&line==='引路石掉落'){
+      item.panel.来源=line
+      item.properties.push(original)
+      continue
+    }
     if (!heading && !current && ['分裂之物','被腐化'].includes(line)) {
       item.panel.状态=[item.panel.状态,line].filter(Boolean).join('、')
       if(line==='被腐化')item.properties.push(original)
@@ -89,7 +106,8 @@ export function parseItem(raw: string) {
         type: affix?.[2]==='前缀' ? 'prefix' : affix?.[2]==='后缀' ? 'suffix' :
           /^\{\s*基底词缀/.test(line) ? 'implicit' : /^\{\s*传奇(?:属性|词缀)/.test(line) ? 'unique' :
           /^\{\s*(?:符文|runeMods)/i.test(line) ? 'rune' :
-          /^\{\s*(?:腐化强化|腐化词缀|腐化属性|腐化基底词缀|附魔属性|附魔词缀|显式词缀)(?:\s*[—–-][^}]*)?\s*\}$/.test(line) ? (item.rarity==='传奇'?'unique':'explicit') : 'other',
+          /^\{\s*(?:强化|附魔属性|附魔词缀|enchantMods)(?:\s*[—–-][^}]*)?\s*\}$/i.test(line) ? 'enchant' :
+          /^\{\s*(?:腐化强化|腐化词缀|腐化属性|腐化基底词缀|显式词缀)(?:\s*[—–-][^}]*)?\s*\}$/.test(line) ? (item.rarity==='传奇'?'unique':'explicit') : 'other',
         name: line.match(/["“]([^"”]+)["”]/)?.[1] ?? null,
         tier: Number(line.match(/等阶\s*[:：]\s*(\d+)/)?.[1]) || null,
         tags: tagText?.split(/[,，、]/).map(s => s.trim()).filter(Boolean) ?? [],
@@ -129,15 +147,15 @@ export function parseItem(raw: string) {
     }
     if(!heading && !/^获得技能\s*[:：]/.test(line)){
       const stat=parseStat(line)
-      if(stat.statId){
-        item.mods.push({type:item.rarity==='传奇'?'unique':'explicit',name:null,header:'',tier:null,tags:[],stats:[{...stat,raw:original}]})
+      if(stat.statId||stat.anointments){
+        item.mods.push({type:stat.anointments?'enchant':item.rarity==='传奇'?'unique':'explicit',name:null,header:'',tier:null,tags:[],stats:[{...stat,raw:original}]})
         continue
       }
     }
     const field = line.match(/^(.+?)\s*[:：]\s*(.*)$/)
     if (!field) {
       if (heading && item.rarity && names.length < 2) names.push(line)
-      else if(!heading&&item.rarity==='传奇'&&['愿骑手能百发百中。','平静与愤怒有时是一体两面。'].includes(line))item.flavour.push(line)
+      else if(!heading&&item.rarity==='传奇'&&unquotedFlavour.has(line))item.flavour.push(line)
       else item.unmatched.push(original)
       continue
     }
@@ -191,6 +209,8 @@ export function parseItem(raw: string) {
   // endpoints, never by position. Leave ambiguous ranges visible but unassigned.
   const local=new Map<Element,Damage>()
   for(const mod of item.mods)for(const stat of mod.stats){
+    if(stat.anointments&&stat.statId&&mod.type!=='other'&&!/(?:药剂|咒符)$/.test(item.category)&&!modStatus(mod,stat.raw))
+      item.anointments.push(stat.anointments[0])
     const el=stat.element
     if(!el||stat.scope!=='weapon'||el==='物理'||el==='混沌'||!stat.low||!stat.high)continue
     const d=local.get(el)??{min:0,max:0,augmented:true}

@@ -36,7 +36,7 @@ test('Windows 加密保存市集会话，重启恢复，更换、401 和断开�
   assert.equal((await restart()(connect))[0],200)
   assert.equal(readFileSync(file).includes(session),false)
   const market=restart()
-  assert.deepEqual(await market(status),[200,{connected:true,verified:false}])
+  assert.deepEqual(await market(status),[200,{connected:true,verified:false,traffic:{mode:'normal',active:false,queued:0,wait:0}}])
   assert.equal((await market({...connect,session:session+'2'}))[0],200)
   assert.equal((await restart()(command,signal))[0],401)
   assert.equal(existsSync(file),false)
@@ -160,7 +160,7 @@ test('市集同源授权与查询接口，限定交易区与查询结构，分�
     assert.equal(options.redirect,'error')
     assert.equal(options.headers.Cookie,'POESESSID='+session)
   }
-  assert.deepEqual(await (await post({action:'status'})).json(),{connected:true,verified:true})
+  assert.deepEqual(await (await post({action:'status'})).json(),{connected:true,verified:true,traffic:{mode:'normal',active:false,queued:0,wait:0}})
   assert.deepEqual(await (await post({action:'disconnect'})).json(),{connected:false,verified:false})
   assert.equal((await post(command)).status,401)
 })

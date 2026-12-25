@@ -1,4 +1,5 @@
 import data from '../data/references.json' with {type:'json'}
+import {basePool} from './baseTiers.ts'
 import {parts} from './affixes.ts'
 import {affixWeight} from './affixWeights.ts'
 import type {Combo} from './comboSteps.ts'
@@ -33,7 +34,6 @@ for(const mod of data.mods)for(const {pools:keys,rows} of mod.tables){
   }
 }
 for(const entries of pools.values())entries.sort((a,b)=>b.level-a.level)
-const types:Record<string,string>={护甲:'str',闪避:'dex',护盾:'int'}
 const attrs:Record<string,string>={strength:'力量',dexterity:'敏捷',intelligence:'智慧'}
 
 type Setup={group?:Link,combo:Combo,choice:number}
@@ -54,7 +54,7 @@ function tiersForSet(library:Library,{group,combo,choice}:Setup){
   const opts=scenePreferences({...library.weights,attackSkill:plan.attackSkill},library.scene)
   const cache=new Map<FilterBase,Tier|undefined>()
   function compute(base:FilterBase):Tier|undefined{
-    const pool=base.cls.replaceAll(' ','_')+(base.kind?'_'+base.kind.split('/').map(k=>types[k]).join('_'):'')
+    const pool=basePool(base)
     const entries=pools.get(pool)
     if(!entries){
       // A few three-defence bases have no separate PoE2DB pool. Flasks and

@@ -61,9 +61,10 @@ export function outfitRounds(library:Library,{league,options:o,deep,status}:Outf
           rounds.push({part,name:part+' · 元素军械与近战等级',
             query:tradeQuery({...filters,required:{[melee.id]:2,[elemental.id]:40}},null),sort:'dps',limit})
           // Panel DPS omits global levels and elemental attack damage.
-          if(part==='双手剑'&&o.slots.includes('主手')&&o.slots.includes('副手')){
+          if(part==='双手剑'){
+            const pair=o.slots.includes('主手')&&o.slots.includes('副手')
             rounds.push({part,name:part+' · 高元素伤与近战等级',
-              query:tradeQuery({...filters,price:Math.min(max,Math.ceil(max/2)),required:{[melee.id]:4,[elemental.id]:80}},null),sort:'dps',limit})
+              query:tradeQuery({...filters,price:pair?Math.min(max,Math.ceil(max/2)):max,required:{[melee.id]:4,[elemental.id]:80}},null),sort:'dps',limit})
             rounds.push({part,name:part+' · 近战等级 +5',
               query:tradeQuery({...filters,required:{[melee.id]:5}},null),sort:'dps',limit})
             // Neither high panel DPS nor a half-budget cap covers a costly
@@ -73,6 +74,17 @@ export function outfitRounds(library:Library,{league,options:o,deep,status}:Outf
             const rune=marketStats(part).find(s=>s.id.startsWith('rune.')&&s.text===elemental.text)
             if(rune)rounds.push({part,name:part+' · 近战等级 +5 与元素伤符文',
               query:tradeQuery({...filters,required:{[melee.id]:5,[rune.id]:40}},null),sort:'dps',limit})
+            // Gain-as-extra prefixes affect both hands but do not raise the
+            // listed weapon DPS. A positive sum accepts any of the elements.
+            const extra=marketStats(part).filter(s=>s.id.startsWith('explicit.')&&
+              /^获得等同于#%伤害的额外(火焰|冰霜|闪电)伤害$/.test(s.text)).map(s=>({id:s.id,weight:1}))
+            if(extra.length)rounds.push({part,name:part+' · 近战等级 +5 与额外元素伤害',
+              query:tradeQuery({...filters,required:{[melee.id]:5,[elemental.id]:80}},extra),sort:'dps',limit})
+            if(extra.length&&attackLevel)rounds.push({part,name:part+' · 攻击等级 +3 与额外元素伤害',
+              query:tradeQuery({...filters,required:{[attackLevel.id]:3}},extra),sort:'dps',limit})
+            const sky=marketStats(part).find(s=>s.id.startsWith('rune.')&&s.text==='获得等同于#%伤害的额外所有元素伤害')
+            if(sky)rounds.push({part,name:part+' · 近战等级与苍空符文',
+              query:tradeQuery({...filters,required:{[melee.id]:4,[elemental.id]:80,[sky.id]:5}},null),sort:'dps',limit})
           }
         }
         if(melee)for(const price of new Set([Math.min(max,Math.ceil(max/2)),max])){

@@ -171,6 +171,12 @@ function shortlist(groups:Choice[][],need:number[],spare:number[],{budget,weapon
       const quality=state.quality+g.quality
       next.push({picks:[...state.picks,g],cost,values,requires,quality,priority:loss-quality*0.025})
     }
+    // One unlocked hand has no combinatorial expansion. Trial every sword
+    // with its actual partner, including low-panel global damage upgrades.
+    if(slots.length===1&&hand(slots[0])){
+      states=next
+      break
+    }
     const order=(a:State,b:State)=>a.priority-b.priority||a.cost-b.cost
     next.sort(order)
     // Only supplement a truncated weapon pool. Each preview changes one
@@ -330,7 +336,7 @@ export function optimizeOutfit(start:Base,opts:Preferences,listings:Listing[],o:
     const rating=rateSwap(ref,gear,before,after,trial,opts)
     const purchases=state.picks.map(({slot,listing,cost})=>({slot,listing,cost}))
     const {handStats}=trial.after.equipment
-    const weaponLifeLeech=o.slots.length===2&&o.slots.every(hand)?
+    const weaponLifeLeech=o.slots.every(hand)?
       {主手:handStats.主手.get('物理生命偷取%')??0,副手:handStats.副手.get('物理生命偷取%')??0}:undefined
     const ringManaLeech=keepMana?round(total(state.picks.map(p=>p.ringManaLeech))):undefined
     // Keep the configured ranking intact. A separate sustained rotation lets

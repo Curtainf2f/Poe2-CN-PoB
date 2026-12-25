@@ -9,7 +9,8 @@ import './save.css'
 type Action='open'|'save'|'copy'|'home'|'reload'
 export function useSaves(initial:Session,library:Library,fallback:()=>Library,archive:MarketArchive,savedCache:(data:MarketArchive)=>void,replace:(next:Library)=>void){
   const [target,setTarget]=useState(initial.target)
-  const [notice,report]=useState(initial.notice??'')
+  const [{notice,urgent},message]=useState({notice:initial.notice??'',urgent:true})
+  function report(notice:string,urgent=true){message({notice,urgent})}
   const [busy,lock]=useState(!!initial.target)
   const [cached,setCached]=useState(false)
   const [protectedLocal,protect]=useState(initial.protected??false)
@@ -47,8 +48,8 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,ar
         else if(newer){
           replace(newer.library)
           setTarget(newer.target)
-          report('已读取上次打开的存档，文件内容有更新。')
-        }else if(current.current!==file.canonical) report('已恢复上次未保存的修改。')
+          report('已读取上次打开的存档，文件内容有更新。',false)
+        }else if(current.current!==file.canonical) report('已恢复上次未保存的修改。',false)
       }catch(error){
         if(!stopped)report(error instanceof SaveIssue?error.message:'原存档无法读取，已恢复本机缓存。请检查文件或另存为。')
       }finally{if(!stopped)lock(false)}
@@ -76,14 +77,15 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,ar
     const opening=action==='open'||action==='home'||action==='reload'
     try{
       if(opening){
-        const session:Session|undefined=action==='home'?localSession(fallback):action==='reload'?await refresh(target!,true):
+        const session:Session|undefined=action==='home'?localSession(fallback):action==='reload'?await refresh(target!,true,dirty):
           source?await readBackup(source):slotName?openSlot(slotName):await openDisk()
         if(!session){
-          report('原文件内容没有变化。'+(dirty?'当前修改仍未写入文件。':''))
+          report('存档内容没有变化。',false)
           return
         }
         if(current.current!==text)throw new SaveIssue('读取时配装已更改，未切换存档，请重试。')
-        if((dirty||!cached)&&!confirm('当前修改尚未保存。继续会放弃这些修改，切换存档吗？'))return
+        if((dirty||!cached)&&!confirm(action==='reload'?'重新读取「'+target!.name+'」会放弃当前未保存的修改。继续吗？':
+          '当前修改尚未保存。继续会放弃这些修改，切换存档吗？'))return
         if(action==='home'){
           if(session.protected)throw new SaveIssue('本机方案库无法读取，已保留当前存档。')
           localStorage.removeItem(resumeKey)
@@ -98,7 +100,7 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,ar
         replace(session.library)
         protect(false)
         time('')
-        report('')
+        report(action==='reload'?'已重新读取存档。':'',false)
         if(session.target) await associate(session.target)
         else setTarget(undefined)
       }else{
@@ -125,7 +127,7 @@ export function useSaves(initial:Session,library:Library,fallback:()=>Library,ar
       else report('写入失败。请检查存储空间和权限，或另存为。')
     }finally{lock(false)}
   }
-  return {text,backup,target,notice,busy,cached,dirty,when,run,report,planName:library.plans[library.active].name}
+  return {text,backup,target,notice,urgent,busy,cached,dirty,when,run,report,planName:library.plans[library.active].name}
 }
 export type SaveControls=ReturnType<typeof useSaves>
 
@@ -174,12 +176,16 @@ export function SaveBar({files,disabled}:{files:SaveControls,disabled:boolean}){
       </div>
       {!dialog&&<div className="saveButtons">
         {target&&<button onClick={()=>act('home')} disabled={blocked}>返回本机方案库</button>}
+        {(target?.handle||target?.kind==='slot')&&<button disabled={blocked} onClick={()=>act('reload')}
+          title="读取最新保存的内容。有未保存的修改时会先询问。">{target.kind==='slot'?'重新读取存档':'重新读取原文件'}</button>}
         <button disabled={blocked} onClick={()=>act('open')} title="打开完整存档 · Ctrl+O">打开存档</button>
         <button disabled={blocked} className="primary" onClick={()=>act('save')} title="保存当前存档 · Ctrl+S">保存</button>
         <button disabled={blocked} onClick={()=>act('copy')} title="另存为新存档 · Ctrl+Shift+S">另存为</button>
       </div>}
     </div>
-    {dialog&&<form className="line slotForm" onSubmit={e=>{
+    {dialog&&<form className="line slotForm" onKeyDown={e=>{
+      if(e.key==='Escape'&&!e.nativeEvent.isComposing)show(null)
+    }} onSubmit={e=>{
       e.preventDefault()
       if(!name.trim())return
       void run(dialog,name.trim())
@@ -200,8 +206,6 @@ export function SaveBar({files,disabled}:{files:SaveControls,disabled:boolean}){
     </form>}
     {browserOnly&&<small>此浏览器使用本地命名存档。要直接读写 JSON 文件，请用桌面版 Edge 或 Chrome 打开网页。</small>}
     {!cached&&target&&<small className="loss">本机缓存写入失败，下次打开可能无法恢复当前状态。请手动保存。</small>}
-    {notice&&<small className="saveNotice" role="alert">{notice}
-      {target?.handle&&<button disabled={blocked} onClick={()=>act('reload')}>重新读取原文件</button>}
-    </small>}
+    {notice&&<small className="saveNotice" role={files.urgent?'alert':'status'}>{notice}</small>}
   </div>
 }

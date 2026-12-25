@@ -98,9 +98,13 @@ export function survival(p:Profile,offhand:Item|undefined,level:number,o:Prefere
     // Mana can only protect life damage and is spent at the configured
     // ratio. Do not count the entire pool when one hit cannot drain it.
     const share=clamp((mod(p,'魔力先于生命%')+(elemental?mod(p,'元素魔力先于生命%'):0))/100,0,1)
-    const manaPool=share?Math.min(manaMax,share===1?Infinity:life/(1-delay)*share/(1-share)):0
+    // Delaying a loss raises the instantaneous threshold, but cannot make
+    // more mana available per point of life over a sustained encounter.
+    const manaFor=(hp:number)=>share===1?manaMax:Math.min(manaMax,hp*share/(1-share))
+    const manaPool=manaFor(life)
     const immune=type==='混沌'&&!!mod(p,'免疫混沌与流血')
-    const budget=life/(1-delay)+manaPool
+    const instantPool=life/(1-delay)
+    const budget=instantPool+manaFor(instantPool)
     const effective=bypass?Math.min(budget+shieldPool,budget/bypass):budget+shieldPool
     const flat=type==='物理'?mod(p,'受物理击中减伤值%'):0
     // An entered ally pool is finite, so a large hit cannot be mitigated

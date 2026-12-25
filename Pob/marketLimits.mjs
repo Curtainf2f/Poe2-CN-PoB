@@ -1,3 +1,20 @@
+import {readFileSync} from 'node:fs'
+import {saveMarketFile} from './marketFile.mjs'
+import {frequencies} from './src/marketFrequency.ts'
+
+// A service preference, never part of a character save or a filter plan.
+export function frequencyStore(file){
+  return {
+    load(){
+      try{
+        const mode=readFileSync(file,'utf8').trim()
+        return Object.hasOwn(frequencies,mode)?mode:'paused'
+      }catch(e){return e.code==='ENOENT'?'normal':'paused'}
+    },
+    save(mode){saveMarketFile(file,mode)}
+  }
+}
+
 // One clock for the local service. Search, fetch and whisper may advertise
 // different policies, or share one. Never use the session value as a key.
 function triples(header){
@@ -19,10 +36,18 @@ function retryDelay(headers,now){
   return Math.max(0,Date.parse(raw)-(Number.isFinite(server)?server:now))||0
 }
 
-export function marketLimits(interval,state={}){
+export function marketLimits(interval=frequencies.normal.ms,state={},store){
   const policies=new Map(state.policies)
   const routes=new Map(state.routes)
-  let {next=0,blocked=0,backoff=1,until=0}=state
+  let {next=0,blocked=0,backoff=1,until=0,last,mode=store?.load()??'normal'}=state
+  const gap=()=>mode==='normal'?interval:frequencies[mode].ms
+  function configure(value){
+    if(!Object.hasOwn(frequencies,value))throw Error('无效市集频率')
+    store?.save(value)
+    mode=value
+    // A change may lengthen the current wait but cannot clear a cooldown.
+    if(last!=null)next=Math.max(next,last+gap()*backoff)
+  }
   const route=path=>path.split('/',1)[0]
   function delay(path,now){
     const policy=routes.get(route(path))
@@ -31,7 +56,8 @@ export function marketLimits(interval,state={}){
   }
   function sent(now){
     if(now>=until)backoff=1
-    next=now+interval*backoff
+    last=now
+    next=now+gap()*backoff
   }
   function observe(path,{headers,status},now){
     const name=headers.get('x-rate-limit-policy')?.trim()||routes.get(route(path))||'default'
@@ -101,5 +127,6 @@ export function marketLimits(interval,state={}){
     return routes.has('search')&&routes.has('fetch')&&routes.get('search')!==routes.get('fetch')
   }
   return {delay,sent,observe,status,separateTradeQuotas,retryAfter:now=>Math.max(0,Math.ceil((blocked-now)/1000)),
-    snapshot:()=>({next,blocked,backoff,until,policies:[...policies],routes:[...routes]})}
+    configure,get mode(){return mode},wait:now=>Math.max(0,Math.ceil((Math.max(next,blocked)-now)/1000)),
+    snapshot:()=>({next,blocked,backoff,until,last,mode,policies:[...policies],routes:[...routes]})}
 }

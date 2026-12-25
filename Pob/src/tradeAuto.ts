@@ -1,4 +1,5 @@
 import {weaponTypes} from './equipment.ts'
+import type {Traffic} from './marketFrequency.ts'
 import {readCandidate} from './rating.ts'
 import {listingKey,listingLimit,type Listing} from './tradeListings.ts'
 import {checkedCost,searchRates} from './tradePrices.ts'
@@ -6,7 +7,7 @@ import {createDiscovery,discoveryBudget,type Discovery,type Measure} from './tra
 import {baseRound,bestBases,pickBases,roundSize,searchRounds,type Round,type Search,type SearchMode} from './tradeRounds.ts'
 
 export type Page={total:number,requested:number,items:{raw:string,price:string,socketCount?:number,occupied?:number,marketDps?:number,travelId?:string}[],cursor?:string,queryId?:string,travelSupported?:boolean}
-export type Session={connected:boolean,verified:boolean,retryAfter?:number}
+export type Session={connected:boolean,verified:boolean,retryAfter?:number,traffic?:Traffic}
 export class MarketFailure extends Error {
   status:number
   retryAfter?:number
@@ -28,7 +29,28 @@ export function waitForMarket(seconds:number,signal:AbortSignal){
     signal.addEventListener('abort',abort,{once:true})
   })
 }
+let readingStatus:Promise<Session>|undefined
 export async function tradeRequest<T=Session>(body:object,signal?:AbortSignal):Promise<T>{
+  signal?.throwIfAborted()
+  if('action' in body){
+    if(body.action==='status'){
+      // The toolbar and the active page mount together. Only share a read
+      // while it is in flight. One unmount must not cancel another reader.
+      if(!readingStatus){
+        const read=postTrade<Session>(body,AbortSignal.timeout(5000)).finally(()=>{
+          if(readingStatus===read)readingStatus=undefined
+        })
+        readingStatus=read
+      }
+      const state=await readingStatus
+      signal?.throwIfAborted()
+      return state as T
+    }
+    if(['connect','disconnect','frequency'].includes(String(body.action)))readingStatus=undefined
+  }
+  return postTrade<T>(body,signal)
+}
+async function postTrade<T>(body:object,signal?:AbortSignal):Promise<T>{
   const response=await fetch('/api/trade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,redirect:'error'})
   if(response.status===404)throw new MarketFailure(404,'当前服务尚未支持自动搜索，请重启本机服务后刷新。')
   const data=await response.json()

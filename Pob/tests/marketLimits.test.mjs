@@ -62,7 +62,7 @@ test('长窗口已满且服务端明确给出解禁时间，不在倒计时后�
 
 test('白底详情限流后续查仅重读详情，不重新提交筛选',async t=>{
   t.mock.timers.enable({apis:['Date'],now:100000})
-  const input={action:'whiteBase',league,base:'重革腰带',minLevel:1}
+  const input={action:'whiteBase',league,base:'重革腰带',minLevel:82}
   const calls=[]
   const market=createMarket(async url=>{
     calls.push(url)

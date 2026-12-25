@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url'
 import {isMainThread,parentPort,Worker,workerData} from 'node:worker_threads'
 import {serviceControl} from './serviceControl.ts'
 import {marketSession} from './marketSession.mjs'
-import {marketLimits} from './marketLimits.mjs'
+import {frequencyStore,marketLimits} from './marketLimits.mjs'
 
 const entry=process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)
 const dev=process.argv.includes('--dev')
@@ -24,8 +24,8 @@ async function serve(){
   const store=trayPort&&port!==18742?undefined:marketSession()
   parentPort?.postMessage('prepared')
   const [state]=parentPort?await once(parentPort,'message'):[]
-  const limits=marketLimits(2200,state)
-  const market=createMarket(fetch,2200,store,limits)
+  const limits=marketLimits(undefined,state,frequencyStore(resolve(dirname(control.path),'frequency-'+port+'.txt')))
+  const market=createMarket(fetch,undefined,store,limits)
   const background=filterMarket(market,resolve(dirname(control.path),'filter-'+port+'.json'),Date.now,limits.separateTradeQuotas,()=>server.getExchange())
   const server=app(undefined,vite,undefined,undefined,background.handle)
   if(!dev){

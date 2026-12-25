@@ -14,7 +14,7 @@ import './battle.css'
 export const Scenario=createContext({settings:undefined as Library|undefined,planKey:'',scene:'boss' as Scene,dpsLabel:'首领秒伤',c:defaults,change:(_c:Conditions)=>{},saved:true,
   combo:defaultCombo([]),automatic:true,setCombo:(_value?:Combo)=>{},single:(_g:Link,_choice:number)=>{},
   group:undefined as Link|undefined,choice:0,notice:'',
-  select:(_g:Link|undefined,_choice:number,_groups?:Link[])=>{},open:()=>{}})
+  select:(_g:Link|undefined,_choice:number)=>{},open:()=>{}})
 const battleKey='pob.cn.battle.1'
 const emptyGroups:Link[]=[]
 export function MinionSummary({total,rows}:{total:number,rows:ReturnType<typeof battle>['minions']}){
@@ -38,13 +38,13 @@ export function useBattleState(open:()=>void,library:Library,documentKey:string,
   const focused=restoreFocus(groups,current?.focus)
   const combo=useMemo(()=>current?.combo??defaultCombo(groups),[current?.combo,groups])
   function setCombo(combo?:Combo){
-    update({combat:{...plan.combat,[scene]:{...current,combo}}})
+    update({combat:{...plan.combat,[scene]:combo?{...current,combo}:undefined}})
   }
   function single(g:Link,choice:number){
     update({combat:{...plan.combat,[scene]:{focus:captureFocus(groups,g,choice),combo:{...combo,enabled:false}}}})
   }
-  function select(g:Link|undefined,choice:number,updated=groups){
-    const focus=g?captureFocus(updated,g,choice):undefined
+  function select(g:Link|undefined,choice:number){
+    const focus=g?captureFocus(groups,g,choice):undefined
     update({combat:{...plan.combat,[scene]:{...current,focus}}})
   }
   function change(next:Conditions){
@@ -55,7 +55,7 @@ export function useBattleState(open:()=>void,library:Library,documentKey:string,
       mark(true)
     }catch{mark(false)}
   }
-  return {settings:library,planKey:key,scene,dpsLabel:scene==='mapping'?'群体秒伤':'首领秒伤',c,change,saved,...focused,select,open,combo,setCombo,single,automatic:!current?.combo}
+  return {settings:library,planKey:key,scene,dpsLabel:scene==='mapping'?'群体秒伤':'首领秒伤',c,change,saved,...focused,select,open,combo,setCombo,single,automatic:!current?.combo&&!current?.focus}
 }
 
 function Value({label,v,unit=''}:{label:string,v:number|string,unit?:string}){
@@ -143,6 +143,7 @@ export function Settings({g,p,skillCard=false}:{g:Link,p:Profile,skillCard?:bool
       {field('coldInterval','受到冰霜击中的间隔（秒）',0,300,0.1)}
       {field('lightningInterval','受到闪电击中的间隔（秒）',0,300,0.1)}
       {field('freezeInterval','陷入冻结的间隔（秒）',0,300,0.1)}
+      {field('bleedInterval','开始流血的间隔（秒）',0,300,0.1)}
       {field('extraMana','额外每秒回魔',0,10000,0.1)}
     </div>
     <small>间隔设为 0 时不触发对应咒符。击败数用于充能与回复，近期击杀单独控制。</small>
@@ -240,7 +241,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
           <Value label="起始可用次数 / 期间使用" v={(f.free?'不限':f.available)+' / '+f.uses}/>
           <Value label="每秒充能 / 期末余量" v={round(f.gain)+' / '+round(f.remaining)}/>
           {f.onKill>0&&<Value label="击败额外获得 1 充能几率" v={pct(f.onKill)}/>}
-          {f.charm?<>{f.trigger&&<>
+          {f.charm?<>{f.immune&&<small>当前已免疫{f.element}，不会触发此咒符。</small>}{f.trigger&&<>
             {!!f.resistance&&<Value label={'触发时'+f.element+'抗性（未封顶）'} v={row(p,f.element+'抗性')+f.resistance} unit="%"/>}
             <Value label="生效时间占比" v={pct(f.uptime/c.seconds)}/>
             {!!f.resistance&&<Value label={'期间平均'+f.element+'抗性（未封顶）'} v={row(p,f.element+'抗性')+f.resistance*f.uptime/c.seconds} unit="%"/>}
@@ -248,6 +249,7 @@ export function BattlePanel({g,p,choice}:{g:Link,p:Profile,choice:number}){
             {!!f.manaUsed&&<Value label="触发回复魔力" v={f.manaUsed}/>}
             {!!f.frenzyGained&&<Value label="获得狂怒球（消耗按技能设置）" v={f.frenzyGained}/>}
             {!!f.freezeImmune&&<Value label="免疫冻结覆盖率" v={pct(f.freezeImmune/c.seconds)}/>}
+            {!!f.bleedImmune&&<Value label="免疫流血覆盖率" v={pct(f.bleedImmune/c.seconds)}/>}
           </>}</>:<>
             <Value label="每次回复 / 用时" v={round(f.recovery)+' / '+round(f.seconds)+' 秒'}/>
             <Value label="生效期间每秒回复" v={f.perSecond}/>

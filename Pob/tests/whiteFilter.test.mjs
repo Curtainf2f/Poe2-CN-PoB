@@ -6,25 +6,282 @@ import {createMarket} from '../market.mjs'
 import {decode,storageKey} from '../src/plans.ts'
 import {filterBuild,byEnglish} from '../src/filterBuild.ts'
 import {generateFilter,inspectDrop,settings} from '../src/itemFilter.ts'
-import {gradeWhites,whitePrefs,whiteQueue,whiteTargets} from '../src/whiteFilter.ts'
+import {chanceItems,lowerWhite,gradeWhites,whitePrefs,whiteQueue,whiteTargets,whiteBases} from '../src/whiteFilter.ts'
+import {mergeCache} from '../src/portableMarket.ts'
+import {craftTier} from '../src/baseTiers.ts'
 import {hour,rateLeague as league} from '../src/tradeRates.ts'
 
 const raw=readFileSync('examples/双持测试.json','utf8'),now=Date.now()
-const base='双手巨剑',en='Greatsword',minLevel=79,key=en+'@'+minLevel
+const base='双手巨剑',en='Greatsword',minLevel=82,key=en+'@'+minLevel
 const sample=(prices,unit='exalted')=>({base,league,minLevel,at:now,
   offers:prices.map((amount,seller)=>({unit,amount,seller,indexed:now-5000}))})
+const displayRates={league,fetchedAt:now,nextUpdate:now+hour,divine:{buy:100,at:now},chaos:{buy:10,at:now}}
 const data=p=>({league,now,quotes:{},white:{[key]:p}})
 const options=whitePrefs()
-test('白底查价按基底和最低物等去重，覆盖手动关注、机会石、特殊基底和高价传奇同底',()=>{
-  const watched=[byEnglish.get(en)],grade={rows:[{base:byEnglish.get('Glass Shank'),tier:'A'}]}
-  const targets=whiteTargets(options,watched,()=>79,grade)
+test('同底物等下限估价单调，旧单级样本失效，模拟与导出优先采用更高下限',()=>{
+  const build=filterBuild(decode(raw)),b=whiteBases.get('时序权杖')
+  assert.equal(lowerWhite(b,79).key,'Chronal Sceptre@>=79')
+  assert.equal(lowerWhite(b,82),undefined)
+  const make=(prices,minPrice=10,patch={})=>{
+    const archive={quotes:{}},white={}
+    for(const [i,price] of prices.entries()){
+      const n=79+i,t=lowerWhite(b,n)
+      const p={...sample(Array.isArray(price)?price:[price,price,price]),base:b.name,minLevel:n,...t&&{lower:true}}
+      white[t?.key??b.en+'@82']=n===80?{...p,...patch}:p
+    }
+    white[b.en+'@=79']={...sample([1,1,1]),base:b.name,minLevel:79,exact:true}
+    mergeCache(archive,league,{white})
+    assert.ok(!archive.white[b.en+'@=79'])
+    return generateFilter(build,{preset:'成型',profile:6,watch:[b.en],minPrice},{league,now,rates:displayRates,...archive})
+  }
+  const hit=(f,level,extra={})=>inspectDrop(f,{name:b.name,en:b.en,cls:b.cls,rarity:'普通',level,...extra})
+  const values=f=>f.floors.slice().sort((a,b)=>a.minLevel-b.minLevel).map(q=>q.price)
+  const f=make([78.66,40,80,155])
+  assert.deepEqual(values(f),[40,40,80])
+  assert.equal(hit(f,79).rule.name,'白装基底 B')
+  assert.match(hit(f,79).reason,/物等 ≥ 80 的替代价/)
+  assert.equal(hit(f,80).rule,hit(f,79).rule)
+  assert.match(hit(f,81).reason,/80 E/)
+  assert.match(hit(f,82).reason,/155 E/)
+  assert.match(f.blocks[hit(f,79).index],/ItemLevel >= 79/)
+  assert.doesNotMatch(f.blocks[hit(f,79).index],/ItemLevel </)
+  for(const n of [undefined,78])assert.notEqual(hit(f,n).rule,hit(f,79).rule)
+  for(const extra of [{mirrored:true},{corrupted:true},{rarity:'魔法'}])assert.notEqual(hit(f,79,extra).rule,hit(f,79).rule)
+  const capped=make([65,90,80,8])
+  assert.deepEqual(values(capped),[8,8,8])
+  assert.ok(hit(capped,79).rule.hide)
+  assert.ok(!hit(make([65,90,80,8],8),79).rule.hide)
+  for(const patch of [{league:'永久'},{at:now-7*hour},{minLevel:81},{lower:undefined},{exact:true}])
+    assert.equal(values(make([60,2,80,100],10,patch))[0],60)
+  const partial=make([20,[],[],60])
+  assert.match(hit(partial,81).reason,/20 E/)
+  assert.match(hit(partial,82).reason,/60 E/)
+  assert.deepEqual(values(make([78,[],7,80])),[7,undefined,7])
+})
+test('三位独立卖家的较低报价可限制估价，一两位卖家只作参考，机会石报价独立',()=>{
+  const b=whiteBases.get('万用腰带'),t=lowerWhite(b,79)
+  const make=(prices,patch={})=>{
+    const p={...sample(prices),base:b.name,minLevel:79,lower:true,...patch}
+    const white={[t.key]:p,[b.en+'@1']:{...sample([2,2,3]),base:b.name,minLevel:1}}
+    return generateFilter(filterBuild(decode(raw)),{preset:'成型',profile:6},{league,now,quotes:{},white})
+  }
+  const f=make([15,20,20,40,40,40,40,40,40,40])
+  assert.equal(f.floors[0].price,20)
+  assert.equal(f.floors[0].median,40)
+  assert.equal(f.floors[0].lowest,15)
+  assert.equal(f.chanceQuotes.find(q=>q.base.en===b.en).price,2)
+  const one=make([1,40,40,40,40,40])
+  assert.equal(one.floors[0].price,40)
+  const few=make([65,70]).floors[0]
+  assert.equal(few.price,undefined)
+  assert.ok(few.pending)
+  assert.equal(make([1,2]).floors[0].stopped,false)
+  const dup=sample([10,10,10,30,30,30,30,30]).offers
+  dup[1].seller=dup[2].seller=0
+  assert.equal(make([],{offers:dup}).floors[0].price,30)
+  assert.equal(make([],{offers:dup.map(o=>({...o,level:78}))}).floors.length,0)
+})
+test('权杖自带技能不算镶嵌物，仍剔除有孔、不同技能、符文和额外嵌入物',async()=>{
+  const base='时序权杖',skill={frameType:4,baseType:'刹那'}
+  const variations=[{},{socketedItems:[]},{socketedItems:[{frameType:4,typeLine:'刹那'}]},
+    {sockets:[{}]},{socketedItems:[{...skill,socket:0}]},{socketedItems:[{...skill,baseType:'寒冰'}]},
+    {socketedItems:[skill,skill]},{socketedItems:[{frameType:5,baseType:'刹那'}]},{runeMods:['额外伤害']},{quality:10}]
+  const ids=variations.map((_,i)=>'item'+i)
+  const m=createMarket(async(url,opts)=>opts.body?Response.json({id:'s',total:10,result:ids}):
+    Response.json({result:variations.map((v,i)=>({id:ids[i],item:{baseType:base,frameType:0,league,ilvl:79,sockets:[],
+      grantedSkills:[{values:[['等级 17 刹那',0]]}],socketedItems:[skill],...v},
+      listing:{indexed:new Date(now).toISOString(),account:{name:'seller'+i},price:{amount:65+i,currency:'exalted'}}}))}),0)
+  await m({action:'connect',session:'a'.repeat(30)})
+  const [status,p]=await m({action:'whiteBase',league,base,minLevel:79,lower:true})
+  assert.equal(status,200)
+  assert.deepEqual(p.offers.map(o=>o.amount),[65,66,67])
+  assert.deepEqual(p.excluded,{quality:1,sockets:5,mods:1,other:0})
+  assert.doesNotMatch(JSON.stringify(p),/刹那|seller1/)
+})
+test('白装按下限发送市集请求，逐件核对物等，完整样本可复用到更高下限',async()=>{
+  const filters=[],levels=[78,79,80,82,79]
+  const m=createMarket(async(url,opts)=>{
+    if(opts.body){
+      filters.push(JSON.parse(opts.body).query.filters.type_filters.filters)
+      return Response.json({id:'q',total:5,result:levels.map((_,i)=>'item'+i)})
+    }
+    return Response.json({result:levels.map((ilvl,i)=>({id:'item'+i,item:{baseType:base,frameType:0,league,ilvl,quality:i===4?5:0},
+      listing:{indexed:new Date(now).toISOString(),account:{name:'seller'+i},price:{amount:i+1,currency:'exalted'}}}))})
+  },0)
+  await m({action:'connect',session:'a'.repeat(30)})
+  const query={action:'whiteBase',league,base,minLevel:79,lower:true}
+  for(const patch of [{chance:true},{exact:true},{lower:false},{minLevel:82},{minLevel:0},{base:'无此底子'}])
+    assert.equal((await m({...query,...patch}))[0],400)
+  for(const n of [79,80,79]){
+    const [status,p]=await m({...query,minLevel:n})
+    assert.equal(status,200)
+    assert.equal(p.lower,true)
+    assert.deepEqual(p.offers.map(o=>o.level),levels.slice(1+n-79,4))
+  }
+  assert.deepEqual(filters,[{rarity:{option:'normal'},ilvl:{min:79}}])
+})
+test('机会石、传奇和做装候选共用暂无估价样式，缺价不改变物等和可见性，取得报价后自动换档',()=>{
+  const build=filterBuild(decode(raw))
+  const prefs={preset:'成型',profile:6,sound:true,watch:['Clasped Sceptre'],unique:{enabled:true,sounds:{未知:4}}}
+  const create=(white={},quotes={},extra={})=>generateFilter(build,{...prefs,...extra},{league,now,white,quotes,rates:extra.rates})
+  const hit=(filter,en,rarity='普通',level=82,extra={})=>{
+    const b=byEnglish.get(en)
+    return inspectDrop(filter,{en,name:b.name,cls:b.cls,rarity,level,...extra})
+  }
+  const f=create()
+  for(const [name,rarity] of [['Heavy Belt','普通'],['Glass Shank','传奇'],[en,'普通'],['Clasped Sceptre','普通']]){
+    const {rule,index}=hit(f,name,rarity)
+    assert.ok(!rule.hide)
+    assert.equal(rule.style.unpriced,true,name)
+    assert.equal(rule.style.sound,4)
+    assert.match(f.blocks[index],/暂无估价\r\nShow/)
+    assert.match(f.blocks[index],/MinimapIcon 1 White Diamond\r\n    PlayAlertSound 4 180/)
+  }
+  assert.ok(hit(f,'Clasped Sceptre','普通',80).rule.hide)
+  assert.ok(!hit(f,'Clasped Sceptre','魔法').rule.style?.unpriced)
+  assert.equal(hit(f,'Glass Shank','传奇',82,{quality:23}).rule.name,'特殊传奇')
+  const silent=create({},{},{sound:false})
+  assert.doesNotMatch(silent.blocks[hit(silent,en).index],/PlayAlertSound/)
+  assert.equal(hit(create({},{},{unique:{enabled:true}}),en).rule.style.sound,undefined)
+  for(const p of [sample([]),sample([15,20]),sample([15,20,21],'divine'),{...sample([15,20,21]),at:now-7*hour}]){
+    assert.ok(hit(create({[key]:p}),en).rule.style.unpriced)
+  }
+  const known=create({[key]:sample([11,12,13]),'Heavy Belt@1':{...sample([60,65,70]),base:'重革腰带',minLevel:1}},
+    {'Glass Shank':{...sample([12,13,14]),base:'玻璃利片',complete:true,offers:sample([12,13,14]).offers.map(o=>({...o,name:'寒冬噬咬'}))}},{rates:displayRates})
+  assert.equal(hit(known,en).rule.name,'白装基底 B')
+  assert.equal(hit(known,'Heavy Belt').rule.name,'机会石白装 A')
+  assert.equal(hit(known,'Glass Shank','传奇').rule.name,'传奇 B')
+  assert.deepEqual(known.candidates,f.candidates)
+  assert.deepEqual(known.chance.targets,f.chance.targets)
+})
+test('做装物等覆盖所有可查白底，握扣权杖 80 未达标，82 解锁精魂与友军伤害',()=>{
+  const all=whiteTargets(options,[...whiteBases.values()],()=>1)
+  assert.equal(all.length,whiteBases.size)
+  for(const t of all)assert.equal(t.minLevel,craftTier(t.base).level)
+  assert.equal(craftTier(byEnglish.get('Sanctified Staff')).level,80)
+  const f=generateFilter(filterBuild(decode(raw)),{preset:'成型',profile:6,watch:['Clasped Sceptre']})
+  assert.equal(f.candidates.find(t=>t.base.en==='Clasped Sceptre').minLevel,82)
+  const hit=level=>inspectDrop(f,{en:'Clasped Sceptre',cls:'Sceptres',name:'握扣权杖',rarity:'普通',level})
+  assert.ok(hit(80).rule.hide)
+  assert.ok(hit(81).rule.hide)
+  assert.equal(hit(82).rule.name,'手动关注')
+  assert.match(hit(82).threshold.tier.affixes.join(),/精魂/)
+  assert.match(hit(82).threshold.tier.affixes.join(),/友军/)
+  assert.match(f.text,/BaseType == "Clasped Sceptre"\r\n    (?:Rarity Normal\r\n    )?ItemLevel >= 82/)
+})
+
+test('同底三种用途独立，旧不限物等报价只给已启用的机会石候选，不能把普通底当成传奇',()=>{
+  const watch=['Heavy Belt'],plan={preset:'成型',profile:6,watch}
+  const book={...sample([66,70,72]),minLevel:1,base:'重革腰带'}
+  const market={league,now,quotes:{},white:{'Heavy Belt@1':book},rates:displayRates}
+  const make=chance=>generateFilter(filterBuild(decode(raw)),{...plan,chance},market)
+  const f=make()
+  const hit=(filter,level,rarity='普通',extra={})=>inspectDrop(filter,{name:book.base,en:watch[0],cls:'Belts',rarity,level,...extra}).rule
+  assert.equal(f.whites.find(r=>r.base.en===watch[0]).price,undefined)
+  assert.equal(f.chanceQuotes.find(r=>r.base.en===watch[0]).price,70)
+  assert.equal(hit(f,36).name,'机会石白装 A')
+  assert.equal(hit(f,36,'传奇').rarity,'传奇')
+  for(const key of ['corrupted','mirrored'])assert.ok(hit(f,36,'普通',{[key]:true}).hide)
+  const restyled=generateFilter(filterBuild(decode(raw)),{...plan,unique:{a:1,b:2.5,sounds:{B:9}}},market)
+  assert.equal(hit(restyled,36).name,'机会石白装 B')
+  assert.equal(hit(restyled,36).style.sound,9)
+  assert.deepEqual(restyled.chance.targets,f.chance.targets)
+})
+
+test('通用门槛按白装中位价过滤机会石候选，等于门槛保留，未知价不隐藏，做装和传奇独立',()=>{
+  const build=filterBuild(decode(raw))
+  const key='Heavy Belt@1',base='重革腰带'
+  const q=(prices,extra={})=>({...sample(prices),base,minLevel:1,...extra})
+  const make=(p,minPrice=10,opts={},market={})=>generateFilter(build,
+    {preset:'成型',strategy:'基底优先',minPrice,...opts},{league,now,quotes:{},white:{[key]:p},rates:displayRates,...market})
+  const hit=(f,level=36,extra={})=>inspectDrop(f,{name:base,en:'Heavy Belt',cls:'Belts',rarity:'普通',level,...extra})
+  const low=q([8,9,10])
+  const f=make(low)
+  assert.equal(hit(f).rule.name,'隐藏低价机会石白装')
+  assert.match(hit(f).reason,/9 E，低于通用门槛 10 E/)
+  assert.match(f.text,/隐藏低价机会石白装\r\nHide\r\n    BaseType == "Heavy Belt"\r\n    Rarity Normal\r\n    Mirrored False\r\n    Corrupted False/)
+  assert.equal(hit(make(low,9)).rule.name,'机会石白装 C')
+  assert.equal(hit(make(low,0)).rule.name,'机会石白装 C')
+  assert.equal(hit(make(q([10,10,10]))).rule.name,'机会石白装 B')
+  assert.ok(hit(make(q([55,55,55]),60)).rule.hide)
+  for(const p of [undefined,q([1,2]),q([]),q([1,2,3],{league:'永久'}),q([1,2,3],{minLevel:82})])
+    assert.equal(hit(make(p)).rule.name,'机会石候选')
+  const expired=make(low,10,{}, {now:now+7*hour})
+  assert.equal(hit(expired).rule.name,'原样显示')
+  assert.ok(expired.chanceQuotes.find(t=>t.key===key).stopped)
+  for(const special of [{quality:21},{rarity:'传奇'},{rarity:'魔法'},{corrupted:true},{mirrored:true}])
+    assert.ok(!hit(f,36,special).rule.hide)
+  const craft=make(low,10,{watch:['Heavy Belt']},{white:{[key]:low,'Heavy Belt@82':q([65,70,75],{minLevel:82})}})
+  assert.equal(hit(craft,82).rule.name,'白装基底 A')
+  assert.ok(hit(craft,81).rule.hide)
+  assert.equal(hit(make(low,10,{watch:['Heavy Belt']}),82).rule.name,'手动关注')
+})
+test('只在全部同底传奇的可靠最高价不足一颗机会石时忽略白装，不用过期、残缺或历史最低价',()=>{
+  const base='重革腰带',en='Heavy Belt'
+  const names=chanceItems().rows.find(r=>r.base.en===en).names
+  const offers=names.flatMap(name=>[0,1,2].map(seller=>({name,seller,amount:4,unit:'exalted'})))
+  const quote={base,league,at:now,identifiedPeak:true,complete:true,offers}
+  const orb={name:'机会石',category:'通货仓库',buy:5,ceiling:6,raw:5,unit:'e',at:now}
+  const data=(patch={},cost=orb)=>({league,now,quotes:{[en]:{...quote,...patch}},
+    materials:{league,fetchedAt:now,nextUpdate:now+hour,prices:{'Orb of Chance':cost}}})
+  const skip=d=>!chanceItems(d).targets.some(t=>t.base.en===en)
+  assert.ok(skip(data()))
+  for(const patch of [{complete:false},{at:now-6*hour},{league:'永久'},{variants:true},{identifiedPeak:false},
+    {offers:offers.slice(1)},{offers:offers.map(o=>({...o,seller:0}))},
+    {offers:[{...offers[0],amount:5},...offers.slice(1)],lowestE:2},
+    {offers:offers.map(o=>({...o,unit:'divine'}))}])assert.ok(!skip(data(patch)))
+  for(const cost of [{...orb,at:now-4*hour},{...orb,ceiling:undefined},{...orb,buy:4}])
+    assert.ok(!skip(data({},cost)))
+  const f=generateFilter(filterBuild(decode(raw)),{preset:'成型',profile:6,watch:[en],minPrice:0},data())
+  assert.ok(!f.chance.targets.some(t=>t.base.en===en))
+  assert.ok(f.candidates.some(t=>t.key===en+'@82'))
+  assert.ok(!f.rules.some(r=>r.name.includes('机会石')&&r.bases?.includes(en)))
+  assert.equal(inspectDrop(f,{en,name:base,rarity:'普通',level:82}).rule.name,'手动关注')
+})
+test('通用低价门槛兼容旧方案，单独设置高价提示不会放行低价物品',()=>{
+  const old=settings({unique:{stopBelow:7},white:{stopBelow:15}})
+  assert.equal(old.minPrice,7)
+  for(const minPrice of [0,0.5,15]){
+    const next=settings({...old,minPrice})
+    assert.equal(next.white.stopBelow,minPrice)
+    assert.equal(next.unique.stopBelow,minPrice)
+    assert.deepEqual(settings(next),next)
+  }
+  assert.equal(settings({minPrice:-1}).minPrice,10)
+  assert.equal(settings({minPrice:NaN}).minPrice,10)
+})
+test('机会石白装必须显式请求，不发送物等条件，缓存与同底 82 级白装隔离',async()=>{
+  const calls=[]
+  const market=createMarket(async(url,opts)=>{
+    calls.push(JSON.parse(opts.body).query.filters.type_filters.filters)
+    return Response.json({result:[],total:0})
+  },0)
+  await market({action:'connect',session:'a'.repeat(30)})
+  const body={action:'whiteBase',league,base:'重革腰带',minLevel:1}
+  assert.equal((await market(body))[0],400)
+  assert.equal((await market({...body,chance:true,minLevel:82}))[0],400)
+  assert.equal((await market({...body,chance:true}))[0],200)
+  assert.equal((await market({...body,minLevel:82}))[0],200)
+  assert.deepEqual(calls,[{rarity:{option:'normal'}},{rarity:{option:'normal'},ilvl:{min:82}}])
+})
+test('白底查价按完整词缀池去重，机会石白装和高价传奇同底单独选择',()=>{
+  const watched=[byEnglish.get(en)]
+  const targets=whiteTargets(options,watched,()=>79)
   assert.equal(targets[0].key,key)
   assert.equal(new Set(targets.map(t=>t.key)).size,targets.length)
-  for(const k of ['Heavy Belt@1','Glass Shank@1','Abyssal Signet@1','Vile Robe@82','Vile Robe@79'])
+  for(const k of ['Abyssal Signet@82','Vile Robe@82'])
     assert.ok(targets.some(t=>t.key===k),k)
-  assert.deepEqual(whiteTargets({...options,watchOnly:true},watched,()=>80).map(t=>t.key),[en+'@80'])
+  assert.equal(new Set(targets.map(t=>t.base.en)).size,targets.length)
+  assert.ok(targets.every(t=>t.minLevel>=80&&t.minLevel>=craftTier(t.base).level))
+  assert.ok(!targets.some(t=>t.base.en==='Heavy Belt'||t.base.en==='Glass Shank'))
+  const chance=chanceItems().targets.map(t=>t.key)
+  assert.equal(chance.length,3)
+  assert.ok(chance.includes('Heavy Belt@1'))
+  assert.ok(!chance.includes('Glass Shank@1'))
+  assert.deepEqual(whiteTargets({...options,watchOnly:true},watched,()=>80).map(t=>t.key),[en+'@82'])
+  assert.deepEqual(whiteTargets({...options,watchOnly:true},watched,()=>85).map(t=>t.key),[en+'@85'])
   assert.deepEqual(settings({white:{enabled:0,high:-1,top:'10'}}).white,options)
-  assert.equal(whitePrefs({high:60}).top,60)
+  assert.equal(whitePrefs({high:60}).top,undefined)
 })
 test('白底缓存按所选时长和挂牌时效判断，空结果可复用，缺项优先于已过期的前缀',()=>{
   const targets=whiteTargets(options,[],()=>1)
@@ -40,23 +297,23 @@ test('白底缓存按所选时长和挂牌时效判断，空结果可复用，�
   assert.deepEqual(queue(1,[{...first,watched:true},second,third]).map(t=>t.key),[first.key,third.key,second.key])
   assert.equal(whiteQueue([first],book,'永久',now,24).length,1)
   const robe=queue(6,targets).filter(t=>t.base.en==='Vile Robe')
-  assert.deepEqual(robe.map(t=>t.minLevel),[79,81,82])
+  assert.deepEqual(robe.map(t=>t.minLevel),[82])
   const target=targets.find(t=>t.key===key)
   const p=sample([55,55,55])
   const tier=(hours,age)=>gradeWhites([target],whitePrefs({cacheHours:hours}),{...data(p),now:now+age*hour})[0].tier
-  assert.equal(tier(1,1),0)
-  assert.equal(tier(6,2),2)
-  assert.equal(tier(6,6),0)
-  assert.equal(tier(24,8),2)
+  assert.equal(tier(1,1),'未知')
+  assert.equal(tier(6,2),'C')
+  assert.equal(tier(6,6),'未知')
+  assert.equal(tier(24,8),'C')
   p.offers[0].indexed=now-20*hour
-  assert.equal(tier(24,8),0)
+  assert.equal(tier(24,8),'未知')
 })
 test('按卖家最低价去重，剔除离群报价，缺汇率、跨区、过期和样本不足不升级',()=>{
   const targets=whiteTargets({...options,watchOnly:true},[byEnglish.get(en)],()=>79)
   const grade=(p,extra)=>gradeWhites(targets,options,{...data(p),...extra})[0]
   const p=sample([10,10,10,600])
   assert.equal(grade(p).count,3)
-  assert.equal(grade(p).tier,1)
+  assert.equal(grade(p).tier,'C')
   const dup=sample([25,55,40,60])
   dup.offers[1].seller=0
   assert.equal(grade(dup).count,3)
@@ -64,26 +321,28 @@ test('按卖家最低价去重，剔除离群报价，缺汇率、跨区、过�
   const divine=sample([1,1,1],'divine')
   const rates={league,nextUpdate:now+hour,divine:{buy:300,at:now}}
   assert.equal(grade(divine,{rates}).price,300)
-  assert.equal(grade(divine,{rates:{...rates,nextUpdate:now}}).tier,0)
+  assert.equal(grade(divine,{rates:{...rates,nextUpdate:now}}).tier,'未知')
   for(const bad of [sample([100,100]),divine,sample([100,100,100],'unknown'),{...p,at:now-hour},{...p,base:'其他'},
     {...p,minLevel:80},{...p,league:'永久'},{...p,at:now+10},{...p,offers:p.offers.map(o=>({...o,seller:0}))}])
-    assert.equal(grade(bad).tier,0)
+    assert.equal(grade(bad).tier,'未知')
 })
-test('仅提升达到门槛的普通未腐化非镜像白底，预览与导出共用规则，低价保留原规则',()=>{
+test('通用门槛过滤低价做装白底，普通未腐化非镜像白底的预览与导出共用规则',()=>{
   const build=filterBuild(decode(raw)),prefs={preset:'成型',profile:6}
-  const make=(n,extra={})=>generateFilter(build,{...prefs,...extra},data(sample([n,n,n])))
-  const hit=(f,d={})=>inspectDrop(f,{en,level:80,name:base,cls:'Two Hand Swords',rarity:'普通',...d}).rule
-  const old=generateFilter(build,prefs)
+  const make=(n,extra={})=>generateFilter(build,{...prefs,...extra},{...data(sample([n,n,n])),rates:displayRates})
+  const hit=(f,d={})=>inspectDrop(f,{en,level:82,name:base,cls:'Two Hand Swords',rarity:'普通',...d}).rule
+  const old=generateFilter(build,prefs,{league,now,rates:displayRates,quotes:{}})
   assert.equal(hit(old).name,'热门做装白底')
-  assert.deepEqual(make(9).rules,old.rules)
+  assert.ok(hit(make(9)).hide)
+  assert.equal(hit(make(9,{watch:[en]})).name,'手动关注')
+  assert.equal(hit(make(9,{minPrice:0})).name,'白装基底 C')
   assert.deepEqual(make(50,{white:whitePrefs({enabled:false})}).rules,old.rules)
   const high=make(50)
-  assert.equal(hit(make(10)).name,'国服重点白底')
-  assert.equal(hit(high).name,'国服高价白底')
-  assert.match(high.text,/# \d+ 国服高价白底\r\nShow\r\n    BaseType == "Greatsword"\r\n    Rarity Normal\r\n    ItemLevel >= 79\r\n    Mirrored False\r\n    Corrupted False/)
+  assert.equal(hit(make(10)).name,'白装基底 B')
+  assert.equal(hit(high).name,'白装基底 A')
+  assert.match(high.text,/# \d+ 白装基底 A\r\nShow\r\n    BaseType == "Greatsword"\r\n    Rarity Normal\r\n    ItemLevel >= 82\r\n    Mirrored False\r\n    Corrupted False/)
   for(const d of [{level:78},{mirrored:true},{corrupted:true},{rarity:'魔法'},{rarity:'稀有'},{rarity:'传奇'},{sockets:3},{quality:21}])
     assert.deepEqual(hit(high,d),hit(old,d))
-  assert.equal(hit(make(15,{white:whitePrefs({high:20})})).name,'热门做装白底')
+  assert.equal(hit(make(15,{unique:{b:2}})).name,'白装基底 C')
 })
 test('市集白底限已知基底、普通、最低物等、近一天即时低价，排除非白底和特殊溢价，不传账号',async()=>{
   const variations=[{},{},{frameType:3},{ilvl:78},{sockets:[{}]},{corrupted:true},{mirrored:true},
@@ -95,17 +354,17 @@ test('市集白底限已知基底、普通、最低物等、近一天即时低�
       assert.deepEqual(sort,{price:'asc'})
       assert.equal(query.status.option,'securable')
       assert.equal(query.type,base)
-      assert.deepEqual(query.filters.type_filters.filters,{rarity:{option:'normal'},ilvl:{min:79}})
+      assert.deepEqual(query.filters.type_filters.filters,{rarity:{option:'normal'},ilvl:{min:82}})
       assert.equal(query.filters.trade_filters.filters.indexed.option,'1day')
       return Response.json({id:'test',result:ids})
     }
-    return Response.json({result:variations.map((patch,i)=>({id:ids[i],item:{frameType:0,league,baseType:base,ilvl:80,...patch},
+    return Response.json({result:variations.map((patch,i)=>({id:ids[i],item:{frameType:0,league,baseType:base,ilvl:82,...patch},
       listing:{indexed:new Date(now).toISOString(),price:{amount:12,currency:'exalted'},account:{name:'private'}}}))})
   },0)
   const run=patch=>m({action:'whiteBase',league,base,minLevel,...patch},new AbortController().signal)
   assert.equal((await run())[0],401)
   await m({action:'connect',session:'a'.repeat(30)})
-  for(const bad of [{minLevel:0},{minLevel:101},{base:'不存在'},{query:{}}])assert.equal((await run(bad))[0],400)
+  for(const bad of [{minLevel:0},{minLevel:1},{minLevel:81},{minLevel:101},{base:'不存在'},{query:{}}])assert.equal((await run(bad))[0],400)
   const [status,p]=await run()
   assert.equal(status,200)
   assert.deepEqual(p.offers.map(o=>o.seller),[0,0])
@@ -113,7 +372,7 @@ test('市集白底限已知基底、普通、最低物等、近一天即时低�
 })
 
 test('同底复用完整样本时逐件检查物等，截断后不足十件须重新搜索，切区和换会话隔离',async()=>{
-  let searches=0,details=0,levels=[79,80,82,83,84],total=5
+  let searches=0,details=0,levels=[83,84,86,87,88],total=5
   const m=createMarket(async(url,opts)=>{
     if(opts.body){
       searches++
@@ -131,32 +390,32 @@ test('同底复用完整样本时逐件检查物等，截断后不足十件须�
     return p
   }
   await connect()
-  const low=await run(79)
-  const high=await run(82)
+  const low=await run(83)
+  const high=await run(86)
   assert.equal(high.at,low.at)
   assert.deepEqual(high.offers.map(o=>o.amount),[3,4,5])
-  assert.deepEqual(await run(79),low)
+  assert.deepEqual(await run(83),low)
   assert.deepEqual([searches,details],[1,1])
-  await run(82,'永久')
+  await run(86,'永久')
   assert.equal(searches,2)
   await connect()
-  levels=Array(10).fill(82)
+  levels=Array(10).fill(86)
   total=11
-  await run(79)
-  assert.equal((await run(82)).offers.length,10)
-  assert.equal(searches,3)
-  levels=Array(10).fill(83)
   await run(83)
+  assert.equal((await run(86)).offers.length,10)
+  assert.equal(searches,3)
+  levels=Array(10).fill(87)
+  await run(87)
   assert.equal(searches,4)
-  await run(80)
+  await run(84)
   assert.equal(searches,4)
-  await run(78)
+  await run(82)
   assert.equal(searches,5)
   await connect()
   levels=[]
   total=0
-  await run(79)
-  assert.deepEqual((await run(82)).offers,[])
+  await run(83)
+  assert.deepEqual((await run(86)).offers,[])
   assert.deepEqual([searches,details],[6,5])
 })
 
@@ -206,7 +465,7 @@ test('本机导出等待最后一笔白底，缓存复用，取消或提前导�
   await wait(()=>requests.length===3&&button('用已查结果导出'))
   button('用已查结果导出').click()
   requests[2].resolve()
-  assert.match(await contents(files[0]),/国服高价白底\r\nShow\r\n    BaseType == "Heavy Belt"/)
+  assert.match(await contents(files[0]),/白装基底 C\r\nShow\r\n    BaseType == "Ancestral Sword"/)
   await wait(()=>!el('.filterToolbar .primary').disabled)
   start()
   await wait(()=>requests.length===4)
@@ -219,7 +478,7 @@ test('本机导出等待最后一笔白底，缓存复用，取消或提前导�
   }
   assert.equal(files.length,2)
   const text=await contents(files[1])
-  assert.match(text,/白底已查 (\d+)\/\1 /)
+  assert.match(text,/白底已查 (\d+)\/\1\r/)
   button('规则文件').click()
   await wait(()=>el('.filterCode'))
   assert.equal(el('.filterCode').textContent,text)
@@ -228,10 +487,10 @@ test('本机导出等待最后一笔白底，缓存复用，取消或提前导�
   start()
   await wait(()=>files.length===3)
   assert.equal(requests.length,before)
-  const select=el('[aria-label="白底行情交易区"]')
+  const select=el('[aria-label="过滤器交易区"]')
   select.value='永久'
   select.dispatchEvent(new w.Event('change',{bubbles:true}))
-  await wait(()=>!el('.filterCode').textContent.includes('国服高价白底'))
+  await wait(()=>!el('.filterCode').textContent.includes('白装基底 C'))
   assert.equal(files.length,3)
 })
 
@@ -304,7 +563,7 @@ test('过期低价不补查也不提级，边界、缺汇率、空结果和少�
   assert.equal(pending(low,9),1)
   const row=gradeWhites(targets,whitePrefs({high:5}),{...data(low),now:later})[0]
   assert.equal(row.stopped,true)
-  assert.equal(row.tier,0)
+  assert.equal(row.tier,'未知')
   assert.equal(row.price,undefined)
   for(const p of [sample([9,10,11]),sample([]),sample([1,1]),sample([1,1,1],'chaos'),
     sample([1,1,3,6,6]),{...low,league:'永久'},{...low,minLevel:80}])assert.equal(pending(p),1)

@@ -18,6 +18,25 @@ import {incendiary,rapid,oil} from '../src/crossbow.ts'
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,a+' ≠ '+b)
 import {settings,setup} from '../scripts/accuracyFixtures.mjs'
 
+test('直射弩箭受自身穿透、装备与目标数限制，主目标和融合弹药不重复计数',()=>{
+  const {fast,shot,library}=setup()
+  const high={...link(skills.get('HighVelocityRoundsAmmoPlayer')),level:10}
+  const single=character(library)
+  const item=parseItem(library.items[0].raw+'\n{ 显式词缀 }\n弩箭穿透 1 个额外目标')
+  const pierced=character({...library,items:[item]})
+  const stream=(p,g,targets=10)=>skillRotation(g,p,{...settings,targets},0,true).streams[0]
+  assert.equal(stream(single,fast).pack,1)
+  assert.equal(stream(pierced,fast).pack,2)
+  assert.equal(stream(pierced,fast).attempts,1)
+  assert.equal(stream(pierced,fast,1).pack,1)
+  assert.equal(stream(single,high).pack,7)
+  assert.equal(stream(pierced,high).pack,8)
+  assert.equal(stream(pierced,high,4).pack,4)
+  assert.equal(stream(single,shot).pack,stream(pierced,shot).pack)
+  single.skillStats.set('额外投射物',1)
+  assert.equal(stream(single,fast).pack,2)
+})
+
 test('燃烧射击按融合后的一次击中计算护甲、易燃、点燃强度和时长，保留单碎片面板',()=>{
   const {p,shot,fire}=setup()
   shot.supports=['SupportElementalArmamentPlayerTwo','SupportIgnitePlayer','SupportDeadlyIgnitesPlayerTwo']

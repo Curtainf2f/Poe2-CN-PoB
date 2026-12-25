@@ -57,6 +57,7 @@ const modifiers:[RegExp,string][]=[
   [/^Every 10 Rage also grants (\d+)% increased Physical Damage$/,'每10怒火物理伤害%'],
   [/^Every 2 Rage also grants (\d+)% more Spell damage$/,'每2怒火法术伤害总增%'],
   [/^Every Rage also grants (\d+)% increased Armour$/,'每点怒火护甲%'],
+  [/^Every Rage also grants (\d+)% increased Evasion Rating$/,'每点怒火闪避值%'],
   [/^Every Rage also grants (\d+)% increased Stun Threshold$/,'每点怒火晕眩阈值%'],
   [/^Every Rage also grants (\d+)% increased Spell Damage$/,'每点怒火法术伤害%'],
   [/^Every Rage also grants you (\d+)% increased Minion Damage$/,'每点怒火召唤生物伤害%'],

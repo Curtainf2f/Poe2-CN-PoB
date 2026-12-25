@@ -3,6 +3,7 @@ import {usePreferences} from './usePreferences'
 import {useEffect,useMemo,useState} from 'react'
 import {searchCurrencies} from './tradePrices'
 import {localService,staticLabel} from './runtime'
+import {followFeed} from './rateUpdates'
 import {rateLeague,readExchange,resolveRates,type Exchange} from './tradeRates'
 
 import type {RateEdit as Edits} from './savePreferences'
@@ -17,16 +18,11 @@ export function useTradeRates(league:string){
   useEffect(()=>{
     if(!auto)return
     const controller=new AbortController()
-    let timer:number
-    async function refresh(){
-      const data=await readExchange(controller.signal).catch(()=>undefined)
-      if(!data||controller.signal.aborted)return
+    followFeed(controller.signal,readExchange,data=>{
       addCache(archive,league,{rates:data})
       update(data)
-      timer=window.setTimeout(refresh,Math.max(1000,data.nextUpdate-Date.now()))
-    }
-    void refresh()
-    return ()=>{controller.abort();clearTimeout(timer)}
+    })
+    return ()=>controller.abort()
   },[auto,league,archive])
   const edit=overrides[league]??{}
   const change=(key:keyof Edits,value:string)=>save({rates:{...overrides,[league]:{...edit,[key]:value}}})
@@ -46,7 +42,7 @@ export function useTradeRates(league:string){
       value={chaos} placeholder="留空不计混沌石" onChange={e=>change('chaosRate',e.target.value)}/></label>
     <div className="tradeWide tradeRateNote">
       {pending&&<small>正在读取国服汇率…</small>}
-      {rateTimes&&<small>poecurrency.top · OCR 买入价，每小时更新 · 北京时间
+      {rateTimes&&<small>poecurrency.top · OCR 买入价，自动更新 · 北京时间
         {rateTimes.divine&&'　D '+beijing(rateTimes.divine)}
         {rateTimes.chaos&&'　C '+beijing(rateTimes.chaos)}</small>}
       {!pending&&rateWarning&&<small>{localService?rateWarning:staticLabel+'使用手动汇率'}。{!rateTimes?.divine&&edit.rate===undefined&&'1D 为固定参考值，请核对。'}</small>}

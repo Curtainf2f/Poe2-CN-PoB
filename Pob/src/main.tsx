@@ -3,6 +3,7 @@ import {SavePreferences,useCalculationLibrary} from './usePreferences'
 import './style.css'
 import pkg from '../package.json' with {type:'json'}
 import {CampaignPage} from './CampaignPage'
+import {MarketFrequency} from './MarketFrequencyControl'
 import {SkillPlanner} from './SkillPlanner'
 import {Scenario,useBattleState} from './BattlePanel'
 import {scenes} from './monster'
@@ -32,6 +33,7 @@ import {changeJewel} from './jewels'
 import {applyAttributeShift} from './attributePoints'
 import {Icon} from './Icon'
 import {newPlanId,normalizeSets,switchWeaponSet} from './plans'
+import {changeLoadout} from './skillBindings'
 import {TreePlanner} from './TreePlanner'
 import {ReferencePage} from './ReferencePage'
 import {fresh} from './reference'
@@ -176,7 +178,7 @@ function App(){
         plan,work:draft=>{start({draft});document.documentElement.scrollTop=0},
         locate:node=>navigate('tree',{node}),
         equipGem:(skills,group)=>{
-          update({skills})
+          update(changeLoadout(plan,skills))
           navigate('skills',{group})
         }
       }}/>
@@ -184,7 +186,7 @@ function App(){
       case 'skills':return <SkillPlanner key={key+page+scenario.scene} library={state} panel={page==='panel'}
         initialGroup={destination.group??plan.skills?.groups.findIndex(g=>g===scenario.group)}
         equip={n=>{set(s=>switchWeaponSet(s,n));navigate('equipment')}}
-        update={(skills,combat=plan.combat)=>update({skills,combat})}/>
+        update={skills=>update(changeLoadout(plan,skills))}/>
       case 'tree':return <TreePlanner key={key} initialNode={destination.node} query={treeQuery} setQuery={searchTree} library={state} update={update}
         addJewel={()=>{edit('');navigate('equipment')}}
         switchSet={mode=>set(s=>switchWeaponSet(s,mode))}
@@ -229,7 +231,7 @@ function App(){
               set(s=>({...s,scene:scene==='mapping'?scene:undefined}))
             }}>{scenes[scene]}</button>)}
         </div>
-        <RatingButton/></div>}</header>
+        <MarketFrequency/><RatingButton/></div>}</header>
       {!importing&&<PlanBar key={revision} state={state} set={set} files={files}/>}
       {visitedTrade&&<Activity mode={page==='trade'?'visible':'hidden'}>
         <TradePage key={key+scenario.planKey+'-'+(plan.skills?.mode??1)} library={calculation} addJewel={saveItem}

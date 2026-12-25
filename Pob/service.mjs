@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {fetchPlan,WeGameError} from './wegame.mjs'
 import {createMarket} from './market.mjs'
-import {createExchangeRates,createFilterPrices,readTradeLeagues} from './src/exchangeRates.ts'
+import {createExchangeRates,createFilterPrices} from './src/exchangeRates.ts'
 import {filterPricePath} from './src/filterPrices.ts'
 import {ratePath,hour} from './src/tradeRates.ts'
 import {spawn} from 'node:child_process'
@@ -40,9 +40,10 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
   let leagues,expires=0,pending
   async function getLeagues(){
     if(Date.now()<expires)return leagues
-    if(!pending)pending=readTradeLeagues()
-      .then(names=>{
-        leagues=names
+    if(!pending)pending=market({action:'leagues'})
+      .then(([status,result])=>{
+        if(status!==200||!result.leagues?.length)throw Error()
+        leagues=result.leagues
         expires=Date.now()+hour
         return leagues
       }).finally(()=>{pending=undefined})

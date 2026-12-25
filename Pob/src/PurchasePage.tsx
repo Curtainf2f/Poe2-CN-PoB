@@ -4,6 +4,7 @@ import {tradeLink} from './tradeSearch'
 import {localService} from './runtime'
 import {tradeRequest,type Session} from './tradeAuto'
 import {TradeSession} from './TradeSession'
+import {MarketFrequency} from './MarketFrequencyControl'
 import {RawItem,useMarketResults} from './TradeRanking'
 import {listingKey,priceAmount,type Listing} from './tradeListings'
 
@@ -139,7 +140,7 @@ export function PurchasePage(){
   }
   return <main className="purchasePage">
     <header><div className="brand"><div><small>国服 PoB　/　{data?.league}</small><h1>市集购买清单</h1></div></div>
-      <SessionSettings disabled={market.busy||!!market.traveling}/></header>
+      <MarketFrequency/><SessionSettings disabled={market.busy||!!market.traveling}/></header>
     <section>
       <div className="guide"><strong>{error||'先点「重新定位」，匹配成功后点「前往藏身处」'}</strong>
         <span>请保持游戏角色在线。传送入口最长有效 4 分钟，失效后可重新定位。购买前请核对名称、基底、词条和价格。</span>

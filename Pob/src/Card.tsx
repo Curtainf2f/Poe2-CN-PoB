@@ -1,7 +1,26 @@
 import type {Item} from './equipment'
 import {modStatus} from './parser'
-import {bondedActive} from './passives'
+import {active,bondedActive,resolve} from './passives'
+import {ingredients,recipes} from './anointments'
+import {treeFor} from './weaponTrees'
 import type {Plan} from './plans'
+
+function Anointment({plan,raw,ids}:{plan:Plan,raw:string,ids:number[]}){
+  const mode=plan.skills?.mode??1,route=treeFor(plan,mode)
+  return <div className="stat anointment">
+    <span>{raw}</span>
+    {ids.length>1&&<em>天赋重名，未计入。请在名称后加上对应的 #编号。</em>}
+    {ids.map(id=>{
+      const {passive,conflict}=recipes.get(id)!
+      const duplicate=!conflict&&route.ids.includes(passive)&&active(route,passive,mode)
+      return <div key={id}>
+        <small>#{id} · {ingredients(id)}</small>
+        {(conflict??resolve(route,passive).stats).map((line,i)=><div key={i}>{line}</div>)}
+        {conflict?<em>与本地天赋树版本冲突，未计入。</em>:duplicate&&<small>本组已点亮，效果不叠加。</small>}
+      </div>
+    })}
+  </div>
+}
 
 export function Card({item,plan,compact=false}:{item:Item,plan:Plan,compact?:boolean}) {
   const bonded=bondedActive(plan.route,plan.skills?.mode??1)
@@ -40,13 +59,14 @@ export function Card({item,plan,compact=false}:{item:Item,plan:Plan,compact?:boo
       </details>}
       {!compact&&<nav><h2>词缀明细</h2><small>已识别 {count} 条属性</small>{pending>0 && <em>待确认 {pending} 项</em>}</nav>}
       {item.mods.map((m,i)=><div className="mod" key={i}>
-        <div className="line"><b className={m.type}>{m.fractured&&'破碎'}{({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',unique:'传奇属性',rune:'镶嵌符文',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
+        <div className="line"><b className={m.type}>{m.fractured&&'破碎'}{m.stats.some(s=>s.anointments)?'涂油':({prefix:'前缀',suffix:'后缀',implicit:'基底',explicit:'显式词缀',unique:'传奇属性',rune:'镶嵌符文',enchant:'强化',other:'其他'})[m.type]} {m.tier && 'T'+m.tier}</b>
         {m.type==='implicit' ? '固有属性' : m.type==='other' ? (m.header.includes('utilityMods')?'使用效果':/veiledMods/i.test(m.header)?'渎灵词缀':m.header) : m.name}<small>{m.tags.join(' · ')}</small></div>
         {!m.stats.length && <em>缺少属性描述</em>}
         {m.stats.map((s,j)=>{
           const status=modStatus(m,s.raw)
           if(status==='bonded')return <div className="stat" key={j}><span>{s.raw}</span><small title="需要萨满升华天赋「众神之智」">{bonded?'羁绊已激活':'羁绊未激活'}</small></div>
           if(status)return <div className="stat" key={j}><em title={s.raw}>导入数据缺少{status==='hiddenPrefix'?'前':'后'}缀详情</em></div>
+          if(s.anointments)return <Anointment key={j} plan={plan} raw={s.raw} ids={s.anointments}/>
           return <div className="stat" key={j}>{s.unit==='text'?<span>{s.raw}</span>:s.statId ? <>
           <span>{s.label}</span>{s.low && s.high ? <>
             <small>{[s.low,s.high].map(r=>r.min==null?'—':r.min+'–'+r.max).join(' / ')}</small>

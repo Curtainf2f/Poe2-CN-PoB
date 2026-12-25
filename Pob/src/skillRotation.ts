@@ -154,15 +154,24 @@ export function skillRotation(g:Link,p:Profile,c:Conditions,selection:number,per
       detail('投射物数量 / 主目标覆盖',count+' / '+hits)
     }
     const strikes=((hit.withBoth?2:1)+extra)*hits
-    const directed=types.includes('Projectile')&&!types.includes('ProjectileNoCollision')&&
-      !types.includes('GroundTargetedProjectile')&&!types.includes('Area')&&!pellets&&index===0
+    // Crossbow gems describe the ammo. Their projectile flags live on the
+    // granted attack, so checking only the gem types treats bolts as AoE.
+    const set=partsOf(g.id)[index].set
+    const bolt=types.includes('CrossbowAmmoSkill')&&set.flags.includes('base_is_projectile')&&
+      !set.flags.includes('is_area_damage')&&!data.tags.includes('效果区域')
+    const directed=!pellets&&!set.flags.includes('always_pierce')&&(bolt||
+      types.includes('Projectile')&&!types.includes('ProjectileNoCollision')&&
+      !types.includes('GroundTargetedProjectile')&&!types.includes('Area')&&index===0)
     // Multiple ordinary missiles spread among enemies. The focus target
     // never takes every projectile unless the skill has an overlap rule.
-    const pierce=(bow?mod(p,'箭矢额外穿透'):0)+mod(p,'穿透几率%')/100+(c.distance<=3?mod(p,'近距穿透几率%')/100:0)
-    const targets=directed&&!mod(p,'破甲穿透%')?Math.min(c.targets,Math.max(1,val(index,'base_number_of_projectiles')+extraShots)*
+    const pierce=Math.max(0,val(index,'projectile_base_number_of_targets_to_pierce'))+
+      (bolt?mod(p,'弩箭额外穿透'):bow?mod(p,'箭矢额外穿透'):0)+mod(p,'穿透几率%')/100+(c.distance<=3?mod(p,'近距穿透几率%')/100:0)
+    const projectiles=Math.max(1,val(index,'base_number_of_projectiles'))+extraShots
+    const targets=directed&&!mod(p,'破甲穿透%')?Math.min(c.targets,projectiles*
       (1+pierce+extraChains+Math.max(0,val(index,'number_of_chains')))):c.targets
     emit(g,index,rate*strikes,rate*strikes*targets,parried,undefined,pellets)
-    if(types.includes('Projectile')&&extraShots)detail('天赋额外投射物期望数',extraShots)
+    if(directed&&c.targets>1)detail('每次直击覆盖目标数（估算）',targets)
+    if((types.includes('Projectile')||bolt)&&extraShots)detail('天赋额外投射物期望数',extraShots)
     if(g.id===oil&&streams.length){
       const ground=previewHit(g,p,0,false,'oilGround')
       const set=mechanics[g.id].sets[1]

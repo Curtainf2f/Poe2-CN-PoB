@@ -25,7 +25,7 @@ const baseConditions={
   includeMinions:true,painOffering:false,danseMacabre:false,
   hindered:false,maimed:false,skillMovePenalty:0,windDancerStages:windDancerMax,
   eviscerateNormal:0,eviscerateMagic:0,eviscerateRare:0,ancestorHits:2,
-  intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,coldInterval:0,lightningInterval:0,freezeInterval:0,extraMana:0,
+  intimidate:false,banner:0,glory:0,kills:0,manaLimited:false,flasks:false,fireInterval:0,coldInterval:0,lightningInterval:0,freezeInterval:0,bleedInterval:0,extraMana:0,
   critIncomingBonus:100,
   ...passiveDefaults
 }
@@ -50,7 +50,7 @@ export const conditionRanges:Record<string,number[]>={
   bannerEffect:[0,100],intimidateEffect:[0,100],berserkEffect:[0,100],offeringEffect:[0,100],
   rounds:[1,300],seconds:[1,300],swapSeconds:[0,10],kills:[0,10000],stance:[0,3],blades:[1,10],charged:[0,10],overlap:[1,100],
   projectiles:[0,100],disks:[0,3],contact:[0,100],driver:[0,1000],banner:[0,2],glory:[0,100],
-  fireInterval:[0,300],coldInterval:[0,300],lightningInterval:[0,300],freezeInterval:[0,300],
+  fireInterval:[0,300],coldInterval:[0,300],lightningInterval:[0,300],freezeInterval:[0,300],bleedInterval:[0,300],
   extraMana:[0,10000],rage:[0,100],empowered:[0,100],dashInterval:[0,300],skillMovePenalty:[0,100]
 }
 export function normalizeNumber(key:string,value:number){
@@ -114,7 +114,7 @@ const delayedLife=(stacks:number,perRage:number)=>Math.min(50,stacks*perRage)
 export function withPassives(p:Profile,c:Conditions):Profile{
   if(p.passiveState?.c===c)return p
   const perRage=mod(p,'每点怒火延后生命损失%')
-  const rageDefence=mod(p,'每点怒火护甲%')||mod(p,'每点怒火晕眩阈值%')
+  const rageDefence=mod(p,'每点怒火护甲%')||mod(p,'每点怒火晕眩阈值%')||mod(p,'每点怒火闪避值%')
   const wind=equipped(p,windDancerId)
   const scaling=hasSceneScaling(p.skillStats)||c.incomingCrit||p.passiveState?.c.incomingCrit
   if(!wind&&!scaling&&!p.conditional.length&&!perRage&&!rageDefence&&!p.passiveState&&!c.hindered&&!c.maimed&&!c.skillMovePenalty)return p
@@ -139,7 +139,7 @@ export function withPassives(p:Profile,c:Conditions):Profile{
   }
   if(rageDefence&&c.rageEnabled){
     const rage=effectiveRage(p,c,rageStacks(c,rageCap(p)),mod(p,'怒火效果%')+(delta.get('怒火效果')??0))
-    for(const key of ['护甲','晕眩阈值']){
+    for(const key of ['护甲','晕眩阈值','闪避值']){
       const inc=rage*mod(p,'每点怒火'+key+'%')
       if(inc)delta.set(key,(delta.get(key)??0)+inc)
     }
@@ -251,7 +251,7 @@ export function supplies(p:Profile,c:Conditions){
       (charm?1:Math.max(0.01,factor(mod(p,'药剂'+kind+'回复速度%'))))
     const instant=(life?lowLife&&mod(p,'低血药剂瞬回'):c.lowMana&&mod(p,'低魔药剂瞬回'))||stats.some(v=>v.statId==='mod:立即回复')?
       1:clamp((amount('mod:立即回复#%回复量')+mod(p,'药剂立即回复%')+(life&&lowLife?mod(p,'低血药剂额外瞬回%'):0))/100)
-    const onKill=amount('mod:击败敌人时有#%的几率获得一个能量球')/100
+    const onKill=(amount('charge_on_kill')+amount('mod:击败敌人时有#%的几率获得一个能量球'))/100
     const killCharge=monsterPower(c)*(charm?0.5:[0.5,1,2,2][c.grade])+onKill
     const killRate=killCharge*c.kills/c.seconds
     const flat=amount('charges_per_second')+(charm?mod(p,'咒符每秒充能'):mod(p,'药剂每秒充能')+mod(p,kind+'药剂每秒充能'))
@@ -262,10 +262,15 @@ export function supplies(p:Profile,c:Conditions){
     const cost=free?0:panel.cost?Math.max(1,Math.floor(panel.cost*factor(mod(p,charm?'使用的咒符充能%':'使用的药剂充能%')+
       (!charm&&!life?mod(p,'使用的魔力药剂充能%'):0)))):0
     const event=charm?([
-      ['火焰','fire_resistance',c.fireInterval],['冰霜','cold_resistance',c.coldInterval],['闪电','lightning_resistance',c.lightningInterval],
-      ['冻结','',c.freezeInterval]
-    ] as const).find(([el])=>stats.some(v=>v.statId==='mod:'+(el==='冻结'?'陷入冻结时自动使用':'当你受到击中'+el+'伤害时使用'))):undefined
-    const trigger=!!event&&!mod(p,'无法使用咒符'),interval=event?.[2]??0
+      ['火焰','fire_resistance',c.fireInterval,'当你受到击中火焰伤害时使用'],
+      ['冰霜','cold_resistance',c.coldInterval,'当你受到击中冰霜伤害时使用'],
+      ['闪电','lightning_resistance',c.lightningInterval,'当你受到击中闪电伤害时使用'],
+      ['冻结','',c.freezeInterval,'陷入冻结时自动使用'],
+      ['流血','',c.bleedInterval,'你开始流血时自动使用']
+    ] as const).find(([, , ,description])=>stats.some(v=>v.statId==='mod:'+description)):undefined
+    const immune=event?.[0]==='冻结'?mod(p,'免疫冻结')||mod(p,'免疫冻结冰缓%'):
+      event?.[0]==='流血'&&(mod(p,'免疫流血')||mod(p,'免疫混沌与流血')||mod(p,'条件免疫流血%'))
+    const trigger=!!event&&!immune&&!mod(p,'无法使用咒符'),interval=event?.[2]??0
     const effect=factor(mod(p,'咒符效果%')),resistance=event&&!(event[0]==='闪电'&&mod(p,'无闪电抗性'))?amount(event[1])*effect:0
     let uses=0,uptime=0,charges=initial,clock=0,next=trigger?interval:0
     if((cost>0||free)&&seconds>0&&capacity>=cost&&(charm?trigger&&interval>0:c.flasks)){
@@ -294,7 +299,8 @@ export function supplies(p:Profile,c:Conditions){
     const lifeLost=uses*recovery*amount('mod:使用时会扣除生命,等同于魔力回复值的#%')/100
     const frenzyGained=charm&&stats.some(s=>s.statId==='mod:使用时给予一个狂怒球')?uses:0
     const freezeImmune=charm&&stats.some(s=>s.statId==='mod:可以免疫冻结')?uptime:0
-    return {slot,charm,life,recovery,seconds,gain,uses,uptime,remaining,initial,cost,onKill,trigger,resistance,element:event?.[0],free,guards,
+    const bleedImmune=charm&&stats.some(s=>s.statId==='mod:可以免疫流血')?uptime:0
+    return {slot,charm,life,recovery,seconds,gain,uses,uptime,remaining,initial,cost,onKill,trigger,resistance,element:event?.[0],free,guards,bleedImmune,immune:!!immune,
       frenzyGained,freezeImmune,lifeUsed:noLife?0:amount('mod:使用时回复#生命')*effect*uses,manaUsed:noMana?0:amount('mod:使用时回复#魔力')*effect*uses,
       lifeLost,manaLost,available:cost?Math.floor(initial/cost):0,local:amount('recovery_increased')+amount('mod:'+kind+'回复提高#%'),
       perSecond,rate:(perSecond*uptime+recovery*instant*uses)/c.seconds}

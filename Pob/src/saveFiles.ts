@@ -251,7 +251,7 @@ export async function reconnect(target:Target):Promise<Target>{
   }catch{}
   return target
 }
-export async function refresh(target:Target,ask=false){
+export async function refresh(target:Target,ask=false,restoreSaved=false){
   let original:string|null
   if(target.kind==='slot') original=localStorage.getItem(slotPrefix+target.name)
   else{
@@ -263,8 +263,11 @@ export async function refresh(target:Target,ask=false){
     original=await (await target.handle.getFile()).text()
   }
   if(original===null) throw new SaveIssue('未找到原存档，已恢复缓存。请另存为。')
-  if(original===target.original) return
-  const library=withSettings(decode(original),target.token)
+  const unchanged=original===target.original
+  if(unchanged&&!restoreSaved)return
+  // The canonical revision includes settings migrated when the document
+  // opened. Reverting an edit must not import later browser preferences.
+  const library=unchanged?decode(target.canonical):withSettings(decode(original),target.token)
   return {library,target:{...target,original,canonical:encode(library)}}
 }
 

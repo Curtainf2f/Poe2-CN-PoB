@@ -77,6 +77,17 @@ test('只有一套方案启用闪现时不混算冷却回复与位移速度',t=>
   assert.equal(r.rows[0].rating.missing,true)
 })
 
+test('网页同步失效的单技能选择时，助手对照也保留缺项而不自动改用另一技能',t=>{
+  const {compare,path,snapshot}=fixture(t)
+  const lib=decode(snapshot.library),combo={enabled:false,steps:[]}
+  lib.plans[0].combat={boss:{combo,focus:{id:'ArcPlayer',index:-1,variants:[],choice:0}}}
+  syncSnapshot({...snapshot,library:encode(lib),combo,skill:null},path)
+  const result=run(compare)
+  assert.equal(result.base.boss.dps,null)
+  assert.match(result.base.boss.reason,/重新选择/)
+  assert.ok(result.base.mapping.dps>0)
+})
+
 test('对照读取实时连招和草稿的独立编排，磁盘候选使用原文件，试算不写盘',t=>{
   const {compare,context,simulate,path,disk,raw,snapshot,file}=fixture(t)
   const library=decode(snapshot.library)
@@ -123,6 +134,7 @@ test('构建后的本机页面自动同步浏览器中的权重、战斗条件�
   w.localStorage.setItem('pob.cn.battle.1',JSON.stringify({seconds:27}))
   let sent
   w.fetch=async(url,options)=>{
+    if(url==='/api/trade'&&JSON.parse(options.body).action==='status')return Response.json({connected:false,verified:false,traffic:{mode:'normal'}})
     sent={url,data:JSON.parse(options.body)}
     return {ok:true}
   }
@@ -147,6 +159,7 @@ test('旧托盘只接受标量权重时从同一草稿恢复词缀权重',async 
   const posts=[]
   w.fetch=async(url,options)=>{
     const data=JSON.parse(options.body)
+    if(url==='/api/trade'&&data.action==='status')return Response.json({connected:false,verified:false,traffic:{mode:'normal'}})
     posts.push(data)
     if(data.weights.affixWeights)return {ok:false,status:400}
     syncSnapshot(data,path)

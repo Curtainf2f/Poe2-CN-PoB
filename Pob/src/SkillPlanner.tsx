@@ -16,7 +16,7 @@ import {SceneGains,useRating} from './GlobalRating'
 import {canReserve,detach,countLimit,isMulti,link,skills,socketed,
   isMagus,isZealot,type SkillReference,type Skill,type Link,type Loadout} from './gems'
 import {Change,Finder,GemIcon,Source,note,weapon,type LinkActions} from './GemFinder'
-import {editSkillGroup,weaponGroup} from './supportRatings'
+import {weaponGroup} from './supportRatings'
 import {useGearCalculation} from './useGearCalculation'
 import {character,displayMovement,extraArmour,round,selfBlind} from './character'
 import {HitCard} from './SkillData'
@@ -24,12 +24,12 @@ import {unmodelled} from './totals'
 import {effectiveLevel,effectiveQuality,minionAttack,partsOf} from './mechanics'
 import {previewHit} from './damage'
 import {effects,supportValues} from './reference'
-import type {Library,Plan} from './plans'
+import type {Library} from './plans'
 import {resolve} from './passives'
 import {arenaPreview} from './passiveMechanics'
 import './skills.css'
 
-type Props={library:Library,update:(s:Loadout,combat?:Plan['combat'])=>void,panel:boolean,initialGroup?:number,equip:(n:WeaponSet)=>void}
+type Props={library:Library,update:(s:Loadout)=>void,panel:boolean,initialGroup?:number,equip:(n:WeaponSet)=>void}
 type Profile=ReturnType<typeof character>
 function SpiritBar({profile}:{profile:Profile}){
   const {spirit:{used,left,unknown},spiritTotal:spirit}=profile
@@ -166,8 +166,8 @@ function SupportMeter({profile}:{profile:Profile}){
 
 function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null,items:Library['items']}){
   const [editing,edit]=useState(false)
-  const {c,group,choice,combo,select,open,scene,settings}=useContext(Scenario)
-  const current=useMemo(()=>damagePreview(profile,c,group,choice,combo),[profile,c,group,choice,combo])
+  const {c,group,choice,combo,select,open,scene,settings,notice:focusNotice}=useContext(Scenario)
+  const current=useMemo(()=>damagePreview(profile,c,group,choice,combo,'rounds',focusNotice),[profile,c,group,choice,combo,focusNotice])
   const {active,target,dps,notice,available}=current
   const peer=useMemo(()=>other&&dps!=null?compareDamage(current,other):null,[current,other,dps])
   const {opts}=useRating()
@@ -210,7 +210,7 @@ function DamagePreview({profile,other,items}:{profile:Profile,other:Profile|null
         const selected=profile.loadout.mode===n
         const currentProfile=selected?profile:profile.alternate(n)
         const profileGear=currentProfile.gear
-        const value=selected?current:damagePreview(currentProfile,c,active?.g??group,active?.selected??choice,combo)
+        const value=selected?current:damagePreview(currentProfile,c,active?.g??group,active?.selected??choice,combo,'rounds',focusNotice)
         return <div key={n} data-current={selected}>
           <strong>武器组 {weaponLabel(n)}{selected?' · 当前':''}</strong>
           <b>{value.dps!=null?value.dps.toFixed(2)+' 秒伤':'无法计算'}</b>
@@ -359,8 +359,7 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
   function edit(next:Link){
     if(next.supports!==g.supports)slot(undefined)
     if(native){update(setWeaponLinks(plan,native,next.supports));return}
-    const {skills,combat}=editSkillGroup(library.plans[library.active],index,next)
-    update(skills,combat)
+    update({...plan,groups:groups.map((group,i)=>i===index?next:group)})
   }
   function editReference(index:number,patch:Partial<SkillReference>){
     update({...plan,references:plan.references?.map((row,i)=>i===index?{...row,...patch}:row)})
@@ -368,7 +367,6 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
   function remove(){
     if(!confirm('移除「'+skills.get(g.id)!.name+'」和其辅助宝石？'))return
     const updated=groups.filter((_,i)=>i!==index)
-    scenario.select(g===scenario.group?undefined:scenario.group,scenario.choice,updated)
     update({...plan,groups:updated})
     select(Math.max(0,index-1));slot(undefined);toggle(groups.length===1)
   }
@@ -381,7 +379,7 @@ export function SkillPlanner({library,update,panel,initialGroup=0,equip}:Props){
       <NumberBox label="手动指定精魂" value={plan.spirit||undefined} max={99999} change={spirit=>update({...plan,spirit})}/>
       {plan.spirit>0&&<button type="button" onClick={()=>update({...plan,spirit:0})}>恢复自动计算（{profile.autoSpirit}）</button>}
       <SpiritBar profile={profile}/>
-      {scenario.notice&&(!panel||!scenario.combo.enabled)&&<em role="status">{scenario.notice}</em>}
+      {scenario.notice&&!panel&&<em role="status">{scenario.notice}</em>}
       <small>剧情精魂 +{profile.storySpirit} · 装备 +{profile.equipment.bonuses.get('精魂')??0} · 自动总量 {profile.autoSpirit}
         {plan.spirit>0&&<strong className={plan.spirit<profile.autoSpirit?'loss':undefined}> · 已手动指定 {plan.spirit}，不随剧情和装备更新</strong>}
       </small>

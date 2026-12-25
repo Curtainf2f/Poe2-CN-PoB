@@ -1,5 +1,6 @@
 import regular from '../data/references.json' with {type:'json'}
 import extended from '../data/special.json' with {type:'json'}
+import {matchAnointment,recipes} from './anointments.ts'
 
 export type Special={id:string,kind:string,name:string,text:string,level:number,group:string,pools:string[]}
 type RecordRow=[string,string,string,string,number,string,string[]]
@@ -16,6 +17,7 @@ export const damageIds={物理:'physical',火焰:'fire',冰霜:'cold',闪电:'li
 type Roll={value:number,min:number|null,max:number|null}
 export type Stat={
   raw:string,statId:string|null,label?:string,unit?:'flat'|'percent'|'range'|'text',
+  anointments?:number[],
   value?:number,min?:number|null,max?:number|null,low?:Roll,high?:Roll,
   values?:Roll[],element?:Element,scope?:'attack'|'weapon'|'thorns'|'spell'
 }
@@ -60,6 +62,7 @@ const templates=new Map<string,[string,string]>([
   ['#点闪避值',['evasion','闪避值']],['#闪避值',['evasion','闪避值']],
   ['#命中值',['accuracy','命中值']],['#晕眩阈值',['stun_threshold','晕眩阈值']],
   ['#精魂',['spirit','精魂']],['具有#个咒符位',['charm_slots','咒符栏']],
+  ['穿透目标的溢出几率#%',['pierce_chance','穿透目标的溢出几率']],
   ['暴击率提高#%',['critical_chance_increased','暴击率提高']],
   ['暴击几率提高#%',['critical_chance_increased','暴击几率提高']],
   ['暴击几率#%',['critical_chance_flat','暴击几率']],['暴击率#%',['critical_chance_flat','暴击率']],
@@ -72,6 +75,7 @@ const templates=new Map<string,[string,string]>([
   ['眩晕积累提高#%',['stun_buildup_increased','晕眩积蓄值提高']],
   ['造成的晕眩积蓄值提高#%',['stun_buildup_increased','晕眩积蓄值提高']],
   ['每秒获得#次充能',['charges_per_second','每秒获得充能']],
+  ['击败敌人时有#%的几率获得一点充能',['charge_on_kill','击败额外获得 1 充能几率']],
   ['充能上限提高#%',['charge_capacity_increased','充能上限提高']],
   ['最大充能提高#%',['charge_capacity_increased','充能上限提高']],
   ['回复量提高#%',['recovery_increased','回复量提高']],
@@ -100,6 +104,13 @@ for(const line of ['击中获得怒火时,有#%的几率改为获得达到层数
 export function parseStat(raw:string):Stat{
   const values:Roll[]=[]
   const text=compact(raw).replace(/(?:-数值不可调整|\(数值不可调整\))$/,'')
+  if(text.startsWith('配置')){
+    const anointments=matchAnointment(text)
+    if(anointments){
+      const r=anointments.length===1?recipes.get(anointments[0]):undefined
+      return {raw,statId:r&&!r.conflict?'anoint:'+r.id:null,label:r?.name,unit:'text',anointments}
+    }
+  }
   const key=text.replace(/((?<![\d)])[-+]?\d+(?:\.\d+)?|\d+(?:\.\d+)?)(?:\(([+-]?\d+(?:\.\d+)?)-([+-]?\d+(?:\.\d+)?)\))?/g,(_,v,min,max)=>{
     values.push({value:+v,min:min==null?null:+min,max:max==null?null:+max})
     return '#'

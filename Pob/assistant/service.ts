@@ -8,7 +8,7 @@ import {replaceFile} from './snapshot.ts'
 import {tool} from './common.ts'
 
 type Control=ReturnType<typeof serviceControl>
-async function instance({origin,project}:Control,signal:AbortSignal){
+async function instance({origin,project}:Control,signal:AbortSignal,restarting=false){
   try{
     const response=await fetch(origin+'/health',{redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(2000)])})
     if(!response.ok||await response.text()!=='poe2-cn-pob')throw Error('服务端口被其他程序占用，已保留原进程。')
@@ -18,7 +18,10 @@ async function instance({origin,project}:Control,signal:AbortSignal){
     return id!
   }catch(e){
     signal.throwIfAborted()
-    if(e instanceof TypeError&&(e.cause as NodeJS.ErrnoException)?.code==='ECONNREFUSED')return
+    const code=e instanceof TypeError?(e.cause as NodeJS.ErrnoException)?.code:undefined
+    // The outgoing worker closes active sockets. Retry a lost health probe
+    // only after requesting replacement, never treat a reset as a free port.
+    if(code==='ECONNREFUSED'||restarting&&(code==='ECONNRESET'||code==='UND_ERR_SOCKET'))return
     throw e
   }
 }
@@ -44,7 +47,7 @@ export async function restartLocal(control:Control,signal:AbortSignal){
   const deadline=Date.now()+30000
   while(Date.now()<deadline){
     await delay(200,undefined,{signal})
-    const current=await instance(control,signal)
+    const current=await instance(control,signal,!!previous)
     if(current&&current!==previous)return {action:previous?'restarted':'started',healthy:true,url:control.origin+'/'}
   }
   throw Error('30 秒内未确认新版服务就绪，请检查服务日志。')

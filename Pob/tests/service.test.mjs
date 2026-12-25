@@ -30,7 +30,15 @@ test('本机重启只替换项目服务，保持托盘控制管道，旧请求�
   await assert.rejects(restartLocal({...control,project:'other'},signal),/另一份/)
   assert.equal(await health(),before)
   const restart=()=>restartLocal(control,signal)
+  const request=globalThis.fetch
+  let probes=0
+  const probeRequest=t.mock.method(globalThis,'fetch',async (...args)=>{
+    if(++probes===2)throw new TypeError('fetch failed',{cause:{code:'ECONNRESET'}})
+    return request(...args)
+  })
   assert.deepEqual(await restart(),{action:'restarted',healthy:true,url:control.origin+'/'})
+  probeRequest.mock.restore()
+  assert.ok(probes>=3)
   const after=await health()
   assert.notEqual(after,before)
   assert.equal((await fetch(control.origin+'/api/restart',{method:'POST'})).status,404)

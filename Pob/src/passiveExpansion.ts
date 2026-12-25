@@ -375,6 +375,7 @@ const patterns:[RegExp,string][]=[
  [/^(\d+)% increased Effect of Arcane Surge on you per ten percent missing Mana$/,'每损失10魔力秘术增强效果%'],
  [/^(\d+)% increased Magnitude of Unholy Might Buffs you grant per 100 maximum Mana$/,'每百魔力邪恶之力强度%'],
  [/^\+(\d+) to Spirit for each of your empty Charm slots$/,'每个空咒符槽精魂'],
+ [/^Charms applied to you have (\d+)% increased Effect per empty Charm slot$/,'每个空咒符槽咒符效果%'],
  [/^(\d+)% of Physical Damage prevented Recouped as Energy Shield per monster Power$/,'每点威力阻挡物理吸纳为护盾%'],
  [/^(\d+)% increased Life Recovery rate per 5% missing Unreserved Life$/,'每损失5生命回复速度%'],
  [/^(\d+)% increased damage with Shades$/i,'幽影伤害%']

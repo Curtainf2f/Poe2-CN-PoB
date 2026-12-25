@@ -302,12 +302,44 @@ test('整套多轮补搜用显式精魂，元素军械双剑与双偷取手套�
   assert.ok(probe&&!has(probe,387439868)&&has(probe,9187492)&&!has(probe,55876295))
   assert.equal(probe.query.filters.trade_filters.filters.price.max,90)
   assert.ok(!outfitRounds(lib,{...dual,deep:false}).some(rune))
+  const gain=r=>r.part==='双手剑'&&has(r,9187492)&&r.query.stats.some(g=>g.type==='weight')
+  const extra=outfitRounds(lib,dual).find(gain)
+  assert.ok(extra&&has(extra,387439868))
+  assert.equal(extra.query.filters.trade_filters.filters.price.max,90)
+  assert.deepEqual(extra.query.stats[0].filters.map(f=>f.id).sort(),
+    ['explicit.stat_2505884597','explicit.stat_3015669065','explicit.stat_3278136794'])
+  assert.ok(extra.query.stats[0].value.min>0&&extra.query.stats[0].filters.every(f=>f.value.weight===1))
+  assert.ok(!outfitRounds(lib,{...dual,deep:false}).some(gain))
+  for(const slot of ['主手','副手']){
+    const single=outfitRounds(lib,{...dual,options:{...dual.options,slots:[slot]}})
+    assert.ok(single.some(gain)&&single.some(rune))
+    const attack=single.find(r=>has(r,3035140377)&&r.query.stats[0]?.type==='weight')
+    assert.deepEqual(attack.query.stats[0],extra.query.stats[0])
+    assert.deepEqual(attack.query.stats[1].filters,[{id:'explicit.stat_3035140377',value:{min:3}}])
+    const sky=single.find(r=>r.query.stats.some(g=>g.filters.some(f=>f.id==='rune.stat_731403740')))
+    assert.ok(sky&&has(sky,9187492)&&has(sky,387439868))
+    assert.equal(single.find(r=>r.name.endsWith('高元素伤与近战等级')).query.filters.trade_filters.filters.price.max,90)
+  }
   assert.ok(rounds.some(r=>r.part==='手套'&&has(r,2557965901)&&has(r,707457662)))
   assert.ok(rounds.some(r=>r.part==='戒指'&&r.query.stats[0].filters.some(f=>f.id==='explicit.stat_1050105434')))
   const supply=rounds.find(r=>r.part==='戒指'&&has(r,707457662))
   assert.ok(supply.query.stats.find(g=>g.type==='weight').filters.some(f=>f.id==='explicit.stat_1050105434'))
   assert.ok(rounds.some(r=>r.part==='戒指'&&!has(r,707457662)))
   assert.ok(rounds.some(r=>r.part==='护甲'&&!has(r,3981240776)))
+})
+
+test('单换武器按原搭档逐件复核，面板靠后的高收益剑不会被截去',()=>{
+  const lib=build(),plan=lib.plans[0]
+  lib.items=[sword('原主',1).item,offer('双手剑','原副',1,['物理伤害的 8% 转化为生命偷取']).item]
+  plan.gear={主手:0,副手:1}
+  plan.skills.groups=[{id:'EvisceratePlayer',level:1,quality:0,count:1,enabled:true,supports:[]}]
+  const common=Array.from({length:120},(_,i)=>offer('双手剑','普通剑'+i,2,['+1 生命上限']))
+  const special=offer('双手剑','额外伤害',10,['获得等同于32%伤害的额外闪电伤害'])
+  const result=run(lib,[...common,special],{slots:['主手'],lockAttributes:true})
+  assert.equal(result.checked,121)
+  assert.equal(result.rows[0].purchases[0].listing.item.name,'额外伤害')
+  assert.deepEqual(result.rows[0].weaponLifeLeech,{主手:0,副手:8})
+  assert.equal(result.rows[0].cost,10)
 })
 
 test('双剑大样本保留单手试算高收益，按两把实际组合核算，生命偷取仅在对应手显示',()=>{

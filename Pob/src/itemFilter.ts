@@ -1,10 +1,13 @@
-import {addNames,lines,matches,rarities,styles,type Drop,type Rarity,type Rule} from './filterRules.ts'
+import {addNames,lines,matches,rarities,ruleLabel,styles,type Drop,type Rarity,type Rule} from './filterRules.ts'
+import {stackLimit,stackValue} from './filterPrices.ts'
+import {dropStyle} from './filterPresentation.ts'
 export {rarities,type Drop,type Rarity} from './filterRules.ts'
 import {byEnglish,filterBases,identifyBase,type FilterBase,type FilterBuild} from './filterBuild.ts'
 import type {Item} from './equipment.ts'
-import {gradeUniques,type MarketData} from './uniqueFilter.ts'
-import {gradeWhites,whiteTargets} from './whiteFilter.ts'
-import {extraGear,lootPlan,materialRules,notice,profiles,progression,protectGear,uniqueRules} from './filterLoot.ts'
+import {gradeUniques,filterRateLabel,type MarketData} from './uniqueFilter.ts'
+import {chanceItems,gradeCraft,gradeWhites,whiteTargets} from './whiteFilter.ts'
+import {craftTier} from './baseTiers.ts'
+import {extraGear,lootPlan,marketRules,materialRules,notice,profiles,progression,protectGear,uniqueRules} from './filterLoot.ts'
 
 import {settings,type FilterSettings,type Preset} from './filterSettings.ts'
 export {settings,strategies,type FilterSettings,type Preset} from './filterSettings.ts'
@@ -62,34 +65,81 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const minLevel=levels[0]??prefs.minLevel??1
   const worn=plan.replace?build.wornUniques:[]
   const grades=prefs.unique.enabled&&market?gradeUniques(prefs.unique,prefs.watch,market,worn):undefined
-  const candidates=whiteTargets(prefs.white,watched,levelFor,grades)
-  const whites=gradeWhites(candidates,prefs.white,market)
+  const candidates=whiteTargets(prefs.white,watched,levelFor)
+  const {whites,floors}=gradeCraft(candidates,prefs.white,market,prefs.unique)
+  const excludedCraft=new Set(whites.filter(t=>t.excluded).map(t=>t.base.en))
+  const chance=chanceItems(market)
+  const chanceQuotes=gradeWhites(chance.targets,prefs.white,market,prefs.unique)
+  const craftLevel=(b:FilterBase)=>Math.max(craftTier(b)?.level??1,levelFor(b))
   const rules:Rule[]=[]
   rules.push({name:'任务物品',classes:['Quest Items','Instance Local Items'],style:styles.gem},
     {name:'强制显示物品',when:[['always',true]],style:styles.special})
-  uniqueRules(rules,worn,grades)
+  const unpriced=dropStyle('未知',prefs.unique)
+  const prices=marketRules(rules,plan,prefs.unique,prefs.prices?market:undefined)
+  uniqueRules(rules,worn,unpriced,grades)
   const gear=Object.values(gearGroups).flat()
-  protectGear(rules,plan,gear,whites,grades)
-  const hiddenCurrency=leveling||plan.profile<2?[]:lowCurrency
+  // Separate Normal drops from magic/rare upgrades whenever the full
+  // crafting pool requires a higher floor. Leave unlisted special items alone.
+  function addCraft(rule:Rule,names:string[],forValue=false){
+    const groups=new Map<number,string[]>()
+    for(const name of names){
+      const base=byEnglish.get(name)
+      const n=base?craftLevel(base):1
+      if(!groups.has(n))groups.set(n,[])
+      groups.get(n)!.push(name)
+    }
+    for(const [n,names] of groups){
+      if(n===1){addNames(rules,rule,names);continue}
+      addNames(rules,{...rule,rarity:'普通',minLevel:n,style:forValue?unpriced:rule.style},
+        forValue?names.filter(en=>!excludedCraft.has(en)):names)
+      if(!rule.rarity)for(const rarity of ['魔法','稀有'] as const)addNames(rules,{...rule,rarity},names)
+    }
+  }
+  const valueBases=(rule:Rule,names:string[])=>addCraft(rule,names,true)
+  protectGear(rules,plan,gear,whites,floors,chance,chanceQuotes,valueBases,unpriced)
+  const hiddenCurrency=leveling||plan.profile<2?[]:lowCurrency.filter(c=>!stackLimit(c.en))
   if(hiddenCurrency.length)
     rules.push({name:'隐藏低价值通货',hide:true,bases:hiddenCurrency.map(c=>c.en)})
   if(build.hiddenFlasks.length)
     rules.push({name:'隐藏过时药剂',hide:true,bases:build.hiddenFlasks.map(b=>b.en)})
+  const pendingWhite=new Set(whites.filter(q=>!q.excluded&&q.tier==='未知').map(q=>q.base.en))
   function addBases(rule:Rule,bases:FilterBase[]){
+    // Keep the original eligibility and precedence. A missing quote changes
+    // only the style of a white base the current rule already accepts.
+    if(!leveling)addCraft({...rule,style:unpriced,rarity:'普通',when:[['mirrored',false],['corrupted',false]]},
+      bases.filter(b=>pendingWhite.has(b.en)).map(b=>b.en))
     const groups=new Map<number,string[]>()
+    const split:string[]=[]
     for(const b of bases){
       const n=levelFor(b)
+      if(!leveling&&craftLevel(b)>n)split.push(b.en)
       if(!groups.has(n))groups.set(n,[])
       groups.get(n)!.push(b.en)
     }
-    for(const [n,names] of groups)for(let i=0;i<names.length;i+=20)
-      rules.push({...rule,bases:names.slice(i,i+20),minLevel:n>1?n:undefined})
+    if(split.length)addCraft({...rule,rarity:'普通'},split)
+    for(const [n,names] of groups){
+      const entry={...rule,minLevel:n>1?n:undefined}
+      addNames(rules,entry,names.filter(name=>!split.includes(name)))
+      if(split.length)for(const rarity of ['魔法','稀有'] as const)
+        addNames(rules,{...entry,rarity},names.filter(name=>split.includes(name)))
+    }
   }
   addBases({name:'手动关注',style:styles.pin},watched.filter(b=>!build.hiddenFlasks.includes(b)))
   if(manualClasses.length)
     rules.push({name:strict?'隐藏未关注药剂和咒符':'隐藏未关注药剂',hide:true,classes:manualClasses})
   progression(rules,plan)
-  const prices=materialRules(rules,plan,build,prefs.prices?market:undefined)
+  materialRules(rules,plan,build)
+  function hideLowValue(){
+    // A cheap chance base can still be a valuable high-level crafting
+    // base or a watched upgrade. Evaluate those protections first.
+    for(const q of [...whites,...floors,...chanceQuotes])if(q.below){
+      const chance=!q.lower&&q.minLevel===1
+      const label=chance?'机会石白装':'做装白底'
+      rules.push({name:'隐藏低价'+label,hide:true,bases:[q.base.en],rarity:'普通',
+        minLevel:chance?undefined:q.minLevel,maxLevel:q.lower?craftTier(q.base)!.level-1:undefined,when:[['mirrored',false],['corrupted',false]],
+        reason:label+'估价 '+Number(q.price!.toFixed(2))+' E，低于通用门槛 '+prefs.minPrice+' E。'})
+    }
+  }
   function hideGear(){
     if(!hiddenGroups.length)return
     const classes=hiddenGroups.flatMap(g=>gearGroups[g])
@@ -100,7 +150,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   // Explicit direct-upgrade mode keeps its existing rarity restriction.
   const skipCraft=plan.replace?[...prefs.skip,...thresholds.keys(),...build.lockedBases.map(b=>b.en)]:[...thresholds.keys()]
   if(!preferBases){
-    if(plan.salvage)extraGear(rules,plan,gear,skipCraft)
+    if(plan.salvage)extraGear(rules,plan,gear,skipCraft,valueBases)
     hideGear()
   }
   for(const topic of ['goal','weapon','gap','armour','flask'] as const){
@@ -114,20 +164,22 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
         reason:'区域低于 79，保留适配 BD 的稀有过渡装。最高阶做装物等仍单独标记。'},
         targets.filter(t=>t.topic!=='goal').map(t=>t.base.en))
     }
-    extraGear(rules,plan,gear,skipCraft)
-    hideGear()
+    extraGear(rules,plan,gear,skipCraft,valueBases)
   }
+  hideLowValue()
+  if(preferBases)hideGear()
   if(leveling&&!strict)rules.push({name:'其他稀有装备',classes:gearClasses,rarity:'稀有',style:styles.rare})
   rules.push({name:'原样显示'})
-  const blocks=rules.map((r,i)=>'# '+(i+1)+' '+r.name+'\r\n'+lines(r,prefs.sound))
+  const blocks=rules.map((r,i)=>'# '+(i+1)+' '+ruleLabel(r)+'\r\n'+lines(r,prefs.sound))
   const summary=levels.length?'装备基底最低物等 '+levels.join(' / '):'BD 最低物等 '+minLevel
   const header=['# PoB CN | '+preset+' | '+(plan.replace?summary:'只看价值')+' | '+strategy+' | '+profiles[plan.profile],
+    '# 行情物品满堆门槛 '+(plan.minStack?plan.minStack+' E':'关闭')+' | 通用低价门槛 '+(prefs.minPrice?prefs.minPrice+' E':'关闭')+' | 机会石白装已查 '+chanceQuotes.filter(q=>q.at).length+'/'+chanceQuotes.length,
     '# 未切割技能 ≥ '+plan.skill+' | 精魂 ≥ '+plan.spirit+' | 国服行情 '+prices.size+' 项 | 传奇已查 '+(grades?.rows.filter(r=>r.known).length??0),
-    ...whites.length?['# 白底已查 '+whites.filter(r=>r.at).length+'/'+whites.length+' | ≥ '+prefs.white.high+' E 重点 '+whites.filter(r=>r.tier===1).length+
-      ' | ≥ '+prefs.white.top+' E 高价 '+whites.filter(r=>r.tier===2).length]:[],
+    ...market?['# 汇率快照 '+filterRateLabel(market)]:[],
+    ...whites.length?['# 白底已查 '+whites.filter(r=>r.at).length+'/'+whites.length]:[],
     '# Reference groups adapted from NeverSink PoE2 1.0.1a',notice].join('\r\n')
   const text=[header,...blocks].join('\r\n\r\n')+'\r\n'
-  return {plan,prices,grades,whites,candidates,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
+  return {plan,prices,grades,whites,floors,candidates,chance,chanceQuotes,craftLevel,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
@@ -139,6 +191,7 @@ export function inspectDrop(filter:Filter,drop:Drop){
     if(rule.contains&&!rule.contains.some(s=>drop.en?.includes(s)))return
     if(rule.rarity&&rule.rarity!==drop.rarity)return
     if(rule.when&&!rule.when.every(c=>matches(drop,c)))return
+    if(rule.maxLevel!=null&&(drop.level==null||drop.level>rule.maxLevel||drop.level<(rule.minLevel??1)))return
     if(rule.minLevel&&(drop.level??0)<rule.minLevel){
       misses.push(drop.level==null?'缺少物等，无法确认「'+rule.name+'」':'物等低于 '+rule.minLevel+'，未命中「'+rule.name+'」')
       return
@@ -147,11 +200,17 @@ export function inspectDrop(filter:Filter,drop:Drop){
   })
   const index=hits[0],rule=filter.rules[index]
   const target=filter.targets.find(t=>t.base.en===drop.en)
-  const threshold=drop.rarity==='传奇'?undefined:filter.thresholds.get(drop.en??'')
+  const base=byEnglish.get(drop.en??'')
+  const craft=base&&drop.rarity==='普通'&&craftTier(base)
+  const threshold=craft&&base?{minLevel:filter.craftLevel(base),tier:craft}:
+    drop.rarity==='传奇'?undefined:filter.thresholds.get(drop.en??'')
   const grade=drop.rarity==='传奇'&&filter.grades?.rows.find(r=>r.base.en===drop.en)
   const quote=filter.prices.get(drop.en??'')
-  const money=quote?' · 国服买入参考 '+Number(quote.buy.toFixed(3))+' E × '+(drop.stack??1)+' ≈ '+Number((quote.buy*(drop.stack??1)).toFixed(2))+' E':''
-  const info=grade?grade.names.join('、')+' · '+grade.reason+(grade.price?' · 第三高 '+grade.price.toFixed(2)+' E':''):''
+  const cap=stackLimit(drop.en)
+  const money=quote&&cap?' · 国服买入参考 '+Number(quote.buy.toFixed(3))+' E × '+(drop.stack??1)+' ≈ '+
+    Number(stackValue(quote.buy,drop.stack??1).toFixed(2))+' E · 满堆 '+cap+' 件 ≈ '+Number(stackValue(quote.buy,cap).toFixed(2))+' E'+
+    (quote.active===false?' · 报价待核实，保留掉落':''):''
+  const info=grade?grade.names.join('、')+' · '+grade.reason+(grade.price?' · 分级估价 '+grade.price.toFixed(2)+' E':''):''
   const reason=[rule.reason,info].filter(Boolean).join(' · ')||(
     rule.name==='传奇优先'?'未分级传奇保留独立提示':
     rule.name==='隐藏低价值通货'?'成型预设隐藏知识卷轴和四种基础碎片，开荒预设保留。':
@@ -182,7 +241,7 @@ export function samples(filter:Filter,level:number):Drop[]{
   const targets=filter.targets.map(t=>t.base)
   const other=filterBases.find(b=>b.category==='鞋子'&&!targets.includes(b)&&!filter.watched.includes(b))??filterBases[0]
   const test=targets[0]??filter.watched[0]??other
-  const sampleLevel=(b:FilterBase)=>Math.max(b.level,level,filter.thresholds.get(b.en)?.minLevel??1)
+  const sampleLevel=(b:FilterBase)=>Math.max(b.level,level,filter.craftLevel(b))
   const drops:Drop[]=[
     {name:'神圣石',en:'Divine Orb',cls:'Stackable Currency',rarity:'普通'},
     baseDrop(byEnglish.get('Shortsword')!,'传奇',level),

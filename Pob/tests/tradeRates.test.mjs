@@ -32,7 +32,7 @@ test('公开汇率接口只接受同源空 POST，市集未登录也能查，多
     if(u.pathname==='/api/season_list')return Response.json([rateSeason])
     const name=u.searchParams.get('item_name')
     const row=fixture(name,name==='神圣石'?441:24.5)
-    row.datetime=new Date(Date.now()+7*hour).toISOString().slice(0,19).replace('T',' ')
+    row.datetime=new Date(Date.now()+8*hour-60000).toISOString().slice(0,19).replace('T',' ')
     return Response.json([row])
   })
   assert.equal((await post('https://example.org')).status,403)
@@ -42,7 +42,8 @@ test('公开汇率接口只接受同源空 POST，市集未登录也能查，多
   assert.deepEqual(a,b)
   assert.equal(a.divine.buy,441)
   assert.equal(a.chaos.buy,24.5)
-  assert.equal(a.nextUpdate-a.fetchedAt,hour)
+  assert.equal(a.nextUpdate,a.divine.at+hour)
+  assert.ok(a.nextUpdate<a.fetchedAt+hour)
   assert.deepEqual(await (await post()).json(),a)
   assert.equal(calls.length,5)
   for(const {u,opts} of calls){
@@ -56,7 +57,7 @@ test('公开汇率接口只接受同源空 POST，市集未登录也能查，多
   }
 })
 
-test('时钟推进一小时自动刷新，异常币种单独回退，赛季变化清除旧行情，关闭后停止',async t=>{
+test('报价跨整点自动刷新，异常币种单独回退，赛季变化清除旧行情，关闭后停止',async t=>{
   t.mock.timers.enable({apis:['Date','setTimeout'],now:clock})
   const rates=createExchangeRates(async()=>[league])
   let generation=0
@@ -64,16 +65,18 @@ test('时钟推进一小时自动刷新，异常币种单独回退，赛季变�
     if(url.includes('season_list'))return Response.json([generation===2?'next':rateSeason])
     const name=new URL(url).searchParams.get('item_name')
     const row=fixture(name,name==='神圣石'?441+generation:24.5)
+    row.datetime=generation?'2026-12-21 05:00:00':'2026-12-21 04:00:00'
     if(name==='富豪石')Object.assign(row,{buy1:0.33,sell1:0.25})
     if(generation&&name==='混沌石')row.currency_unit='d'
     return Response.json([row])
   })
   const first=await rates.get()
-  assert.equal(first.divine.at,Date.parse('2026-12-21T03:00:00+08:00'))
+  assert.equal(first.divine.at,Date.parse('2026-12-21T04:00:00+08:00'))
+  assert.equal(first.nextUpdate-clock,50*60000)
   assert.equal(first.chaos.buy,24.5)
   assert.equal(first.regal.buy,0.33)
   generation++
-  t.mock.timers.tick(hour-1)
+  t.mock.timers.tick(50*60000-1)
   assert.equal(await rates.get(),first)
   assert.equal(requests.mock.callCount(),4)
   t.mock.timers.tick(1)
@@ -82,14 +85,73 @@ test('时钟推进一小时自动刷新，异常币种单独回退，赛季变�
   assert.equal(next.divine.buy,442)
   assert.equal(next.chaos,undefined)
   assert.match(next.warning,/混沌石/)
+  assert.equal(next.nextUpdate-Date.now(),300000)
   generation++
-  t.mock.timers.tick(hour)
+  t.mock.timers.tick(300000)
   const changed=await rates.get()
   assert.equal(changed.divine,undefined)
   assert.match(changed.warning,/赛季/)
   rates.close()
   t.mock.timers.tick(2*hour)
-  assert.equal(requests.mock.callCount(),9)
+  assert.equal(requests.mock.callCount(),10)
+})
+
+test('历史报价过期或为空时按币种补查最新盘口，保留原有时效和盘口校验',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:clock})
+  const latest=[]
+  let patch={}
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    const u=new URL(url)
+    if(u.pathname==='/api/season_list')return Response.json([rateSeason])
+    const name=u.searchParams.get('item_name')
+    const row=fixture(name,40)
+    if(u.pathname==='/api/db/price'){
+      if(name==='混沌石')return Response.json([])
+      if(name==='神圣石')row.datetime='2026-12-20 23:00:00'
+      return Response.json([row])
+    }
+    latest.push([u.pathname,Object.fromEntries(u.searchParams),options.credentials])
+    return Response.json({...fixture(name,name==='神圣石'?525:33),...patch})
+  })
+  const get=()=>createExchangeRates(async()=>[league],false).get()
+  const data=await get()
+  assert.deepEqual(latest,['神圣石','混沌石'].map(item_name=>[
+    '/api/db/latest',{version:'2',category_label:'通货仓库',item_name},'omit']))
+  assert.equal(data.divine.at,Date.parse('2026-12-21T03:00:00+08:00'))
+  assert.deepEqual(resolveRates(league,{},data).rates,{rate:525,chaosRate:33})
+  assert.equal(data.regal.buy,40)
+  for(patch of [{datetime:'2026-12-21 01:09:59'},{sell1_vol:0},{error_info:'识别异常'},
+    {sell1:600},{item_name:'其他'},{currency_unit:'d'}]){
+    const invalid=await get()
+    assert.equal(invalid.divine,undefined)
+    assert.equal(invalid.chaos,undefined)
+    assert.match(invalid.warning,/神圣石、混沌石/)
+  }
+})
+
+test('历史报价未超三小时但落后一轮时检查最新盘口，延迟发布五分钟后再核对',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:clock})
+  const service=createExchangeRates(async()=>[league],false)
+  let available=false
+  t.mock.method(globalThis,'fetch',async url=>{
+    const u=new URL(url)
+    if(u.pathname==='/api/season_list')return Response.json([rateSeason])
+    const name=u.searchParams.get('item_name')
+    const old=fixture(name,name==='神圣石'?410:21)
+    if(u.pathname==='/api/db/price')return Response.json([old])
+    const row={...fixture(name,name==='神圣石'?440:22),datetime:'2026-12-21 04:00:00'}
+    if(!available&&name==='混沌石')row.buy1_vol=0
+    return Response.json(row)
+  })
+  const first=await service.get()
+  assert.equal(first.divine.buy,440)
+  assert.equal(first.chaos.buy,21)
+  assert.equal(first.nextUpdate,clock+300000)
+  available=true
+  t.mock.timers.tick(300000)
+  const fresh=await service.get()
+  assert.equal(fresh.chaos.buy,22)
+  assert.equal(fresh.nextUpdate,Date.parse('2026-12-21T05:00:00+08:00'))
 })
 
 test('过期、倒挂、无库存和 OCR 异常不参与自动折价，失联时标注参考值',async t=>{
@@ -177,16 +239,76 @@ test('旧托盘或本机服务未启动时，MCP 仅请求固定公开资源并�
     if(u.hostname==='poe.game.qq.com')return Response.json({result:[{realm:'poe2',id:league}]})
     if(u.pathname==='/api/season_list')return Response.json([rateSeason])
     const name=u.searchParams.get('item_name')
-    return Response.json([fixture(name,name==='神圣石'?422:26)])
+    return Response.json([{...fixture(name,name==='神圣石'?422:26),
+      datetime:new Date(Date.now()+8*hour).toISOString().slice(0,19).replace('T',' ')}])
   })
   const first=await run({action:'rates'})
   assert.deepEqual(first.rates,{rate:422,chaosRate:26})
   running=false
   assert.deepEqual((await run({action:'rates'})).rates,first.rates)
-  assert.deepEqual(publicCalls,['poe.game.qq.com','poecurrency.top','poecurrency.top','poecurrency.top','poecurrency.top'])
+  assert.deepEqual(publicCalls,['poecurrency.top','poecurrency.top','poecurrency.top','poecurrency.top'])
   t.mock.timers.tick(hour)
   assert.deepEqual((await run({action:'rates'})).rates,first.rates)
-  assert.equal(publicCalls.length,10)
+  assert.equal(publicCalls.length,8)
+})
+
+test('过滤器按服务端期限自动刷新，休眠唤醒和立即导出共享新汇率，缓存未到期不重复查',async t=>{
+  const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{
+    url:'http://127.0.0.1:18742/#filter',runScripts:'outside-only',pretendToBeVisual:true})
+  t.after(()=>w.close())
+  w.localStorage.setItem(storageKey,readFileSync('examples/双持测试.json','utf8'))
+  let now=clock,reads=0,items=0,release,blob
+  w.Date.now=()=>now
+  const queue=[],schedule=w.setTimeout.bind(w)
+  w.setTimeout=(fn,ms,...args)=>{
+    if(ms===300000){queue.push(fn);return 0}
+    return schedule(fn,ms,...args)
+  }
+  w.URL.createObjectURL=b=>{blob=b;return 'blob:fixture'}
+  w.URL.revokeObjectURL=()=>{}
+  w.HTMLAnchorElement.prototype.click=()=>{}
+  w.fetch=async(url,options)=>{
+    const feed={league,fetchedAt:now,nextUpdate:now+300000}
+    if(url==='/api/trade-leagues')return Response.json({leagues:[league]})
+    if(url===ratePath){
+      reads++
+      if(reads===3)await new Promise(resolve=>{release=resolve})
+      return Response.json({...feed,divine:{buy:400+reads,at:now},chaos:{buy:20+reads,at:now}})
+    }
+    if(url==='/api/filter-prices'){items++;return Response.json({...feed,prices:{}})}
+    if(url==='/api/trade'&&JSON.parse(options.body).action==='filterCache')return Response.json({league,quotes:{},white:{}})
+    return Response.json({connected:false})
+  }
+  const note=()=>w.document.querySelector('.filterRateNote')?.textContent
+  const wait=async check=>{
+    for(let i=0;i<200;i++){if(check())return;await new Promise(r=>setTimeout(r,20))}
+    assert.fail(String(check)+' '+note())
+  }
+  w.eval(w.document.querySelector('script').textContent)
+  await wait(()=>note()?.includes('1 D ≈ 401 E')&&queue.length>=2)
+  assert.match(note(),/下次核对 12-21 04:15/)
+  w.dispatchEvent(new w.Event('focus'))
+  assert.equal(reads,1)
+  now+=300000
+  for(const fn of queue.splice(0))await fn()
+  await wait(()=>note()?.includes('1 C ≈ 22 E'))
+  assert.equal(reads,2)
+  now+=hour
+  w.dispatchEvent(new w.Event('pageshow'))
+  w.dispatchEvent(new w.Event('focus'))
+  w.document.querySelector('.filterToolbar .primary').click()
+  await wait(()=>release)
+  assert.equal(blob,undefined)
+  release()
+  await wait(()=>blob&&note()?.includes('1 D ≈ 403 E'))
+  const text=await new Promise(resolve=>{
+    const reader=new w.FileReader()
+    reader.onload=()=>resolve(reader.result)
+    reader.readAsText(blob)
+  })
+  assert.match(text,/1 D ≈ 403 E.*1 C ≈ 23 E/)
+  assert.equal(reads,3)
+  assert.equal(items,3)
 })
 
 test('本机页面按小时更新未锁定币种，跨模式共享手动值，交易区隔离且可恢复自动',async t=>{

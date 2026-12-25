@@ -1,4 +1,5 @@
 import catalog from '../data/trade.json' with {type:'json'}
+import {consumableCategories,purchaseStats} from './purchaseStats.ts'
 import {parseStat,type Stat} from './affixes.ts'
 import {character,resistanceCap} from './character.ts'
 import {fitAttributes} from './attributePoints.ts'
@@ -7,15 +8,21 @@ import type {Library} from './plans.ts'
 import {unidentified} from './rating.ts'
 import {capacity} from './tradeSearch.ts'
 
-const categories:Record<string,string>=catalog.categories
+const categories:Record<string,string>={...catalog.categories,生命药剂:consumableCategories.生命药剂,魔力药剂:consumableCategories.魔力药剂}
+const magicFlask=(item:Item)=>item.rarity==='魔法'&&['生命药剂','魔力药剂'].includes(item.category)
 const aliases:Record<string,string>={胸甲:'护甲',弓:'弓类',爪:'爪类',短杖:'权杖',盾:'盾牌'}
 const categoryOf=(item:Item)=>categories[Object.hasOwn(aliases,item.category)?aliases[item.category]:item.category]
 const source=(m:Item['mods'][number])=>m.type==='implicit'?'implicit':m.type==='rune'?'rune':
-  /渎灵|desecrated/i.test(m.header)?'desecrated':/腐化|附魔|enchant/i.test(m.header)?'enchant':
+  /渎灵|desecrated/i.test(m.header)?'desecrated':m.type==='enchant'||/腐化|附魔|enchant/i.test(m.header)?'enchant':
   m.fractured?'fractured':m.type==='other'?m.header:'explicit'
 const id=(s:Stat)=>s.statId??s.raw.trim()
 const numbers=(s:Stat)=>s.low&&s.high?[s.low.value,s.high.value]:s.value!=null?[s.value]:s.values?.map(v=>v.value)??[]
-const index=new Map<string,typeof catalog.stats>()
+const index=new Map<string,Pick<typeof catalog.stats[number],'id'|'text'>[]>()
+for(const stat of purchaseStats)for(const category of stat.categories){
+  if(!['flask.life','flask.mana'].includes(category))continue
+  const effect=parseStat(stat.text.replaceAll('#','1')).statId
+  if(effect)index.set([category,'explicit',effect].join('/'),[stat])
+}
 for(const stat of catalog.stats){
   const effect=parseStat(stat.text.replaceAll('#','1')).statId
   if(!effect)continue
@@ -30,13 +37,14 @@ const status=(item:Item)=>[
   /^分裂之物\s*$/m.test(item.raw),item.quality??0
 ].join('/')
 function features(item:Item){
-  return item.mods.flatMap(m=>m.stats.map(s=>{
+  const searchRange=item.rarity==='魔法'||item.rarity==='稀有'&&item.category==='箭袋'
+  const rows=item.mods.flatMap(m=>m.stats.map(s=>{
     const origin=source(m)
     const matches=index.get([categoryOf(item),origin,id(s)].join('/'))??[]
     // 市集用均值筛选点伤，回读挂牌时仍逐端比较。
-    if(item.rarity==='魔法'&&origin==='explicit'&&s.low&&s.high&&matches.length===1&&
+    if(searchRange&&origin==='explicit'&&s.low&&s.high&&matches.length===1&&
       (s.scope==='weapon'&&/^附加 # - # (物理|冰霜|火焰|闪电|混沌)伤害$/.test(matches[0].text)||
-       s.scope==='attack'&&/^攻击附加 # - # 基础(物理|冰霜|火焰|闪电|混沌)伤害$/.test(matches[0].text))&&
+       s.scope==='attack'&&/^攻击附加 # - # (?:基础)?(物理|冰霜|火焰|闪电|混沌)伤害$/.test(matches[0].text))&&
       s.low.value>0&&s.high.value>=s.low.value){
       const value=(s.low.value+s.high.value)/2
       const floor=m.tier&&s.low.min!=null&&s.high.min!=null?(s.low.min+s.high.min)/2:0
@@ -52,6 +60,22 @@ function features(item:Item){
       floor:m.tier&&s.min!=null&&value!=null&&s.min<=value?s.min:0,
       id:reason?'':matches[0].id,reason,value:value??0,label:s.label??''}
   }))
+  // 国服挂牌合并同编号的显式数值，客户端高级描述仍会分行。
+  if(item.rarity==='稀有'){
+    const life=item.category==='头盔'
+    const mergedId=life?'explicit.stat_3299347043':item.category==='戒指'?'explicit.stat_3917489142':null
+    const pair=rows.filter(r=>r.id===mergedId)
+    if(pair.length===2){
+      const [a,b]=pair
+      a.value+=b.value
+      a.values=[a.value]
+      a.floor+=b.floor
+      a.raw=(life?'+'+a.value+' 生命上限':'物品稀有度提高 '+a.value+'%')+'（显式合计）'
+      if(a.tier!==b.tier)a.tier=null
+      rows.splice(rows.indexOf(b),1)
+    }
+  }
+  return rows
 }
 export type Gaps=Record<string,number>
 export function removalGaps(library:Library,slot:Slot):Gaps{
@@ -81,11 +105,11 @@ const socketCount=(i:Item)=>(i.panel.插槽??i.panel.符文插槽??'').match(/s/
 const ignoredLine=(i:Item,line:string)=>statusLine.test(line.trim())||['普通','魔法'].includes(i.rarity)&&line.trim()==='引路石掉落'
 export function priceDraft(item:Item,gaps?:Gaps,level?:number){
   const normal=item.rarity==='普通',unique=item.rarity==='传奇',category=categoryOf(item)
-  const magic=item.rarity==='魔法',baseFilter=normal||magic
+  const magic=item.rarity==='魔法',flask=magicFlask(item),baseFilter=normal||magic&&!flask
   const invalid=unidentified(item)?'未鉴定物品无法估价':
     !Object.hasOwn(categories,item.category)&&!Object.hasOwn(aliases,item.category)?'市集未收录此类别':
     baseFilter&&(!item.itemLevel||item.itemLevel>100)?'基底需要有效的物品等级':
-    !baseFilter&&!unique&&item.rarity!=='稀有'?'可查询普通、魔法、稀有或传奇装备':
+    !baseFilter&&!flask&&!unique&&item.rarity!=='稀有'?'可查询普通、魔法、稀有或传奇装备':
     !item.base||unique&&!item.name?'缺少基底或传奇名称':
     [item.base,item.name].some(s=>s.length>100||/\p{C}/u.test(s))?'物品名称无效':''
   if(invalid)throw Error(invalid)
@@ -98,11 +122,16 @@ export function priceDraft(item:Item,gaps?:Gaps,level?:number){
     (['maximum_life','movement_speed_increased'].includes(r.effect)?100:0)
   mapped.sort((a,b)=>priority(a)-priority(b))
   const explicit=mapped.filter(r=>r.origin==='explicit')
-  const core=explicit.slice(0,explicit.length>2?2:1)
+  // 三点伤箭袋保留全部点伤、技能等级、攻速及暴击词缀，避免放宽后只剩击败回复和敏捷。
+  const tripleDamage=item.category==='箭袋'&&item.rarity==='稀有'&&explicit.filter(r=>r.values.length===2).length===3
+  const core=tripleDamage?explicit.filter(r=>r.values.length===2||[
+    'explicit.stat_1202301673','explicit.stat_681332047','explicit.stat_2194114101','explicit.stat_3714003708'
+  ].includes(r.id)):explicit.slice(0,explicit.length>2?2:1)
   const conditions=mapped.map(r=>{
     const gap=gaps?.[r.label]??0
     const required=magic||unique||r.origin==='implicit'||(gaps?gap>0:core.includes(r))
-    const min=gaps?Math.max(1,Math.ceil(gap||r.value*0.8)):Math.max(r.floor,Math.round(r.value*800)/1000)
+    if(!gaps&&r.effect==='charm_slots')return {...r,required,min:r.value,max:r.value}
+    const min=flask?r.value:gaps?Math.max(1,Math.ceil(gap||r.value*0.8)):Math.max(r.floor,Math.round(r.value*800)/1000)
     return {...r,required,min,max:gaps?undefined:Math.round(r.value*1200)/1000}
   })
   const limit=capacity({category,status:'any',currency:'',base:item.base,level:gaps?level:undefined})-1
@@ -114,11 +143,13 @@ export function priceDraft(item:Item,gaps?:Gaps,level?:number){
     !unique&&!explicit.length?'没有可唯一映射的显式属性，请手动核对':''
   function query(relaxed=false){
     const filters=used.filter(r=>!relaxed||r.required).map(({id,min,max})=>({id,value:{min,...max!=null&&{max}}}))
-    return {status:{option:baseFilter?'securable':'any'},type:item.base,...unique&&{name:item.name},
-      stats:filters.length?[{type:'and',filters}]:[],filters:{
+    const instant=flask&&all.some(r=>r.origin==='explicit'&&r.effect==='mod:立即回复')
+    const criteria=instant?[...filters,{id:'explicit.stat_1526933524',value:{}}]:filters
+    return {status:{option:baseFilter||flask?'securable':'any'},type:item.base,...unique&&{name:item.name},
+      stats:criteria.length?[{type:'and',filters:criteria}]:[],filters:{
         type_filters:{filters:{category:{option:category},rarity:{option:normal?'normal':magic?'magic':unique?'unique':'rare'},
-          ...baseFilter&&{ilvl:{min:item.itemLevel!,max:item.itemLevel!}}}},
-        ...baseFilter&&{misc_filters:{filters:{corrupted:{option:status(item).startsWith('true/')?'true':'false'}}}},
+          ...baseFilter&&{ilvl:{min:item.itemLevel!,...magic&&{max:item.itemLevel!}}}}},
+        ...(baseFilter||flask)&&{misc_filters:{filters:{corrupted:{option:status(item).startsWith('true/')?'true':'false'}}}},
         ...gaps&&level&&{req_filters:{filters:{lvl:{max:level}}}}
       }}
   }
@@ -126,19 +157,30 @@ export function priceDraft(item:Item,gaps?:Gaps,level?:number){
 }
 export type Draft=ReturnType<typeof priceDraft>
 
+// 国服会把一条复合魔法词缀拆成多个同名、同阶的前缀或后缀。未标注的词缀仍分开计数。
+function baseModCount(item:Item){
+  if(item.rarity!=='魔法')return item.mods.length
+  return new Set(item.mods.map((m,i)=>m.name&&m.tier&&source(m)==='explicit'&&(m.type==='prefix'||m.type==='suffix')
+    ?JSON.stringify([m.type,m.name,m.tier]):i)).size
+}
+
 // Server-only second pass. Search IDs cannot express variant text, sockets or every source.
 export function comparableItem(item:Item,candidate:Item,draft:Draft,relaxed:boolean){
   if(categoryOf(candidate)!==draft.category||item.base!==candidate.base||item.rarity!==candidate.rarity||
     draft.unique&&item.name!==candidate.name)return '名称、类别或基底不同'
   if(draft.baseFilter){
-    if(item.itemLevel!==candidate.itemLevel)return '基底物品等级不同'
+    if(draft.normal){
+      if(!candidate.itemLevel||candidate.itemLevel<item.itemLevel!||candidate.itemLevel>100)return '基底物等不足或无效'
+    }else if(item.itemLevel!==candidate.itemLevel)return '基底物品等级不同'
     if(socketCount(item)!==socketCount(candidate))return '基底插槽数量不同'
-    if(item.mods.length!==candidate.mods.length)return '基底词缀数量不同'
+    if(baseModCount(item)!==baseModCount(candidate)||
+      !draft.normal&&item.mods.flatMap(m=>m.stats).length!==candidate.mods.flatMap(m=>m.stats).length)return '基底词缀数量不同'
   }
   if(status(item)!==status(candidate))return '腐化、镜像、分裂或品质不同'
   const residual=(i:Item)=>i.unmatched.map(s=>s.trim()).filter(s=>!ignoredLine(i,s)).sort()
   if(JSON.stringify(residual(item))!==JSON.stringify(residual(candidate))||candidate.unknownElements.length)return '未映射文本或元素面板不同'
-  if(JSON.stringify(item.skills)!==JSON.stringify(candidate.skills))return '自带技能不同'
+  const skills=(i:Item)=>draft.normal?i.skills.map(s=>s.replace(/^等级\s*\d+\s*/,'')):i.skills
+  if(JSON.stringify(skills(item))!==JSON.stringify(skills(candidate)))return '自带技能不同'
   const near=(a:number,b?:number)=>b!=null&&Number.isFinite(a)&&Math.abs(a-b)<=Math.abs(a)*0.2
   for(const key of ['criticalChance','attacksPerSecond'] as const)
     if(item[key]!=null&&!near(item[key],candidate[key]??undefined))return '武器面板不同'
@@ -148,6 +190,7 @@ export function comparableItem(item:Item,candidate:Item,draft:Draft,relaxed:bool
     if(!near(v.min,next?.min)||!near(v.max,next?.max))return '伤害面板不同'
   }
   const expected=features(item),actual=features(candidate)
+  if(magicFlask(item)&&expected.length!==actual.length)return '药剂词缀条目不同'
   if(draft.unique&&(expected.length!==actual.length||
     Object.keys(item.damage).length!==Object.keys(candidate.damage).length||
     Object.keys(item.defences).length!==Object.keys(candidate.defences).length))return '传奇变体不同'

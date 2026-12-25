@@ -1,36 +1,16 @@
 import {assessPlan,baseline,currentRequirements,type Assessment} from './assessment.ts'
 import {skillProfile,type Profile} from './battleRules.ts'
 import {ignoredInCombo} from './combo.ts'
-import type {Combo} from './comboSteps.ts'
 import {previewHit} from './damage.ts'
-import {captureFocus,restoreFocus,type Focus} from './encounter.ts'
+import {editSkillGroup} from './skillBindings.ts'
+export {editSkillGroup}
 import {weaponLabel,type WeaponSet} from './equipment.ts'
 import {detach,socketed,supportChange,supports,type Link,type Support} from './gems.ts'
-import type {Plan} from './plans.ts'
 import {measures,rate,type Preferences} from './rating.ts'
 import {setWeaponLinks,weaponSkills,type NativeSkill} from './weaponSkills.ts'
 
 type Start=ReturnType<typeof baseline>
 export type SupportTarget={index:number,weapon?:string,replace?:number}
-
-// A focus includes the signatures of ALL groups of the same skill. Editing
-// one link in place must keep both scenes attached to their original indices.
-export function editSkillGroup(plan:Plan,index:number,next:Link){
-  const skills=plan.skills!,old=skills.groups
-  const groups=old.map((g,i)=>index===i?next:g)
-  const bind=(f:Focus)=>{
-    if(f.id!==next.id)return f
-    const {group,notice}=restoreFocus(old,f)
-    return group&&!notice?captureFocus(groups,groups[old.indexOf(group)],f.choice):f
-  }
-  const rebind=(combo:Combo):Combo=>({...combo,steps:combo.steps.map(s=>s.skill?{...s,skill:bind(s.skill)}:s)})
-  const combat=plan.combat&&{...plan.combat}
-  if(combat)for(const scene of ['boss','mapping'] as const){
-    const choice=combat[scene]
-    if(choice)combat[scene]={...choice,focus:choice.focus&&bind(choice.focus),combo:choice.combo&&rebind(choice.combo)}
-  }
-  return {skills:{...skills,groups},combat,rebind}
-}
 
 function scene(d:Assessment['damage']){
   return d&&{from:d.from,to:d.to,dps:d.percent,area:d.area.percent}

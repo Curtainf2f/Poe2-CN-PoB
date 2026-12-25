@@ -3,6 +3,7 @@ import {SectionLinks} from './SectionLinks'
 import {NodeScore,NodeScores} from './NodeScore'
 import {campaignBonus} from './campaign'
 import {attributePoints} from './attributePoints'
+import {ingredients,recipeForPassive} from './anointments'
 import {attributeColors,NodeOwners,TreeMap,treeColors} from './TreeMap'
 import {TreeRoutes} from './TreeRoutes'
 import {passiveLabels} from './passiveConditions'
@@ -58,7 +59,7 @@ function PointPanel({points:b,scope,ascView,canAscend,select}:{
 
 function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Library,locate:(id:number)=>void}){
   const profile=character(library,library.active,mode||undefined)
-  const {totals,extra,inactive,conditional,scaling}=bonuses(route,mode,profile.hands,profile.colors,library.items)
+  const {totals,extra,inactive,conditional,scaling}=bonuses(profile.effectRoute,mode,profile.hands,profile.colors,library.items)
   const [sample,setSample]=useState('100')
   const projections=evaluateTrials(profile.trials,Math.max(0,Math.min(1e9,Number(sample)||0)),profile)
   const {role}=profession(route)
@@ -76,6 +77,14 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
       </div>
     })}</div>
     <small>基础 + 装备 + 固定天赋，未套用倍率</small>
+    {!!profile.anointments.length&&<div className="otherEffects">
+      <h4>装备涂油 · 不消耗天赋点</h4>
+      {profile.anointments.map(({slot,id,name,duplicate},i)=>
+        <button key={i} disabled={!tree.has(id)} onClick={()=>locate(id)}>
+          {slot} · {name}
+          <small>{duplicate==='tree'?'本组已点亮，不叠加':duplicate?'重复涂油，不叠加':tree.has(id)?'定位天赋':resolve(route,id).stats.join('，')}</small>
+        </button>)}
+    </div>}
     {!!points.length&&<small>可切换过路属性点 {points.length} 个 · {attributes.map((name,i)=>name+' '+points.filter(id=>route.choices[id]===i).length).join(' / ')}。市集试穿会按需调整。</small>}
     <details className="otherEffects">
       <summary>武器组 {weaponLabel(profile.loadout.mode)} · 阈值、时长与单次效果</summary>
@@ -85,14 +94,14 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
     </details>
     {!!inactive.length&&<details className="otherEffects">
       <summary>当前武器不满足条件 · {inactive.length} 条</summary>
-      {inactive.map((e,i)=><button key={i} onClick={()=>locate(e.id)}>{resolve(route,e.id).name}<small>{e.line}</small></button>)}
+      {inactive.map((e,i)=><button key={i} disabled={!tree.has(e.id)} onClick={()=>locate(e.id)}>{resolve(route,e.id).name}<small>{e.line}</small></button>)}
     </details>}
     {!!projections.length&&<details className="otherEffects">
       <summary>武器组 {weaponLabel(profile.loadout.mode)} · 独立试算 {projections.length} 项</summary>
       <small>按词条条件全部满足试算，同名同条件合并。按各项提示输入原始属性、耗时、等级或事件次数。试算值不会直接加入评分。已接入战斗的效果由实际条件另算。</small>
       <label>试算基数 <input type="number" min="0" max="1000000000" value={sample} onChange={e=>setSample(e.target.value)}/></label>
       {projections.map(row=><div key={row.key}>
-        {row.entries.map((t,i)=><button key={i} onClick={()=>locate(t.id)}>{resolve(profile.route,t.id).name}<small>{t.line}</small></button>)}
+        {row.entries.map((t,i)=><button key={i} disabled={!tree.has(t.id)} onClick={()=>locate(t.id)}>{resolve(profile.route,t.id).name}<small>{t.line}</small></button>)}
         <small>{trialLabels[row.kind]} · {row.summary}</small>
       </div>)}
     </details>}
@@ -104,12 +113,12 @@ function Results({route,mode,library,locate}:{route:Route,mode:Mode,library:Libr
     {scaling.map((e,i)=><small key={i}>{e.stat.replace(/%$/,'')} · 每 {e.step} 点{e.source}提高 {e.value}%{e.cap?'，上限 '+e.cap+'%':''}，见角色面板</small>)}
     {!!conditional.length&&<details className="otherEffects">
       <summary>战斗设置中的天赋条件 · {conditional.length} 条</summary>
-      {conditional.map((e,i)=><button key={i} onClick={()=>locate(e.id)}>{e.name}
+      {conditional.map((e,i)=><button key={i} disabled={!tree.has(e.id)} onClick={()=>locate(e.id)}>{e.name}
         <small>{passiveLabels[e.key]} · {e.stat}</small></button>)}
     </details>}
     {!!extra.length&&<details className="otherEffects">
       <summary>含未计入效果的节点 · {extra.length}</summary>
-      {extra.map(e=><button key={e.id} onClick={()=>locate(e.id)}>{resolve(route,e.id).name}
+      {extra.map(e=><button key={e.id} disabled={!tree.has(e.id)} onClick={()=>locate(e.id)}>{resolve(route,e.id).name}
         <small>{e.lines.join('，')}</small></button>)}
     </details>}
   </div>
@@ -121,7 +130,9 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   library:Library,update:(trees:Trees)=>void,initialNode?:number,saveCopy:(next:Library)=>void,switchSet:(mode:WeaponSet)=>void
 }){
   const source=original.plans[original.active],selectedSet=source.skills?.mode??1
-  const combined=useMemo(()=>combinedTree(source),[source])
+  // Saving a ranking filter changes plan.preferences. Rebuilding the split
+  // routes here would invalidate every cached score on legacy single trees.
+  const combined=useMemo(()=>combinedTree(source),[source.route,source.route2,source.route3])
   const {trees,sets}=combined
   const points=passiveBudget(source,combined)
   const [shared,setShared]=useState(true)
@@ -162,7 +173,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
       if(filter==='已点亮'&&!combined.owners.has(n.id)) return false
       if(filter!=='全部'&&filter!=='已点亮'&&filter!==kinds[n.kind])return false
       if(!search) return removing||filter!=='全部'||n.kind==='notable'||n.kind==='key'
-      return normalize([n.name,n.en,node(n.id).name,node(n.id).en,...n.stats,...n.englishStats??[],kinds[n.kind],jewelNote(r.jewels[n.id]),
+      return normalize([n.name,n.en,node(n.id).name,node(n.id).en,recipeForPassive.get(n.id)?.name,...n.stats,...n.englishStats??[],kinds[n.kind],jewelNote(r.jewels[n.id]),
         n.kind==='socket'?library.items[jewelIndex(r.jewels[n.id])!]?.raw??'':'',
         ...(n.options??[]).flatMap(o=>o.stats),String(n.id)].join(' ')).includes(search)
     })
@@ -173,6 +184,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
   const hits=useMemo(()=>new Set(search||filter!=='全部'&&filter!=='已点亮'?results.map(n=>n.id):[]),[results,filter,search])
   const current=nodes.find(n=>n.id===picked)??resolve(r,start)
   const id=current.id,lit=selected.has(id),trail=map.to(id)
+  const recipe=recipeForPassive.get(id)
   const note=jewelNote(r.jewels[id]),jewel=jewelIndex(r.jewels[id])
   const promote=common&&!lit&&combined.owners.has(id)
   const isRoot=current.kind==='start'
@@ -364,6 +376,7 @@ export function TreePlanner({library:original,update,initialNode,saveCopy,switch
               <small>拖动画布平移，滚轮缩放。「路线」可以查看整条规划路径。</small>
             </div>:<>
               {nodeText(current,r.choices[id]??option??current.options?.[0].id).map((text,i)=><div className="effect" key={i}>{text}</div>)}
+              {recipe&&<small>涂油{recipe.name!==current.name?'「'+recipe.name+'」':''} · {ingredients(recipe.id)}</small>}
               {current.options&&<label>节点选项
                 <select aria-label="节点选项" value={r.choices[id]??option??current.options[0].id} onChange={e=>choose(+e.target.value)}>
                   {current.options.map((o,i)=><option key={o.id} value={o.id}>{i+1} · {o.stats.join('，')}</option>)}

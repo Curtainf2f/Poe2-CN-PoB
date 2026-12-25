@@ -11,6 +11,20 @@ const file='Pob/examples/双持测试.json'
 const origin='http://127.0.0.1:18742'
 const league='测试区'
 const run=(args,signal)=>trade.run(trade.inputSchema.parse(args),signal)
+test('助手可读取本机全局档位，暂停时在发出筛选前停止，状态不透出会话',async t=>{
+  const actions=[]
+  const traffic={mode:'paused',active:false,queued:0,wait:7}
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url===origin+'/api/trade-leagues')return Response.json({leagues:[league]})
+    assert.equal(url,origin+'/api/trade')
+    actions.push(JSON.parse(body).action)
+    return Response.json({connected:true,verified:true,traffic:{...traffic,session:'private'}})
+  })
+  const state=await run({action:'status'})
+  assert.deepEqual(state.traffic,traffic)
+  await assert.rejects(run({...ring,action:'search'}),/全局暂停/)
+  assert.deepEqual(actions,['status','status'])
+})
 test('批量行情区分买入卖出，排除空盘和过期报价',async t=>{
   const {rateSeason}=await import('../src/tradeRates.ts')
   t.mock.method(globalThis,'fetch',async url=>{
@@ -21,9 +35,10 @@ test('批量行情区分买入卖出，排除空盘和过期报价',async t=>{
     if(name==='缺')return new Response('no data found',{status:404})
     const datetime=new Date(Date.now()+(name==='旧'?4:8)*3600000).toISOString().slice(0,19).replace('T',' ')
     return Response.json({item_name:name,category_label:'符文',datetime,currency_unit:'e',
-      buy1:60,buy1_vol:3,sell1:15,sell1_vol:name==='空'?0:20})
+      error_info:name==='异常'?'OCR':undefined,buy1:60,buy1_vol:3,sell1:name==='乙'?18:15,sell1_vol:name==='空'?0:20})
   })
-  const {quotes}=await run({action:'bulk',bulk:{category:'符文',names:['甲','空','旧','缺']}})
+  const {quotes,quickSell}=await run({action:'bulk',bulk:{category:'符文',names:['甲','空','旧','缺','乙','异常','甲']}})
+  assert.deepEqual(quickSell.map(q=>[q.name,q.price,q.volume]),[['乙',18,20],['甲',15,20]])
   assert.deepEqual(quotes[0].sell,{price:15,volume:20})
   assert.equal(quotes[0].buy.price,60)
   assert.equal(quotes[1].sell,null)

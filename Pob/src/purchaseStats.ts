@@ -18,6 +18,9 @@ export const purchaseStats=[
   {id:'implicit.stat_2427429583',text:'被招架额外持续 +# 秒',categories:['weapon.onesword']},
   {id:'explicit.stat_1873752457',text:'每秒获得 # 次充能',categories:[...flasks,'flask.charm']},
   {id:'explicit.stat_700317374',text:'回复量提高 #%',categories:flasks},
+  {id:'explicit.stat_173226756',text:'回复速度提高 #%',categories:flasks},
+  {id:'explicit.stat_3196823591',text:'获得的充能提高 #%',categories:flasks},
+  {id:'explicit.stat_1366840608',text:'充能上限提高 #%',categories:flasks},
   {id:'explicit.stat_2503377690',text:'立即回复#% 回复量',categories:flasks},
   {id:'explicit.stat_2541588185',text:'持续时间延长 #%',categories:['flask.charm']},
   {id:'explicit.stat_3377888098',text:'技能效果持续时间延长 #%',categories:['weapon.talisman']}

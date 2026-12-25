@@ -1,8 +1,9 @@
 export const rarities=['普通','魔法','稀有','传奇'] as const
 export type Rarity=typeof rarities[number]
 const tokens={普通:'Normal',魔法:'Magic',稀有:'Rare',传奇:'Unique'}
-type Style={text:string,border:string,bg:string,size:number,icon?:string,beam?:string,sound?:number}
+export type Style={text:string,border:string,bg:string,size:number,icon?:string,beam?:string,sound?:number,unpriced?:boolean,band?:string,step?:number}
 export const styles:Record<string,Style>={
+  unpriced:{text:'31 30 27',border:'255 255 255',bg:'224 222 214',size:40,icon:'1 White Diamond',unpriced:true},
   subdued:{text:'166 181 181',border:'72 89 92',bg:'13 21 26',size:28},
   supply:{text:'255 228 180',border:'246 174 72',bg:'76 44 17',size:41,icon:'1 Orange Circle',beam:'Orange Temp'},
   special:{text:'247 231 255',border:'209 169 252',bg:'71 33 109',size:42,icon:'1 Purple Star',beam:'Purple Temp'},
@@ -25,8 +26,9 @@ export type Drop={name:string,en?:string,cls?:string,rarity:Rarity,level?:number
   &Partial<Record<keyof typeof numeric,number>>&Partial<Record<keyof typeof flags,boolean>>
 export type Rule={
   name:string,hide?:boolean,style?:Style,bases?:string[],classes?:string[],contains?:string[],rarity?:Rarity,minLevel?:number,
-  when?:Condition[],reason?:string,classContains?:string[]
+  maxLevel?:number,when?:Condition[],reason?:string,classContains?:string[]
 }
+export const ruleLabel=(rule:Rule)=>rule.name+(rule.style?.unpriced?' · 暂无估价':'')
 export function matches(drop:Drop,condition:Condition){
   if(condition.length===2)return (drop[condition[0]]??false)===condition[1]
   const [key,op,n]=condition
@@ -46,6 +48,7 @@ export function lines(rule:Rule,sound:boolean){
   if(rule.contains)rows.push('BaseType '+rule.contains.map(label).join(' '))
   if(rule.rarity)rows.push('Rarity '+tokens[rule.rarity])
   if(rule.minLevel)rows.push('ItemLevel >= '+rule.minLevel)
+  if(rule.maxLevel)rows.push('ItemLevel < '+(rule.maxLevel+1))
   for(const c of rule.when??[]){
     if(c.length===2)rows.push(flags[c[0]]+(c[1]?' True':' False'))
     else rows.push(numeric[c[0]]+' '+c[1]+' '+c[2])

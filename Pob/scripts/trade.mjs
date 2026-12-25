@@ -58,6 +58,9 @@ function add(kind,line,pools){
   }
 }
 for(const m of regular.mods)for(const line of m.template.split('\n'))add('explicit',line,m.tables.flatMap(t=>t.pools))
+// Essence prefixes observed on CN two-handed swords use the global gain IDs.
+for(const element of ['火焰','冰霜','闪电'])
+  add('explicit','获得等同于#%伤害的额外'+element+'伤害',['Two_Hand_Swords'])
 // Verified on CN two-handed swords, absent from the ordinary affix tables.
 const attackLevel=ids.get('explicit:'+key('所有攻击技能等级 +#'))
 if(attackLevel==='explicit.stat_3035140377'){
@@ -68,6 +71,19 @@ if(attackLevel==='explicit.stat_3035140377'){
 for(const m of special){
   const kind=({固有:'implicit',增幅器:'rune',渎灵词缀:'desecrated'})[m.kind]
   if(kind&&!m.text.includes('\n'))add(kind,m.text,m.pools)
+}
+// 国服原文与本地词缀库或角色计算覆盖范围不同，仍可用于估价和必选筛选。
+for(const [kind,text,part] of [
+  ['implicit','穿透目标的溢出几率 #%','箭袋'],
+  ['implicit','具有 # 个咒符栏','腰带'],
+  ['implicit','你的印记技能效果提高 #%','护甲'],
+  ['explicit','召唤生物使用命令技能造成的伤害提高 #%','腰带']
+]){
+  const id=ids.get(kind+':'+key(text))
+  if(!id||!categories[part])continue
+  const row=rows.get(id)??{id,text,parts:[]}
+  if(!row.parts.includes(part))row.parts.push(part)
+  rows.set(id,row)
 }
 const snapshot={date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'}),categories,
   leagues:leagues.filter(l=>l.realm==='poe2').map(l=>l.id),currencies:options('trade_filters','price'),

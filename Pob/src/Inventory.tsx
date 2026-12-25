@@ -19,7 +19,7 @@ export function confirmRemoval({items,plans}:Library,ids:ReadonlySet<number>,hid
     names.join('、')+(ids.size>names.length?' 等':''),
     hidden?'其中 '+hidden+' 件不在当前搜索结果中。':'',
     affected.length?'将从以下方案卸下：'+affected.join('、'):'没有方案正在使用所选装备。',
-    '删除后无法撤销。'
+    '留在装备页且未改动装备或方案时，可撤销最近一次删除。'
   ]
   return window.confirm(message.filter(Boolean).join('\n'))
 }
@@ -60,6 +60,7 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
   },[plans,!!selection])
   const locked=(i:number)=>!!state.items[i].locked||(!selection?.allowWorn&&worn.has(i))
   const selectable=selection?matches.filter(({i})=>!locked(i)):[]
+  const unused=selectable.filter(({i})=>!used.has(i))
   const hidden=selection?selection.ids.size-matches.filter(({i})=>selection.ids.has(i)).length:0
   function toggle(i:number){
     if(!selection||locked(i))return
@@ -82,6 +83,8 @@ export const Inventory=memo(function Inventory({matches,needle,id,importing,stat
       <div className="line">
         <button disabled={selectable.every(({i})=>selection.ids.has(i))}
           onClick={()=>mark({...selection,ids:new Set([...selection.ids,...selectable.map(m=>m.i)])})}>全选结果</button>
+        <button disabled={!unused.length} title="替换当前选择，仅选中搜索结果中所有方案均未使用且未上锁的装备"
+          onClick={()=>mark({allowWorn:false,ids:new Set(unused.map(m=>m.i))})}>仅选闲置（{unused.length}）</button>
         <button disabled={!selection.ids.size} onClick={()=>mark({...selection,ids:new Set()})}>清空选择</button>
         <button className="loss" disabled={!selection.ids.size} onClick={()=>remove(selection.ids,hidden)}>删除所选（{selection.ids.size}）</button>
       </div>

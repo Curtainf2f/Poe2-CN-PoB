@@ -17,9 +17,9 @@ function profile(items:Item[],plan:Plan,mode?:WeaponSet){
 }
 
 // The character panel and equipment trials use the same main-target rotation.
-export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?:Combo,timing:ComboTiming='rounds'){
+export function damagePreview(p:Profile,c:Conditions,group?:Link,choice=0,combo?:Combo,timing:ComboTiming='rounds',focusNotice=''){
   const rotation=combo?.enabled?simulateCombo(p,c,combo,timing):undefined
-  const {active,notice,results}=rotation?{active:undefined,notice:rotation.error,results:[]}:encounter(p,c,group,choice,timing==='cycles')
+  const {active,notice,results}=rotation?{active:undefined,notice:rotation.error,results:[]}:encounter(p,c,group,choice,timing==='cycles',focusNotice)
   const dps=rotation?rotation.dps:active?.sim.total??null
   const area=rotation?.area??active?.sim.area??null
   return {c,active,target:enemy(p,c),notice,combo,timing,rotation,dps,area,available:results.map(r=>r.index)}
@@ -50,11 +50,7 @@ export function outputChange(from?:Output|null,to?:Output|null){
 }
 
 function scenePreview(before:Profile,c:Conditions,group:Link|undefined,choice:number,combo:Combo|undefined,timing:ComboTiming,notice?:string):Preview{
-  // A stale focus invalidates damage only. Keep the scene available for
-  // survival and movement without substituting a different output skill.
-  if(!combo?.enabled&&notice)return {before,c,active:undefined,target:enemy(before,c),notice,
-    combo,timing,rotation:undefined,dps:null,area:null,available:[]}
-  return {before,...damagePreview(before,c,group,choice,combo,timing)}
+  return {before,...damagePreview(before,c,group,choice,combo,timing,notice)}
 }
 
 // Resolve the other rotation once, keeping its target, effects and timing independent.
@@ -145,7 +141,7 @@ export function checkRequirements(items:Item[],plan:Plan,p:Profile,previous:Prof
   }
   if(p.spirit.left<0)report('精魂不足，缺少 '+(-p.spirit.left),'spirit',-p.spirit.left)
   if(p.spirit.unknown)notes.push('有未确定的精魂保留')
-  const uncertain=new Set(p.excluded.filter(e=>['unknown','hiddenPrefix','hiddenSuffix','missing','unverified','condition','unsupported'].includes(e.code)).map(e=>e.slot))
+  const uncertain=new Set(p.excluded.filter(e=>['unknown','ambiguous','conflict','hiddenPrefix','hiddenSuffix','missing','unverified','condition','unsupported'].includes(e.code)).map(e=>e.slot))
   if(uncertain.size)notes.push([...uncertain].join('、')+'含未计入的条件或未识别效果')
   return {issues,notes,gaps}
 }

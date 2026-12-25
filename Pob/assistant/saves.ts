@@ -134,7 +134,8 @@ export function describeBuild({library,plan,source}:ReturnType<typeof openSave>,
       const i=p.gear[slot]
       if(i==null)return []
       const item=library.items[i]
-      return [{slot,item:i+1,name:item.name,base:item.base}]
+      const anointments=p.anointments.filter(a=>a.slot===slot)
+      return [{slot,item:i+1,name:item.name,base:item.base,...anointments.length&&{anointments}}]
     }),skills:p.loadout.groups.map((g,i)=>({...groupInfo(g,i,p),effectiveLevel:effectiveLevel(g,skillProfile(g,p).skillStats),
       movementKey:movement.find(s=>s.index===i)?.key})),points:{...points,budget:points.ordinary,
         first:points.sets[0].used,second:points.sets[1].used,third:points.sets[2]?.used??0,

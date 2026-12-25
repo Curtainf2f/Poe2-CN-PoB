@@ -1,4 +1,4 @@
-import {useCallback,useContext,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Scenario} from './BattlePanel'
 import {SceneGains,useRating} from './GlobalRating'
 import {useGearCalculation} from './useGearCalculation'
@@ -111,22 +111,42 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
     if(details.current)details.current.scrollTop=hover==null?pinnedScroll.current:0
   },[id,hover,importing,trialFirst])
   const [selection,mark]=useState<Selection>()
+  const [deletion,recordDeletion]=useState<{before:Library,after:Library,selected:number}>()
+  // Keep a single in-memory undo. Never overwrite subsequent edits or a
+  // different plan. Saving can refresh the market cache independently.
+  const canUndo=deletion&&deletion.after.items===items&&deletion.after.plans===plans&&deletion.after.active===active
+  useLayoutEffect(()=>{
+    if(deletion&&!canUndo)recordDeletion(undefined)
+  },[deletion,canUndo])
   const incoming=useMemo(()=>parseItems(draft??''),[draft])
+  const canAdd=incoming.length>0&&incoming.every(i=>i.category&&(i.name||i.base))
+  useEffect(()=>{
+    if(importing||selection)return
+    function paste(e:ClipboardEvent){
+      if(e.defaultPrevented||(e.target as Element)?.closest?.('input,textarea,select,[contenteditable]')||
+        document.querySelector('dialog[open],.plans form,.plans [aria-expanded="true"],.saveButtons button:disabled'))return
+      const raw=e.clipboardData?.getData('text/plain')
+      if(!raw||!/^\s*物品类别\s*[:：].+\r?\n\s*稀有度\s*[:：]/.test(raw))return
+      e.preventDefault()
+      pickIncoming(0)
+      edit(raw.trim())
+      preview()
+    }
+    document.addEventListener('paste',paste)
+    return ()=>document.removeEventListener('paste',paste)
+  },[importing,selection,edit,preview])
   // 换库、切换方案或进入粘贴页时立即丢弃旧编号，避免作用于新列表。
   useLayoutEffect(()=>mark(undefined),[state,importing])
   const list:Item[]=importing?incoming:items
-  const needle=importing?'':query.trim().toLowerCase()
+  const needle=importing?'':query.normalize('NFKC').trim().toLowerCase()
   const index=useMemo(()=>list.map((it,i)=>({it,i,text:[it.base,it.name,it.category,it.simulation?'模拟':'实物',it.raw]
-    .join(' ').toLowerCase()})),[list])
+    .join(' ').normalize('NFKC').toLowerCase()})),[list])
   const jewels=useMemo(()=>index.filter(row=>row.it.category==='珠宝'),[index])
   const matches=useMemo(()=>{
     if(!needle)return index
     if(needle==='珠宝')return jewels
-    if(/^#\d+$/.test(needle)){
-      const row=index[Number(needle.slice(1))-1]
-      return row?[row]:[]
-    }
-    return index.filter(row=>row.text.includes(needle))
+    const terms=needle.split(/\s+/)
+    return index.filter(row=>terms.every(term=>/^#\d+$/.test(term)?row.i+1===Number(term.slice(1)):row.text.includes(term)))
   },[needle,index,jewels])
   const visible=hover==null&&needle&&!matches.some(m=>m.i===id)?undefined:list[displayedId]
   const jewel=visible?.category==='珠宝'
@@ -142,11 +162,23 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
   const remove=useCallback((ids:ReadonlySet<number>,hidden=0)=>{
     if(!confirmRemoval(state,ids,hidden))return
     const next=removeItems(state,ids)
+    recordDeletion({before:state,after:next,selected:id})
     const pos=id-[...ids].filter(i=>i<id).length
     mark(undefined)
     set(next)
     select(Math.max(0,Math.min(pos,next.items.length-1)))
-  },[state,id,set,select])
+    if(!next.items.length)search('')
+  },[state,id,set,select,search])
+  function undoRemoval(){
+    if(!deletion||!canUndo)return
+    const {before,selected}=deletion
+    set({...state,items:before.items,plans:before.plans})
+    mark(undefined)
+    recordDeletion(undefined)
+    search('')
+    select(selected)
+    window.requestAnimationFrame?.(()=>shelf.current?.querySelector('.inventory .row[aria-pressed=true]')?.scrollIntoView?.({block:'nearest'}))
+  }
   function copyWeapons(otherMode:WeaponSet){
     const otherGear=gearFor(plan,otherMode)
     if(weaponSlots.some(slot=>gear[slot]!=null)&&
@@ -171,8 +203,12 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
       {importing?<button onClick={()=>input(null)}>取消</button>:!!items.length&&
         <button className="batchToggle" onClick={()=>mark(selection?undefined:{ids:new Set(),allowWorn:false})}>{selection?'退出多选':'批量删除'}</button>}</nav>
       {!importing && !selection && <>
+        {canUndo&&<div className="undoRemoval" role="status">
+          <small>已删除 {deletion.before.items.length-items.length} 件装备</small>
+          <button onClick={undoRemoval} title="恢复删除前的装备库、各方案穿戴和珠宝孔">撤销删除</button>
+        </div>}
         <div className="libraryActions">
-          <button className="primary" onClick={()=>input('')}>＋ 粘贴装备</button>
+          <button className="primary" title="在装备页按 Ctrl+V 可直接预览游戏装备" onClick={()=>input('')}>＋ 粘贴装备</button>
           <button className="newTarget" aria-label="新建目标装备" onClick={()=>open()}>新建目标装备</button>
         </div>
         {!items.length&&<div className="emptyInventory">
@@ -182,13 +218,19 @@ export function EquipmentPage({state,set,id:libraryId,choose,draft,edit,query,se
         </div>}
         <Catalog/>
       </>}
-      {importing && <><textarea autoFocus aria-label="装备原文" placeholder="在此粘贴一件或多件装备、珠宝" value={draft} onChange={e=>input(e.target.value)}/>
+      {importing && <><textarea autoFocus aria-label="装备原文" placeholder="在此粘贴一件或多件装备、珠宝" value={draft} onChange={e=>input(e.target.value)}
+        onKeyDown={e=>{
+          if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.repeat&&!e.nativeEvent.isComposing&&canAdd){e.preventDefault();add()}
+        }}/>
       <div className="tools"><button onClick={()=>input(batch)}>批量示例</button><button onClick={()=>input(sample)}>手套</button><button onClick={()=>input('')}>清空</button></div>
-      <button className="primary add" disabled={!incoming.length || incoming.some(i=>!i.category || !(i.name||i.base))} onClick={add}>加入装备库 · {incoming.length} 件</button></>}
+      <button className="primary add" disabled={!canAdd} onClick={add}>加入装备库 · {incoming.length} 件</button>
+      <small className="pasteHint" role="status">{draft.trim()&&!canAdd?'请检查物品类别和名称，多件装备需逐件保留原文。':'确认后按 Ctrl+Enter 加入装备库'}</small></>}
       {!importing&&!!items.length&&<div className="librarySearch"><input className="findItem" aria-label="搜索装备库" type="search" value={query}
         onChange={e=>{search(e.target.value);preview()}} onKeyDown={e=>{
-          if(e.key==='Enter'&&!e.nativeEvent.isComposing&&needle&&matches.length&&!selection)inspectItem(matches[0].i)
-        }} placeholder="搜索名称、属性、模拟或 #编号"/>
+          if(e.nativeEvent.isComposing)return
+          if(e.key==='Escape'&&needle){e.preventDefault();search('');preview()}
+          if(e.key==='Enter'&&needle&&matches.length&&!selection)inspectItem(matches[0].i)
+        }} placeholder="名称、属性或 #编号，空格组合" title="空格分隔多个关键词，Enter 选中首件，Esc 清空搜索"/>
         {!!jewels.length&&<button aria-pressed={needle==='珠宝'} onClick={()=>{
           search(needle==='珠宝'?'':'珠宝');preview()
           if(needle!=='珠宝'&&items[id]?.category!=='珠宝')choose(jewels[0].i)

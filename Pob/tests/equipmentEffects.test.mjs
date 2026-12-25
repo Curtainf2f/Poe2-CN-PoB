@@ -123,6 +123,16 @@ test('低血和视为低血不叠加，未激活条件、羁绊和未知文本�
   near(other.run({lowLife20s:true}).total,other.run().total)
 })
 
+test('苍空符文对两手各提供三种等额元素伤害，和单一元素的额外伤害相加',()=>{
+  const both=setup({主手:sword('{ 符文 }','获得等同于5%伤害的额外所有元素伤害'),
+    副手:sword('获得等同于26%伤害的额外闪电伤害')})
+  const split=setup({主手:sword('获得等同于5%伤害的额外火焰伤害','获得等同于5%伤害的额外冰霜伤害'),
+    副手:sword('获得等同于31%伤害的额外闪电伤害')})
+  assert.deepEqual(['火焰','冰霜','闪电'].map(k=>both.p.skillStats.get('全部额外'+k+'%')),[5,5,31])
+  assert.equal(both.panel.hands.length,2)
+  assert.deepEqual(both.panel.hands.map(h=>h.ranges),split.panel.hands.map(h=>h.ranges))
+})
+
 test('额外伤害按作用范围计算，装备转化同时发生，禁伤与元素异常限制覆盖后续打击',()=>{
   const attack=sword('获得等同于 50% 物理伤害的额外火焰伤害')
   const plain=setup({主手:attack})

@@ -4,6 +4,7 @@ import {defaultRate,type Rates} from './tradePrices.ts'
 export const rateLeague='瓦尔克拉斯征服者'
 export const rateSeason='conquerors_of_wraeclast'
 export const hour=3600000
+export const retryDelay=5*60_000
 export const ratePath='/api/trade-rates'
 export type Quote={buy:number,at:number}
 export type Exchange={league:string,fetchedAt:number,nextUpdate:number,divine?:Quote,chaos?:Quote,regal?:Quote,warning?:string}
@@ -30,7 +31,7 @@ export async function readExchange(signal:AbortSignal,origin='',standalone?:()=>
     signal.throwIfAborted()
     if(standalone&&e instanceof TypeError&&(e.cause as NodeJS.ErrnoException)?.code==='ECONNREFUSED')return standalone()
     const now=Date.now()
-    return {league:rateLeague,fetchedAt:now,nextUpdate:now+hour,warning:'本机汇率服务不可用，请检查或重启服务'}
+    return {league:rateLeague,fetchedAt:now,nextUpdate:now+retryDelay,warning:'本机汇率服务不可用，请检查或重启服务'}
   }
 }
 

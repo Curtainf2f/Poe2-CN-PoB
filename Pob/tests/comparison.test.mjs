@@ -88,6 +88,7 @@ test('单文件 · 单次读取不启动监听，历史重算、条件回读、�
   w.fetch=async(url,init)=>{
     if(url==='/api/trade-leagues')return Response.json({leagues:['普通区','专家区']})
     const cmd=JSON.parse(init.body)
+    if(url==='/api/trade'&&cmd.action==='status')return Response.json({connected:false,verified:false,traffic:{mode:'normal'}})
     return new Promise(resolve=>requests.push({cmd,resolve,signal:init.signal}))
   }
   let reads=0,card='无关内容'

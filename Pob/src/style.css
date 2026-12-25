@@ -3,6 +3,10 @@ body{background:radial-gradient(ellipse at 70% 0,#202932,transparent 65%),#10141
 main{width:min(1240px,94%);margin:auto;padding:28px 0}
 header,.brand,nav,.line,.stat{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header{justify-content:space-between;margin-bottom:22px}
+.marketFrequency,.marketFrequency label{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.marketFrequency label{font-size:13px;color:#c8d3dd}
+.marketFrequency select{font-size:13px;width:auto;min-width:0;padding:5px 6px}
+.marketFrequency small{color:#ecc889}
 svg,h3,.brand small,a,strong{color:#ecc889}
 h1,h2,h3{margin:0}h1{font-size:23px;letter-spacing:2px}h2{font-size:16px;margin-right:auto}
 small,footer,.metrics,summary{color:#a1afbc;font-size:13px}
@@ -27,6 +31,9 @@ b{font-size:12px;padding:2px 8px;border-radius:4px;color:#c7b4ff;background:#342
 .stat{margin-top:6px;font-size:16px}
 .stat span{margin-right:auto}
 .stat strong{min-width:52px;text-align:right}
+.stat.anointment{display:grid;gap:4px}
+.stat.anointment>div{font-size:14px;color:#c6d4eb}
+.stat.anointment small{display:block;margin:2px 0}
 em{color:#ffb58e;font-style:normal}
 summary{cursor:pointer}
 pre{white-space:pre-wrap;max-height:360px;overflow:auto}
@@ -47,11 +54,14 @@ main{width:min(1440px,96%)}
 button:disabled{cursor:default;filter:none}
 .primary:disabled{opacity:.45}
 .inventory{overflow:auto;max-height:65vh}
+.pasteHint{display:block;padding:0 14px 10px}
 .batchToggle,.batchTools button{font-size:13px;padding:5px 9px}
 .batchTools{display:grid;gap:6px;padding:1px 14px 12px;border-bottom:1px solid #37414d}
 .batchTools label,label.row{cursor:pointer}
 .batchTools label{display:flex;gap:8px;align-items:center}
 .batchTools .line{gap:6px;margin-top:3px}
+.undoRemoval{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 14px;background:#213a38}
+.undoRemoval button{font-size:13px;padding:4px 9px;color:#9be4cc;border-color:#52877a}
 .batchTools .loss:not(:disabled){color:#ffb2a7}
 .batchTools button.loss{border-color:#884d47;background:#3d292b;margin-left:auto}
 .batchTools input,.row input{margin:0;width:16px;height:16px;accent-color:#ecc889;flex-shrink:0;cursor:inherit}

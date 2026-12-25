@@ -217,12 +217,12 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
     const routes=page.map(candidate=>{
       if(candidate.cost<=available)return candidate
       const prefix=candidate.steps.slice(0,available).map(s=>s.id).join(',')
-      if(!previews.has(prefix))previews.set(prefix,previewStep(library,c,candidate,available,mode,group,choice))
+      if(!previews.has(prefix))previews.set(prefix,previewStep(calculation,c,candidate,available,mode,group,choice))
       const stage=previews.get(prefix)!
       return {...candidate,stage,availableSteps:available,shortfall:candidate.cost-available,score:stage.score,perPoint:stage.perPoint}
     })
     return {...outcome,available,routes}
-  },[outcome,offset,limit,budget,library,c,mode,group,choice])
+  },[outcome,offset,limit,budget,calculation,c,mode,group,choice])
   const routes=result?.routes??[],skill=result?.skill,target=result?.target
   const allocation=result?.budget??baseBudget
   const used=allocation.used
@@ -234,7 +234,8 @@ export function TreeRoutes({action,library,r,mode,start,nodes,distance,hits,init
   const local=display==='crossing'?mark?.crossing:display==='branch'?mark?.branch:undefined
   const step=current?Math.min(position??(ranking?current.steps.length:current.availableSteps),current.steps.length):0
   const cursor=current?.steps[step-1]
-  const view=current&&previewStep(library,c,current,step,mode,group,choice)
+  const view=useMemo(()=>current&&previewStep(calculation,c,current,step,mode,group,choice),
+    [calculation,c,current,step,mode,group,choice])
   const projected=view?passiveBudget({...source,...(shared?editShared(combined,view.route):editTree(source,selected,view.route))}):allocation
   const focus=useMemo(()=>({id:current?.id??0,fitTrail:true}),[current?.id,mode,display])
   const messages=[warning,scenario.notice,...result?.notes??[]].filter(Boolean)

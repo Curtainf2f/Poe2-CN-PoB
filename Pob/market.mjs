@@ -1,8 +1,9 @@
 export {filterMarket} from './filterMarket.mjs'
 import {uniqueBases} from './src/uniqueFilter.ts'
-import {whiteBases} from './src/whiteFilter.ts'
+import {chanceBases,whiteBases,minimumWhiteLevel,lowerWhite} from './src/whiteFilter.ts'
 import {hour} from './src/tradeRates.ts'
 import {marketLimits} from './marketLimits.mjs'
+import {frequencies} from './src/marketFrequency.ts'
 import {matchesPrice} from './src/tradePrices.ts'
 import {randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
@@ -40,13 +41,16 @@ const querySchema=object({
   }),
   filters:object({
     type_filters:object({filters:object({category:object({option:z.string().refine(id=>categories.has(id))}),
-      rarity:object({option:z.enum(['nonunique','unique'])})})}),
+      rarity:object({option:z.enum(['nonunique','unique','normal','magic'])}),
+      ilvl:object({min:z.int().min(1).max(100),max:z.int().min(1).max(100).optional()}).optional()})}),
     equipment_filters:object({filters:z.partialRecord(z.enum(panels),object({min:positive}))}).optional(),
     req_filters:object({filters:object({lvl:object({max:z.int().min(1).max(100)})})}).optional(),
     trade_filters:object({filters:object({price:object({option:z.string().refine(id=>currencies.has(id)).optional(),max:positive})})}).optional()
   })
 }).refine(q=>{
-  const {category:{option:category},rarity}=q.filters.type_filters.filters
+  const {category:{option:category},rarity,ilvl}=q.filters.type_filters.filters
+  const baseSearch=rarity.option==='normal'||rarity.option==='magic'
+  if(baseSearch!==!!ilvl||ilvl&&(!q.type||q.status.option!=='securable'||ilvl.min>(ilvl.max??100)))return false
   if(rarity.option==='unique'?(!q.name||!q.type||q.status.option!=='securable'):q.name!=null)return false
   const allowed=category==='jewel'?jewelIds:category.startsWith('flask.')?null:stats
   return q.stats.every(g=>g.filters.every(f=>allowed?.has(f.id)||purchaseStats.some(s=>s.id===f.id&&s.categories.includes(category))))
@@ -54,8 +58,13 @@ const querySchema=object({
 const sessionValue=z.string().regex(/^[A-Za-z0-9._~-]{20,256}$/)
 const command=z.discriminatedUnion('action',[
   object({action:z.literal('status')}),
+  object({action:z.literal('frequency'),mode:z.enum(Object.keys(frequencies))}),
+  object({action:z.literal('leagues')}),
   object({action:z.literal('whiteBase'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),
-    base:z.string().refine(name=>whiteBases.has(name)),minLevel:z.number().int().min(1).max(100)}),
+    base:z.string().refine(name=>whiteBases.has(name)),minLevel:z.number().int().min(1).max(100),
+    chance:z.literal(true).optional(),lower:z.literal(true).optional()})
+    .refine(q=>q.lower?!q.chance&&whiteBases.has(q.base)&&!!lowerWhite(whiteBases.get(q.base),q.minLevel):
+      q.chance?q.minLevel===1&&chanceBases.has(q.base):q.minLevel>=(minimumWhiteLevel(q.base)??Infinity)),
   object({action:z.literal('uniqueBase'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),base:z.string().refine(name=>uniqueNames.has(name))}),
   object({action:z.literal('connect'),session:sessionValue}),
   object({action:z.literal('disconnect')}),
@@ -75,6 +84,15 @@ const rarities=['普通','魔法','稀有']
 const aliases={弓:'弓类',爪:'爪类',短杖:'权杖',胸甲:'护甲',盾:'盾牌',塔盾:'盾牌',圆盾:'盾牌',纹章盾:'盾牌'}
 const panelsCN=/^(品质|物理伤害|元素伤害|火焰伤害|冰霜伤害|闪电伤害|混沌伤害|暴击率|暴击几率|每秒攻击次数|每秒施法次数|装填时间|精魂|武器范围|护甲|闪避值|能量护盾|格挡率|格挡几率|偏转值|符文结界|获得技能)$/
 
+// Innate weapon skills may be nested under socketedItems even with zero equipment sockets.
+function occupiedSockets(i){
+  const items=i.socketedItems
+  if(!Array.isArray(items)||!items.length)return 0
+  if(!Array.isArray(i.sockets)||i.sockets.length||!Array.isArray(i.grantedSkills))return items.length
+  const skills=new Set(i.grantedSkills.flatMap(g=>Array.isArray(g?.values)?
+    g.values.map(v=>plain(v?.[0]).replace(/^(?:等级|Level)\s*\d+\s*/i,'')):[]).filter(Boolean))
+  return items.filter(g=>g?.frameType!==4||g.socket!=null||!skills.delete(plain(g.baseType||g.typeLine))).length
+}
 // Translate only item fields. Never forward raw responses, listing tokens, stash or seller details.
 export function marketItem(row,league,query){
   const i=row?.item
@@ -91,7 +109,8 @@ export function marketItem(row,league,query){
   const amount=price?.amount,unit=plain(price?.currency)
   const priced=Number.isFinite(amount)&&amount>0&&unit
   if(limit&&!matchesPrice(amount,unit,limit))return
-  const title=kind==='magic'?[plain(i.typeLine)||base,base]:rarity==='稀有'||unique?[plain(i.name),base]:[plain(i.typeLine)||base]
+  const title=kind==='magic'?[plain(i.typeLine)||base,base]:kind==='normal'?[base]:
+    rarity==='稀有'||unique?[plain(i.name),base]:[plain(i.typeLine)||base]
   const lines=['物品类别: '+part,'稀有度: '+rarity,...title,'--------']
   for(const prop of i.properties??[]){
     const key=plain(prop.name),values=prop.values??[]
@@ -104,6 +123,11 @@ export function marketItem(row,league,query){
     for(const [value,tag] of values){
       const label=key==='元素伤害'&&elements[tag]?elements[tag]+'伤害':key
       lines.push(label+': '+plain(String(value)))
+    }
+  }
+  if(kind==='normal'&&!lines.some(s=>s.startsWith('获得技能: '))){
+    for(const grant of i.grantedSkills??[])for(const [value] of grant.values??[]){
+      if(plain(value))lines.push('获得技能: '+plain(value))
     }
   }
   if((kind==='normal'||kind==='magic'||unique)&&Array.isArray(i.sockets)&&i.sockets.length)lines.push('插槽: '+'S'.repeat(i.sockets.length))
@@ -135,7 +159,7 @@ export function marketItem(row,league,query){
   const raw=lines.join('\n')
   if(raw.length>32768)return
   const dps=i.extended?.dps
-  const occupied=Array.isArray(i.socketedItems)&&i.socketedItems.length?i.socketedItems.length:undefined
+  const occupied=occupiedSockets(i)
   // Keep the exact listing text stable for old shopping links.
   const sockets=Array.isArray(i.sockets)?{socketCount:i.sockets.length}:{}
   return {raw,...sockets,...(occupied?{occupied}:{}),price:priced?amount+' '+(currencies.get(unit)??unit):'',marketDps:Number.isFinite(dps)?dps:undefined}
@@ -147,16 +171,67 @@ class MarketError extends Error{
 const badData=()=>new MarketError(502,'国服市集返回的数据不完整，请稍后重试。')
 const login=()=>new MarketError(401,'请重新连接国服市集，登录会话缺失或已失效。')
 const expired=()=>new MarketError(410,'藏身处链接已失效，请重新搜索。')
+const paused=()=>new MarketError(423,'市集查询已全局暂停，请在「市集频率」中恢复。')
 function limited(seconds){
   return Object.assign(new MarketError(429,'市集限流中，请在 '+seconds+' 秒后重试。'),{retryAfter:seconds})
 }
 const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,1024}$/.test(id)
 
-// One local service owns one in-memory session and one outstanding result set.
-// The browser may continue that set, but cannot supply detail IDs or remote URLs.
-export function createMarket(request=fetch,interval=2200,store,limits=marketLimits(interval)){
+// Serialize logical requests, then pace every physical request inside them.
+// A disconnected browser must not leave work queued under a future session.
+function marketQueue(run){
+  const waiting=[]
+  let active
+  const cancelled=[499,{error:'市集搜索已停止。'}]
+  async function drain(){
+    if(active)return
+    while(waiting.length){
+      const {input,signal,resolve,reject,abort}=waiting.shift()
+      signal.removeEventListener('abort',abort)
+      if(signal.aborted){resolve(cancelled);continue}
+      active=new AbortController()
+      try{resolve(await run(input,AbortSignal.any([active.signal,signal])))}
+      catch(e){reject(e)}
+      finally{active=undefined}
+    }
+  }
+  function enqueue(input,signal){
+    if(signal.aborted)return cancelled
+    if(active&&input.action==='travel')return [409,{error:'市集正在查询，请稍后手动前往。'}]
+    if(waiting.length>=24)return [409,{error:'市集队列已满，请稍后重试。'}]
+    return new Promise((resolve,reject)=>{
+      const job={input,signal,resolve,reject,abort(){
+        const index=waiting.indexOf(job)
+        if(index>=0)waiting.splice(index,1)
+        resolve(cancelled)
+      }}
+      waiting.push(job)
+      signal.addEventListener('abort',job.abort,{once:true})
+      void drain()
+    })
+  }
+  function cancel(reason,keepActive=false){
+    for(const job of waiting.splice(0)){
+      job.signal.removeEventListener('abort',job.abort)
+      job.resolve([reason.status,{error:reason.message}])
+    }
+    if(!keepActive)active?.abort(reason)
+  }
+  return {enqueue,cancel,status:()=>({active:!!active,queued:waiting.length})}
+}
+
+// Cursors are local, opaque and single-use. A search from another tab must
+// not evict a pending page or force a repeat of its original search.
+function keepPage(map,key,page){
+  map.delete(key)
+  if(map.size>=64)map.delete(map.keys().next().value)
+  map.set(key,page)
+}
+export function createMarket(request=(...args)=>fetch(...args),interval,store,limits=marketLimits(interval)){
   const saved=sessionValue.safeParse(store?.load())
-  let session=saved.success?saved.data:'',verified=false,pending,active,samplePage
+  let session=saved.success?saved.data:'',verified=false,travelSent=false
+  const queue=marketQueue(run)
+  const pending=new Map(),samples=new Map()
   // Only a hideout token from this session's fetched listings can be used.
   // The regular whisper token would contact the seller and is never accepted.
   const destinations=new Map()
@@ -175,9 +250,9 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
     return id
   }
   function clear(){
-    active?.abort()
-    pending=undefined
-    samplePage=undefined
+    queue.cancel(login())
+    pending.clear()
+    samples.clear()
     destinations.clear()
     quotes.clear()
     whiteSamples.length=0
@@ -186,25 +261,34 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
     verified=false
   }
   async function call(path,signal,payload,destination){
-    const now=Date.now(),delay=limits.delay(path,now)
-    if(destination&&destination.expires<=now+delay)throw expired()
-    // Release the shared request slot for long waits. Search clients can
-    // resume a detail page by cursor without repeating the original POST.
-    if(delay>15000)throw limited(Math.ceil(delay/1000))
-    if(delay>0)await sleep(delay,undefined,{signal})
-    signal.throwIfAborted()
-    if(destination&&destination.expires<=Date.now())throw expired()
-    limits.sent(Date.now())
-    const response=await request(origin+'/api/trade2/'+path,{
-      method:payload?'POST':'GET',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),
+    // Recheck after sleeping. A different tab may slow down or pause us.
+    for(;;){
+      signal.throwIfAborted()
+      if(limits.mode==='paused')throw paused()
+      const now=Date.now(),delay=limits.delay(path,now)
+      if(destination&&destination.expires<=now+delay)throw expired()
+      if(delay>15000)throw limited(Math.ceil(delay/1000))
+      if(!delay)break
+      await sleep(delay,undefined,{signal})
+    }
+    const publicData=path==='data/leagues'
+    if(destination)travelSent=true
+    const options={
+      method:payload?'POST':'GET',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(publicData?6000:15000)]),
       headers:{Accept:'application/json','User-Agent':'Poe2CN-PoB/0.11 (local trade search)',
-        Cookie:'POESESSID='+session,...payload&&{'Content-Type':'application/json'},
+        ...!publicData&&{Cookie:'POESESSID='+session},...payload&&{'Content-Type':'application/json'},
         ...destination&&{Origin:origin,Referer:destination.referer,'X-Requested-With':'XMLHttpRequest'}},
       body:payload&&JSON.stringify(payload)
-    })
+    }
+    // Building the payload or dispatching fetch may take measurable time.
+    // Start the gap after dispatch, before awaiting the network response.
+    let inFlight
+    try{inFlight=request(origin+'/api/trade2/'+path,options)}
+    finally{limits.sent(Date.now())}
+    const response=await inFlight
     limits.observe(path,response,Date.now())
     signal.throwIfAborted()
-    if(response.status===401){
+    if(!publicData&&response.status===401){
       clear()
       try{store?.remove()}catch{throw new MarketError(401,'会话已失效，本机记录清除失败，请重新设置。')}
       throw login()
@@ -228,33 +312,37 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
     const data=await response.json()
     signal.throwIfAborted()
     if(!Array.isArray(data?.result))throw badData()
-    verified=true
+    if(!publicData)verified=true
     return data
   }
   // Higher floors are subsets only when the entire result was fetched, or all ten
   // lowest listings still qualify. Never fill gaps in a truncated page by guessing.
-  function cachedWhite({league,base,minLevel}){
+  function cachedWhite({league,base,minLevel,lower,chance}){
     const now=Date.now()
     for(const {sample,levels,complete} of whiteSamples){
       if(sample.league!==league||sample.base!==base||sample.minLevel>minLevel||
+        (sample.minLevel===1&&!sample.lower)!==!!chance||
         sample.at>now||now-sample.at>=hour)continue
       const offers=sample.offers.filter((_,i)=>levels[i]>=minLevel)
       if(minLevel!==sample.minLevel&&!complete&&offers.length!==10)continue
       if(offers.some(o=>now-o.indexed>24*hour))continue
-      return {...sample,minLevel,offers}
+      if(sample.minLevel===minLevel)return sample
+      // Reuse only qualifying listings. Rejected counts belong to the original search.
+      return {league,base,minLevel,...lower&&{lower},at:sample.at,offers}
     }
   }
   // Only return numeric seller IDs scoped to this sample.
-  async function sampleBase({action,league,base,minLevel},signal){
+  async function sampleBase({action,league,base,minLevel,chance,lower},signal){
     const white=action==='whiteBase'
     const query={status:{option:'securable'},type:base,stats:[],filters:{
-      type_filters:{filters:white?{rarity:{option:'normal'},ilvl:{min:minLevel}}:{rarity:{option:'unique'}}},
-      ...white&&{misc_filters:{filters:{corrupted:{option:'false'}}}},
-      trade_filters:{filters:{indexed:{option:'1day'}}}}}
+      type_filters:{filters:white?{rarity:{option:'normal'},...!chance&&{ilvl:{min:minLevel}}}:{rarity:{option:'unique'}}},
+      misc_filters:{filters:white?{corrupted:{option:'false'}}:{identified:{option:'true'}}},
+      ...white&&{trade_filters:{filters:{indexed:{option:'1day'}}}}}}
     // A rate-limited detail request should not cost another search on resume.
-    const key=JSON.stringify([action,league,base,minLevel])
-    if(samplePage?.key!==key||samplePage.expires<=Date.now()){
-      const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:white?{price:'asc'}:{indexed:'desc'}})
+    const key=JSON.stringify([action,league,base,minLevel,lower])
+    let samplePage=samples.get(key)
+    if(!samplePage||samplePage.expires<=Date.now()){
+      const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:{price:white?'asc':'desc'}})
       const ids=search.result.slice(0,10)
       if(!ids.every(validId)||ids.length&&!validId(search.id))throw badData()
       samplePage={key,ids,id:search.id,complete:search.total===ids.length&&search.result.length===ids.length,expires:Date.now()+120000}
@@ -263,33 +351,41 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
     let rows
     try{rows=ids.length?(await call('fetch/'+ids.join(',')+'?query='+id,signal)).result:[]}
     catch(e){
-      if(e.status!==429)samplePage=undefined
+      if(e.status===429&&!signal.aborted)keepPage(samples,key,samplePage)
+      else samples.delete(key)
       throw e
     }
-    samplePage=undefined
+    samples.delete(key)
     const offers=[],levels=[],seen=new Set(),accounts=new Map(),patterns=new Map(),at=Date.now()
+    const excluded={quality:0,sockets:0,mods:0,other:ids.length}
     let variants=false
     for(const row of rows){
       const i=row?.item,p=row?.listing?.price,account=plain(row?.listing?.account?.name).toLowerCase()
       const date=Date.parse(row?.listing?.indexed)
       if(!i||!ids.includes(row.id)||seen.has(row.id)||i.league!==league||plain(i.baseType||i.typeLine)!==base||
         (!white&&!(i.frameType===3||i.rarity==='Unique'||i.rarity==='传奇'))||
-        !account||!Number.isFinite(date)||date>at||at-date>86400000||
+        !account||!Number.isFinite(date)||date>at||white&&at-date>86400000||
         !Number.isFinite(p?.amount)||p.amount<=0||typeof p.currency!=='string')continue
       seen.add(row.id)
       if(!accounts.has(account))accounts.set(account,accounts.size)
       if(white){
         // Exclude socket, quality and special-state premiums from the plain base floor.
         if(i.frameType!==0||i.identified===false||!Number.isInteger(i.ilvl)||i.ilvl<minLevel||i.ilvl>100||
-          i.quality||i.craftedMods?.length||i.desecratedMods?.length||
-          i.corrupted||i.mirrored||i.duplicated||i.split||i.sockets?.length||i.socketedItems?.length||
-          i.runeMods?.length||i.enchantMods?.length||i.explicitMods?.length||i.fracturedMods?.length||
-          i.properties?.some(prop=>['品质','Quality'].includes(plain(prop.name))))continue
-        offers.push({unit:p.currency,amount:p.amount,seller:accounts.get(account),indexed:date})
+          i.corrupted||i.mirrored||i.duplicated||i.split)continue
+        excluded.other--
+        if(i.quality||i.properties?.some(prop=>['品质','Quality'].includes(plain(prop.name)))){
+          excluded.quality++
+          continue
+        }
+        if(i.sockets?.length||occupiedSockets(i)){excluded.sockets++;continue}
+        if(i.craftedMods?.length||i.desecratedMods?.length||i.runeMods?.length||i.enchantMods?.length||
+          i.explicitMods?.length||i.fracturedMods?.length){excluded.mods++;continue}
+        offers.push({unit:p.currency,amount:p.amount,seller:accounts.get(account),indexed:date,level:i.ilvl})
         levels.push(i.ilvl)
         continue
       }
-      const name=i.identified===false?'':plain(i.name)
+      const name=plain(i.name)
+      if(i.identified===false||!name)continue
       // Protect varying explicit modifiers even if the local catalogue lacks a random marker.
       if(name&&Array.isArray(i.explicitMods)){
         const pattern=i.explicitMods.map(line=>plain(line).replace(/\d+(?:\.\d+)?/g,'#')).sort().join('\n')
@@ -299,13 +395,13 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
       offers.push({name,unit:p.currency,amount:p.amount,seller:accounts.get(account)})
     }
     if(white){
-      const sample={league,base,minLevel,at,offers}
+      const sample={league,base,minLevel,...lower&&{lower,excluded},at,offers}
       const complete=full&&seen.size===ids.length
       whiteSamples.unshift({sample,levels,complete})
       if(whiteSamples.length>256)whiteSamples.pop()
       return sample
     }
-    const sample={league,base,at,offers,variants,complete:ids.length>0&&offers.length===ids.length}
+    const sample={league,base,at,offers,variants,identifiedPeak:true,complete:ids.length>0&&offers.length===ids.length}
     // Multiple tabs walk the same catalogue. Keep their sample time unchanged.
     if(uniqueSamples.size>=512)uniqueSamples.delete(uniqueSamples.keys().next().value)
     uniqueSamples.set(JSON.stringify([league,base]),sample)
@@ -418,7 +514,7 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
     return result
   }
   async function batch(input,signal){
-    let state=pending
+    let state=pending.get(input.cursor)
     if(input.action==='search'){
       const {league,sort,query,limit}=input
       if(sort==='sum'&&query.stats[0]?.type!=='weight')throw new MarketError(400,'缺少加权条件。')
@@ -436,23 +532,32 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
       try{data=await call('fetch/'+slice.join(',')+'?query='+id,signal)}
       catch(e){
         if(!signal.aborted&&e.status===429){
-          pending=state
+          keepPage(pending,state.cursor,state)
           e.cursor=state.cursor
         }
         throw e
       }
+      const level=query.filters.type_filters.filters.ilvl
       for(const row of data.result.slice(0,slice.length)){
+        if(level&&(row?.item?.ilvl<level.min||row?.item?.ilvl>(level.max??100)))continue
         const item=marketItem(row,league,query)
         if(item)items.push({...item,travelId:destination(row.listing.hideout_token,league,id)})
       }
     }
-    pending=ids.length>10?{...state,ids:ids.slice(10),cursor:randomUUID()}:undefined
-    return {total,items,requested:slice.length,cursor:pending?.cursor,queryId:id,travelSupported:true}
+    pending.delete(state.cursor)
+    const cursor=ids.length>10?randomUUID():undefined
+    if(cursor)keepPage(pending,cursor,{...state,ids:ids.slice(10),cursor})
+    return {total,items,requested:slice.length,cursor,queryId:id,travelSupported:true}
   }
   return async (body,clientSignal=new AbortController().signal)=>{
     const parsed=command.safeParse(body)
     if(!parsed.success)return [400,{error:'请检查市集筛选条件或会话格式。'}]
     const input=parsed.data
+    if(input.action==='frequency'){
+      try{limits.configure(input.mode)}
+      catch{return [500,{error:'无法保存全局市集频率，请检查本机服务目录权限。'}]}
+      if(input.mode==='paused')queue.cancel(paused(),travelSent)
+    }
     if(input.action==='connect'||input.action==='disconnect'){
       try{
         if(input.action==='connect')store?.save(input.session)
@@ -463,12 +568,18 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
       clear()
       if(input.action==='connect')session=input.session
     }
-    const retryAfter=limits.retryAfter(Date.now())
-    if(['status','connect','disconnect'].includes(input.action)){
-      const pacing=input.action==='status'&&limits.status(Date.now())
-      return [200,{connected:!!session,verified,...retryAfter&&{retryAfter},...pacing&&{pacing}}]
+    if(['status','frequency','connect','disconnect'].includes(input.action)){
+      const now=Date.now(),retryAfter=limits.retryAfter(now)
+      const diagnostic=input.action==='status'||input.action==='frequency'
+      const pacing=diagnostic&&limits.status(now)
+      const traffic=diagnostic&&{mode:limits.mode,...queue.status(),wait:limits.wait(now)}
+      return [200,{connected:!!session,verified,...retryAfter&&{retryAfter},...pacing&&{pacing},...traffic&&{traffic}}]
     }
-    if(!session)return [401,{error:login().message}]
+    return immediate(input)??queue.enqueue(input,clientSignal)
+  }
+  // Local cache hits need neither permission to send nor a place in the queue.
+  function immediate(input){
+    if(!session&&input.action!=='leagues')return [401,{error:login().message}]
     if(input.action==='whiteBase'){
       const cached=cachedWhite(input)
       if(cached)return [200,cached]
@@ -482,12 +593,22 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
       const cached=quotes.get(JSON.stringify([input.league,input.raw,input.relaxed]))
       if(cached&&cached.expires>Date.now())return [200,{...cached.result,cached:true}]
     }
-    if(active)return [409,{error:'已有市集请求正在运行，请稍后重试。'}]
-    if(input.action==='next'&&pending?.cursor!==input.cursor)return [409,{error:'上一次查询已结束，请重新搜索。'}]
+    if(limits.mode==='paused')return [423,{error:paused().message}]
+    if(input.action==='next'&&!pending.has(input.cursor))return [409,{error:'上一次查询已结束，请重新搜索。'}]
+    const retryAfter=limits.retryAfter(Date.now())
     if(retryAfter)return [429,{error:limited(retryAfter).message,retryAfter}]
-    active=new AbortController()
-    const signal=AbortSignal.any([active.signal,clientSignal])
+  }
+  async function run(input,signal){
+    // Revalidate session, page, cache and cooldown after time in the queue.
+    const result=immediate(input)
+    if(result)return result
     try{
+      if(input.action==='leagues'){
+        const {result}=await call('data/leagues',signal)
+        const leagues=result.filter(l=>l?.realm==='poe2'&&typeof l.id==='string').map(l=>l.id)
+        if(!leagues.length)throw badData()
+        return [200,{leagues}]
+      }
       if(input.action==='uniqueBase'||input.action==='whiteBase')return [200,await sampleBase(input,signal)]
       if(input.action==='uniqueOffers'){
         const target=readCandidate(input.raw)
@@ -509,10 +630,11 @@ export function createMarket(request=fetch,interval=2200,store,limits=marketLimi
       return [200,await batch(input,signal)]
     }
     catch(e){
+      if(!(e instanceof MarketError)&&signal.reason instanceof MarketError)e=signal.reason
       if(input.action==='travel'&&e instanceof MarketError&&e.status===410)destinations.delete(input.travelId)
       if(e instanceof MarketError)return [e.status,{error:e.message,...e.retryAfter&&{retryAfter:e.retryAfter},...e.cursor&&{cursor:e.cursor}}]
       if(input.action==='travel')return [502,{error:'未能确认前往请求，请先检查游戏状态。'}]
       return [502,{error:signal.aborted?'市集搜索已停止。':'未能读取国服市集，请检查网络或稍后重试。'}]
-    }finally{active=undefined}
+    }finally{travelSent=false}
   }
 }

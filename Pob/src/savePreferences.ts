@@ -9,7 +9,7 @@ export type PlanPreferences={options?:Options,filter?:FilterSettings,trade?:Reco
 export type RateEdit={rate?:string,chaosRate?:string}
 export type Preferences={
   comparisons?:Comparison[],listings?:Listing[],stars?:string[],templates?:{name:string,url:string}[],market?:Market,league?:string,
-  paused?:boolean,rates?:Record<string,RateEdit>,currency?:string
+  paused?:boolean,rates?:Record<string,RateEdit>,currency?:string,filterMinPrice?:number,filterMinStack?:number
 }
 
 const strings=(values:unknown)=>Array.isArray(values)?values.filter((v):v is string=>typeof v==='string'):[]
@@ -54,6 +54,10 @@ export function readPreferences(value:unknown):Preferences|undefined{
   if(record(m)&&typeof m.league==='string'&&typeof m.mode==='string')result.market={league:m.league,mode:m.mode}
   if(typeof value.league==='string')result.league=value.league
   if(typeof value.paused==='boolean')result.paused=value.paused
+  if(typeof value.filterMinPrice==='number'&&Number.isFinite(value.filterMinPrice)&&value.filterMinPrice>=0)
+    result.filterMinPrice=value.filterMinPrice
+  if(typeof value.filterMinStack==='number'&&Number.isFinite(value.filterMinStack)&&value.filterMinStack>=0)
+    result.filterMinStack=value.filterMinStack
   if(record(value.rates)){
     result.rates=Object.fromEntries(Object.entries(value.rates).flatMap(([league,edit])=>{
       if(!record(edit))return []

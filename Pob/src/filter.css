@@ -9,7 +9,7 @@
 .loot label,.filterLine,.dropStats,.filterResists,.filterPins{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .loot label{color:#c4d1da;gap:7px;font-size:13px;cursor:pointer}
 .filterToolbar{padding:12px var(--gutter);gap:8px;margin-bottom:12px}
-.filterToolbar .filterLine{display:grid;grid-template-columns:auto auto 1fr auto auto auto;gap:8px 14px}
+.filterToolbar .filterLine{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:8px 14px}
 .loot .lootMaster{white-space:nowrap;color:#f0d8b1}
 .lootMaster span{font-size:12px;color:#98e3ce}
 .lootLimits input[type=number]{min-width:78px}
@@ -104,17 +104,55 @@
 @media(max-width:360px){
   .dropStats small{width:100%}
 }
-.loot .uniquePrices .filterLine{display:flex;flex-wrap:wrap;justify-content:flex-start}
-.uniquePrices .filterLine small{flex:1 1 210px}
-.uniquePrices summary{cursor:pointer;color:#ebca97}
+.filterToolbar summary{cursor:pointer;color:#ebca97}
+.floorNote{display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;line-height:1.65}
+.floorNote strong{font-size:13px;color:#ebca97}
+.floorNote small{flex:1 1 300px}
+.floorNote label{white-space:nowrap}
+.dropLabel{position:relative}
+.dropMeter{position:absolute;height:2px;background:currentColor;bottom:0;left:0}
+.bandKey{display:inline-block;white-space:nowrap;margin:2px 12px 2px 0;font-weight:600}
+.lootBandSettings,.advancedFilter{padding-top:8px;border-top:var(--loot-line)}
+.lootBandSettings summary small,.advancedFilter>summary small{margin-left:12px}
+.advancedFilter[open]{display:grid;gap:12px}
+.quoteHeader,.quoteTabs button{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.quoteHeader small{margin-left:auto}
+.quoteTabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.quoteTabs button{justify-content:space-between;background:#151e26;border:1px solid #374753;padding:9px 13px;color:#cddde8}
+.quoteTabs button::after{content:'＋';color:#a2b5c3}
+.quoteTabs button[aria-expanded=true]::after{content:'−';color:#ebca97}
+.quoteTabs button[aria-expanded=true]{background:#372f25;color:#ffdb9e;border-color:#a4824e}
+.quoteTabs small{font-variant-numeric:tabular-nums;margin-left:auto}
+.filterQuotes>div[hidden]{display:none}
+.filterQuotes .lootPrices{border-top:var(--loot-line);padding:12px 0 0;display:grid;gap:8px}
+.filterQuotes section.lootPrices{margin:0;border-radius:0;border-inline:0;border-bottom:0;box-shadow:none}
+.filterQuotes .uniqueRows{margin:0}
 .uniqueRows{max-height:280px;overflow:auto;margin-top:8px}
 .uniqueRows button{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;width:100%;text-align:left;padding:8px}
 .uniqueRows b{color:#ebca97;min-width:140px}
 .uniqueRows small{margin-left:auto}
-.uniqueLevels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin:10px 0}
-.uniquePrices details>small{display:block;margin-block:6px}
-.uniqueLevels>div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px;border:var(--loot-line);border-radius:6px;flex-wrap:wrap}
+.craftSearchRow{display:flex;gap:6px}
+.craftSearchRow button+button{width:auto;flex-shrink:0}
+.floorQuote{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding-block:3px}
+.loot .floorQuote button{width:auto}
+.floorQuote>button:first-child{flex:1 1 172px}
+.floorQuote>button:not(:first-child){margin-left:auto}
+.dropInspect .floorQuote{font-size:13px}
+.loot .filterSwitch{flex-wrap:wrap}
+.uniqueLevels{display:grid;grid-template-columns:repeat(auto-fit,minmax(131px,1fr));gap:6px;margin:10px 0}
+.uniqueLevels>div{display:grid;align-items:center;justify-items:center;grid-template-rows:34px 12px 36px 36px;gap:5px;padding:8px 4px;border:var(--loot-line);border-radius:6px}
+.uniqueLevels .dropLabel{text-align:center;min-width:74px}
 .uniqueLevels label{flex-wrap:nowrap}
+.uniqueLevels label select{min-width:68px;padding-inline:5px}
+.bandRamp{display:flex;gap:2px;height:7px;width:90%}
+.bandRamp i{flex:1}
+@media(max-width:540px){.floorNote strong{width:100%}.floorNote{gap:6px 10px}.floorNote label{gap:4px}}
+.loot .pendingPrice{color:#e0ded6}
+.filterRateNote{display:block;margin-top:5px;font-variant-numeric:tabular-nums}
+.loot .uniqueLevels input[type=number]{width:62px}
+.quoteHeader{margin-bottom:8px}
+.filterQuotes>div:not([hidden])>.lootPrices{margin-top:10px}
+.loot .craftSearchRow>button:only-child{width:100%}
 .lootDensity{display:grid;grid-template-columns:1.6fr repeat(7,1fr);gap:4px}
 .lootDensity button{color:#b9cad5;background:#151d25;border:1px solid #394652;font-size:13px;padding:6px}
 .lootDensity button[aria-pressed=true]{background:#403423;color:#ffdc9f;border-color:#bc9259}
@@ -122,7 +160,7 @@
 .limitGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px 16px}
 .limitGrid label{justify-content:space-between;width:100%}
 .lootLimits button{justify-self:start}
-.lootPrices>div,.dropProperties{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.lootPrices>div:not(.uniqueRows),.dropProperties{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
 .lootPrices input[type=search]{width:min(100%,390px);padding:8px}
 .lootWeapons{display:grid;gap:6px;margin-bottom:4px}
 .lootWeapons>div{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding-bottom:7px;border-bottom:var(--loot-line);color:#a1dfd6;font-size:13px}
@@ -133,7 +171,15 @@
 .loot .dropInspect .filterLine{display:flex}
 .dropInspect .dropLabel{margin-right:auto}
 .loot :is(.lootLimits,.lootPrices) summary{cursor:pointer}
+@media(max-width:880px){
+  .quoteTabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .quoteHeader small{margin-left:0}
+}
 @media(max-width:650px){
+  .lootBandSettings summary small{display:block;margin:4px 0}
+  .quoteTabs button{gap:4px;padding:7px}
+  .quoteTabs button::after{display:none}
   .lootDensity{grid-template-columns:1.5fr repeat(3,1fr)}
   .lootDensity button{padding-inline:2px}
 }
+.lootPrices .uniqueRows .dropLabel{min-width:148px;text-align:center}

@@ -54,15 +54,16 @@ export function nodeScorer(library:Library,c:Conditions,weights:Preferences,grou
     const next=measures(result.after,result.after.gear,items,start,weights)
     const {score,missing}=rate(base,next,result,weights)
     const [source,other]=result.after.route.ids.length<start.before.route.ids.length?[start.before,result.after]:[result.after,start.before]
-    const omitted=source.extra.filter(e=>!other.route.ids.includes(e.id)).flatMap(e=>e.lines)
-    for(const id of source.route.ids)if(!other.route.ids.includes(id))omitted.push(...inactiveRage(source.route,id,c,combo))
-    const inactive=source.inactive.filter(e=>!other.route.ids.includes(e.id)).map(e=>e.line)
+    const unchanged=other.effectRoute.ids
+    const omitted=source.extra.filter(e=>!unchanged.includes(e.id)).flatMap(e=>e.lines)
+    for(const id of source.route.ids)if(!unchanged.includes(id))omitted.push(...inactiveRage(source.route,id,c,combo))
+    const inactive=source.inactive.filter(e=>!unchanged.includes(e.id)).map(e=>e.line)
     const nextMetrics=metrics(result.after,next)
     const changes=nextMetrics.flatMap(({name,value:to,unit})=>{
       const from=beforeMetrics.get(name)??0
       return from===to?[]:[{name,from,to,unit,delta:to-from}]
     })
-    const trials=evaluateTrials(source.trials.filter(e=>!other.route.ids.includes(e.id)),100,source).map(t=>t.entries[0].line+' · '+t.summary)
+    const trials=evaluateTrials(source.trials.filter(e=>!unchanged.includes(e.id)),100,source).map(t=>t.entries[0].line+' · '+t.summary)
     for(const [name,from] of beforeMetrics)
       if(!nextMetrics.some(x=>x.name===name))changes.push({name,from,to:0,unit:'',delta:-from})
     return {score,missing,omitted,inactive,trials,issues:result.issues,rows:[...result.rows,...changes]}
@@ -144,7 +145,7 @@ function comparison(library:Library,c:Conditions,mode:Mode,{goal,weights,combo,s
     const removing=route.ids.length<(map?.shared??before.route).ids.length
     const allocation=plan.route2&&!isolated?treeBudget({...plan,...trees},effective,false).used:counts(route)
     const [source,other]=removing?[before,after]:[after,before]
-    const unchanged=new Set(other.route.ids)
+    const unchanged=new Set(other.effectRoute.ids)
     const omitted=source.extra.filter(e=>!unchanged.has(e.id))
       .flatMap(e=>e.lines.map(line=>resolve(route,e.id).name+' · '+line))
     for(const trial of source.trials)if(!unchanged.has(trial.id))

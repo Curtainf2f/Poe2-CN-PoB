@@ -1,18 +1,10 @@
-import {hour,rateLeague,rateSeason,validQuote,type Exchange} from './tradeRates.ts'
+import {hour,rateLeague,rateSeason,retryDelay,validQuote,type Exchange} from './tradeRates.ts'
 import {parseMaterials,type FilterPrices} from './filterPrices.ts'
 
 // https://poecurrency.top/api.html#price — public OCR snapshots, for personal non-commercial use.
 // Only fixed public URLs are used here. No access to the market session or build.
 const api='https://poecurrency.top/api/'
 const positive=(n:number)=>Number.isFinite(n)&&n>0
-export async function readTradeLeagues():Promise<string[]>{
-  const response=await fetch('https://poe.game.qq.com/api/trade2/data/leagues',{redirect:'error',signal:AbortSignal.timeout(6000)})
-  if(!response.ok)throw Error()
-  const {result}=await response.json()
-  const names=Array.isArray(result)?result.filter(l=>l?.realm==='poe2'&&typeof l.id==='string').map(l=>l.id):[]
-  if(!names.length)throw Error()
-  return names
-}
 async function read(path:string){
   const r=await fetch(api+path,{redirect:'error',credentials:'omit',headers:{Accept:'application/json'},
     signal:AbortSignal.timeout(6000)})
@@ -36,7 +28,7 @@ export async function bulkQuotes(category:string,names:string[]){
       quotes.push({name,time:r.datetime,warning:'报价已超过 3 小时'})
       continue
     }
-    if(r.item_name!==name||r.category_label!==category||r.error||!['e','d'].includes(r.currency_unit)||
+    if(r.item_name!==name||r.category_label!==category||r.error||r.error_info||!['e','d'].includes(r.currency_unit)||
       !validQuote({buy:1,at},Date.now())||positive(r.buy1)&&r.sell1>r.buy1){
       quotes.push({name,warning:'报价异常或与查询条件不符'})
       continue
@@ -44,14 +36,19 @@ export async function bulkQuotes(category:string,names:string[]){
     const side=(price:number,volume:number)=>positive(price)&&positive(volume)?{price,volume}:null
     quotes.push({name,time:r.datetime,unit:r.currency_unit,buy:side(r.buy1,r.buy1_vol),sell:side(r.sell1,r.sell1_vol)})
   }
-  return {league:rateLeague,category,source:'poecurrency.top OCR 北京时间',quotes}
+  // Preserve input order in quotes and rank sell offers within each currency.
+  const bids=quotes.flatMap(q=>q.sell?[{name:q.name,unit:q.unit,time:q.time,...q.sell}]:[])
+  const quickSell=['e','d'].flatMap(unit=>bids.filter(q=>q.unit===unit)
+    .sort((a,b)=>b.price-a.price||b.volume-a.volume))
+  return {league:rateLeague,category,source:'poecurrency.top OCR 北京时间',quotes,quickSell}
 }
 
-async function quote(name:string,now:number){
-  const params=new URLSearchParams({version:'2',category_label:'通货仓库',item_name:name,order:'DESC',limit:'1'})
-  const rows=await read('db/price?'+params)
-  const r=Array.isArray(rows)&&rows[0]
-  if(r?.item_name!==name||r.category_label!=='通货仓库'||r.currency_unit!=='e'||r.error||
+type OrderBook={
+  item_name:string,category_label:string,currency_unit:string,datetime:string,error?:boolean,error_info?:string
+  buy1:number,sell1:number,buy1_vol:number,sell1_vol:number,buy2:number,sell2:number
+}
+function bookQuote(name:string,r:OrderBook|undefined,now:number){
+  if(r?.item_name!==name||r.category_label!=='通货仓库'||r.currency_unit!=='e'||r.error||r.error_info||
     !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(r.datetime))return
   const q={buy:r.buy1,at:Date.parse(r.datetime.replace(' ','T')+'+08:00')}
   // Fractional regal trades (e.g. 1/3 vs 1/4 E) have coarser price steps.
@@ -61,7 +58,18 @@ async function quote(name:string,now:number){
   return q
 }
 
-async function load(leagues:typeof readTradeLeagues,now:number){
+async function quote(name:string,now:number){
+  const params=new URLSearchParams({version:'2',category_label:'通货仓库',item_name:name})
+  const rows=await read('db/price?'+params+'&order=DESC&limit=1').catch(()=>null)
+  const history=bookQuote(name,Array.isArray(rows)?rows[0]:undefined,now)
+  // The two public feeds can be cached independently. Check the live book
+  // when history has missed an hourly update, even before the 3h safety limit.
+  if(history&&(name==='富豪石'||now-history.at<hour))return history
+  const latest=bookQuote(name,await read('db/latest?'+params).catch(()=>undefined),now)
+  return latest&&(!history||latest.at>history.at)?latest:history
+}
+
+async function load(leagues:()=>Promise<string[]>,now:number){
   try{
     const [names,seasons]=await Promise.all([leagues(),read('season_list?version=poe2')])
     if(!names.includes(rateLeague)||!Array.isArray(seasons)||seasons[0]!==rateSeason)
@@ -80,12 +88,33 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
     const result={league:rateLeague,fetchedAt:now,nextUpdate:now+hour,prices:{}}
     try{
       const rates=await exchange.get()
+      result.nextUpdate=Math.min(rates.nextUpdate,result.nextUpdate)
       if(!rates.divine&&!rates.chaos&&!rates.regal)
         return {...result,warning:rates.warning??'无法确认国服赛季'}
-      result.nextUpdate=Math.min(rates.nextUpdate,result.nextUpdate)
-      const prices=parseMaterials(await read('summary?version=2'),rates,now)
+      // All PoE2 categories, not just the currency tab. The summary may lag
+      // behind the paginated item feed by hours. Never request individual items.
+      const items:unknown[]=[]
+      for(let page=1;page<=10;page++){
+        const data=await read('db/items?version=2&page='+page+'&limit=600').catch(()=>null)
+        if(!Array.isArray(data?.items)||!data.items.length||data.page!==page)break
+        items.push(...data.items)
+        if(!(page<data.total_pages))break
+      }
+      let prices=parseMaterials(items,rates,now,true)
+      if(!Object.keys(prices).length)prices=parseMaterials(await read('summary?version=2'),rates,now)
+      if(Object.keys(prices).length){
+        // The site's price unit has no order book against itself.
+        prices['Exalted Orb']={name:'崇高石',category:'通货仓库',unit:'e',raw:1,buy:1,ceiling:1,at:now}
+        // Bulk pages often lag behind the individual books. Keep cached
+        // exports and other readers of this endpoint on the same D/C marks.
+        for(const [en,name,q] of [['Divine Orb','神圣石',rates.divine],['Chaos Orb','混沌石',rates.chaos]] as const){
+          if(q&&validQuote(q,now)&&!(prices[en]?.at>q.at))
+            prices[en]={name,category:'通货仓库',unit:'e',raw:q.buy,buy:q.buy,at:q.at,active:true}
+        }
+      }
+      if(!Object.keys(prices).length)result.nextUpdate=Math.min(result.nextUpdate,now+retryDelay)
       return {...result,prices,warning:Object.keys(prices).length?undefined:'暂无有效国服报价'}
-    }catch{return {...result,nextUpdate:now+300000,warning:'国服物价暂不可用'}}
+    }catch{return {...result,nextUpdate:now+retryDelay,warning:'国服物价暂不可用'}}
   }
   return async()=>{
     const now=Date.now()
@@ -97,7 +126,7 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
 
 // Activate on first use. Browsers and concurrent MCP requests share the same
 // in-flight read and refresh clock. Cache failures too, to avoid retry storms.
-export function createExchangeRates(leagues=readTradeLeagues,refresh=true){
+export function createExchangeRates(leagues:()=>Promise<string[]>,refresh=true){
   let cached:Exchange|undefined,pending:Promise<Exchange>|undefined,timer:NodeJS.Timeout|undefined
   function schedule(next:number){
     if(refresh&&!timer)timer=setTimeout(()=>{
@@ -115,7 +144,11 @@ export function createExchangeRates(leagues=readTradeLeagues,refresh=true){
     clearTimeout(timer)
     timer=undefined
     pending=load(leagues,now).then(data=>{
-      cached={league:rateLeague,fetchedAt:now,nextUpdate:now+hour,...data}
+      // The source timestamps the hourly snapshot, not the time we opened
+      // the page. Retry delayed or incomplete D/C updates on one shared clock.
+      const due=data.divine&&data.chaos?Math.min(data.divine.at,data.chaos.at)+hour:now
+      const nextUpdate=Math.max(now+retryDelay,due)
+      cached={league:rateLeague,fetchedAt:now,nextUpdate,...data}
       schedule(cached.nextUpdate)
       return cached
     }).finally(()=>{pending=undefined})

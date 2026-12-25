@@ -28,7 +28,7 @@ export function useOnlinePrice(item?:Item){
   const region=useLeagues(!!parsed.draft)
   const {league,online}=region
   const [auto,toggle]=useState(false)
-  const key=JSON.stringify([league,item?.raw])
+  const key=JSON.stringify(parsed.draft?.normal?[league,item?.raw,'minLevel']:[league,item?.raw])
   const {archive}=usePreferences()
   function restore():State{
     const cache=archive[league]
@@ -179,7 +179,7 @@ export function OnlinePrice({item,slot,library,live}:Props){
         {!leagues.includes(league)&&<option>{league}</option>}
         {leagues.map(l=><option key={l}>{l}</option>)}
       </select></label>
-      <small>{online?'已同步交易区':'沿用交易区快照'} · {item.rarity} · {draft.unique?item.name+' · ':''}{item.base}{draft.baseFilter&&' · 物等 '+item.itemLevel+' · 同孔数'}</small>
+      <small>{online?'已同步交易区':'沿用交易区快照'} · {item.rarity} · {draft.unique?item.name+' · ':''}{item.base}{draft.baseFilter&&(draft.normal?' · 物等 ≥ ':' · 物等 ')+item.itemLevel+' · 同孔数'}</small>
       {slot&&!draft.unique&&!draft.baseFilter&&<div className="quoteActions">
         <button aria-pressed={!gap} onClick={()=>mode(false)}>找同类挂牌</button>
         <button aria-pressed={gap} onClick={()=>mode(true)}>补角色缺口</button>

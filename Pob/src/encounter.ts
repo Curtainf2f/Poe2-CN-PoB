@@ -29,7 +29,10 @@ export function restoreFocus(groups:Link[],focus?:Focus){
   return {group,choice,notice:''}
 }
 
-export function encounter(p:Profile,c:Conditions,group?:Link,choice=0,continuous=false){
+export function encounter(p:Profile,c:Conditions,group?:Link,choice=0,continuous=false,focusNotice=''){
+  // Keep the list available for reselection. A manual choice that no longer
+  // works must never contribute a different skill or form to the score.
+  if(c.simple&&(group?.id===ids.cry||group?.id===ids.banner))group=undefined
   const results=p.loadout.groups.flatMap((g,index)=>{
     if(!g.enabled||c.simple&&g.id===ids.cry)return []
     const selected=g===group?choice:0
@@ -38,13 +41,24 @@ export function encounter(p:Profile,c:Conditions,group?:Link,choice=0,continuous
     const fallback=selected?battle(g,p,c,0,continuous):null
     return fallback?.base?[{g,index,sim:fallback,selected:0}]:[]
   })
+  if(focusNotice)return {results,active:undefined,notice:focusNotice}
+  if(group&&!group.enabled)return {results,active:undefined,notice:'已选输出技能未启用，请启用该组或重新选择输出技能。'}
   const match=results.find(r=>r.g===group)
-  if(group?.enabled&&!match&&!(c.simple&&group.id===ids.cry)){
+  if(group&&(!match||match.selected!==choice)){
     const hit=previewHit(group,p,choice)
     if(hit?.attack&&hit.reason)return {results,active:undefined,notice:'武器组 '+weaponLabel(group.weaponSet??p.loadout.mode)+' · '+hit.reason}
+    return {results,active:undefined,notice:'已选技能或形态没有可用循环，请重新选择输出技能。'}
   }
   const active=match??results.find(r=>!minionAttack(r.g.id))??results[0]
-  const notice=group&&active&&(active.g!==group||active.selected!==choice)?
-    '已选技能或形态没有可用循环，当前显示可计算的默认结果。':''
-  return {results,active,notice}
+  if(!active){
+    // An empty alternate weapon set is easy to overlook in automatic mode.
+    const blocked=new Set<string>()
+    for(const g of p.loadout.groups){
+      if(!g.enabled||c.simple&&g.id===ids.cry)continue
+      const hit=previewHit(g,p)
+      if(hit?.reason&&hit.weaponBlocked)blocked.add('武器组 '+weaponLabel(g.weaponSet??p.loadout.mode)+' · '+hit.reason)
+    }
+    if(blocked.size)return {results,active,notice:[...blocked].join(' ')}
+  }
+  return {results,active,notice:''}
 }

@@ -4,6 +4,8 @@ import {resolve} from 'node:path'
 import {decode} from '../src/plans.ts'
 import {character} from '../src/character.ts'
 import {targets,weaponSets} from '../src/equipment.ts'
+import {jewelPositions} from '../src/jewels.ts'
+import {itemJewel} from '../src/jewelStats.ts'
 import {summarize,unmodelled} from '../src/totals.ts'
 import {parseStat,special} from '../src/affixes.ts'
 import regular from '../data/references.json' with {type:'json'}
@@ -39,11 +41,17 @@ for(const file of files){
     const profile=character(lib,index,mode)
     profiles++
     for(const id of Object.values(profile.gear))used.add(id)
+    for(const id of jewelPositions(profile.route).keys())used.add(id)
     check(profile,equipped)
   }
   for(const [index,item] of lib.items.entries()){
     items++
     for(const m of item.mods)statLines+=m.stats.length
+    if(item.category==='珠宝'){
+      const pending=used.has(index)?equipped:reserve
+      for(const line of itemJewel(item).unknown)pending.add('珠宝 · 未计入 · '+line)
+      continue
+    }
     if(used.has(index))continue
     const [slot]=targets(item)
     if(!slot)reserve.add('未适配部位 · '+item.category)

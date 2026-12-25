@@ -86,7 +86,13 @@ export function load(args:Args,root:string,path:string){
     if(!synced||!active||!matchesActive(p))return p.combat
     const groups=active.skills?.groups??[]
     const selected=synced.skill?groups[synced.skill-1]:undefined
-    return {...active.combat,[liveScene]:{focus:selected?captureFocus(groups,selected,synced.part-1):undefined,
+    // An unresolved UI selection is transmitted as null (or form 1 for
+    // an invalid form). Keep the saved warning instead of auto-picking.
+    const saved=active.combat?.[liveScene]?.focus
+    const unresolved=restoreFocus(groups,saved)
+    const focus=unresolved.notice&&unresolved.group===selected?saved:
+      selected?captureFocus(groups,selected,synced.part-1):undefined
+    return {...active.combat,[liveScene]:{focus,
       combo:readCombo(synced.combo,groups)}}
   }
   const choice=combatFor(plan)?.[scene]

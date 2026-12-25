@@ -196,7 +196,7 @@ export function MonsterPage({library,showSkill}:{library:Library,showSkill:(inde
   const {opts,setArea,failed}=useRating()
   const p=useMemo(()=>character(library),[library])
   const t=enemy(p,c)
-  const report=useMemo(()=>encounter(p,c,group,choice),[p,c,group,choice])
+  const report=useMemo(()=>encounter(p,c,group,choice,false,notice),[p,c,group,choice,notice])
   const {results,active}=report
   const cast=active?skillProfile(active.g,p,c):p
   const rotation=useMemo(()=>combo.enabled?simulateCombo(p,c,combo):undefined,[p,c,combo])

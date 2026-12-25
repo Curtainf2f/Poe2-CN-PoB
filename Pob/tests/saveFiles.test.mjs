@@ -188,10 +188,44 @@ test('重新打开恢复上次文件及未保存修改，无法保留句柄时�
   assert.equal(selected.value,encode(withSettings(decode(edited))))
 })
 
+test('重新读取可放弃草稿或获取外部更新，取消、读取中编辑和损坏文件不覆盖当前方案',async t=>{
+  const handle=disk(),{w,d,click,select,info}=await page(t,{handles:{read:handle}})
+  await click('打开存档')
+  await select(1)
+  await click('重新读取原文件')
+  assert.equal(d.querySelector('#plan').value,'1')
+  assert.match(info(),/未保存/)
+  w.confirm=()=>true
+  await click('重新读取原文件')
+  assert.equal(d.querySelector('#plan').value,'0')
+  assert.doesNotMatch(info(),/未保存/)
+  assert.equal(JSON.parse(w.localStorage.getItem(resumeKey)).draft,undefined)
+  handle.value=edited
+  await click('重新读取原文件')
+  assert.equal(d.querySelector('#plan').value,'1')
+  handle.value='{'
+  await click('重新读取原文件')
+  assert.match(info(),/无法打开/)
+  assert.equal(d.querySelector('#plan').value,'1')
+  let finish
+  handle.getFile=async()=>({text:()=>new Promise(resolve=>{finish=resolve})})
+  await click('重新读取原文件')
+  await select(0)
+  finish(other)
+  await new Promise(resolve=>setTimeout(resolve,75))
+  assert.match(info(),/读取时配装已更改/)
+  assert.equal(d.querySelector('#plan').value,'0')
+  assert.equal(handle.writes,0)
+})
+
 test('无文件选择器时，浏览器内命名存档可保存、恢复、切回本机并再次打开',async t=>{
   const first=await page(t,{cache:[[storageKey,encode(decode(sample))]]})
   await first.click('保存')
   await first.click('确认保存')
+  await first.select(1)
+  first.w.confirm=()=>true
+  await first.click('重新读取存档')
+  assert.equal(first.d.querySelector('#plan').value,'0')
   await first.select(1)
   await first.click('保存')
   const again=await page(t,{cache:first.snapshot()})
@@ -320,6 +354,7 @@ test('未进入过滤器时导出也读取当前区后台缓存，不触发查�
   w.localStorage.setItem('pob.cn.trade.league',league)
   w.fetch=async(url,{body})=>{
     if(url!=='/api/trade')return Response.json({})
+    if(JSON.parse(body).action==='status')return Response.json({connected:false,verified:false,traffic:{mode:'normal'}})
     requests.push(JSON.parse(body))
     if(offline)throw Error('offline')
     return Response.json({league,white:{},quotes:{[base.en]:{league,base:base.name,at,complete:true,offers:[],token:'禁止导出'}}})

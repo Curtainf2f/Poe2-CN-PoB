@@ -35,11 +35,14 @@ const origin='http://127.0.0.1:18742'
 const settings=origin+'/#trade'
 // No session needed for public rates. With an old or stopped tray service,
 // keep a one-hour on-demand cache in this MCP process.
-const standaloneRates=createExchangeRates(undefined,false)
+// Never bypass the local market queue to refresh leagues. The public rate
+// feed still checks its season against the bundled league snapshot.
+const standaloneRates=createExchangeRates(async()=>catalog.leagues,false)
 const pacing=z.object({wait:z.int().nonnegative(),windows:z.array(z.object({
   max:z.int().positive(),seconds:z.int().positive(),used:z.int().nonnegative()
 })).optional()})
 const status=z.object({connected:z.boolean(),verified:z.boolean(),retryAfter:z.int().positive().optional(),
+  traffic:z.object({mode:z.enum(['slow','normal','fast','paused']),active:z.boolean(),queued:z.int().nonnegative(),wait:z.int().nonnegative()}).optional(),
   pacing:z.object({search:pacing.optional(),fetch:pacing.optional()}).optional()})
 const id=z.string().regex(/^[a-zA-Z0-9_-]{1,1024}$/)
 const page=z.object({
@@ -70,6 +73,7 @@ async function post<T>(schema:z.ZodType<T>,signal:AbortSignal,body?:object):Prom
         401:'请在 '+settings+' 的「POESESSID 设置」中连接市集。',
         403:'市集拒绝访问，请检查登录状态。',
         409:'本机市集正在查询或分页已失效，请稍后重试。',
+        423:'市集查询已全局暂停，请在本机网页顶部的「市集频率」中恢复。',
         429:'市集限流，请稍后重试。'
       }
       const wait=response.status===429&&String(data?.error).match(/(\d+) 秒/)
@@ -136,7 +140,7 @@ const input={
   compareWeapon:z.boolean().optional().describe('item 主副手搜索时读取角色，对比挂牌原件单把物理 DPS、整套装备属性缺口并提示与另一手重复的原文。不改变排名。'),
   ...rotationScenario,file:name.optional().describe('省略时优先读取 pob_context 同步草稿。指定 file 读取磁盘。'),
   action:z.enum(['status','rates','bulk','preview','search']).optional().describe('默认 search。status 查看连接，rates 查汇率，bulk 查同类物品买卖盘口，preview 预览条件和链接。'),
-  bulk:z.object({category:z.string().trim().min(1).max(30),names:z.array(z.string().trim().min(1).max(80)).min(1).max(6)}).optional().describe('如分类符文和国服物品全名。sell 为玩家卖出价，null 表示无有效报价。'),
+  bulk:z.object({category:z.string().trim().min(1).max(30),names:z.array(z.string().trim().min(1).max(80)).min(1).max(12)}).optional().describe('如分类符文和国服物品全名。sell 为玩家卖出价，null 表示无有效报价。'),
   slot:z.enum(tradeSlots).optional().describe('单件搜索、预览必填，双戒和双持分别试穿。'),
   weaponType:name.optional().describe('主副手类型，如匕首、单手剑、盾。省略沿用已装备类型。'),
   league:z.string().refine(validLeague).optional().describe('交易区全名，默认取国服列表首项。'),
@@ -174,6 +178,7 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
   let leagues=catalog.leagues,leagueSource=catalog.date+' 快照'
   if(action==='search'||action==='status'){
     const session=await post(status,signal,{action:'status'})
+    if(action==='search'&&session.traffic?.mode==='paused')throw Error('市集查询已全局暂停，请先在本机网页顶部的「市集频率」中恢复。')
     if(!session.connected&&action==='search')throw Error('请在 '+settings+' 的「POESESSID 设置」中连接市集。无需将会话值发给助手。')
     try{
       leagues=(await post(leagueList,signal)).leagues

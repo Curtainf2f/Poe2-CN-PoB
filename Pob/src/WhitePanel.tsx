@@ -5,9 +5,12 @@ import {localService} from './runtime'
 import {MarketFailure,tradeRequest,waitForMarket} from './tradeAuto'
 import {validLeague} from './tradeSearch'
 import {hour,rateLeague,readExchange,type Exchange} from './tradeRates'
-import {freshWhite,whiteStopped,whiteBases,whiteCacheHours,whiteQueue,type WhitePrices,type WhiteBook,type WhitePrefs,type WhiteTarget} from './whiteFilter'
+import {freshWhite,whiteStopped,whiteKey,whiteLevel,whiteBases,whiteQueue,type WhitePrices,type WhiteBook,type WhitePrefs,type WhiteTarget} from './whiteFilter'
 import type {MarketData} from './uniqueFilter'
 import type {useUniqueMarket} from './UniquePanel'
+import {filterBases,type FilterBase} from './filterBuild'
+import {craftTier} from './baseTiers'
+import {chanceCatalog,chanceTarget,lowerWhite,gradeWhites,whiteBasis} from './whiteFilter'
 import {baseDrop,type Drop,type Filter} from './itemFilter'
 
 type Market=ReturnType<typeof useUniqueMarket>
@@ -27,9 +30,9 @@ function read(league:string,memory:WhiteBook={}):Snapshot{
     const base=whiteBases.get(p?.base)
     // Keep recent history for ordering even across days. The queue and grading
     // both enforce the selected lifetime and the 24-hour listing limit at use.
-    if(base&&Number.isInteger(p.minLevel)&&p.minLevel>=1&&p.minLevel<=100&&key===base.en+'@'+p.minLevel&&
-      p.at<=now&&(now-p.at<7*24*hour||whiteStopped(p,{base,minLevel:p.minLevel},league,now,Infinity))&&p.at>(white[key]?.at??0)&&
-      freshWhite(p,{base,minLevel:p.minLevel},league,p.at))white[key]=p
+    if(base&&Number.isInteger(p.minLevel)&&p.minLevel>=1&&p.minLevel<=100&&key===whiteKey(base,p)&&
+      p.at<=now&&(now-p.at<7*24*hour||whiteStopped(p,{base,minLevel:p.minLevel,lower:p.lower},league,now,Infinity))&&p.at>(white[key]?.at??0)&&
+      freshWhite(p,{base,minLevel:p.minLevel,lower:p.lower},league,p.at))white[key]=p
   }
   return {league,white}
 }
@@ -46,6 +49,7 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
   const [status,report]=useState('')
   const [failed,fail]=useState(false)
   const [preparing,prepare]=useState(false)
+  const [forChance,markChance]=useState(false)
   const active=useRef<AbortController|null>(null)
   const snapshot=useMemo(()=>{
     if(!data.white||book.league!==data.league)return combine(data,book)
@@ -73,7 +77,8 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
   },[league])
   async function run(targets:WhiteTarget[],finish?:(data:MarketData)=>void){
     if(active.current)return
-    if(!prefs.enabled||!localService||!window.fetch||!targets.length){
+    markChance(targets[0]?.minLevel===1&&!targets[0].lower)
+    if(!localService||!window.fetch||!targets.length){
       finish?.(snapshot)
       return
     }
@@ -109,8 +114,9 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
       for(const t of pending){
         if(signal.aborted)return
         if(freshWhite(current.white[t.key],t,league,Date.now(),prefs.cacheHours))continue
-        report('正在查 '+t.base.name+' · 物等 ≥ '+t.minLevel)
-        const body={action:'whiteBase',league,base:t.base.name,minLevel:t.minLevel}
+        const chance=t.minLevel===1&&!t.lower
+        report('正在查 '+t.base.name+(chance?' · 机会石白装':' · '+whiteLevel(t)))
+        const body={action:'whiteBase',league,base:t.base.name,minLevel:t.minLevel,...t.lower&&{lower:true},...chance&&{chance:true}}
         // An interrupted background unique request may still be releasing the server lock.
         const p=await tradeRequest<WhitePrices>(body,signal).catch(async e=>{
           if(signal.aborted||!(e instanceof MarketFailure)||![409,429].includes(e.status))throw e
@@ -148,65 +154,137 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
       finish(combine(data,current))
     }else report(message?message+' · 已保留查价进度':'查价完成，可直接导出')
   }
-  return {snapshot,run,cancel,status,failed,preparing}
+  return {snapshot,run,cancel,status,failed,preparing,forChance,busy:market.exporting}
 }
 
-export function WhitePanel({market,prefs,change,filter,job,supplement,skip,simulate}:{
+export function WhiteRegion({market}:{market:Market}){
+  const {region,exporting}=market
+  return <select aria-label="过滤器交易区" disabled={exporting} value={region.league} onChange={e=>region.choose(e.target.value)}>
+    {!region.leagues.includes(region.league)&&<option>{region.league}</option>}
+    {region.leagues.map(l=><option key={l}>{l}</option>)}
+  </select>
+}
+
+function PendingQuote({reason}:{reason:string}){
+  return <span className="pendingPrice">◆ 暂无估价{reason&&reason!=='待查'&&' · '+reason}</span>
+}
+
+export function FloorQuote({filter,base,level,job}:{filter:Filter,base:FilterBase,level:number,job:ReturnType<typeof useWhiteExport>}){
+  const t=lowerWhite(base,level)
+  const r=filter.floors.find(q=>q.base.en===base.en&&q.minLevel===level)
+  const prior=!r?.price&&filter.floors.find(q=>q.base.en===base.en&&q.price!=null&&q.minLevel<level)
+  const range=r?.observed&&(r.observed[0]===r.observed[1]?r.observed[0]:r.observed.join('–'))
+  return <>
+    {r?.price!=null?<span title={whiteBasis(r)+'，挂牌中位数 '+Number(r.median!.toFixed(2))+' E'}>
+      估价 {Number(r.price.toFixed(2))} E · 最低挂价 {Number(r.lowest!.toFixed(2))} E · {r.below?r.reason:r.tier+' 档'}
+      {r.cappedBy&&' · 按 ≥ '+r.cappedBy+' 封顶'}</span>:
+      r?.stopped?<span>{r.reason}</span>:<PendingQuote reason={r?.hint??(r?.at?r.reason:prior?'已知 ≥ '+prior.minLevel+' 估价 '+Number(prior.price!.toFixed(2))+' E':'暂无报价')}/>}
+    {r?.at&&<small>{range&&'挂牌物等 '+range+' · '}{r.count} 位可比卖家 · {beijing.format(r.at)} 北京时间</small>}
+    {localService&&t&&!r?.at&&!r?.stopped&&<button disabled={job.busy}
+      onClick={()=>job.run([t])}>查物等 ≥ {level}</button>}
+  </>
+}
+
+export function ChancePanel({filter,prefs,simulate,market,job}:{
+  filter:Filter,prefs:WhitePrefs,simulate:(d:Drop)=>void,market:Market,job:ReturnType<typeof useWhiteExport>
+}){
+  const [term,search]=useState('')
+  const {rows,orb}=filter.chance
+  const needle=term.trim().toLowerCase()
+  const matched=needle?chanceCatalog.filter(r=>[r.base.name,r.base.en,...r.names].join(' ').toLowerCase().includes(needle)):rows.filter(r=>!r.skip)
+  const prices=new Map(gradeWhites(matched.map(r=>chanceTarget(r.base)),prefs,job.snapshot).map(q=>[q.base.en,q]))
+  const skipped=rows.filter(r=>r.skip).length
+  return <div className="lootPrices chancePrices">
+    <div>
+      <input type="search" aria-label="搜索机会石白装" placeholder="输入白装底子或同底传奇名称" value={term} onChange={e=>search(e.target.value)}/>
+      <small>只查普通白装，不限物等。{orb&&'机会石 '+Number(orb.buy.toFixed(2))+' E / 颗。'}{skipped>0&&'已跳过 '+skipped+' 种无法覆盖单颗成本的底子。'}</small>
+      {market.exporting&&job.forChance&&<button onClick={job.cancel}>停止查价</button>}
+      {job.forChance&&job.status&&<small role="status">{job.status}</small>}
+    </div>
+    <div className="uniqueRows">{matched.map(({base,names})=>{
+      const q=prices.get(base.en)!
+      const ref=rows.find(r=>r.base.en===base.en)
+      return <div className="craftSearchRow" key={base.en}>
+        <button onClick={()=>simulate(baseDrop(base,'普通',base.level))}>
+          <b>{base.name}</b><span>{names.join('、')}</span>
+          <small>{ref?.skip?'低于一颗机会石成本 · ':!ref?'仅供查询 · ':''}
+            {q.price!=null?'白装 '+Number(q.price.toFixed(2))+' E · '+q.count+' 位卖家 · '+(q.below?'低于通用门槛':'达标'):
+              q.stopped?q.reason:!ref||ref.skip?'暂无报价':<PendingQuote reason={q.reason}/>}</small>
+        </button>
+        {localService&&!q.at&&!q.stopped&&<button disabled={market.exporting} onClick={()=>job.run([chanceTarget(base)])}>查白装</button>}
+      </div>
+    })}{!matched.length&&<small>{needle?'没有匹配的同底传奇。':'暂无需要自动查价的白装。'}</small>}</div>
+  </div>
+}
+
+export function WhitePanel({market,prefs,change,filter,job,supplement,skip,simulate,watch}:{
   market:Market,prefs:WhitePrefs,change:(v:Partial<WhitePrefs>)=>void,filter:Filter,
+  watch:(base:FilterBase)=>void,
   job:ReturnType<typeof useWhiteExport>,supplement:()=>void,skip:()=>void,simulate:(d:Drop)=>void
 }){
-  const {region,exporting}=market
+  const {exporting}=market
   const rows=filter.whites,checked=rows.filter(r=>r.at).length,stopped=rows.filter(r=>r.stopped).length
   const remaining=rows.filter(r=>!r.at&&!r.stopped).length
   const latest=Math.max(0,...rows.map(r=>r.at??0))
   const [term,search]=useState('')
-  const price=(key:'high'|'top'|'stopBelow',name:string)=><label>{name} {key==='stopBelow'?'<':'≥'}
-    <input type="number" aria-label={'白底'+name+'门槛'} disabled={exporting} min={key==='top'?prefs.high:key==='stopBelow'?0:0.01} step="any"
-      key={prefs[key]} defaultValue={prefs[key]} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
-      onBlur={e=>{
-        const n=e.currentTarget.valueAsNumber
-        if(Number.isFinite(n)&&n>=(key==='top'?prefs.high:key==='stopBelow'?0:0.01))change({[key]:n})
-        else e.currentTarget.value=String(prefs[key])
-      }}/> E</label>
-  return <section className="filterToolbar lootPrices">
+  const normalized=term.normalize('NFKC').trim().toLowerCase()
+  const number=normalized.match(/(?:物等|物品等级|ilvl)?\s*(\d{1,3})\s*级?/)
+  const level=number?Number(number[1]):undefined
+  const keyword=number?normalized.replace(number[0],'').trim():normalized
+  const terms=keyword.split(/\s+/)
+  const matches=(b:FilterBase)=>terms.every(t=>[b.name,b.en,b.category,b.kind].join(' ').toLowerCase().includes(t))
+  const active=new Set([...rows,...filter.floors.filter(r=>!r.lower)].map(r=>r.base.en))
+  const listed=rows.filter(r=>matches(r.base)&&(level==null||level>=r.minLevel))
+  const other=keyword?filterBases.filter(b=>matches(b)&&!active.has(b.en)&&craftTier(b)&&(level==null||level>=filter.craftLevel(b))):[]
+  const lower=filter.floors.filter(q=>matches(q.base)&&(level==null||q.minLevel===level||!q.lower&&level>=q.minLevel)&&
+    (keyword||level!=null||q.at&&!q.excluded&&(q.price!=null||q.pending))).map(({base,minLevel})=>({base,minLevel}))
+  if(level!=null&&keyword){
+    const found=new Set(lower.map(r=>r.base.en))
+    for(const base of whiteBases.values())if(!found.has(base.en)&&matches(base)&&lowerWhite(base,level))lower.push({base,minLevel:level})
+  }
+  return <div className="lootPrices craftPrices">
     <div>
+      <input type="search" aria-label="搜索白底行情" placeholder="搜基底，可带物等，如 巨型护手 79" value={term} onChange={e=>search(e.target.value)}/>
       <label><input type="checkbox" checked={prefs.enabled} disabled={exporting}
         onChange={e=>change({enabled:e.target.checked})}/>白底后台查价</label>
       {!localService?<small>离线版使用有效缓存和参考分组，查价请在本机服务中导出。</small>:prefs.enabled&&<>
-        <select aria-label="白底行情交易区" disabled={exporting} value={region.league} onChange={e=>region.choose(e.target.value)}>
-          {!region.leagues.includes(region.league)&&<option>{region.league}</option>}
-          {region.leagues.map(l=><option key={l}>{l}</option>)}
-        </select>
-        {price('high','重点')}{price('top','高价')}{price('stopBelow','停查')}
         <label><input type="checkbox" checked={prefs.watchOnly} disabled={exporting}
           onChange={e=>change({watchOnly:e.target.checked})}/>只查手动关注</label>
-        <label>缓存<select aria-label="白底缓存时长" disabled={exporting} value={prefs.cacheHours}
-          onChange={e=>change({cacheHours:Number(e.target.value) as WhitePrefs['cacheHours']})}>
-          {whiteCacheHours.map(n=><option value={n} key={n}>{n} 小时</option>)}
-        </select></label>
-        <small role="status">已查 {checked}/{rows.length} · 重点 {rows.filter(r=>r.tier===1).length} · 高价 {rows.filter(r=>r.tier===2).length}
+        <small role="status">已查 {checked}/{rows.length}
           {stopped>0&&' · 低价停查 '+stopped+' 项'}
           {!rows.length?' · 请先关注装备基底':remaining?' · 待查 '+remaining+' 项':' · 无需补查'}
           {latest>0&&' · 最近 '+beijing.format(latest)+' 北京时间'}
           {' · '+market.status}{market.failed&&' · 缓存写入失败'}
-          {job.status&&' · '+job.status}</small>
-        {exporting?<><button onClick={skip}>用已查结果导出</button><button onClick={job.cancel}>{job.preparing?'停止查价':'取消导出'}</button></>:
+          {!job.forChance&&job.status&&' · '+job.status}</small>
+        {exporting?!job.forChance&&<><button onClick={skip}>用已查结果导出</button><button onClick={job.cancel}>{job.preparing?'停止查价':'取消导出'}</button></>:
           remaining>0&&<><button onClick={()=>job.run(filter.candidates)}>提前查价</button>
             <button onClick={supplement}>补查后导出</button></>}
       </>}
+      {localService&&!prefs.enabled&&!job.forChance&&job.status&&<small role="status">{job.status}</small>}
+      {localService&&!prefs.enabled&&job.preparing&&!job.forChance&&<button onClick={job.cancel}>停止查价</button>}
     </div>
-    {prefs.enabled&&localService&&<details><summary>白底候选与挂牌价</summary>
-      <small>按交易区、基底和最低物等复用缓存。优先查手动关注，缺失的先查，过期的从最早一项开始更新。提前查价只更新缓存，不下载文件。顶部直接导出有效缓存，缺价沿用原规则。切换方案或设置会停止手动查价，后台按最近一次设置更新。</small>
-      <small>取近一天最低 10 条即时挂牌，排除带孔、有品质或特殊状态的装备。按 E 折算，同卖家留最低价。去异常后至少 3 位卖家才取中位数。只增强高价白底，低价或缺价沿用原规则。点选模拟掉落。</small>
-      <small>可靠中位价低于停查线后，同区同物等档不再自动或手动补查。调低门槛可恢复，设为 0 关闭停查。过期价格不参与提示分级。</small>
-      {job.failed&&<em>缓存写入失败，离开后需重新查价。</em>}
-      <input type="search" aria-label="搜索白底行情" placeholder="搜索白底" value={term} onChange={e=>search(e.target.value)}/>
-      <div className="uniqueRows">{rows.filter(r=>(r.base.name+' '+r.base.en).toLowerCase().includes(term.trim().toLowerCase())).map(r=>
+    <small>按物等下限查白装。至少 3 位卖家，取中位数和第三低价中较低者，再用更高物等的估价封顶。点名称模拟掉落。</small>
+    {job.failed&&<em>缓存写入失败，离开后需重新查价。</em>}
+      <div className="uniqueRows">
+        {lower.map(({base,minLevel})=><div className="floorQuote" key={base.en+'@>='+minLevel}>
+          <button disabled={exporting} onClick={()=>simulate(baseDrop(base,'普通',minLevel))}><b>{base.name} · 物等 ≥ {minLevel}</b></button>
+          <FloorQuote filter={filter} base={base} level={minLevel} job={job}/>
+        </div>)}
+        {listed.map(r=>
         <button key={r.key} onClick={()=>simulate(baseDrop(r.base,'普通',Math.max(r.minLevel,r.base.level)))}>
           <b>{r.base.name} · 物等 ≥ {r.minLevel}</b>
-          <span>{r.price!=null&&Number(r.price.toFixed(2))+' E · '}{r.reason||(r.tier===2?'高价':'重点')}</span>
+          {r.style.unpriced&&!r.excluded?<PendingQuote reason={r.reason}/>:
+            <span title={whiteBasis(r)}>{r.price!=null&&'估价 '+Number(r.price.toFixed(2))+' E · '}{r.reason||r.tier+' 档'}</span>}
           {r.at&&<small>{r.count} 位卖家 · {beijing.format(r.at)} 北京时间</small>}
-        </button>)}</div>
-    </details>}
-  </section>
+        </button>)}
+        {other.map(b=><div className="craftSearchRow" key={b.en}>
+          <button onClick={()=>simulate(baseDrop(b,'普通',filter.craftLevel(b)))}>
+            <b>{b.name} · 物等 ≥ {filter.craftLevel(b)}</b>
+            <small>{!whiteBases.has(b.name)?'基底名称有歧义，不自动查价':prefs.enabled?'未加入查价':'已关闭白底查价'}</small>
+          </button>
+          <button aria-pressed={filter.watched.includes(b)} onClick={()=>watch(b)}>{filter.watched.includes(b)?'取消关注':'＋ 关注'}</button>
+        </div>)}
+        {!listed.length&&!other.length&&!lower.length&&<small>暂无匹配的做装基底。</small>}
+      </div>
+  </div>
 }

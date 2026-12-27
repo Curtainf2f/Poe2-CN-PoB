@@ -1,19 +1,21 @@
 import {z} from 'zod'
-import {fresh,mergeUnique,uniqueBases,type MarketData} from './uniqueFilter.ts'
-import {freshWhite,whiteKey,whiteBases} from './whiteFilter.ts'
+import {validUnique,mergeUnique,uniqueBases,type MarketData} from './uniqueFilter.ts'
+import {validWhite,whiteKey,whiteBases} from './whiteFilter.ts'
+import {mergeMaterials,mergeFilterRates} from './filterPrices.ts'
 import {hour,rateLeague} from './tradeRates.ts'
 import {lifetime,priceGroups} from './valuation.ts'
 
 const text=z.string(),num=z.number(),positive=num.positive(),count=z.int().nonnegative()
 const offer=z.object({unit:text,amount:positive,seller:count})
 const sample=z.object({league:text,base:text,at:num,sampledE:positive.optional()})
-const unique=sample.extend({lowestE:positive.optional(),identifiedPeak:z.boolean().optional(),complete:z.boolean(),variants:z.boolean().optional(),offers:offer.extend({name:text}).array().max(10)})
+const unique=sample.extend({lowestE:positive.optional(),identifiedFloor:z.boolean().optional(),complete:z.boolean(),variants:z.boolean().optional(),offers:offer.extend({name:text}).array().max(60)})
 const white=sample.extend({lower:z.literal(true).optional(),exact:z.never().optional(),minLevel:z.int().min(1).max(100),
   excluded:z.object({quality:count,sockets:count,mods:count,other:count}).optional(),
   offers:offer.extend({indexed:num,level:z.int().min(1).max(100).optional()}).array().max(10)})
 const quote=z.object({buy:positive,at:num})
 const feed=z.object({league:z.literal(rateLeague),fetchedAt:num,nextUpdate:num})
-const rates=feed.extend({divine:quote.optional(),chaos:quote.optional(),regal:quote.optional()})
+const currencies=z.object({divine:quote.optional(),chaos:quote.optional(),regal:quote.optional()})
+const rates=feed.extend({...currencies.shape,previous:currencies.optional()})
 const materials=feed.extend({prices:z.record(text,quote.extend({name:text,category:text,unit:z.enum(['e','d']),raw:positive,quotedAt:num.optional(),ceiling:num.optional(),active:z.boolean().optional()}))})
 const online=z.object({league:text,relaxed:z.boolean(),total:count,requested:count,collected:num,
   queryId:text.optional(),floor:z.object({price:positive,queryId:text,requested:count}).nullish().catch(undefined),
@@ -28,18 +30,18 @@ export function mergeCache(target:Cache,league:string,source:unknown,now=Date.no
   const data=source as Partial<Cache>
   for(const [key,value] of Object.entries(data.quotes??{})){
     const p=unique.safeParse(value).data
-    if(p&&bases.get(p.base)===key&&fresh(p,league,p.base,p.at)&&p.at<=now)target.quotes[key]=mergeUnique(p,target.quotes[key])
+    if(p&&bases.get(p.base)===key&&validUnique(p,league,p.base,now))target.quotes[key]=mergeUnique(p,target.quotes[key])
   }
   for(const [key,value] of Object.entries(data.white??{})){
     const p=white.safeParse(value).data,base=p&&whiteBases.get(p.base)
-    if(p&&base&&key===whiteKey(base,p)&&freshWhite(p,{base,minLevel:p.minLevel,lower:p.lower},league,p.at)&&
-      p.at<=now&&p.at>(target.white?.[key]?.at??0))(target.white??={})[key]=p
+    if(p&&base&&key===whiteKey(base,p)&&validWhite(p,{base,minLevel:p.minLevel,lower:p.lower},league,now)&&
+      p.at>(target.white?.[key]?.at??0))(target.white??={})[key]=p
   }
   if(league===rateLeague){
     const r=rates.safeParse(data.rates).data,m=materials.safeParse(data.materials).data
-    const valid=(f:z.infer<typeof feed>)=>f.fetchedAt<=now&&f.nextUpdate>now&&f.nextUpdate<=f.fetchedAt+hour
-    if(r&&valid(r)&&r.fetchedAt>(target.rates?.fetchedAt??0))target.rates=r
-    if(m&&valid(m)&&m.fetchedAt>(target.materials?.fetchedAt??0))target.materials=m
+    const valid=(f:z.infer<typeof feed>)=>f.fetchedAt>0&&f.fetchedAt<=now&&f.nextUpdate>=f.fetchedAt&&f.nextUpdate<=f.fetchedAt+hour
+    if(r&&valid(r))target.rates=mergeFilterRates(target.rates,r,now)
+    if(m&&valid(m))target.materials=mergeMaterials(target.materials,m,now)
   }
   for(const [key,value] of Object.entries(data.online??{})){
     const q=online.safeParse(value).data

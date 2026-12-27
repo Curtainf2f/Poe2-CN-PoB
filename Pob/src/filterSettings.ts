@@ -1,3 +1,4 @@
+import {readHighlights,type Highlights} from './filterHighlights.ts'
 import data from '../data/filterBases.json' with {type:'json'}
 import {limits,type Limits} from './uniqueFilter.ts'
 import {whitePrefs,type WhitePrefs} from './whiteFilter.ts'
@@ -12,6 +13,7 @@ export const upgrades=['自动','找替换','不换'] as const
 export type Preset='自动'|'开荒'|'成型'
 export const strategies=['自动','基底优先','保留黄装','只留好底','直接换装优先'] as const
 export type FilterSettings=LootOptions&{
+  highlights:Highlights
   unique:Limits
   white:WhitePrefs
   minPrice:number
@@ -35,7 +37,7 @@ export function settings(raw?:unknown):FilterSettings{
     if(choice&&upgrades.includes(choice)&&choice!=='自动')upgrade[mode]=choice
   }
   return {
-    ...lootOptions(value),upgrade,minPrice,unique:{...unique,stopBelow:minPrice},white:{...white,stopBelow:minPrice},
+    ...lootOptions(value),highlights:readHighlights(value?.highlights),upgrade,minPrice,unique:{...unique,stopBelow:minPrice},white:{...white,stopBelow:minPrice},
     strategy:value?.strategy&&strategies.includes(value.strategy)?value.strategy:'自动',
     preset:value?.preset==='成型'||value?.preset==='开荒'?value.preset:'自动',
     minLevel:level!==undefined&&Number.isInteger(level)&&level>=1&&level<=100?level:undefined,

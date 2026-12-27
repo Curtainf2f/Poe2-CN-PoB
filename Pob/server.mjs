@@ -27,7 +27,7 @@ async function serve(){
   const limits=marketLimits(undefined,state,frequencyStore(resolve(dirname(control.path),'frequency-'+port+'.txt')))
   const market=createMarket(fetch,undefined,store,limits)
   const background=filterMarket(market,resolve(dirname(control.path),'filter-'+port+'.json'),Date.now,limits.separateTradeQuotas,()=>server.getExchange())
-  const server=app(undefined,vite,undefined,undefined,background.handle)
+  const server=app(undefined,vite,undefined,undefined,background.handle,resolve(dirname(control.path),'filter-prices-'+port+'.json'))
   if(!dev){
     const timer=setInterval(()=>background.tick().catch(()=>console.error('过滤器后台查价失败')),5000)
     timer.unref()

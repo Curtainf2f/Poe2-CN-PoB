@@ -224,7 +224,7 @@ export function TradePage({library,evaluate,addJewel}:{library:Library,evaluate:
             <label><input type="checkbox" checked={boost} onChange={e=>setBoost(e.target.checked)}/>按装备潜力比较</label>
             {potential&&<>
               {!!upgrades.sockets&&<select aria-label="补孔符文" value={selectedRune} onChange={e=>chooseRune(e.target.value as Potential['rune'])}>
-                {upgrades.choices.map(n=><option key={n} value={n}>{n} · {n==='钢铁'&&!upgrades.martial?'法术':({身躯:'生命',钢铁:'物理',沙漠:'火焰',冰川:'冰霜',风暴:'闪电'})[n]}{upgrades.defence&&n!=='身躯'?'抗性':''}</option>)}
+                {upgrades.choices.map(n=><option key={n} value={n}>{n} · {n==='钢铁'&&upgrades.defence?'局部防御':n==='钢铁'&&!upgrades.martial?'法术':({身躯:'生命',钢铁:'物理',沙漠:'火焰',冰川:'冰霜',风暴:'闪电'})[n]}{upgrades.defence&&n!=='身躯'&&n!=='钢铁'?'抗性':''}</option>)}
               </select>}
               {upgrades.defence&&<label><input type="checkbox" checked={replaceRunes} onChange={e=>setReplaceRunes(e.target.checked)}/>替换防具符文</label>}
               <small>{potential.replaceRunes?'普通防具补至 20% 品质和常规孔数，腐化防具只用已有孔。覆盖可确认的生命、属性、抗性或钢铁符文，原符文会消失。':

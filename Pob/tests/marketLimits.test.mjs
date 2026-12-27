@@ -155,7 +155,7 @@ test('客户端只续读一次，等待时可取消，过长或无结构的限�
 })
 
 test('多页面查同一传奇底子复用样本，限流不挡缓存，更换会话后仍遵守冷却',async()=>{
-  const input={action:'uniqueBase',league,base:uniqueBases[0].base.name}
+  const input={action:'uniqueBase',league,base:uniqueBases.find(t=>t.names.length===1).base.name}
   let n=0
   const market=createMarket(async()=>++n===1?Response.json({result:[]}):response({'Retry-After':'60'},429),0)
   await market(connect)

@@ -12,6 +12,100 @@ const raw="物品类别: 戒指\n稀有度: 稀有\n比价样本\n红玉戒指\n
 const unique="物品类别: 项链\n稀有度: 传奇\n恩吉尔的和谐\n碧蓝项链\n--------\n物品等级: 80\n等级: 25\n{ 基底词缀 }\n魔力再生率提高 24%\n{ 显式词缀 }\n+43 生命上限\n{ 显式词缀 }\n+43 魔力上限\n{ 显式词缀 }\n暴击率提高 174%\n{ 显式词缀 }\n+71 晕眩阈值\n{ 显式词缀 }\n你没有暴击伤害加成"
 const ring=parseItem(raw),league='测试（专家）'
 const input={action:'quote',raw,league,relaxed:false}
+
+test('魔法单手锤估价区分固有余震和显式怒火上限',()=>{
+  const raw=`物品类别: 单手锤
+稀有度: 魔法
+毁灭的 狂战之 冠首之锤
+--------
+物理伤害: 41-84
+暴击率: 5.00%
+每秒攻击次数: 1.35
+--------
+需求： 等级 72, 340 (augmented) 力量
+--------
+物品等级: 81
+--------
+{ 基底词缀 }
+强化猛击有 25 (20-25)% 的溢出几率造成一次余震
+--------
+{ 前缀属性 "毁灭的" (等阶：1) — 伤害, 元素, 火焰, 冰霜, 闪电 }
+攻击技能的元素伤害提高 99 (87-100)%
+{ 后缀属性 "狂战之" (等阶：1) }
++9 (9-12) 怒火上限
+--------
+引路石掉落`
+  const target=parseItem(raw),draft=priceDraft(target)
+  assert.deepEqual(draft.review,[])
+  assert.deepEqual(draft.query().stats[0].filters.map(f=>[f.id,f.value.min]),[
+    ['explicit.stat_387439868',87],['explicit.stat_1181501418',9],['implicit.stat_2794334449',20]
+  ])
+  const listed=raw.replace('25 (20-25)%','24%').replace('99 (87-100)%','90%').replace('+9 (9-12)','+9')
+  assert.equal(comparableItem(target,parseItem(listed),draft,false),'')
+  assert.ok(comparableItem(target,parseItem(listed.replace('+9 怒火','+8 怒火')),draft,false))
+})
+
+test('魔法头盔的本地闪避与能量护盾百分比可以单独估价',()=>{
+  const raw=`物品类别: 头盔
+稀有度: 魔法
+幻觉的 死神之面
+--------
+闪避值: 294 (augmented)
+能量护盾: 90 (augmented)
+--------
+需求： 等级 61, 44 (augmented) 敏捷, 44 (augmented) 智慧
+--------
+物品等级: 81
+--------
+{ 前缀属性 "幻觉的" (等阶：1) — 闪避, 能量护盾 }
+闪避与能量护盾提高 92 (92-100)%
+--------
+引路石掉落`
+  const target=parseItem(raw),draft=priceDraft(target)
+  assert.ok(!draft.blocked)
+  assert.deepEqual(draft.review,[])
+  assert.deepEqual(draft.query().stats[0].filters,[{id:'explicit.stat_1999113824',value:{min:92,max:110.4}}])
+  assert.equal(comparableItem(target,parseItem(raw.replace('92 (92-100)%','96%')),draft,false),'')
+  assert.ok(comparableItem(target,parseItem(raw.replace('92 (92-100)%','89%')),draft,false))
+})
+
+test('生命与稀有度魔法手套双实值查询，低于任一实值均排除',()=>{
+  const glove=(life,rarity)=>parseItem(`物品类别: 手套
+稀有度: 魔法
+阳刚的 考古之 巨型护手
+--------
+物品等级: 80
+--------
+{ 前缀属性 "阳刚的" (等阶：2) — 生命 }
++${life} (120-139) 生命上限
+{ 后缀属性 "考古之" (等阶：1) }
+物品稀有度提高 ${rarity} (15-18)%`)
+  const item=glove(138,16),draft=priceDraft(item)
+  assert.deepEqual(draft.query().stats[0].filters.map(f=>f.value.min),[138,16])
+  assert.ok(comparableItem(item,glove(126,16),draft,false))
+  assert.ok(comparableItem(item,glove(139,15),draft,false))
+  assert.ok(!comparableItem(item,glove(139,18),draft,false))
+})
+
+test('单稀有度魔法手套按实值查同物等，保留空前缀',()=>{
+  const glove=(n,prefix='')=>parseItem(`物品类别: 手套
+稀有度: 魔法
+考古之 巨型护手
+--------
+护甲: 187
+物品等级: 80
+--------
+${prefix}{ 后缀属性 "考古之" (等阶：1) }
+物品稀有度提高 ${n} (15-18)%
+--------
+引路石掉落`)
+  const item=glove(16),draft=priceDraft(item)
+  assert.equal(draft.query().stats[0].filters[0].value.min,16)
+  assert.deepEqual(draft.query().filters.type_filters.filters.ilvl,{min:80,max:80})
+  assert.ok(comparableItem(item,glove(15),draft,false))
+  assert.ok(!comparableItem(item,glove(18),draft,false))
+  assert.equal(comparableItem(item,glove(17,'{ 前缀 (等阶: 3) }\n+80 生命上限\n'),draft,false),'挂牌已占用空前缀')
+})
 const now=Date.now()
 function listing(id,seller,amount,price='exalted',at=now){
   return {id,listing:{account:seller?{name:seller}:undefined,price:{amount,currency:price},indexed:new Date(at).toISOString(),
@@ -267,7 +361,24 @@ test('魔法底材按物等、孔数和词缀数量比价，保留力量等阶�
   assert.equal(compare(raw.replace('引路石掉落','').replace('+30 (28-30)','+28')),'')
   assert.equal(compare(raw.replace('物品等级: 81','物品等级: 82')),'基底物品等级不同')
   assert.equal(compare(raw.replace('物品等级','插槽: S\n物品等级')),'基底插槽数量不同')
-  assert.equal(compare(raw.replace('引路石掉落','{ 前缀 }\n+100 命中值')),'基底词缀数量不同')
+  assert.equal(compare(raw.replace('引路石掉落','{ 前缀 }\n+100 命中值')),'挂牌已占用空前缀')
+})
+
+test('决斗之铠的基底免晕不占后缀，区分单生命和带后缀挂牌',()=>{
+  const raw=`物品类别: 护甲
+稀有度: 魔法
+全盛的 决斗之铠
+--------
+护甲: 418
+物品等级: 82
+{ 基底词缀 }
+无法被轻度晕眩
+{ 前缀属性 "全盛的" (等阶：1) — 生命 }
++235 (225-250) 生命上限`
+  const item=parseItem(raw),draft=priceDraft(item)
+  const listing=raw.replace('235 (225-250)','246')
+  assert.equal(comparableItem(item,parseItem(listing),draft,false),'')
+  assert.equal(comparableItem(item,parseItem(listing+'\n{ 后缀 “泰坦之” (等阶: 1) }\n+32 力量'),draft,false),'挂牌已占用空后缀')
 })
 
 test('魔法手套按攻击点伤均值和混抗一起比价，过滤端点异常的挂牌',()=>{
@@ -550,4 +661,264 @@ test('即时底材限定基底和有效物等区间，复核返回物等，白�
   for(const invalid of [undefined,{min:83,max:82},{min:0},{min:1,max:101}])assert.equal((await send(invalid))[0],400)
   assert.equal((await send(range,{type:undefined}))[0],400)
   assert.equal((await send(range,{status:{option:'any'}}))[0],400)
+})
+
+test('稀有胸甲按显式护甲与闪避增幅合计回读，排除符文',()=>{
+  const raw=`物品类别: 护甲
+稀有度: 稀有
+鹰翼 避难所
+领主锁甲
+--------
+物品等级: 81
+{ 前缀属性 "百夫长的" (等阶：1) — 护甲, 闪避 }
++42 (42-52) 护甲
++50 (40-50) 点闪避值
+护甲与闪避提高 42 (39-42)%
+{ 前缀属性 "胜利的" (等阶：1) — 护甲, 闪避 }
+护甲与闪避提高 108 (101-110)%`
+  const item=parseItem(raw),draft=priceDraft(item)
+  const listing=raw.slice(0,raw.indexOf('护甲与闪避提高'))
+  assert.equal(draft.blocked,'')
+  assert.equal(comparableItem(item,parseItem(listing+'护甲与闪避提高 150%'),draft,false),'')
+  assert.ok(comparableItem(item,parseItem(listing+'护甲与闪避提高 108%\n{ 符文 }\n护甲与闪避提高 42%'),draft,false))
+})
+
+test('亵渎的生命与市集渎灵词缀对应，不要求另有普通生命',()=>{
+  const text=raw.replace('{ 前缀 (等阶: 3) }','{ 亵渎的 前缀属性 "全盛的" (等阶：1) — 生命 }')
+  const item=parseItem(text),draft=priceDraft(item)
+  assert.ok(!draft.used.some(r=>r.effect==='maximum_life'))
+  assert.equal(comparableItem(item,parseItem(text.replace(/\{ 亵渎的[^}]+\}/,'{ 渎灵词缀 }')),draft,false),'')
+  assert.ok(comparableItem(item,ring,draft,false))
+})
+
+test('稀有蓝玉按全局编号估价，放宽保留两条满值词缀',()=>{
+  const text="物品类别: 珠宝\n稀有度: 稀有\n日象 护心符\n蓝玉\n--------\n物品等级: 53\n--------\n{ 前缀属性 \"闪光的\" (等阶：1) — 能量护盾 }\n能量护盾上限提高 18 (12-18)%\n{ 前缀属性 \"权威的\" (等阶：1) — 伤害, 召唤生物 }\n召唤生物的伤害提高 9 (8-12)%\n{ 后缀属性 \"咒术之\" (等阶：1) — 施法, 速度 }\n施法速度提高 2 (2-4)%\n{ 后缀属性 \"屏障之\" (等阶：1) }\n最大能量护盾的 12 (8-12)% 加入你的晕眩阈值\n--------\n放置到一个天赋树的珠宝插槽中以产生效果。右键点击以移出插槽。"
+  const item=parseItem(text),draft=priceDraft(item)
+  assert.equal(draft.category,'jewel')
+  assert.deepEqual(draft.review,[])
+  assert.equal(draft.blocked,'')
+  assert.equal(draft.query().status.option,'securable')
+  assert.equal(draft.query().filters.misc_filters.filters.corrupted.option,'false')
+  assert.deepEqual(draft.query().stats[0].filters.map(f=>[f.id,f.value.min]),[
+    ['explicit.stat_2482852589',18],['explicit.stat_3102607795',12],
+    ['explicit.stat_1589917703',8],['explicit.stat_2891184298',2]])
+  assert.deepEqual(draft.query(true).stats[0].filters,draft.query().stats[0].filters.slice(0,2))
+  const other=parseItem(text.replace('施法速度提高 2 (2-4)%','法术伤害提高 10%'))
+  assert.ok(comparableItem(item,other,draft,false))
+  assert.equal(comparableItem(item,other,draft,true),'')
+  assert.ok(comparableItem(item,parseItem(text.replace('18 (12-18)','17 (12-18)')),draft,true))
+})
+
+test('魔法珠宝一前一后按两项实值跨物等查价，单前缀仍按底材查',()=>{
+  for(const [base,a,b,x,y] of [
+    ['蓝玉','陷阱伤害提高 10 (9-12)%','投掷陷阱冷却回复速度提高 6 (6-10)%',2941585404,3417757416],
+    ['红玉','在场范围提高 18 (16-24)%','易燃强度提高 16 (12-18)%',101878827,2968503605],
+    ['红玉','图腾伤害提高 12 (12-16)%','暴击伤害加成提高 18 (12-18)%',3851254963,3556824919],
+    ['蓝玉','能量护盾上限提高 17 (12-18)%','幽影持续时间提高 14 (10-15)%',2482852589,2401517567],
+    ['蓝玉','装备法器的能量护盾提高 42 (32-48)%','暴击伤害加成提高 18 (12-18)%',3174700878,3556824919],
+    ['翡翠','弓类伤害提高 11 (9-12)%','攻击速度提高 4 (2-4)%',4188894176,681332047]
+  ]){
+    const prefix=['物品类别: 珠宝','稀有度: 魔法','测试的 '+base,'--------','物品等级: 80','--------','{ 前缀属性 "测试的" (等阶：1) }',a].join('\n')
+    const raw=prefix+'\n{ 后缀属性 "测试之" (等阶：1) }\n'+b
+    const item=parseItem(raw),draft=priceDraft(item),q=draft.query()
+    assert.equal(q.type,base)
+    assert.equal(q.filters.type_filters.filters.ilvl,undefined)
+    assert.equal(q.filters.misc_filters.filters.corrupted.option,'false')
+    assert.deepEqual(draft.review,[])
+    assert.deepEqual(draft.optional,[])
+    assert.deepEqual(Object.fromEntries(q.stats[0].filters.map(f=>[f.id,f.value.min])),
+      {['explicit.stat_'+x]:Number(a.match(/\d+/)[0]),['explicit.stat_'+y]:Number(b.match(/\d+/)[0])})
+    assert.ok(!comparableItem(item,parseItem(raw.replace('80','77')),draft,false))
+    assert.ok(comparableItem(item,parseItem(raw.replace(b,b.replace(/\d+/,v=>String(Number(v)-1)))),draft,false))
+    assert.deepEqual(priceDraft(parseItem(prefix)).query().filters.type_filters.filters.ilvl,{min:80,max:80})
+  }
+})
+
+test('三词缀稀有翡翠按实值查，严格保留空位，放宽可比较成品',()=>{
+  const raw=`物品类别: 珠宝
+稀有度: 稀有
+迷途切口
+翡翠
+--------
+物品等级: 81
+--------
+{ 前缀属性 "凿击的" (等阶：1) — 伤害, 攻击 }
+弓类伤害提高 11 (9-12)%
+{ 前缀属性 "低鸣的" (等阶：1) — 伤害, 元素, 闪电 }
+闪电伤害提高 8 (8-12)%
+{ 后缀属性 "迅捷之" (等阶：1) — 攻击, 速度 }
+攻击速度提高 4 (2-4)%`
+  const item=parseItem(raw),draft=priceDraft(item)
+  assert.deepEqual(draft.used.map(r=>r.min),[4,11,8])
+  assert.deepEqual(draft.optional.map(r=>r.id),['explicit.stat_2231156303'])
+  const full=parseItem(raw+'\n{ 后缀属性 "强力之" (等阶：1) }\n暴击伤害加成提高 18 (12-18)%')
+  assert.match(comparableItem(item,full,draft,false),/空后缀/)
+  assert.equal(comparableItem(item,full,draft,true),'')
+  assert.equal(comparableItem(item,parseItem(raw.replace('8 (8-12)','9 (8-12)')),draft,false),'')
+  assert.ok(comparableItem(item,parseItem(raw.replace('11 (9-12)','10 (9-12)')),draft,false))
+  const openPrefix=parseItem(raw.replace('前缀属性 "低鸣的"','后缀属性 "强力之"').replace('闪电伤害提高 8 (8-12)%','暴击伤害加成提高 18 (12-18)%'))
+  assert.match(comparableItem(openPrefix,full,priceDraft(openPrefix),false),/空前缀/)
+})
+
+test('珠宝估价区分异常几率、强度、盾牌防御与沙盘范围',()=>{
+  for(const [base,line,id,min,prefix] of [
+    ['蓝玉','造成异常状态的几率提高 9 (8-12)%',1772247089,9,false],
+    ['翡翠','你造成的异常状态强度提高 8 (8-12)%',1303248024,8,true],
+    ['红玉','已装备盾牌获得的护甲，闪避与能量护盾提高 27 (20-30)%',2523933828,27,true],
+    ['红玉','沙盘的效果区域提高 4 (4-6)%',1876670776,4,false]
+  ]){
+    const raw=['物品类别: 珠宝','稀有度: 魔法','测试的 测试之 '+base,'--------','物品等级: 79','--------',
+      '{ 前缀属性 "测试的" (等阶：1) }',prefix?line:'火焰伤害提高 9 (8-12)%',
+      '{ 后缀属性 "测试之" (等阶：1) }',prefix?'暴击伤害加成提高 12 (12-18)%':line].join('\n')
+    const draft=priceDraft(parseItem(raw))
+    assert.deepEqual(draft.review,[])
+    assert.equal(draft.query().stats[0].filters.find(f=>f.id==='explicit.stat_'+id)?.value.min,min)
+  }
+})
+
+test('传奇成品严格区分瓦值、同源附魔、双端点伤及插槽',()=>{
+  const sword=(roll,extra='')=>parseItem(['物品类别: 双手剑','稀有度: 传奇','阿格纳','吸血长剑','--------','物品等级: 80',extra,
+    '{ 显式词缀 }','使用该武器击中时，每有一级玩家等级，附加 '+roll+' 的冰霜伤害','--------','已腐化'].join('\n'))
+  const item=sword('4 - 8'),draft=priceDraft(item)
+  assert.equal(draft.query().filters.misc_filters.filters.corrupted.option,'true')
+  assert.ok(draft.query().stats[0].filters.some(f=>f.id==='explicit.stat_1893592604'&&f.value.min===6))
+  assert.equal(comparableItem(item,item,draft,false),'')
+  assert.ok(comparableItem(item,sword('4 - 7'),draft,false))
+  assert.ok(comparableItem(item,sword('4 - 8','插槽: S'),draft,false))
+  const helmet=n=>parseItem(['物品类别: 头盔','稀有度: 传奇','收缩指令','毒蝰帽','--------','物品等级: 80',
+    '{ 显式词缀 }','被包围需要的敌人减少 '+n+' 名','--------','已腐化'].join('\n'))
+  assert.ok(priceDraft(helmet(5)).query().stats[0].filters.some(f=>f.value.max===-5))
+  assert.ok(comparableItem(helmet(5),helmet(4),priceDraft(helmet(5)),false))
+  const enchanted=parseItem(unique+'\n{ 附魔属性 }\n+25 精魂\n--------\n已腐化')
+  assert.ok(comparableItem(enchanted,parseItem(enchanted.raw.replace('+25 精魂','+23 精魂')),priceDraft(enchanted),false))
+})
+
+test('稀有手套与单手剑区分暴击来源，放宽保留点伤并复核两端',()=>{
+  const gloves=`物品类别: 手套
+稀有度: 稀有
+测试 温存
+纹饰袖带
+--------
+{ 前缀属性 "锻炼的" (等阶：2) }
+攻击附加 15 (10-15) - 20 (18-26) 物理伤害
+{ 后缀属性 "填充之" (等阶：2) }
++35 (32-37)% 的护甲同样作用于元素伤害
+{ 后缀属性 "灾害之" (等阶：3) }
+暴击率提高 24 (20-24)%`
+  const sword=`物品类别: 单手剑
+稀有度: 稀有
+测试 利勾
+骑兵马刀
+--------
+{ 前缀属性 "冻结的" (等阶：5) }
+附加 25 (22-29) - 34 (34-44) 冰霜伤害
+{ 前缀属性 "熠熠的" (等阶：5) }
+附加 13 (10-15) - 18 (18-26) 物理伤害
+{ 后缀属性 "狂怒之" (等阶：1) }
+获得狂怒球时有 37 (30-50)% 的几率额外获得一个狂怒球
+{ 后缀属性 "灭绝之" (等阶：2) }
+暴击率提高 50 (47-56)%`
+  for(const [raw,ids,ranges] of [[gloves,[3362812763,587431675],[3032590688]],[sword,[2916861134,2375316951],[1037193709,1940865751]]]){
+    const draft=priceDraft(parseItem(raw))
+    assert.deepEqual(draft.review,[])
+    const keys=relaxed=>draft.query(relaxed).stats[0].filters.map(f=>f.id)
+    assert.deepEqual(keys(false).sort(),[...ids,...ranges].map(i=>'explicit.stat_'+i).sort())
+    for(const id of ranges)assert.ok(keys(true).includes('explicit.stat_'+id))
+  }
+  const item=parseItem(gloves),draft=priceDraft(item)
+  assert.equal(comparableItem(item,parseItem(gloves.replace('15 (10-15) - 20 (18-26)','14 - 21')),draft,false),'')
+  assert.ok(comparableItem(item,parseItem(gloves.replace('15 (10-15) - 20 (18-26)','9 - 26')),draft,true))
+})
+
+test('魔法鞋严格按移速档查询和回读，不混入相邻档',()=>{
+  const boots=speed=>parseItem(`物品类别: 鞋子
+稀有度: 魔法
+猎豹的 哈斯特之 嵌刃便鞋
+--------
+物品等级: 82
+--------
+{ 前缀属性 "猎豹的" (等阶：2) — 速度 }
+移动速度提高 ${speed}%
+{ 后缀属性 "哈斯特之" (等阶：1) — 元素, 冰霜, 抗性 }
+冰霜抗性 +41 (41-45)%`)
+  const item=boots(30),draft=priceDraft(item)
+  assert.deepEqual(draft.query().stats[0].filters.find(f=>f.id==='explicit.stat_2250533757').value,{min:30,max:30})
+  assert.equal(comparableItem(item,boots(30),draft,false),'')
+  for(const speed of [25,35])assert.match(comparableItem(item,boots(speed),draft,false),/数值不同/)
+})
+
+test('赌神芬多按精魂和负抗筛选，回读忽略已知风味文字并保留未知行',()=>{
+  const raw=`物品类别: 戒指
+稀有度: 传奇
+赌神芬多
+金光戒指
+--------
+需求： 等级 64
+--------
+物品等级: 81
+--------
+{ 基底词缀 }
+物品稀有度提高 12 (6-15)%
+--------
+{ 传奇属性 — 生命 }
++67 (0-80) 生命上限
+{ 传奇属性 }
++19 (0-20) 精魂
+{ 传奇属性 }
+物品稀有度提高 17 (-25-25)%
+{ 传奇属性 — 元素, 火焰, 抗性 }
+火焰抗性 +36 (-40-+40)%
+{ 传奇属性 — 元素, 冰霜, 抗性 }
+冰霜抗性 -9 (-40-+40)%
+{ 传奇属性 — 元素, 闪电, 抗性 }
+闪电抗性 +30 (-40-+40)%
+--------
+至辉荣耀，劣境克敌
+“不败”怪物终遭天谴
+芬多取得毕生最后胜绩。
+--------
+引路石掉落`
+  const target=parseItem(raw),draft=priceDraft(target)
+  const filters=draft.query().stats[0].filters
+  assert.equal(filters.length,7)
+  assert.equal(filters.find(f=>f.id==='explicit.stat_3981240776').value.min,19)
+  assert.equal(filters.find(f=>f.id==='explicit.stat_4220027924').value.min,-9)
+  assert.deepEqual(draft.review,[])
+  const listed=raw.split('--------\n至辉')[0].replaceAll(/\{ 传奇属性.*?\}/g,'{ 显式词缀 }').replaceAll(/ \([^)]+\)/g,'')
+  const check=text=>comparableItem(target,parseItem(text),draft,false)
+  assert.equal(check(listed),'')
+  assert.ok(check(listed.replace('-9%','-10%')))
+  assert.ok(check(listed.replace('+19 精魂','+18 精魂')))
+  assert.ok(check(raw.replace('至辉荣耀，劣境克敌','未知的特殊效果')))
+})
+
+test('无移速稀有鞋在严格和放宽估价中排除移速鞋，角色补缺查询不受限',()=>{
+  const raw=`物品类别: 鞋子
+稀有度: 稀有
+幽惧 之途
+奢华便鞋
+--------
+能量护盾: 208 (augmented)
+--------
+物品等级: 82
+--------
+{ 前缀属性 (等阶：4) }
+能量护盾提高 59 (56-67)%
+{ 前缀属性 (等阶：1) }
++58 (48-60) 能量护盾上限
+{ 前缀属性 (等阶：2) }
++103 (90-104) 魔力上限
+{ 后缀属性 (等阶：1) }
+闪电抗性 +42 (41-45)%
+{ 后缀属性 (等阶：2) }
++28 (28-30) 智慧`
+  const item=parseItem(raw),draft=priceDraft(item)
+  const fast=parseItem(raw.replace('+103 (90-104) 魔力上限','移动速度提高 30%'))
+  for(const relaxed of [false,true]){
+    assert.deepEqual(draft.query(relaxed).stats.at(-1),{type:'not',filters:[{id:'explicit.stat_2250533757'}]})
+    assert.match(comparableItem(item,fast,draft,relaxed),/移速/)
+    assert.equal(comparableItem(item,item,draft,relaxed),'')
+  }
+  assert.equal(priceDraft(fast).excludeSpeed,false)
+  assert.equal(priceDraft(item,{}).excludeSpeed,false)
 })

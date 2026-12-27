@@ -1,0 +1,4 @@
+interface:
+  display_name: "PoE2 国服装备打造"
+  short_description: "分析装备底材、可达词缀、精华预兆和其他材料成本，逐步推演打造与停手条件"
+  default_prompt: "用 $poe2-crafting 判断这件装备是否值得继续打造，列出材料、风险和下一步。"

@@ -49,12 +49,12 @@ export function dropBands(config:Presentation,divine?:number,chaos?:number){
   return {top:limits[1],invalid,tier,step}
 }
 const palette:Record<Exclude<Band,'未知'>,Style>={
-  SS:{text:'43 23 0',border:'255 255 245',bg:'255 186 40',size:44,icon:'0 Orange Star',beam:'Orange'},
-  S:{...styles.top,bg:'255 116 135',size:41},
-  A:{...styles.pin,bg:'195 146 250',size:37},
-  B:{...styles.weapon,bg:'7 56 59',size:33},
-  C:{...styles.gap,bg:'16 36 66',size:29},
-  D:{...styles.subdued,size:25}
+  SS:{text:'255 255 255',border:'255 224 110',bg:'154 0 22',size:44,icon:'0 Red Star',beam:'Red'},
+  S:{text:'44 18 0',border:'255 245 191',bg:'255 145 16',size:41,icon:'0 Orange Hexagon',beam:'Orange'},
+  A:{text:'255 241 255',border:'225 157 255',bg:'87 15 138',size:37,icon:'0 Purple Diamond',beam:'Purple'},
+  B:{text:'3 18 46',border:'202 238 255',bg:'77 164 255',size:33,icon:'1 Blue Triangle',beam:'Blue Temp'},
+  C:{text:'170 255 164',border:'80 222 99',bg:'4 50 15',size:29,icon:'2 Green Circle'},
+  D:{text:'191 191 191',border:'102 102 102',bg:'17 17 17',size:25}
 }
 export function dropStyle(tier:Band,config:Presentation,step=0):Style{
   const sound=config.sounds[tier]||undefined

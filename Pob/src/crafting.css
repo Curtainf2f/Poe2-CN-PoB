@@ -1,0 +1,49 @@
+.craftGrid{display:grid;grid-template-columns:minmax(275px,30%) minmax(0,1fr);align-items:start;gap:16px}
+.craftGrid section{padding:18px;display:grid;gap:12px}
+.craftGrid :is(input,select,textarea){border-radius:6px;background:#111a22;border:1px solid #394855;color:#dce7ef;font:inherit;min-width:0;width:100%;padding:8px}
+.craftGrid textarea{min-height:172px;height:23vh;font:13px/1.6 Consolas,"Microsoft YaHei",sans-serif}
+.craftGrid button[aria-pressed=true]{background:#43392e;border-color:#bd945c;color:#ffdc9e}
+.craftGrid a{color:#91cde6;background:none;padding:0;border:0}
+.craftGrid .line{gap:8px}
+.craftGrid .line small{margin-right:auto}
+.craftGrid h3{font-size:15px}
+.craftGrid label,.craftGrid summary{color:#b5c6d4;font-size:13px}
+.craftGrid details{padding:0}
+.craftGrid summary{cursor:pointer;padding:6px 0}
+.craftInput,.craftBody,.craftItems,.craftRows{min-width:0}
+.craftItems,.craftBody{display:grid;gap:8px}
+.craftItems{max-height:315px;overflow:auto}
+.craftItems button{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left}
+.craftItems button small{white-space:nowrap}
+.craftBody{gap:14px}
+.craftIntro{line-height:2;justify-items:start}
+.craftIntro ol{margin:0 0 5px;padding-left:21px}
+.craftIntro h2{font-size:22px;color:#f3d19a}
+.craftMeta,.craftFilters,.craftPrices{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;min-width:0}
+.craftMeta{font-size:13px;color:#b2c3d0}
+.craftMeta a{margin-left:auto}
+.craftSides,.craftFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.craftSides>div{background:#121a21;border:1px solid #2d3d49;border-radius:8px;padding:12px;color:#acbeff}
+.craftSides>div+div{color:#a7dacf}
+.craftStat,.craftSlot{margin-top:8px}
+.craftGrid :is(.craftStat,.craftDecision,.craftMod) small{display:block;font-size:12px}
+.craftSlot{padding:7px;border:1px dashed #496154;border-radius:4px;color:#82c7a8;text-align:center}
+.craftTrail,.craftDecision{padding:12px 16px;background:#292923;border-left:3px solid #bd955b;border-radius:5px;line-height:1.9}
+.craftTrail{background:#172d34;border-color:#5fafa7}
+.craftFields{grid-template-columns:minmax(145px,2fr) repeat(3,minmax(0,1fr))}
+.craftFields input{margin-top:5px}
+.craftNote{font-size:13px;color:#c4d2db}
+.craftGoal,.craftMod{display:grid;grid-template-columns:100px 1fr auto;align-items:center;gap:8px;border-top:1px solid #33404b;padding:8px 0;font-size:13px}
+.craftGoal small{font-size:12px}
+.craftFilters input,.craftFilters select,.craftPrices label{flex:1 1 140px}
+.craftFilters input{flex-grow:3}
+.craftRoute{border-top:1px solid #37414d}
+.craftRoute summary{padding:11px 0 0;color:#e1ebef;font-size:14px}
+.craftRoute summary small{margin:0 10px}
+.craftRoute[open] summary{padding-bottom:7px}
+.craftWarn,.craftGrid em{color:#ffba8a;font-size:13px;font-style:normal}
+.craftPrices{margin:10px 0}
+.craftPrices input{max-width:120px;margin:0 8px;padding:5px}
+.craftRows{max-height:335px;overflow:auto}
+@media(max-width:920px){.craftGrid{grid-template-columns:1fr}.craftGrid textarea{min-height:96px;height:110px}.craftItems{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+@media(max-width:630px){.craftGrid section{padding:12px}.craftSides{grid-template-columns:1fr}.craftFields{grid-template-columns:1fr 1fr}.craftGoal,.craftMod{grid-template-columns:76px 1fr}.craftGoal small,.craftMod :is(button,em){grid-column:2;justify-self:start}}

@@ -218,6 +218,8 @@ test('重新读取可放弃草稿或获取外部更新，取消、读取中编�
   await click('重新读取原文件')
   assert.equal(d.querySelector('#plan').value,'0')
   assert.doesNotMatch(info(),/未保存/)
+  // The button becomes idle on render. SaveBar clears the stored draft in its following effect.
+  await waitFor(()=>JSON.parse(w.localStorage.getItem(resumeKey)).draft===undefined,'重新读取后清除草稿')
   assert.equal(JSON.parse(w.localStorage.getItem(resumeKey)).draft,undefined)
   handle.value=edited
   await click('重新读取原文件')
@@ -383,7 +385,7 @@ test('未进入过滤器时导出也读取当前区后台缓存，不触发查�
     if(JSON.parse(body).action==='status')return Response.json({connected:false,verified:false,traffic:{mode:'normal'}})
     requests.push(JSON.parse(body))
     if(offline)throw Error('offline')
-    return Response.json({league,white:{},quotes:{[base.en]:{league,base:base.name,at,complete:true,offers:[],token:'禁止导出'}}})
+    return Response.json({league,white:{},quotes:{[base.en]:{league,base:base.name,at,identifiedFloor:true,complete:true,offers:[],token:'禁止导出'}}})
   }
   w.URL.createObjectURL=blob=>{backups.push(blob);return 'blob:test'}
   w.HTMLAnchorElement.prototype.click=()=>{}

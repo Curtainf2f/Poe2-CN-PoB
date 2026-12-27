@@ -1,21 +1,21 @@
+import {categoryStyle,gemRules,highlight,marketStyle,marketTickets,supportAction,type Highlights} from './filterHighlights.ts'
 import {bands,dropBands,dropStyle,steps,type Presentation} from './filterPresentation.ts'
 import reference from '../data/filterReference.json' with {type:'json'}
 import {addNames,styles,type Rule,type Style} from './filterRules.ts'
 import {activePrices,marketItems,stackValue,type MaterialPrice} from './filterPrices.ts'
-import {hour} from './tradeRates.ts'
 import {filterRates,premium,noteworthy,type gradeUniques,type MarketData} from './uniqueFilter.ts'
 import {whiteRules,pendingFloorRules,type gradeWhites,type chanceItems} from './whiteFilter.ts'
 import type {FilterBuild} from './filterBuild.ts'
 
 export const profiles=['起步','宽松','标准','精选','严格','极严','速刷'] as const
 export type LootOptions={
-  profile?:number,minSkill?:number,minSpirit?:number,minGold?:number,minWaystone?:number,minStack:number
+  profile?:number,minSkill?:number,minSpirit?:number,minGold?:number,minGearTier?:number,minWaystone?:number,minStack:number
   salvage?:boolean,prices:boolean,replaceMaps:boolean,replaceCampaign:boolean
 }
 export function lootOptions(v?:Partial<LootOptions>):LootOptions{
   const number=(n:number|undefined,min:number,max:number)=>n!=null&&Number.isInteger(n)&&n>=min&&n<=max?n:undefined
   return {profile:number(v?.profile,0,6),minSkill:number(v?.minSkill,1,20),minSpirit:number(v?.minSpirit,1,20),
-    minGold:number(v?.minGold,0,5000),minWaystone:number(v?.minWaystone,1,16),
+    minGearTier:number(v?.minGearTier,1,5),minGold:number(v?.minGold,0,5000),minWaystone:number(v?.minWaystone,1,16),
     minStack:v?.minStack!=null&&Number.isFinite(v.minStack)&&v.minStack>=0?v.minStack:5,
     salvage:typeof v?.salvage==='boolean'?v.salvage:undefined,prices:v?.prices!==false,
     replaceMaps:v?.replaceMaps===true,replaceCampaign:v?.replaceCampaign!==false}
@@ -28,7 +28,7 @@ export function lootPlan(build:FilterBuild,v:LootOptions,leveling:boolean){
   const waystone=v.minWaystone??(leveling?1:reference.maps[profile])
   const gold=v.minGold??[0,0,0,0,0,150,650][profile]
   const salvage=v.salvage??profile<3
-  return {replace,profile,skill,spirit,waystone,gold,minStack:v.minStack,salvage,adaptiveMaps:!leveling&&v.minWaystone==null&&profile>=3}
+  return {minGearTier:v.minGearTier,replace,profile,skill,spirit,waystone,gold,minStack:v.minStack,salvage,adaptiveMaps:!leveling&&v.minWaystone==null&&profile>=3}
 }
 type Plan=ReturnType<typeof lootPlan>
 type Grades=ReturnType<typeof gradeUniques>
@@ -46,7 +46,7 @@ export function uniqueRules(rules:Rule[],worn:string[],unpriced:Style,grades?:Gr
     addNames(rules,{name:'隐藏低价传奇',rarity:'传奇',hide:true},grades.rows.filter(r=>r.hide).map(r=>r.base.en))
     for(const tier of bands)for(const step of steps){
       const names=grades.rows.filter(r=>!r.hide&&r.tier===tier&&r.step===step).map(r=>r.base.en)
-      addNames(rules,{name:'传奇 '+tier,rarity:'传奇',style:dropStyle(tier,grades.config,step)},names)
+      addNames(rules,{name:'传奇 '+tier,rarity:'传奇',style:categoryStyle(dropStyle(tier,grades.config,step),'传奇')},names)
     }
   }
   addNames(rules,{name:'BD 在用传奇',rarity:'传奇',style:styles.pin,reason:'当前方案的任一武器组正在使用同底传奇。'},worn)
@@ -71,8 +71,12 @@ export function protectGear(rules:Rule[],plan:Plan,gear:string[],whites:ReturnTy
     reason:'稀有传奇的普通底子。是否能点出目标和实际收益需另行核对。'}
   addNames(rules,white,candidates.map(r=>r.base.en))
   addCraft({name:'特殊基底',style:styles.special,reason:'特殊来源的底子，白装按做装物等筛选。'},reference.exotic)
-  rules.push({name:'高阶未鉴定装备',classes:gear,when:[['tier','>=',plan.profile>=5?4:3]],style:styles.supply,
+  rules.push({name:'高阶未鉴定装备',classes:gear,when:[['tier','>=',plan.minGearTier??(plan.profile>=5?4:3)]],style:styles.supply,
     reason:'仅依据掉落可见阶级，未推断具体词缀。'})
+  // Qualifying tiers already matched above. Include unranked drops here.
+  if(plan.minGearTier)for(const rarity of ['魔法','稀有'] as const)
+    rules.push({name:'隐藏低阶未鉴定装备',classes:gear,rarity,when:[['identified',false]],hide:true,
+      reason:'未鉴定装备无等阶或低于 '+plan.minGearTier+' 阶，优先于关注、换装和回收规则。'})
 }
 export function extraGear(rules:Rule[],plan:Plan,gear:string[],skip:string[],addCraft:AddCraft){
   const bases=[...new Set(reference.craft.flatMap(r=>r.bases))].filter(en=>!skip.includes(en))
@@ -82,16 +86,9 @@ export function extraGear(rules:Rule[],plan:Plan,gear:string[],skip:string[],add
     {name:'回收插槽装备',classes:gear,when:[['sockets','>=',1]],style:styles.subdued},
     {name:'回收品质装备',classes:gear,when:[['quality','>=',10]],style:styles.subdued})
 }
-export function progression(rules:Rule[],plan:Plan){
-  const {skill,spirit,waystone,gold,adaptiveMaps}=plan
-  const gems=['Uncut Skill Gem','Uncut Spirit Gem']
-  rules.push({name:'最高级未切割宝石',contains:gems,when:[['gemLevel','>=',20]],style:styles.top})
-  for(const [i,min] of [skill,spirit].entries()){
-    if(min>1)rules.push({name:'隐藏低等级'+(i?'精魂':'技能')+'宝石',contains:[gems[i]],when:[['gemLevel','<',min]],
-      hide:true,reason:'未切割宝石等级低于 '+min+'，辅助、血脉和已切割宝石不受影响。'})
-  }
-  rules.push({name:'高等级未切割宝石',contains:gems,when:[['gemLevel','>=',19]],style:styles.pin},
-    {name:'未切割宝石',contains:[...gems,'Uncut Support Gem'],style:styles.gem})
+export function progression(rules:Rule[],plan:Plan,opts:Highlights){
+  const {waystone,gold,adaptiveMaps}=plan
+  rules.push(...gemRules(opts,plan))
   const map={classes:['Waystones']}
   rules.push({...map,name:'高阶引路石',when:[['waystone','>=',16]],style:styles.pin},
     {...map,name:'附魔引路石',when:[['enchanted',true]],style:styles.special},
@@ -109,10 +106,8 @@ export function progression(rules:Rule[],plan:Plan){
   if(gold>0)rules.push({name:'隐藏小堆金币',bases:['Gold'],when:[['stack','<',gold]],hide:true,reason:'此堆金币少于 '+gold+'。'})
   rules.push({name:'大堆金币',bases:['Gold'],when:[['stack','>=',2000]],style:styles.supply},
     {name:'金币原样显示',bases:['Gold']},
-    {name:'终局钥匙',classes:['Pinnacle Keys','Vault Keys','Expedition Logbook'],style:styles.pin},
-    {name:'珍稀钥匙',bases:["Olroth's Reliquary Key","Ritualistic Reliquary Key","Twilight Reliquary Key"],style:styles.pin},
-    {name:'高阶试炼',bases:['Inscribed Ultimatum','Djinn Barya'],minLevel:75,style:styles.special},
-    {name:'试炼道具',bases:['Inscribed Ultimatum','Djinn Barya','Test of Cunning Barya','Test of Strength Barya','Test of Time Barya','Test of Will Barya'],style:styles.gem},
+    {name:'先祖秘藏日志',classes:['Expedition Logbook'],style:styles.pin},
+    {name:'试炼道具',bases:['Test of Cunning Barya','Test of Strength Barya','Test of Time Barya','Test of Will Barya'],style:styles.gem},
     {name:'特殊珠宝',bases:['Time-Lost Emerald','Time-Lost Ruby','Time-Lost Sapphire'],style:styles.special},
     {name:'稀有珠宝',classes:['Jewels'],rarity:'稀有',style:styles.supply},
     {name:'珠宝',classes:['Jewels'],style:styles.gem},
@@ -121,13 +116,15 @@ export function progression(rules:Rule[],plan:Plan){
 
 // Apply exact site entries before broad rarity/class rules. A stack of 1 and a
 // full stack always have the same visibility, but can have different styles.
-export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:MarketData){
+export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:MarketData,opts:Highlights={}){
   const prices=market?activePrices(market.materials,market.league,market.now):new Map<string,MaterialPrice>()
   const {d,c,dAt,cAt}=market?filterRates(market):{d:undefined,c:undefined,dAt:undefined,cAt:undefined}
   const scale=dropBands(config,d,c)
   const groups=new Map<string,{rule:Rule,bases:string[],count:number}>()
   function group(en:string,rule:Rule,count=1){
-    const key=rule.name+'|'+rule.style?.step+'|'+count
+    if(rule.style?.band||rule.style?.unpriced)
+      rule.style=marketStyle(en,marketItems.get(en)!.category,rule.style,opts)
+    const key=JSON.stringify([rule.name,rule.style,count])
     if(!groups.has(key))groups.set(key,{rule,bases:[],count})
     groups.get(key)!.bases.push(en)
   }
@@ -137,12 +134,12 @@ export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:M
     // including when an exchange update arrives ahead of the item feed.
     if(q?.unit==='d'){
       const quotedAt=q.quotedAt??q.at
-      if(!d||dAt==null||Math.abs(quotedAt-dAt)>hour){
+      if(!d){
         prices.delete(en)
         q=undefined
       }else{
         const buy=stackValue(q.raw,d)
-        q={...q,buy,at:Math.min(quotedAt,dAt),ceiling:q.ceiling&&stackValue(q.ceiling,buy/q.buy)}
+        q={...q,buy,at:quotedAt,ceiling:q.ceiling&&stackValue(q.ceiling,buy/q.buy)}
         prices.set(en,q)
       }
     }
@@ -151,12 +148,21 @@ export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:M
     const unit=(nativeD?d:nativeC?c:en==='Exalted Orb'?1:undefined)??q?.buy
     const at=nativeD?dAt:nativeC?cAt:undefined
     if(q&&unit&&at!=null)prices.set(en,{...q,buy:unit,raw:unit,unit:'e',at})
-    if(q&&unit&&stackValue(unit,cap)<plan.minStack&&(q.active||q.ceiling!=null&&q.ceiling>=unit&&stackValue(q.ceiling,cap)<plan.minStack)){
+    const ticket=marketTickets.get(en),override=ticket?opts[ticket]?.hide:undefined
+    if(override){
+      group(en,{name:'手动隐藏门票',hide:true})
+      continue
+    }
+    if(override!==false&&q&&unit&&stackValue(unit,cap)<plan.minStack&&(q.active||q.ceiling!=null&&q.ceiling>=unit&&stackValue(q.ceiling,cap)<plan.minStack)){
       group(en,{name:'隐藏低价行情物品',hide:true,reason:'满堆价值（不可堆叠按一件）低于 '+plan.minStack+' E。'})
       continue
     }
     const native=!unit&&(nativeD||nativeC)
     if(!unit&&!native){
+      if(ticket&&override===false){
+        group(en,{name:'强制显示门票',style:highlight(ticket,opts),reason:'暂无估价，使用门票提示。'})
+        continue
+      }
       group(en,{name:'行情物品',style:dropStyle('未知',config),reason:'缺少有效国服行情，保留掉落。'})
       continue
     }
@@ -177,10 +183,10 @@ export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:M
   return prices
 }
 
-export function materialRules(rules:Rule[],plan:Plan,build:FilterBuild){
+export function materialRules(rules:Rule[],plan:Plan,build:FilterBuild,opts:Highlights){
   if(plan.replace){
     const supports=reference.materials.flatMap(g=>g.bases).filter(en=>build.supportNames.includes(en)&&!marketItems.has(en))
-    addNames(rules,{name:'BD 在用辅助',style:styles.pin},supports)
+    addNames(rules,{name:'BD 在用辅助',...supportAction(opts)},supports)
   }
   for(const g of reference.materials){
     const names=g.bases.filter(en=>!marketItems.has(en))
@@ -189,7 +195,9 @@ export function materialRules(rules:Rule[],plan:Plan,build:FilterBuild){
       g.category.includes('宝石')||g.category==='血脉辅助'||g.category==='增幅器'?styles.gem:styles.currency
     addNames(rules,{name:g.category==='通货'?'常规通货':g.category,style,reason:'站外物品，沿用参考分组。'},names)
   }
-  rules.push({name:'宝石与增幅器',classes:['Skill Gems','Support Gems','Augment'],style:styles.gem},
+  rules.push({name:'技能宝石',classes:['Skill Gems'],style:highlight('skill',opts)},
+    {name:'辅助宝石',classes:['Support Gems'],...supportAction(opts)},
+    {name:'增幅器',classes:['Augment'],style:styles.gem},
     {name:'地图与赛季道具',classContains:['Map Fragments','Tablet'],style:styles.special},
     {name:'赛季道具',classes:['Omen','Wombgifts','Coin'],style:styles.special},
     {name:'常规通货',classes:['Stackable Currency','Incubators'],style:styles.currency})

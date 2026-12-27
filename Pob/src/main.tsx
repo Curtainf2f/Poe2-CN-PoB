@@ -10,6 +10,7 @@ import {scenes} from './monster'
 import {MonsterPage} from './MonsterPage'
 import {EquipmentPage} from './EquipmentPage'
 import {RatingPage,type Candidate} from './RatingPage'
+import {CraftingPage} from './CraftingPage'
 import {FilterPage} from './FilterPage'
 import {TradePage} from './TradePage'
 import {PurchasePage} from './PurchasePage'
@@ -45,7 +46,7 @@ function initial():Library{
 const pages={
   equipment:['装备','装备模拟器'],rating:['装备评估','装备评估'],tree:['天赋树','天赋规划器'],skills:['技能','技能与辅助'],
   panel:['面板','角色面板'],catalogue:['词条库','词条库'],campaign:['剧情','剧情词条库'],monster:['战斗设置','战斗设置'],
-  filter:['过滤器','物品过滤器'],trade:['市集','国服市集']
+  crafting:['装备打造','装备打造'],filter:['过滤器','物品过滤器'],trade:['市集','国服市集']
 }
 type Page=keyof typeof pages
 function currentPage():Page{
@@ -71,6 +72,7 @@ function App(){
   const [treeQuery,searchTree]=useState('')
   const more=useRef<HTMLDetailsElement>(null)
   const [candidate,inspect]=useState<Candidate>()
+  const [craftRaw,craftFrom]=useState('')
   const [visitedTrade,visitTrade]=useState(page==='trade')
   const quotes=state.preferences?.listings??[]
   const setQuotes=(listings:Listing[])=>set(s=>({...s,preferences:{...s.preferences,listings}}))
@@ -159,8 +161,11 @@ function App(){
   function content(){
     switch(page){
       case 'trade':return null
+      case 'crafting':return <CraftingPage items={items} raw={craftRaw} change={craftFrom}
+        evaluate={item=>evaluate({item,source:'手动粘贴'})}/>
       case 'filter':return <FilterPage key={scenario.planKey} library={calculation}/>
       case 'rating':return <RatingPage key={key} library={state} candidate={candidate} inspect={inspect}
+        craft={item=>{craftFrom(item.raw);navigate('crafting')}}
         equipJewel={(items,hole,id,item)=>{
           const trees=changeJewel(plan,items,hole,item)
           set({...state,items,plans:plans.map((p,i)=>i===active?{...p,...trees}:p)})

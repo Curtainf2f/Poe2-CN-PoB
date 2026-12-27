@@ -88,3 +88,15 @@ test('换下两枚合并的钢铁符文，先回算挂牌闪避值，不能把�
   assert.equal(mismatch.item.defences.闪避值,2301)
   assert.match(mismatch.note,/跳过换符文/)
 })
+
+test('领主锁甲双钢铁符文与局部护闪相加，再乘品质，覆盖时不重复叠加',()=>{
+  const raw=['物品类别: 护甲','稀有度: 稀有','鹰翼 避难所','领主锁甲','--------','护甲: 788','闪避值: 745',
+    '物品等级: 81','{ 显式词缀 }','+42 护甲','+50 点闪避值','护甲与闪避提高 42%','护甲与闪避提高 108%'].join('\n')
+  const l={item:readCandidate(raw),price:'10 混沌石'}
+  const p=projectListing(l,{rune:'钢铁'})
+  assert.equal(p.item.defences.护甲,1096)
+  assert.equal(p.item.defences.闪避值,1037)
+  assert.equal(l.item.defences.护甲,788)
+  const q=projectListing({...l,item:p.item,occupied:2,socketCount:2},{rune:'钢铁',replaceRunes:true})
+  assert.deepEqual(q.item.defences,p.item.defences)
+})

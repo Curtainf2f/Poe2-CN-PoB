@@ -1,5 +1,5 @@
 import {hour,rateLeague,rateSeason,retryDelay,validQuote,type Exchange} from './tradeRates.ts'
-import {parseMaterials,type FilterPrices} from './filterPrices.ts'
+import {bookRate,mergeMaterials,parseMaterials,type FilterPrices} from './filterPrices.ts'
 
 // https://poecurrency.top/api.html#price — public OCR snapshots, for personal non-commercial use.
 // Only fixed public URLs are used here. No access to the market session or build.
@@ -76,20 +76,21 @@ async function load(leagues:()=>Promise<string[]>,now:number){
       return {warning:'当前赛季与国服交易区不匹配，请手动填写'}
     const [divine,chaos,regal]=await Promise.all(['神圣石','混沌石','富豪石'].map(name=>quote(name,now).catch(()=>undefined)))
     const missing=[!divine&&'神圣石',!chaos&&'混沌石'].filter(Boolean).join('、')
-    return {divine,chaos,regal,warning:missing?missing+' 报价缺失、过期或异常，请手动核对':undefined}
+    return {seasonVerified:true,divine,chaos,regal,warning:missing?missing+' 报价缺失、过期或异常，请手动核对':undefined}
   }catch{return {warning:'未能读取国服行情，请手动核对'}}
 }
 
 // Fetch the public bulk feed only when the filter is open. Reuse the league
 // and exchange checks and coalesce concurrent tabs without a background job.
-export function createFilterPrices(exchange:ReturnType<typeof createExchangeRates>){
-  let cached:FilterPrices|undefined,pending:Promise<FilterPrices>|undefined
+export function createFilterPrices(exchange:ReturnType<typeof createExchangeRates>,initial?:FilterPrices,
+  persist?:(data:FilterPrices)=>void){
+  let cached=initial,pending:Promise<FilterPrices>|undefined
   async function fetchPrices(now:number):Promise<FilterPrices>{
     const result={league:rateLeague,fetchedAt:now,nextUpdate:now+hour,prices:{}}
     try{
       const rates=await exchange.get()
       result.nextUpdate=Math.min(rates.nextUpdate,result.nextUpdate)
-      if(!rates.divine&&!rates.chaos&&!rates.regal)
+      if(!rates.seasonVerified&&!rates.divine&&!rates.chaos&&!rates.regal)
         return {...result,warning:rates.warning??'无法确认国服赛季'}
       // All PoE2 categories, not just the currency tab. The summary may lag
       // behind the paginated item feed by hours. Never request individual items.
@@ -100,8 +101,18 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
         items.push(...data.items)
         if(!(page<data.total_pages))break
       }
-      let prices=parseMaterials(items,rates,now,true)
-      if(!Object.keys(prices).length)prices=parseMaterials(await read('summary?version=2'),rates,now)
+      // A missing live exchange rate must not block the E-denominated rows.
+      // When necessary, take D from this batch or the saved filter snapshot.
+      function parse(rows:unknown,detail:boolean){
+        const parsed=parseMaterials(rows,rates,now,detail)
+        if(rates.divine)return parsed
+        const current=bookRate({...result,prices:parsed},rateLeague,now,'Divine Orb')
+        const saved=bookRate(cached,rateLeague,now,'Divine Orb')
+        const divine=current&&(!saved||current.at>=saved.at)?current:saved
+        return divine?parseMaterials(rows,{...rates,divine},now,detail):parsed
+      }
+      let prices=parse(items,true)
+      if(!Object.keys(prices).length)prices=parse(await read('summary?version=2'),false)
       if(Object.keys(prices).length){
         // The site's price unit has no order book against itself.
         prices['Exalted Orb']={name:'崇高石',category:'通货仓库',unit:'e',raw:1,buy:1,ceiling:1,at:now}
@@ -119,7 +130,13 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
   return async()=>{
     const now=Date.now()
     if(cached&&cached.nextUpdate>now)return cached
-    pending??=fetchPrices(now).then(data=>cached=data).finally(()=>{pending=undefined})
+    pending??=fetchPrices(now).then(data=>{
+      cached=mergeMaterials(cached,data,now)
+      if(persist&&Object.keys(data.prices).length){
+        try{persist(cached)}catch{cached.warning='本机行情缓存写入失败'}
+      }
+      return cached
+    }).finally(()=>{pending=undefined})
     return pending
   }
 }

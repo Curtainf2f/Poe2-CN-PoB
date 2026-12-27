@@ -1,11 +1,12 @@
 import reference from '../data/filterReference.json' with {type:'json'}
-import {hour,rateLeague,validQuote} from './tradeRates.ts'
-import {filterRates,marketBases,uniqueBases,type MarketData,uniqueStopPrice,fresh,type Prices} from './uniqueFilter.ts'
+import {hour,rateLeague} from './tradeRates.ts'
+import {filterRates,marketBases,uniqueBases,type MarketData,uniqueStopPrice,validUnique,type Prices} from './uniqueFilter.ts'
 import {craftTier} from './baseTiers.ts'
 import {priceGroups} from './valuation.ts'
 import type {FilterBase} from './filterBuild.ts'
-import {activePrices} from './filterPrices.ts'
+import {activePrices,filterQuote} from './filterPrices.ts'
 import {dropBands,dropStyle,presentation} from './filterPresentation.ts'
+import {categoryStyle} from './filterHighlights.ts'
 import type {Rule} from './filterRules.ts'
 
 export const whiteCacheHours=[1,6,24] as const
@@ -43,17 +44,17 @@ export function referenceProbe(base:FilterBase){
 export const chanceBases=new Set(uniqueBases.filter(r=>whiteBases.has(r.base.name)).map(r=>r.base.name))
 export const chanceCatalog=uniqueBases.filter(r=>chanceBases.has(r.base.name))
 export const chanceTarget=(base:FilterBase):WhiteTarget=>({base,key:base.en+'@1',minLevel:1,watched:false})
-type OrbCost={buy:number,at:number,until:number}
+type OrbCost={buy:number,at:number}
 // Even a guaranteed success must cover one orb. Never infer success odds.
 export function belowOrb(orb:OrbCost|undefined,p:Prices|undefined,league:string,now:number,scale?:ReturnType<typeof filterRates>['scale']){
-  if(!orb||league!==rateLeague||!validQuote(orb,now)||now>=orb.until||orb.until>now+hour||
-    !p?.identifiedPeak||!fresh(p,league,p.base,now)||p.variants)return false
+  if(!orb||league!==rateLeague||!filterQuote(orb,now)||
+    !p?.identifiedFloor||!validUnique(p,league,p.base,now)||p.variants)return false
   const peak=uniqueStopPrice(p,scale)
   return peak!=null&&peak>0&&peak<orb.buy
 }
 export function chanceItems(data?:MarketData){
   const q=data&&activePrices(data.materials,data.league,data.now).get('Orb of Chance')
-  const orb=q?.ceiling&&data?.materials?{buy:q.buy,at:q.at,until:data.materials.nextUpdate}:undefined
+  const orb=q?.ceiling?{buy:q.buy,at:q.at}:undefined
   const scale=data&&filterRates(data).scale
   const rows=chanceCatalog.filter(r=>reference.chance.includes(r.base.en)).map(({base,names})=>{
     const sample=data?.quotes[base.en]
@@ -84,13 +85,19 @@ export function whiteTargets(prefs:WhitePrefs,watch:FilterBase[],levelFor:(b:Fil
 }
 
 type Comparable=Level&{base:FilterBase}
-export function freshWhite(p:WhitePrices|undefined,t:Comparable,league:string,now:number,cacheHours=1):p is WhitePrices{
+// Check the 24-hour listing window at sampling. Age since sampling only
+// determines when the next search should run.
+export function validWhite(p:WhitePrices|undefined,t:Comparable,league:string,now:number):p is WhitePrices{
   return !!p&&typeof p==='object'&&!('exact' in p)&&p.league===league&&p.base===t.base.name&&p.minLevel===t.minLevel&&p.lower===t.lower&&
     (p.lower===undefined||p.lower===true&&!!lowerWhite(t.base,t.minLevel))&&
-    Number.isFinite(p.at)&&p.at<=now&&now-p.at<cacheHours*hour&&Array.isArray(p.offers)&&p.offers.length<=10&&
+    Number.isFinite(p.at)&&p.at>0&&p.at<=now&&Array.isArray(p.offers)&&p.offers.length<=10&&
     p.offers.every(o=>o&&Number.isInteger(o.seller)&&o.seller>=0&&
       (o.level===undefined||Number.isInteger(o.level)&&o.level>=p.minLevel&&o.level<=100)&&typeof o.unit==='string'&&
-      Number.isFinite(o.amount)&&o.amount>0&&Number.isFinite(o.indexed)&&o.indexed<=p.at&&now-o.indexed<=24*hour)
+      Number.isFinite(o.amount)&&o.amount>0&&Number.isFinite(o.indexed)&&o.indexed<=p.at&&p.at-o.indexed<=24*hour)
+}
+
+export function freshWhite(p:WhitePrices|undefined,t:Comparable,league:string,now:number,cacheHours=1):p is WhitePrices{
+  return validWhite(p,t,league,now)&&now-p.at<cacheHours*hour&&p.offers.every(o=>now-o.indexed<=24*hour)
 }
 
 export function whiteEstimate(p?:WhitePrices,scale:ReturnType<typeof filterRates>['scale']=unit=>unit==='exalted'?1:undefined){
@@ -119,9 +126,8 @@ function emptyReason(p:WhitePrices){
   return desc.length?'已排除 '+desc.join('、'):'近 24 小时暂无符合物等的挂牌'
 }
 
-// A historical median may suppress a search, but never promote an expired drop.
 export function whiteStopped(p:WhitePrices|undefined,t:Comparable,league:string,now:number,stopBelow:number){
-  if(!stopBelow||!p||p.at>now||!freshWhite(p,t,league,p.at))return false
+  if(!stopBelow||!validWhite(p,t,league,now))return false
   const price=p.sampledE??whiteEstimate(p).price
   return price!=null&&Number.isFinite(price)&&price>0&&price<stopBelow
 }
@@ -149,7 +155,7 @@ export function gradeWhites(targets:WhiteTarget[],prefs:WhitePrefs,data?:MarketD
   const ceilings=new Map<string,{price:number,minLevel:number}>()
   return [...targets].sort((a,b)=>b.minLevel-a.minLevel).map(t=>{
     const sample=data?.white?.[t.key]
-    const p=data&&freshWhite(sample,t,data.league,data.now,prefs.cacheHours)?sample:undefined
+    const p=data&&validWhite(sample,t,data.league,data.now)?sample:undefined
     const estimate=whiteEstimate(p,scale)
     const {group,missing,indicative,lowest,median}=estimate
     const craft=t.lower||t.minLevel>1
@@ -158,17 +164,19 @@ export function gradeWhites(targets:WhiteTarget[],prefs:WhitePrefs,data?:MarketD
     const price=cappedBy?.price??estimate.price
     if(craft&&price!=null&&!cappedBy)ceilings.set(t.base.en,{price,minLevel:t.minLevel})
     const stopped=whiteStopped(sample,t,data?.league??'',data?.now??0,prefs.stopBelow)
+    const due=!stopped&&(!data||!freshWhite(p,t,data.league,data.now,prefs.cacheHours))
     const below=price!=null&&price<prefs.stopBelow
     const excluded=price==null?stopped:below
     const reason=below?'低于通用门槛':excluded?'低价停查 · 暂无有效报价':!p?'待查':missing?'缺少汇率':
       group.noisy?'报价分散':t.lower&&!p.offers.length?emptyReason(p):price==null?'可比卖家不足':''
     const tier=bands.tier(price)
-    const style=dropStyle(tier,config,bands.step(tier,price))
+    const value=dropStyle(tier,config,bands.step(tier,price))
+    const style=price==null?value:categoryStyle(value,craft?'做装白底':'机会石白装')
     const levels=p?.offers.flatMap(o=>o.level==null?[]:[o.level])??[]
     const observed=levels.length?[Math.min(...levels),Math.max(...levels)]:undefined
     const hint=t.lower&&indicative!=null?'最低挂牌 '+Number(indicative.toFixed(2))+' E，卖家不足 3 位':undefined
     const pending=!!hint&&!excluded&&Math.min(indicative!,ceiling?.price??Infinity)>=prefs.stopBelow
-    return {...t,price,tier,style,stopped,below,excluded,reason,count:group.count,at:p?.at,
+    return {...t,price,tier,style,stopped,due,below,excluded,reason,count:group.count,at:p?.at,
       median,lowest,observed,cappedBy:cappedBy?.minLevel,hint,pending}
   }).sort((a,b)=>(b.price??0)-(a.price??0)||b.minLevel-a.minLevel)
 }
@@ -181,11 +189,11 @@ export function gradeCraft(targets:WhiteTarget[],prefs:WhitePrefs,data?:MarketDa
   for(const [key,p] of Object.entries(book)){
     if(!p?.lower||p.league!==data?.league)continue
     const base=whiteBases.get(p.base),t=base&&lowerWhite(base,p.minLevel)
-    if(!t||key!==t.key||!freshWhite(p,t,p.league,p.at))continue
+    if(!t||key!==t.key||!validWhite(p,t,p.league,data.now))continue
     floors.set(key,t)
     // A manually priced base can have a full-tier quote outside the regular list.
     const minLevel=craftTier(t.base)!.level,fullKey=whiteKey(t.base,{minLevel})
-    if(!keys.has(fullKey)&&book[fullKey]&&data&&freshWhite(book[fullKey],{base:t.base,minLevel},data.league,data.now,prefs.cacheHours))
+    if(!keys.has(fullKey)&&book[fullKey]&&data&&validWhite(book[fullKey],{base:t.base,minLevel},data.league,data.now))
       floors.set(fullKey,{base:t.base,minLevel,key:fullKey,watched:false})
   }
   const rows=gradeWhites([...targets,...floors.values()],prefs,data,config)

@@ -15,14 +15,15 @@ test('传奇底子按区保留历次最高挂牌中的低值，重启、空样�
     state.prices=prices
     return (await open().handle({...query,league:region}))[1]
   }
-  assert.equal((await search([1,2,70])).lowestE,70)
-  assert.equal((await search([1,2,30])).lowestE,30)
+  assert.equal((await search([1,2,70])).lowestE,undefined)
+  assert.equal((await search([60,65,70])).lowestE,70)
+  assert.equal((await search([25,28,30])).lowestE,30)
   assert.equal((await search([])).lowestE,30)
   assert.equal((await search([1,2])).lowestE,30)
-  const latest=await search([1,2,80])
+  const latest=await search([72,76,80])
   assert.equal(latest.lowestE,30)
   assert.equal(latest.offers[2].amount,80)
-  assert.equal((await search([1,2,80],'永久')).lowestE,80)
+  assert.equal((await search([72,76,80],'永久')).lowestE,80)
 })
 
 const cache={action:'filterCache',league}
@@ -89,11 +90,28 @@ function setup(t){
     if(state.busy&&q.action==='whiteBase')return new Promise(resolve=>
       signal.addEventListener('abort',()=>resolve([502,{}])))
     if(state.error)return [429,{retryAfter:1800}]
-    return [200,{...q,at:now,offers:(state.prices??[]).map((amount,seller)=>({amount,seller,indexed:now,unit:state.unit??"exalted",name:state.name})),complete:!!state.name,identifiedPeak:q.action==='uniqueBase'}]
+    return [200,{...q,at:now,offers:(state.prices??[]).map((amount,seller)=>({amount,seller,indexed:now,unit:state.unit??"exalted",name:state.name})),complete:!!state.name,identifiedFloor:q.action==='uniqueBase'}]
   }
   const open=separate=>filterMarket(run,dir+'/cache.json',()=>now,separate,async()=>({league,nextUpdate:now+hour,chaos:{buy:3,at:now}}))
   return {open,state,calls,file:dir+'/cache.json',advance:ms=>now+=ms}
 }
+test('白装和传奇超过一周的样本重启后仍可分档，后台按刷新周期补查',async t=>{
+  const {open,file,advance,calls}=setup(t)
+  const at=advance(hour)
+  const plan={league,unique:false,hours:6,targets:[['双手巨剑',82,true]]}
+  const offers=[0,1,2].map(seller=>({seller,unit:'exalted',amount:50,indexed:at}))
+  const samples=[{league,base:'双手巨剑',minLevel:82,at,offers},
+    {league,base:'玻璃利片',at,offers:offers.map(o=>({...o,name:'寒冬噬咬'})),identifiedFloor:true,complete:true}]
+  writeFileSync(file,JSON.stringify({plan,samples,attempts:[]}))
+  advance(30*24*hour)
+  const service=open()
+  const [,saved]=await service.handle(cache)
+  assert.equal(saved.white['Greatsword@82'].at,at)
+  assert.equal(saved.quotes['Glass Shank'].at,at)
+  advance(60000)
+  await service.tick()
+  assert.equal(calls[0].base,'双手巨剑')
+})
 test('无页面时轮流采样，重启保留空结果、采样时间和选择的物等，关闭后停更',async t=>{
   const {open,calls,advance}=setup(t)
   let service=open()
@@ -260,11 +278,11 @@ test('旧后台计划合并做装档位，去掉不限物等的同底任务，�
   assert.deepEqual(calls[2],{action:'whiteBase',league,base:'重革腰带',minLevel:1,chance:true})
 })
 
-test('后台用现有传奇报价跳过低于机会石成本的白装，过期后解除，旧 S/A 额外候选不再自动查',async t=>{
+test('后台用现有传奇报价跳过低于机会石成本的白装，成本更新后解除，旧 S/A 额外候选不再自动查',async t=>{
   const {open,file,calls,advance}=setup(t)
   const at=advance(hour)
   const plan={league,unique:false,hours:6,targets:[],chance:['真银咒符','玻璃利片'],orb:{at,buy:4,until:at+hour}}
-  const samples=[{base:'真银咒符',league,at,identifiedPeak:true,complete:true,
+  const samples=[{base:'真银咒符',league,at,identifiedFloor:true,complete:true,
     offers:[0,1,2].map(seller=>({name:'落刃时刻',seller,unit:'exalted',amount:3}))}]
   writeFileSync(file,JSON.stringify({plan,samples,attempts:[]}))
   const service=open()
@@ -272,6 +290,10 @@ test('后台用现有传奇报价跳过低于机会石成本的白装，过期�
   await service.tick()
   assert.equal(calls.length,0)
   advance(hour)
+  await service.tick()
+  assert.equal(calls.length,0)
+  await service.handle({...cache,plan:{...plan,orb:{...plan.orb,buy:2}}})
+  advance(60000)
   await service.tick()
   assert.deepEqual(calls,[{action:'whiteBase',league,base:'真银咒符',minLevel:1,chance:true}])
 })
@@ -318,13 +340,14 @@ test('低价白底跨重启停查，同底其他物等照查，等于门槛恢�
   assert.equal(calls[2].minLevel,82)
 })
 
-test('旧版按最新上架采样的低价不会阻止按最高价重查',async t=>{
+test('旧版最高价缓存不会阻止按低价重查',async t=>{
   const {open,advance,file,calls}=setup(t)
   const at=advance(hour)
   const plan={league,unique:true,hours:6,targets:[]}
-  const samples=uniqueBases.map(({base})=>({base:base.name,league,at,identifiedPeak:true,offers:[],complete:false}))
+  const samples=uniqueBases.map(({base})=>({base:base.name,league,at,identifiedFloor:true,offers:[],complete:false}))
   const old=samples.find(p=>p.base==='玻璃利片')
-  delete old.identifiedPeak
+  delete old.identifiedFloor
+  old.identifiedPeak=true
   Object.assign(old,{complete:true,sampledE:1,offers:[1,2,3].map((amount,seller)=>({amount,seller,name:'寒冬噬咬',unit:'exalted'}))})
   writeFileSync(file,JSON.stringify({plan,samples,attempts:[]}))
   const service=open()
@@ -337,7 +360,7 @@ test('传奇低价跨重启跳过，旧方案默认 10 E，关闭停查后恢复
   const {open,advance,file,calls}=setup(t)
   const at=advance(9*24*hour)
   const plan={league,unique:true,hours:6,targets:[]}
-  const samples=uniqueBases.map(({base})=>({base:base.name,league,identifiedPeak:true,at,offers:[],complete:false}))
+  const samples=uniqueBases.map(({base})=>({base:base.name,league,identifiedFloor:true,at,offers:[],complete:false}))
   const low=samples.find(p=>p.base==='玻璃利片')
   Object.assign(low,{at:at-8*24*hour,complete:true,offers:[1,2,3].map((amount,seller)=>({amount,seller,name:'寒冬噬咬',unit:'exalted'}))})
   writeFileSync(file,JSON.stringify({plan,samples,attempts:[]}))
@@ -355,7 +378,7 @@ test('传奇混合通货缓存补算后直接停查，不续期',async t=>{
   const {open,advance,file,calls}=setup(t)
   const now=advance(6*hour),at=now-5*hour
   const plan={league,unique:true,hours:6,targets:[]}
-  const samples=uniqueBases.map(({base})=>({base:base.name,league,identifiedPeak:true,at:now,offers:[],complete:false}))
+  const samples=uniqueBases.map(({base})=>({base:base.name,league,identifiedFloor:true,at:now,offers:[],complete:false}))
   const low=samples.find(p=>p.base==='玻璃利片')
   Object.assign(low,{at,complete:true,offers:[1,2,3].map((amount,seller)=>({amount,seller,name:'寒冬噬咬',unit:'chaos'}))})
   writeFileSync(file,JSON.stringify({plan,samples,attempts:[]}))

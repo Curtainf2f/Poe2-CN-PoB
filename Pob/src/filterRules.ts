@@ -1,25 +1,27 @@
 export const rarities=['普通','魔法','稀有','传奇'] as const
 export type Rarity=typeof rarities[number]
 const tokens={普通:'Normal',魔法:'Magic',稀有:'Rare',传奇:'Unique'}
-export type Style={text:string,border:string,bg:string,size:number,icon?:string,beam?:string,sound?:number,unpriced?:boolean,band?:string,step?:number}
+export type Style={text:string,border:string,bg:string,size:number,icon?:string,beam?:string,sound?:number,unpriced?:boolean,band?:string,step?:number,category?:string}
+export const clearBg='0 0 0 0'
+export const labelBackground=(style:Style)=>style.bg===clearBg?'transparent':'rgb('+style.bg+')'
+// Square and cross markers are reserved for non-market drops.
 export const styles:Record<string,Style>={
   unpriced:{text:'31 30 27',border:'255 255 255',bg:'224 222 214',size:40,icon:'1 White Diamond',unpriced:true},
-  subdued:{text:'166 181 181',border:'72 89 92',bg:'13 21 26',size:28},
-  supply:{text:'255 228 180',border:'246 174 72',bg:'76 44 17',size:41,icon:'1 Orange Circle',beam:'Orange Temp'},
-  special:{text:'247 231 255',border:'209 169 252',bg:'71 33 109',size:42,icon:'1 Purple Star',beam:'Purple Temp'},
-  unique:{text:'255 180 116',border:'238 144 76',bg:'59 30 13',size:43,icon:'1 Orange Star',beam:'Orange',sound:3},
-  top:{text:'53 16 28',border:'255 255 255',bg:'255 163 179',size:45,icon:'0 Red Star',beam:'Red',sound:6},
-  pin:{text:'24 16 35',border:'255 255 255',bg:'222 188 255',size:45,icon:'0 Purple Diamond',beam:'Purple',sound:2},
-  weapon:{text:'160 252 243',border:'82 223 206',bg:'10 53 54',size:42,icon:'1 Cyan Diamond',beam:'Cyan Temp'},
-  gap:{text:'182 215 255',border:'124 174 255',bg:'22 40 74',size:40,icon:'2 Blue Circle'},
-  armour:{text:'212 242 190',border:'141 194 115',bg:'27 53 27',size:38},
-  currency:{text:'255 224 155',border:'207 169 105',bg:'56 40 16',size:37},
-  gem:{text:'207 191 255',border:'166 142 225',bg:'45 30 63',size:39},
-  rare:{text:'252 231 151',border:'153 134 87',bg:'30 29 22',size:35}
+  subdued:{bg:clearBg,text:'172 164 152',border:'99 93 83',size:28},
+  supply:{bg:clearBg,text:'255 181 59',border:'192 125 22',size:41,icon:'2 Yellow Square',beam:'Yellow Temp'},
+  special:{bg:clearBg,text:'255 102 201',border:'255 147 213',size:42,icon:'1 Pink Square',beam:'Pink Temp'},
+  top:{bg:clearBg,text:'59 255 249',border:'227 255 255',size:45,icon:'0 Cyan Cross',beam:'Cyan Temp',sound:6},
+  pin:{bg:clearBg,text:'255 239 73',border:'255 238 60',size:45,icon:'0 Yellow Square',beam:'Yellow Temp',sound:2},
+  weapon:{bg:clearBg,text:'255 175 154',border:'255 99 120',size:42,icon:'1 Pink Cross',beam:'Pink Temp'},
+  gap:{bg:clearBg,text:'119 255 185',border:'52 215 157',size:40,icon:'2 Cyan Cross'},
+  armour:{bg:clearBg,text:'167 207 255',border:'89 134 189',size:38},
+  currency:{bg:clearBg,text:'248 218 175',border:'162 126 79',size:37},
+  gem:{bg:clearBg,text:'215 168 255',border:'153 102 201',size:39},
+  rare:{bg:clearBg,text:'216 242 115',border:'151 163 76',size:35}
 }
 export const numeric={gemLevel:'GemLevel',stack:'StackSize',waystone:'WaystoneTier',area:'AreaLevel',
   sockets:'Sockets',quality:'Quality',tier:'UnidentifiedItemTier'}
-const flags={corrupted:'Corrupted',mirrored:'Mirrored',enchanted:'AnyEnchantment',always:'AlwaysShow',
+const flags={identified:'Identified',corrupted:'Corrupted',mirrored:'Mirrored',enchanted:'AnyEnchantment',always:'AlwaysShow',
   twice:'TwiceCorrupted',vaal:'HasVaalUniqueMod',vaalUnique:'IsVaalUnique'}
 export type Condition=[keyof typeof numeric,'>='|'<',number]|[keyof typeof flags,boolean]
 export type Drop={name:string,en?:string,cls?:string,rarity:Rarity,level?:number}
@@ -54,10 +56,21 @@ export function lines(rule:Rule,sound:boolean){
     else rows.push(numeric[c[0]]+' '+c[1]+' '+c[2])
   }
   if(s){
-    rows.push('SetFontSize '+s.size,'SetTextColor '+s.text,'SetBorderColor '+s.border,'SetBackgroundColor '+s.bg)
+    const layered=s.category&&!rule.hide
+    const conditions=layered?rows.join('\r\n    '):''
+    rows.push('SetFontSize '+s.size)
+    if(!layered)rows.push('SetTextColor '+s.text,'SetBorderColor '+s.border)
+    rows.push('SetBackgroundColor '+s.bg)
     if(s.icon)rows.push('MinimapIcon '+s.icon)
     if(s.beam)rows.push('PlayEffect '+s.beam)
     if(sound&&s.sound)rows.push('PlayAlertSound '+s.sound+' 180')
+    // A matched value block must stop at its own type block, even when a
+    // smaller stack or lower item level would also match a later rule.
+    if(layered){
+      rows.push('Continue')
+      return rows.join('\r\n    ')+'\r\n\r\n# 类别 · '+s.category+'\r\n'+conditions+
+        '\r\n    SetBorderColor '+s.border+'\r\n    SetTextColor '+s.text
+    }
   }
   return rows.join('\r\n    ')
 }

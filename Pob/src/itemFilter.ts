@@ -1,10 +1,11 @@
+import {ticketRules} from './filterHighlights.ts'
 import {addNames,lines,matches,rarities,ruleLabel,styles,type Drop,type Rarity,type Rule} from './filterRules.ts'
 import {stackLimit,stackValue} from './filterPrices.ts'
 import {dropStyle} from './filterPresentation.ts'
 export {rarities,type Drop,type Rarity} from './filterRules.ts'
 import {byEnglish,filterBases,identifyBase,type FilterBase,type FilterBuild} from './filterBuild.ts'
 import type {Item} from './equipment.ts'
-import {gradeUniques,filterRateLabel,type MarketData} from './uniqueFilter.ts'
+import {gradeUniques,beijingRateTime,filterRateLabel,type MarketData} from './uniqueFilter.ts'
 import {chanceItems,gradeCraft,gradeWhites,whiteTargets} from './whiteFilter.ts'
 import {craftTier} from './baseTiers.ts'
 import {extraGear,lootPlan,marketRules,materialRules,notice,profiles,progression,protectGear,uniqueRules} from './filterLoot.ts'
@@ -75,7 +76,8 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   rules.push({name:'任务物品',classes:['Quest Items','Instance Local Items'],style:styles.gem},
     {name:'强制显示物品',when:[['always',true]],style:styles.special})
   const unpriced=dropStyle('未知',prefs.unique)
-  const prices=marketRules(rules,plan,prefs.unique,prefs.prices?market:undefined)
+  rules.push(...ticketRules(prefs.highlights))
+  const prices=marketRules(rules,plan,prefs.unique,prefs.prices?market:undefined,prefs.highlights)
   uniqueRules(rules,worn,unpriced,grades)
   const gear=Object.values(gearGroups).flat()
   // Separate Normal drops from magic/rare upgrades whenever the full
@@ -127,8 +129,8 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   addBases({name:'手动关注',style:styles.pin},watched.filter(b=>!build.hiddenFlasks.includes(b)))
   if(manualClasses.length)
     rules.push({name:strict?'隐藏未关注药剂和咒符':'隐藏未关注药剂',hide:true,classes:manualClasses})
-  progression(rules,plan)
-  materialRules(rules,plan,build)
+  progression(rules,plan,prefs.highlights)
+  materialRules(rules,plan,build,prefs.highlights)
   function hideLowValue(){
     // A cheap chance base can still be a valuable high-level crafting
     // base or a watched upgrade. Evaluate those protections first.
@@ -174,6 +176,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
   const summary=levels.length?'装备基底最低物等 '+levels.join(' / '):'BD 最低物等 '+minLevel
   const header=['# PoB CN | '+preset+' | '+(plan.replace?summary:'只看价值')+' | '+strategy+' | '+profiles[plan.profile],
     '# 行情物品满堆门槛 '+(plan.minStack?plan.minStack+' E':'关闭')+' | 通用低价门槛 '+(prefs.minPrice?prefs.minPrice+' E':'关闭')+' | 机会石白装已查 '+chanceQuotes.filter(q=>q.at).length+'/'+chanceQuotes.length,
+    ...(plan.minGearTier?['# 未鉴定蓝黄装备 ≥ '+plan.minGearTier+' 阶']:[]),
     '# 未切割技能 ≥ '+plan.skill+' | 精魂 ≥ '+plan.spirit+' | 国服行情 '+prices.size+' 项 | 传奇已查 '+(grades?.rows.filter(r=>r.known).length??0),
     ...market?['# 汇率快照 '+filterRateLabel(market)]:[],
     ...whites.length?['# 白底已查 '+whites.filter(r=>r.at).length+'/'+whites.length]:[],
@@ -209,7 +212,7 @@ export function inspectDrop(filter:Filter,drop:Drop){
   const cap=stackLimit(drop.en)
   const money=quote&&cap?' · 国服买入参考 '+Number(quote.buy.toFixed(3))+' E × '+(drop.stack??1)+' ≈ '+
     Number(stackValue(quote.buy,drop.stack??1).toFixed(2))+' E · 满堆 '+cap+' 件 ≈ '+Number(stackValue(quote.buy,cap).toFixed(2))+' E'+
-    (quote.active===false?' · 报价待核实，保留掉落':''):''
+    ' · '+beijingRateTime(quote.at)+' 北京时间'+(quote.active===false?' · 报价待核实，保留掉落':''):''
   const info=grade?grade.names.join('、')+' · '+grade.reason+(grade.price?' · 分级估价 '+grade.price.toFixed(2)+' E':''):''
   const reason=[rule.reason,info].filter(Boolean).join(' · ')||(
     rule.name==='传奇优先'?'未分级传奇保留独立提示':
@@ -234,6 +237,7 @@ export function replayItem(item:Item):Drop|undefined{
   const sockets=item.panel.插槽??item.panel.符文插槽
   return {en:base.en,name:base.name,cls:base.cls,rarity,level:item.itemLevel??undefined,quality:item.quality??undefined,
     sockets:sockets&&/^[Ss -]+$/.test(sockets)?sockets.match(/[Ss]/g)?.length:undefined,
+    identified:!/^未鉴定$/m.test(item.raw),
     corrupted:/^已腐化$/m.test(item.raw),mirrored:/^已(?:复制|镜像)$/m.test(item.raw)}
 }
 
@@ -253,6 +257,8 @@ export function samples(filter:Filter,level:number):Drop[]{
     {name:'未切割的技能宝石',en:'Uncut Skill Gem',cls:'Skill Gems',rarity:'普通',gemLevel:filter.plan.skill},
     {name:'未切割的精魂宝石',en:'Uncut Spirit Gem',cls:'Skill Gems',rarity:'普通',gemLevel:filter.plan.spirit},
     {name:'未切割的辅助宝石',en:'Uncut Support Gem',cls:'Support Gems',rarity:'普通'},
+    {name:'巨灵币',en:'Djinn Barya',rarity:'普通',level:75},
+    {name:'贪婪战书',en:'Inscribed Ultimatum',rarity:'普通',level:80},
     {name:'引路石',cls:'Waystones',rarity:'普通',waystone:5,area:79},
     {name:'引路石',cls:'Waystones',rarity:'普通',waystone:16,area:79},
     {name:'金币',en:'Gold',rarity:'普通',stack:100},

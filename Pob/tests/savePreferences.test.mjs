@@ -50,7 +50,7 @@ test('迁移旧浏览器偏好，整库恢复到新设备，追加时保留目�
 test('过滤器缓存按交易区、基底和物等合并，保留原时间，只携带报价所需数据',()=>{
   const league=rateLeague,now=Date.now(),archive={}
   const {base}=uniqueBases[0],b=[...whiteBases.values()][0],key=b.en+'@82'
-  const price={at:now-1000,league,base:base.name,complete:true,offers:[{unit:'exalted',amount:8,seller:1,name:'物品',token:'禁止'}]}
+  const price={at:now-1000,league,base:base.name,identifiedFloor:true,complete:true,offers:[{unit:'exalted',amount:8,seller:1,name:'物品',token:'禁止'}]}
   const white={at:now-2000,league,base:b.name,minLevel:82,offers:[]}
   addCache(archive,league,{quotes:{[base.en]:price},white:{[key]:white,[b.en+'@83']:white},rates:{league,fetchedAt:now-1000,nextUpdate:now+30000,divine:{at:now-1000,buy:400}}})
   for(const at of [now-5000,now+hour])addCache(archive,league,{quotes:{[base.en]:{...price,at}}})

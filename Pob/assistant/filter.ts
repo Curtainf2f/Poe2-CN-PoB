@@ -18,10 +18,10 @@ export const filter=tool('按磁盘 BD 生成 PoE2 过滤器文本与命中预�
   replace:z.boolean().optional().describe('换装总开关，默认开荒开启，成型只看价值'),
   upgrade:z.partialRecord(z.enum(['1','2','3']),z.enum(upgrades)).optional().describe('各武器组换装策略，自动跳过已装备的传奇槽'),
   minSkill:z.int().min(1).max(20).optional(),minSpirit:z.int().min(1).max(20).optional(),
-  minWaystone:z.int().min(1).max(16).optional(),minGold:z.int().min(0).max(5000).optional(),
+  minGearTier:z.int().min(0).max(5).optional(),minWaystone:z.int().min(1).max(16).optional(),minGold:z.int().min(0).max(5000).optional(),
   minPrice:z.number().nonnegative().optional().describe('装备单件门槛，单位 E，0 关闭'),
   minStack:z.number().nonnegative().optional().describe('全站行情满堆门槛，单位 E，0 关闭'),
-  prices:z.boolean().optional().describe('使用存档内未过期的行情缓存，不额外联网'),
+  prices:z.boolean().optional().describe('使用存档内上次采集的行情，不额外联网'),
   salvage:z.boolean().optional(),
   ...buildInput,skill:numberOrName.optional().describe('指定启用的技能组。省略时跟随默认连招或第一个输出技能'),
   preset:z.enum(['自动','开荒','成型']).optional(),
@@ -43,7 +43,8 @@ export const filter=tool('按磁盘 BD 生成 PoE2 过滤器文本与命中预�
     minStack:args.minStack??library.preferences?.filterMinStack??prefs.minStack,
     unique:{...prefs.unique,enabled},white:prefs.white,prices:args.prices??prefs.prices,
     replaceMaps:args.replace,replaceCampaign:args.replace,
-    profile:args.profile,minSkill:args.minSkill,minSpirit:args.minSpirit,minWaystone:args.minWaystone,minGold:args.minGold,salvage:args.salvage,
+    minGearTier:args.minGearTier??prefs.minGearTier,
+    profile:args.profile,highlights:prefs.highlights,minSkill:args.minSkill??prefs.minSkill,minSpirit:args.minSpirit??prefs.minSpirit,minWaystone:args.minWaystone,minGold:args.minGold,salvage:args.salvage,
     watch:args.watch?.map(baseName)??prefs.watch,skip:args.skip?.map(baseName)??prefs.skip},market)
   const preview=args.preview?samples(result,build.level??1).map(drop=>{
     const {rule,reason,misses,also}=inspectDrop(result,drop)
@@ -54,6 +55,6 @@ export const filter=tool('按磁盘 BD 生成 PoE2 过滤器文本与命中预�
     targets:result.targets.map(({base:b,reason})=>({name:b.name,en:b.en,reason,...result.thresholds.get(b.en)})),
     strategy:result.strategy,hiddenGroups:result.hiddenGroups,keepGroups:result.keepGroups,hiddenCurrency:result.hiddenCurrency,
     sets:build.sets,loot:result.plan,marketItems:result.prices.size,
-    notes:[...build.notes,result.supplyNote,'助手仅使用存档内有效行情和离线参考分组，保留超品质、额外插槽、高阶未鉴定和特殊底子。符合物等要求的'+
+    notes:[...build.notes,result.supplyNote,'助手仅使用存档内上次采集的行情和离线参考分组，保留超品质、额外插槽、高阶未鉴定和特殊底子。符合物等要求的'+
       (result.preferBases?'推荐或关注':'手动关注')+'基底优先。未鉴定物品不判断已生成的词缀，国服客户端加载效果待实测。'],preview,text:result.text}
 })

@@ -13,7 +13,7 @@ export function upgradeOptions(part:string){
   const defence=armour.includes(part)
   const martial=Object.hasOwn(weaponTypes,part)
   const sockets=part==='权杖'?0:(martial&&twoHanded.includes(part))||['护甲','胸甲'].includes(part)?2:defence||martial||caster.includes(part)?1:0
-  const choices=defence?['身躯','沙漠','冰川','风暴'] as const:martial?['钢铁','风暴','沙漠','冰川'] as const:
+  const choices=defence?['身躯','沙漠','冰川','风暴','钢铁'] as const:martial?['钢铁','风暴','沙漠','冰川'] as const:
     sockets?['钢铁'] as const:[] as const
   return {defence,martial,sockets,choices,enabled:defence||martial||caster.includes(part)}
 }
@@ -37,13 +37,13 @@ const replaceable=new Set(['maximum_life','fire_resistance','cold_resistance','l
 const defenceKeys={护甲:['ar','armour'],闪避值:['ev','evasion'],能量护盾:['es','energy_shield']} as const
 // Iron runes are already in the panel. Only remove them if we can
 // reconstruct the actual listed panel from its base and local rolls.
-function withoutIron(item:Item,quality:number){
+function ironPanel(item:Item,quality:number,added=0,keep=false){
   const base=bases.bases.find(b=>b.name===item.base&&categoryName(b.category)===categoryName(item.category))
   if(!base?.panel||!Object.keys(item.defences).length)return
   const stats=item.mods.filter(m=>m.type!=='rune').flatMap(m=>m.stats)
   const removed=item.mods.filter(m=>m.type==='rune').flatMap(m=>m.stats)
     .reduce((n,s)=>n+(s.statId===iron?s.value??0:0),0)
-  if(!removed)return
+  if(!removed&&!added)return
   const defences={...item.defences}
   for(const [name,listed] of Object.entries(item.defences)){
     if(!Object.hasOwn(defenceKeys,name))return
@@ -58,7 +58,7 @@ function withoutIron(item:Item,quality:number){
     }
     const expected=amount*(100+inc+removed)*(100+(item.quality??0))/10000
     if(Math.abs(expected-listed)>1)return
-    defences[name]=Math.round(amount*(100+inc)*(100+quality)/10000)
+    defences[name]=Math.round(amount*(100+inc+added+(keep?removed:0))*(100+quality)/10000)
   }
   return defences
 }
@@ -75,7 +75,7 @@ function replacement(listing:Listing,normal:number,corrupt:boolean){
   // two runes. Don't infer a second free socket from that line.
   if(occupied==null&&mods.length&&mods.length!==(count??normal))return
   const local=mods.some(m=>m.stats[0].statId===iron)
-  const defences=local?withoutIron(item,corrupt?item.quality??0:Math.max(20,item.quality??0)):undefined
+  const defences=local?ironPanel(item,corrupt?item.quality??0:Math.max(20,item.quality??0)):undefined
   if(local&&!defences)return
   return {used,total:corrupt?count??used:Math.max(normal,count??used),defences}
 }
@@ -108,15 +108,20 @@ export function projectListing(listing:Listing,config?:Potential):Projection|und
   const rune=free&&name?runeFor(part,name,config.level??100):undefined
   let localPhys=1
   if(rune){
+    const stat=parseStat(rune.line)
+    if(defence&&name==='钢铁'){
+      const panel=ironPanel(source,quality,(stat.value??0)*free,!swap)
+      if(!panel||/增幅器效果|符文效果/.test(source.raw))return {item,note:[...notes,'无法核实防御面板，跳过钢铁符文'].join(' · ')}
+      item.defences=panel
+    }
     if(replace?.used){
       item.mods=item.mods.filter(m=>m.type!=='rune')
-      if(replace.defences){
+      if(replace.defences&&name!=='钢铁'){
         item.defences=replace.defences
         notes.push('已扣除原符文的局部防御')
       }
       notes.push('覆盖原镶嵌 × '+replace.used)
     }
-    const stat=parseStat(rune.line)
     if(martial&&name==='钢铁'){
       const existing=source.mods.flatMap(m=>m.stats).reduce((n,s)=>n+(s.statId==='mod:物理伤害提高#%'?(s.value??0):0),0)
       localPhys=1+(stat.value??0)/(100+existing)

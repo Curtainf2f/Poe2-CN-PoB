@@ -5,6 +5,8 @@ description: 使用本项目国服 PoB 的 pob_cn MCP 或命令行查询本地�
 
 # 国服 PoB 使用手册
 
+装备打造使用 [poe2-crafting](../poe2-crafting/SKILL.md) 和只读 `pob_craft`。可查白底、词缀池、精华及预兆路线，或从实物开始推演。CLI 为 `node Pob/pob.mjs craft -`。
+
 制作或调整 BD 时先按[通用规划规则](../poe2-bd/references/通用规划.md)设置评分权重和战斗场景，规划核心大点，并在点出条件天赋后核对实际生效值。
 
 查询本地资料、分析存档和给出 BD 建议时，优先用本项目的 `pob_cn` MCP。当前会话没有加载该服务时，在项目根目录运行 `node Pob/pob.mjs help`，用同名命令去掉 `pob_` 前缀直接查询。两者共用计算逻辑，无需操作网页。用法见 [查询说明](../../../Pob/assistant/README.md)。

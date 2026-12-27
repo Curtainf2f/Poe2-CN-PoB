@@ -255,7 +255,7 @@ test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin
   try{
     await client.connect(new StdioClientTransport({command:process.execPath,args:[script,'--mcp']}))
     const {tools}=await client.listTools()
-    assert.equal(tools.length,19)
+    assert.equal(tools.length,20)
     assert.deepEqual(tools.filter(t=>!t.annotations.readOnlyHint).map(t=>t.name),['pob_save_plan','pob_save_weights','pob_restart_service'])
     const restart=tools.find(t=>t.name==='pob_restart_service')
     assert.equal(restart.annotations.idempotentHint,false)
@@ -263,6 +263,8 @@ test('真实 stdio 握手、发现、调用及错误恢复，结果与 CLI stdin
     assert.ok(tools.find(t=>t.name==='pob_simulate').inputSchema.properties.route2)
     assert.deepEqual(tools.filter(t=>t.annotations.openWorldHint).map(t=>t.name),['pob_trade'])
     const call=(name,args)=>client.callTool({name:'pob_'+name,arguments:args})
+    const craft=await call('craft',{action:'materials',query:'完美增幅石'})
+    assert.equal(craft.structuredContent.rows[0].min,70)
     assert.equal((await call('restart_service',{port:5173})).isError,true)
     const short=await call('context',{file,sections:[]})
     assert.equal(short.structuredContent.source.file,file)

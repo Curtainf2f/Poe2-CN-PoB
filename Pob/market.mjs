@@ -1,3 +1,4 @@
+import {uniqueChecks} from './src/uniqueChecks.ts'
 export {filterMarket} from './filterMarket.mjs'
 import {uniqueBases} from './src/uniqueFilter.ts'
 import {chanceBases,whiteBases,minimumWhiteLevel,lowerWhite} from './src/whiteFilter.ts'
@@ -21,7 +22,7 @@ categories.set('jewel','珠宝')
 for(const [part,id] of Object.entries(consumableCategories))categories.set(id,part)
 const currencies=new Map(catalog.currencies.map(c=>[c.id,c.text]))
 const stats=new Set(catalog.stats.map(s=>s.id))
-const uniqueNames=new Set(uniqueBases.map(x=>x.base.name))
+const uniqueNames=new Map(uniqueBases.map(x=>[x.base.name,x.names]))
 const jewelIds=new Set(jewelSearchStats.map(s=>s.id))
 const object=z.strictObject
 const positive=z.number().positive()
@@ -65,6 +66,7 @@ const command=z.discriminatedUnion('action',[
     chance:z.literal(true).optional(),lower:z.literal(true).optional()})
     .refine(q=>q.lower?!q.chance&&whiteBases.has(q.base)&&!!lowerWhite(whiteBases.get(q.base),q.minLevel):
       q.chance?q.minLevel===1&&chanceBases.has(q.base):q.minLevel>=(minimumWhiteLevel(q.base)??Infinity)),
+  object({action:z.literal('uniqueCheck'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),index:z.int().min(0).max(uniqueChecks.length-1)}),
   object({action:z.literal('uniqueBase'),league:z.string().regex(/^[\p{L}\p{N}（）() ·_-]{1,64}$/u),base:z.string().refine(name=>uniqueNames.has(name))}),
   object({action:z.literal('connect'),session:sessionValue}),
   object({action:z.literal('disconnect')}),
@@ -332,17 +334,28 @@ export function createMarket(request=(...args)=>fetch(...args),interval,store,li
     }
   }
   // Only return numeric seller IDs scoped to this sample.
-  async function sampleBase({action,league,base,minLevel,chance,lower},signal){
+  async function sampleBase(input,signal){
+    if(input.action==='whiteBase')return samplePageFor(input,signal)
+    const {league,base}=input,accounts=new Map(),pages=[]
+    // A common cheap unique can fill a whole page before the rare variant appears.
+    for(const name of uniqueNames.get(base))pages.push(await samplePageFor(input,signal,name,accounts))
+    const sample={league,base,at:Date.now(),offers:pages.flatMap(p=>p.offers),variants:pages.some(p=>p.variants),
+      identifiedFloor:true,complete:pages.every(p=>p.complete)}
+    if(uniqueSamples.size>=512)uniqueSamples.delete(uniqueSamples.keys().next().value)
+    uniqueSamples.set(JSON.stringify([league,base]),sample)
+    return sample
+  }
+  async function samplePageFor({action,league,base,minLevel,chance,lower},signal,title,accounts=new Map(),check){
     const white=action==='whiteBase'
-    const query={status:{option:'securable'},type:base,stats:[],filters:{
+    const query={status:{option:'securable'},type:base,...title&&{name:title},stats:check?[{type:'and',filters:check.filters}]:[],filters:{
       type_filters:{filters:white?{rarity:{option:'normal'},...!chance&&{ilvl:{min:minLevel}}}:{rarity:{option:'unique'}}},
-      misc_filters:{filters:white?{corrupted:{option:'false'}}:{identified:{option:'true'}}},
+      misc_filters:{filters:{corrupted:{option:check?.corrupted?'true':'false'},...!white&&{identified:{option:'true'}}}},
       ...white&&{trade_filters:{filters:{indexed:{option:'1day'}}}}}}
     // A rate-limited detail request should not cost another search on resume.
-    const key=JSON.stringify([action,league,base,minLevel,lower])
+    const key=JSON.stringify([action,league,base,minLevel,lower,title,check?.label])
     let samplePage=samples.get(key)
     if(!samplePage||samplePage.expires<=Date.now()){
-      const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:{price:white?'asc':'desc'}})
+      const search=await call('search/poe2/'+encodeURIComponent(league),signal,{query,sort:{price:'asc'}})
       const ids=search.result.slice(0,10)
       if(!ids.every(validId)||ids.length&&!validId(search.id))throw badData()
       samplePage={key,ids,id:search.id,complete:search.total===ids.length&&search.result.length===ids.length,expires:Date.now()+120000}
@@ -356,7 +369,7 @@ export function createMarket(request=(...args)=>fetch(...args),interval,store,li
       throw e
     }
     samples.delete(key)
-    const offers=[],levels=[],seen=new Set(),accounts=new Map(),patterns=new Map(),at=Date.now()
+    const offers=[],levels=[],seen=new Set(),patterns=new Map(),at=Date.now()
     const excluded={quality:0,sockets:0,mods:0,other:ids.length}
     let variants=false
     for(const row of rows){
@@ -385,7 +398,11 @@ export function createMarket(request=(...args)=>fetch(...args),interval,store,li
         continue
       }
       const name=plain(i.name)
-      if(i.identified===false||!name)continue
+      if(i.identified===false||name!==title||!!i.corrupted!==!!check?.corrupted||i.mirrored||i.split||i.duplicated)continue
+      if(check){
+        const lines=mods=>(mods??[]).map(m=>plain(m.description??m).replace(/\s+/g,'')).join('\n')
+        if(!check.matches(lines(i.explicitMods),lines(i.enchantMods)))continue
+      }
       // Protect varying explicit modifiers even if the local catalogue lacks a random marker.
       if(name&&Array.isArray(i.explicitMods)){
         const pattern=i.explicitMods.map(line=>plain(line).replace(/\d+(?:\.\d+)?/g,'#')).sort().join('\n')
@@ -401,11 +418,7 @@ export function createMarket(request=(...args)=>fetch(...args),interval,store,li
       if(whiteSamples.length>256)whiteSamples.pop()
       return sample
     }
-    const sample={league,base,at,offers,variants,identifiedPeak:true,complete:ids.length>0&&offers.length===ids.length}
-    // Multiple tabs walk the same catalogue. Keep their sample time unchanged.
-    if(uniqueSamples.size>=512)uniqueSamples.delete(uniqueSamples.keys().next().value)
-    uniqueSamples.set(JSON.stringify([league,base]),sample)
-    return sample
+    return {offers,variants,complete:ids.length>0&&offers.length===ids.length}
   }
   // Read the lowest identified instant listing independently of roll and quality filters.
   async function uniqueOffers(league,query,signal,budget){
@@ -608,6 +621,11 @@ export function createMarket(request=(...args)=>fetch(...args),interval,store,li
         const leagues=result.filter(l=>l?.realm==='poe2'&&typeof l.id==='string').map(l=>l.id)
         if(!leagues.length)throw badData()
         return [200,{leagues}]
+      }
+      if(input.action==='uniqueCheck'){
+        const check=uniqueChecks[input.index]
+        const base=uniqueBases.find(x=>x.names.includes(check.name)).base.name
+        return [200,await samplePageFor({...input,base},signal,check.name,new Map(),check)]
       }
       if(input.action==='uniqueBase'||input.action==='whiteBase')return [200,await sampleBase(input,signal)]
       if(input.action==='uniqueOffers'){

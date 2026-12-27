@@ -10,9 +10,10 @@ import type {Library} from './plans'
 import {useGearCalculation} from './useGearCalculation'
 import './filter.css'
 import {localService} from './runtime'
-import {UniquePanel,DropSettings,useUniqueMarket} from './UniquePanel'
+import {UniquePanel,DropSettings,UtilityLegend,useUniqueMarket} from './UniquePanel'
 import {lowerWhite,whiteCacheHours,type WhitePrefs} from './whiteFilter'
 import {ChancePanel,FloorQuote,WhitePanel,WhiteRegion,useWhiteExport} from './WhitePanel'
+import {HighlightSettings} from './HighlightSettings'
 import {DropLabel,FilterOptions,PriceOptions,SetOptions,ValueTargets} from './FilterOptions'
 
 const tabs=['模拟掉落','装备库回放','规则文件'] as const
@@ -96,7 +97,9 @@ function Preview({filter,library,selected,select,level,watch,replay,job}:{
       {base&&<div className="dropProperties">
         <Level label="品质 %" min={0} max={50} value={focus.quality} onChange={quality=>select({...focus,quality})}/>
         <Level label="插槽" min={0} max={6} value={focus.sockets} onChange={sockets=>select({...focus,sockets})}/>
-        <Level label="未鉴定阶级" max={5} value={focus.tier} onChange={tier=>select({...focus,tier})}/>
+        <Level label="未鉴定等阶" placeholder="无阶" max={5} value={focus.tier} onChange={tier=>select({...focus,tier,identified:false})}/>
+        {(focus.rarity==='魔法'||focus.rarity==='稀有')&&<label><input type="checkbox" checked={!!focus.identified}
+          onChange={e=>select({...focus,identified:e.target.checked,tier:undefined})}/>已鉴定</label>}
         <label><input type="checkbox" checked={!!focus.twice} onChange={e=>select({...focus,twice:e.target.checked})}/>双重腐化</label>
       </div>}
       <div className="dropResult" aria-live="polite">
@@ -113,7 +116,8 @@ function Preview({filter,library,selected,select,level,watch,replay,job}:{
         {hit.threshold.tier.affixes.length>0&&<> · 物等 {hit.threshold.tier.level} 解锁最高阶 · {hit.threshold.tier.affixes.join('、')}</>}
       </small>}
       {hit.misses.map(s=><em key={s}>{s}</em>)}
-      {!!hit.also.length&&<small>首条命中生效，后续跳过 {hit.also.map(i=>'#'+(i+1)+' '+filter.rules[i].name).join('、')}</small>}
+      {hit.rule.style?.category&&<small>叠加顺序　{hit.rule.style.band?hit.rule.style.band+' 档':'暂无估价'}背景与提醒 → {hit.rule.style.category}边框与字色</small>}
+      {!!hit.also.length&&<small>命中后停止，后续跳过 {hit.also.map(i=>'#'+(i+1)+' '+filter.rules[i].name).join('、')}</small>}
       <details><summary>查看命中规则</summary><pre>{filter.blocks[hit.index]}</pre></details>
     </div>}
   </>
@@ -221,8 +225,10 @@ export function FilterPage({library}:{library:Library}){
         <small>poecurrency.top 全分类按满堆算，不能堆叠按 1 件。等于门槛保留，填 0 关闭。同一存档共用。</small>
       </div>
       <DropSettings prefs={prefs.unique} change={patch=>change({unique:{...prefs.unique,...patch}})} data={white.snapshot} sound={prefs.sound}/>
+      <HighlightSettings filter={filter} prefs={prefs} change={change}/>
+      <UtilityLegend filter={filter}/>
       <details className="advancedFilter"><summary>拾取与换装规则 <small>{gradeName(filter.strategy)} · {replace?'换装推荐':'只看价值'}</small></summary>
-        <FilterOptions filter={filter} prefs={prefs} change={change} build={build}/>
+        <FilterOptions filter={filter} prefs={prefs} change={change}/>
         <div className="filterStrategy">
           <Level label={replace?'BD 最低物等':'关注物等'} value={prefs.minLevel} placeholder={preset==='开荒'?String(minLevel):'按基底'} onChange={minLevel=>change({minLevel})}/>
           <label>装备过滤档位<select value={prefs.strategy} onChange={e=>change({strategy:e.target.value as FilterSettings['strategy']})}>
@@ -255,7 +261,7 @@ export function FilterPage({library}:{library:Library}){
       <div className="quoteHeader">
         <h2>市集行情</h2>
         {localService&&<><WhiteRegion market={market}/>
-          <label>白装缓存<select aria-label="白底缓存时长" disabled={market.exporting} value={prefs.white.cacheHours}
+          <label>白装刷新间隔<select aria-label="白底缓存时长" disabled={market.exporting} value={prefs.white.cacheHours}
             onChange={e=>change({white:{...prefs.white,cacheHours:Number(e.target.value) as WhitePrefs['cacheHours']}})}>
             {whiteCacheHours.map(n=><option value={n} key={n}>{n} 小时</option>)}
           </select></label></>}

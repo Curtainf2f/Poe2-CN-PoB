@@ -116,10 +116,10 @@ function AttributeChanges({start,result}:{start:ReturnType<typeof baseline>,resu
   </section>
 }
 
-type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,
+type Props=Prices&{library:Library,candidate?:Candidate,inspect:Inspect,craft:(item:Item)=>void,
   equip:(items:Item[],gear:Gear,id:number,shift?:AttributeShift)=>void,
   equipJewel:(items:Item[],hole:number,id:number,item?:number)=>void}
-export function RatingPage({library,candidate,inspect,equip,equipJewel,quotes,setQuotes}:Props){
+export function RatingPage({library,candidate,inspect,equip,equipJewel,quotes,setQuotes,craft}:Props){
   const {items,plans,active}=library,plan=plans[active]
   const scenario=useContext(Scenario)
   const {c,group,choice,combo,dpsLabel}=scenario
@@ -165,7 +165,7 @@ export function RatingPage({library,candidate,inspect,equip,equipJewel,quotes,se
   const nameOf=(id?:number)=>id==null?'空位':'#'+(id+1)+' '+(pool[id].base||pool[id].name)
   const gaps=rating?.lethal.map(l=>l.type)
   const pricing=useValuation(quotes,isJewel?undefined:item)
-  const live=useOnlinePrice(isJewel?undefined:item)
+  const live=useOnlinePrice(item)
   const scoreLabel=jewel?jewel.summary.action+(socket?.id==null?'':'后'):rating?.verdict==='推荐换上'&&(!plan.skills||notice||item?.unmatched.length||item?.unknownElements.length)?
     '需复核':rating?.verdict
   return <>
@@ -194,6 +194,7 @@ export function RatingPage({library,candidate,inspect,equip,equipJewel,quotes,se
             candidate?.at?new Date(candidate.at).toLocaleTimeString('zh-CN'):''].filter(Boolean).join(' · '):'当前方案 · '+plan.name}</small>
             <h2>{item?titleOf(item):'等待复制装备'}</h2></div>
           {equipButton}
+          {item&&<button onClick={()=>craft(item)}>装备打造</button>}
           {item&&<button onClick={()=>inspect()}>清空</button>}
         </div>
         {last&&last.candidate===candidate&&<AppliedJewel score={last.score}/>}
@@ -253,7 +254,7 @@ export function RatingPage({library,candidate,inspect,equip,equipJewel,quotes,se
       <AttributeChanges start={start} result={result}/>
     </div>
     <div className="ratingSide">
-      {!isJewel&&<OnlinePrice library={library} item={item} slot={selected?.slot} live={live}/>}
+      <OnlinePrice library={library} item={item} slot={isJewel?undefined:selected?.slot} live={live}/>
       {item&&<section className="ratingCard">
         <Card item={item} plan={plan}/>
         <details><summary>装备原文</summary><pre>{item.raw}</pre></details>

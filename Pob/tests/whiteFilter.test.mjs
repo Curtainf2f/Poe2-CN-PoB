@@ -147,7 +147,7 @@ test('机会石、传奇和做装候选共用暂无估价样式，缺价不改�
     assert.ok(hit(create({[key]:p}),en).rule.style.unpriced)
   }
   const known=create({[key]:sample([11,12,13]),'Heavy Belt@1':{...sample([60,65,70]),base:'重革腰带',minLevel:1}},
-    {'Glass Shank':{...sample([12,13,14]),base:'玻璃利片',complete:true,offers:sample([12,13,14]).offers.map(o=>({...o,name:'寒冬噬咬'}))}},{rates:displayRates})
+    {'Glass Shank':{...sample([12,13,14]),base:'玻璃利片',identifiedFloor:true,complete:true,offers:sample([12,13,14]).offers.map(o=>({...o,name:'寒冬噬咬'}))}},{rates:displayRates})
   assert.equal(hit(known,en).rule.name,'白装基底 B')
   assert.equal(hit(known,'Heavy Belt').rule.name,'机会石白装 A')
   assert.equal(hit(known,'Glass Shank','传奇').rule.name,'传奇 B')
@@ -207,7 +207,7 @@ test('通用门槛按白装中位价过滤机会石候选，等于门槛保留�
   for(const p of [undefined,q([1,2]),q([]),q([1,2,3],{league:'永久'}),q([1,2,3],{minLevel:82})])
     assert.equal(hit(make(p)).rule.name,'机会石候选')
   const expired=make(low,10,{}, {now:now+7*hour})
-  assert.equal(hit(expired).rule.name,'原样显示')
+  assert.equal(hit(expired).rule.name,'隐藏低价机会石白装')
   assert.ok(expired.chanceQuotes.find(t=>t.key===key).stopped)
   for(const special of [{quality:21},{rarity:'传奇'},{rarity:'魔法'},{corrupted:true},{mirrored:true}])
     assert.ok(!hit(f,36,special).rule.hide)
@@ -216,21 +216,22 @@ test('通用门槛按白装中位价过滤机会石候选，等于门槛保留�
   assert.ok(hit(craft,81).rule.hide)
   assert.equal(hit(make(low,10,{watch:['Heavy Belt']}),82).rule.name,'手动关注')
 })
-test('只在全部同底传奇的可靠最高价不足一颗机会石时忽略白装，不用过期、残缺或历史最低价',()=>{
+test('只在全部同底传奇的可靠最高价不足一颗机会石时忽略白装，沿用上次可靠成本，不用残缺样本或历史最低价',()=>{
   const base='重革腰带',en='Heavy Belt'
   const names=chanceItems().rows.find(r=>r.base.en===en).names
   const offers=names.flatMap(name=>[0,1,2].map(seller=>({name,seller,amount:4,unit:'exalted'})))
-  const quote={base,league,at:now,identifiedPeak:true,complete:true,offers}
+  const quote={base,league,at:now,identifiedFloor:true,complete:true,offers}
   const orb={name:'机会石',category:'通货仓库',buy:5,ceiling:6,raw:5,unit:'e',at:now}
   const data=(patch={},cost=orb)=>({league,now,quotes:{[en]:{...quote,...patch}},
     materials:{league,fetchedAt:now,nextUpdate:now+hour,prices:{'Orb of Chance':cost}}})
   const skip=d=>!chanceItems(d).targets.some(t=>t.base.en===en)
   assert.ok(skip(data()))
-  for(const patch of [{complete:false},{at:now-6*hour},{league:'永久'},{variants:true},{identifiedPeak:false},
+  assert.ok(skip({...data(),now:now+30*24*hour}))
+  for(const patch of [{complete:false},{at:now+hour},{league:'永久'},{variants:true},{identifiedFloor:false},
     {offers:offers.slice(1)},{offers:offers.map(o=>({...o,seller:0}))},
     {offers:[{...offers[0],amount:5},...offers.slice(1)],lowestE:2},
     {offers:offers.map(o=>({...o,unit:'divine'}))}])assert.ok(!skip(data(patch)))
-  for(const cost of [{...orb,at:now-4*hour},{...orb,ceiling:undefined},{...orb,buy:4}])
+  for(const cost of [{...orb,at:now+hour},{...orb,ceiling:undefined},{...orb,buy:4}])
     assert.ok(!skip(data({},cost)))
   const f=generateFilter(filterBuild(decode(raw)),{preset:'成型',profile:6,watch:[en],minPrice:0},data())
   assert.ok(!f.chance.targets.some(t=>t.base.en===en))
@@ -301,14 +302,17 @@ test('白底缓存按所选时长和挂牌时效判断，空结果可复用，�
   const target=targets.find(t=>t.key===key)
   const p=sample([55,55,55])
   const tier=(hours,age)=>gradeWhites([target],whitePrefs({cacheHours:hours}),{...data(p),now:now+age*hour})[0].tier
-  assert.equal(tier(1,1),'未知')
+  assert.equal(tier(1,1),'C')
   assert.equal(tier(6,2),'C')
-  assert.equal(tier(6,6),'未知')
+  assert.equal(tier(6,6),'C')
   assert.equal(tier(24,8),'C')
   p.offers[0].indexed=now-20*hour
+  assert.equal(tier(24,8),'C')
+  assert.equal(whiteQueue([target],data(p).white,league,now+8*hour,24).length,1)
+  p.offers[0].indexed=now-25*hour
   assert.equal(tier(24,8),'未知')
 })
-test('按卖家最低价去重，剔除离群报价，缺汇率、跨区、过期和样本不足不升级',()=>{
+test('按卖家最低价去重，剔除离群报价，缺汇率、跨区、时间错误和样本不足不升级',()=>{
   const targets=whiteTargets({...options,watchOnly:true},[byEnglish.get(en)],()=>79)
   const grade=(p,extra)=>gradeWhites(targets,options,{...data(p),...extra})[0]
   const p=sample([10,10,10,600])
@@ -321,7 +325,7 @@ test('按卖家最低价去重，剔除离群报价，缺汇率、跨区、过�
   const divine=sample([1,1,1],'divine')
   const rates={league,nextUpdate:now+hour,divine:{buy:300,at:now}}
   assert.equal(grade(divine,{rates}).price,300)
-  assert.equal(grade(divine,{rates:{...rates,nextUpdate:now}}).tier,'未知')
+  assert.equal(grade(divine,{rates:{...rates,nextUpdate:now}}).tier,'S')
   for(const bad of [sample([100,100]),divine,sample([100,100,100],'unknown'),{...p,at:now-hour},{...p,base:'其他'},
     {...p,minLevel:80},{...p,league:'永久'},{...p,at:now+10},{...p,offers:p.offers.map(o=>({...o,seller:0}))}])
     assert.equal(grade(bad).tier,'未知')
@@ -552,7 +556,7 @@ test('旧缓存可跨页面复用，立即导出不发请求，提前查价只�
   assert.equal(requests.length,3)
 })
 
-test('过期低价不补查也不提级，边界、缺汇率、空结果和少卖家继续补查',()=>{
+test('低价停查后保留估价和过滤，边界、缺汇率、空结果和少卖家继续补查',()=>{
   const targets=whiteTargets({...options,watchOnly:true},[byEnglish.get(en)],()=>79)
   const later=now+8*24*hour
   const pending=(p,limit=10)=>whiteQueue(targets,data(p).white,league,later,6,limit).length
@@ -563,8 +567,10 @@ test('过期低价不补查也不提级，边界、缺汇率、空结果和少�
   assert.equal(pending(low,9),1)
   const row=gradeWhites(targets,whitePrefs({high:5}),{...data(low),now:later})[0]
   assert.equal(row.stopped,true)
-  assert.equal(row.tier,'未知')
-  assert.equal(row.price,undefined)
+  assert.equal(row.tier,'C')
+  assert.equal(row.price,9)
+  assert.equal(row.below,true)
+  assert.equal(row.due,false)
   for(const p of [sample([9,10,11]),sample([]),sample([1,1]),sample([1,1,1],'chaos'),
     sample([1,1,3,6,6]),{...low,league:'永久'},{...low,minLevel:80}])assert.equal(pending(p),1)
 })

@@ -5,6 +5,8 @@ description: 搜索 PoE2 国服市集挂牌，按崇高石等价物和用户汇�
 
 # PoE2 国服市集
 
+同时询问继续打造或出售时，联用[装备打造](../poe2-crafting/SKILL.md)。将原件可售、目标成品低价与材料买入分别核对，按 E 传给 `pob_craft`，不同物品的裸卖价或成品价不能混用。
+
 本项目使用 [国服 PoB](../pob-cn/SKILL.md) 的 `pob_trade`。参数与命令行示例见[市集查询说明](../../../Pob/assistant/README.md#搜索国服市集)。先查 `action:"status"` 核对连接和交易区，再用 `preview` 检查部位、需求等级、限价、词条来源和每轮条件，最后 `search`。会话只在本机网页设置。
 
 ## 预算和通货

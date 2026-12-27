@@ -1,8 +1,8 @@
 import {readFileSync} from 'node:fs'
 import {saveMarketFile} from './marketFile.mjs'
 import {z} from 'zod'
-import {uniqueBases,fresh,lifetime,filterRates,mergeUnique,uniqueStopped,uniqueStopPrice} from './src/uniqueFilter.ts'
-import {chanceBases,chanceItems,belowOrb,craftingNames,minimumWhiteLevel,referenceProbe,whiteKey,whiteBases,whiteTargets,whitePrefs,freshWhite,whiteStopped,whiteEstimate} from './src/whiteFilter.ts'
+import {uniqueBases,validUnique,lifetime,filterRates,mergeUnique,uniqueStopped,uniqueStopPrice} from './src/uniqueFilter.ts'
+import {chanceBases,chanceItems,belowOrb,craftingNames,minimumWhiteLevel,referenceProbe,whiteKey,whiteBases,whiteTargets,whitePrefs,validWhite,freshWhite,whiteStopped,whiteEstimate} from './src/whiteFilter.ts'
 import {hour,rateLeague} from './src/tradeRates.ts'
 import {validLeague} from './src/tradeSearch.ts'
 import {frequencies} from './src/marketFrequency.ts'
@@ -11,7 +11,7 @@ const unique=new Map(uniqueBases.map(({base})=>[base.name,base.en]))
 const league=z.string().refine(validLeague)
 const options=z.object({
   league,uniqueStopBelow:z.number().nonnegative().optional(),stopBelow:z.number().nonnegative().optional(),unique:z.boolean(),hours:z.literal([1,6,24]),
-  orb:z.object({buy:z.number().positive(),at:z.number(),until:z.number()}).optional(),
+  orb:z.object({buy:z.number().positive(),at:z.number()}).optional(),
   chance:z.array(z.string().refine(s=>chanceBases.has(s))).max(chanceBases.size).default([]),
   probe:z.enum(['all','watched']).optional(),
   targets:z.array(z.tuple([z.string().refine(s=>whiteBases.has(s)),z.int().min(1).max(100),z.boolean()])).max(whiteBases.size)
@@ -43,16 +43,13 @@ export function filterMarket(market,file,clock=Date.now,separate=()=>false,getRa
   function remember(p){
     if(!p||typeof p.league!=='string'||!Number.isFinite(p.at)||p.at>clock()||!validLeague(p.league))return
     const base=whiteBases.get(p.base)
-    if(p.minLevel!=null?!(base&&Number.isInteger(p.minLevel)&&freshWhite(p,{base,minLevel:p.minLevel,lower:p.lower},p.league,p.at)):
-      !(unique.has(p.base)&&fresh(p,p.league,p.base,p.at)))return
-    // Previous releases sorted by recency. Their low quotes must not stop a peak search.
+    if(p.minLevel!=null?!(base&&Number.isInteger(p.minLevel)&&validWhite(p,{base,minLevel:p.minLevel,lower:p.lower},p.league,clock())):
+      !(unique.has(p.base)&&validUnique(p,p.league,p.base,clock())))return
+    // Only comparable low-end samples may participate in the stop history.
     if(!p.minLevel){
-      if(!p.identifiedPeak)return
+      if(!p.identifiedFloor)return
       p=mergeUnique(p,samples.get(key(p)))
     }
-    if(clock()-p.at>=7*24*hour&&!(p.minLevel
-      ?whiteStopped(p,{base,minLevel:p.minLevel,lower:p.lower},p.league,clock(),plan.stopBelow)
-      :p.lowestE))return
     samples.delete(key(p))
     samples.set(key(p),p)
     if(samples.size>3000)samples.delete(samples.keys().next().value)
@@ -66,13 +63,13 @@ export function filterMarket(market,file,clock=Date.now,separate=()=>false,getRa
     for(const [k,t] of saved.attempts)if(t>clock())attempts.set(k,t)
   }catch(e){failed=e.code!=='ENOENT'}
   // Older caches contain the original currencies only. Reuse one exchange
-  // snapshot for all still-current quotes before scheduling their first renewal.
+  // snapshot for all saved quotes before scheduling their first renewal.
   let nextConversion=0
   async function convertLegacy(now){
     if(!plan.unique||plan.league!==rateLeague||now<nextConversion)return
     nextConversion=now+hour
     const pending=[...samples.values()].filter(p=>!p.minLevel&&p.sampledE==null&&
-      fresh(p,rateLeague,p.base,now)&&p.complete&&p.offers.length>=3&&
+      validUnique(p,rateLeague,p.base,now)&&p.complete&&p.offers.length>=3&&
       p.offers.some(o=>['divine','chaos','regal'].includes(o.unit)))
     if(!pending.length)return
     const rates=await getRates().catch(()=>undefined)
@@ -119,7 +116,7 @@ export function filterMarket(market,file,clock=Date.now,separate=()=>false,getRa
     function add(q,queue,ttl,watched=false){
       const id=key(q),p=samples.get(id)
       if(attempts.get(id)>now)return
-      // Renew before expiry, but never ask twice within the market's hour cache.
+      // Renew ahead of schedule, but never ask twice within the market's hour cache.
       if(p&&now-p.at<Math.max(hour,ttl*0.8)&&(!q.minLevel||
         freshWhite(p,{base:whiteBases.get(q.base),minLevel:q.minLevel,lower:q.lower},league,now,hours)))return
       if(p&&now-p.at<hour)return
@@ -137,7 +134,7 @@ export function filterMarket(market,file,clock=Date.now,separate=()=>false,getRa
     // A reference level is only a lead. Never copy its higher-level price.
     if(plan.probe&&!white.length){
       const probes=new Map(),watched=new Set(targets.filter(t=>t[2]).map(t=>t[0]))
-      const viable=p=>p&&now-p.at<7*24*hour&&(p.sampledE??whiteEstimate(p).price??-1)>=plan.stopBelow
+      const viable=p=>p&&(p.sampledE??whiteEstimate(p).price??-1)>=plan.stopBelow
       for(const [base,minLevel] of targets){
         if(plan.probe==='watched'&&!watched.has(base))continue
         const t=referenceProbe(whiteBases.get(base))
@@ -148,7 +145,7 @@ export function filterMarket(market,file,clock=Date.now,separate=()=>false,getRa
         if(!p.minLevel||p.league!==league||plan.probe==='watched'&&!watched.has(p.base))continue
         if(p.lower&&viable(p))proven.set(p.base,Math.min(proven.get(p.base)??Infinity,p.minLevel))
         const t={base:whiteBases.get(p.base),minLevel:p.minLevel,lower:p.lower}
-        if((p.lower||p.minLevel>=minimumWhiteLevel(p.base))&&freshWhite(p,t,league,now,hours)&&
+        if((p.lower||p.minLevel>=minimumWhiteLevel(p.base))&&validWhite(p,t,league,now)&&
           whiteStopped(p,t,league,now,plan.stopBelow))cheap.set(p.base,Math.max(cheap.get(p.base)??0,p.minLevel))
       }
       // Prefer the broadest proven floor. Never spend a probe below a live

@@ -11,9 +11,10 @@ import {filter} from './assistant/filter.ts'
 import {planTools} from './assistant/plans.ts'
 import {compareTool} from './assistant/compare.ts'
 import {trade} from './assistant/trade.ts'
+import {craft} from './assistant/crafting.ts'
 import {restartService} from './assistant/service.ts'
 
-const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,trade,compare:compareTool(),...planTools(),restart_service:restartService}
+const tools={list,search,detail,build,items,battle,gains,swap,upgrades,supports:links,tree:planning,filter,trade,craft,compare:compareTool(),...planTools(),restart_service:restartService}
 const entries=Object.entries(tools)
 
 // Keep CLI and stdio results identical. Preserve integers (including IDs)

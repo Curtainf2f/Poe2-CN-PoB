@@ -1,6 +1,6 @@
 import {useState} from 'react'
-import {ruleLabel,type Rule} from './filterRules'
-import {marketItems,stackValue} from './filterPrices'
+import {labelBackground,ruleLabel,type Rule} from './filterRules'
+import {marketItems,stackValue,materialBook} from './filterPrices'
 import {profiles} from './filterLoot'
 import {byEnglish,filterBases,upgrades,type FilterBuild} from './filterBuild'
 import {craftTier} from './baseTiers'
@@ -10,9 +10,9 @@ import {baseDrop,inspectDrop,type Drop,type Filter,type FilterSettings} from './
 import type {useUniqueMarket} from './UniquePanel'
 
 type Options={filter:Filter,prefs:FilterSettings,change:(p:Partial<FilterSettings>)=>void}
-export function FilterOptions({filter,prefs,change,build}:Options&{build:FilterBuild}){
+export function FilterOptions({filter,prefs,change}:Options){
   const {plan:p}=filter
-  const field=(label:string,key:'minSkill'|'minSpirit'|'minWaystone'|'minGold',value:number,max:number,min=1)=>
+  const field=(label:string,key:'minWaystone'|'minGold',value:number,max:number,min=1)=>
     <label>{label}<input aria-label={label} type="number" min={min} max={max} step={1}
       placeholder={String(value)} key={prefs[key]??'auto'} defaultValue={prefs[key]??''}
       onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
@@ -23,30 +23,32 @@ export function FilterOptions({filter,prefs,change,build}:Options&{build:FilterB
         else field.value=String(prefs[key]??'')
       }}/></label>
   const map=p.adaptiveMaps&&p.waystone===1?'随区域':p.waystone===1?'全留':'T'+p.waystone+' 起'
-  const overrides=[prefs.minSkill,prefs.minSpirit,prefs.minGold,prefs.minWaystone,prefs.salvage].filter(v=>v!=null).length
+  const overrides=[prefs.minGearTier,prefs.minGold,prefs.minWaystone,prefs.salvage].filter(v=>v!=null).length
   return <>
     <div className="lootDensity" role="group" aria-label="整体严格度">
       <button aria-pressed={prefs.profile==null} onClick={()=>change({profile:undefined})}>自动 · {profiles[p.profile]}</button>
       {profiles.map((label,i)=><button key={i} aria-pressed={prefs.profile===i} onClick={()=>change({profile:i})}>{label}</button>)}
     </div>
     <details className="lootLimits">
-      <summary>拾取门槛　技能 ≥ {p.skill}　精魂 ≥ {p.spirit}　引路石{map}　金币 ≥ {p.gold}
+      <summary>拾取门槛　引路石{map}　金币 ≥ {p.gold} 枚　{p.minGearTier?'装备 ≥ '+p.minGearTier+' 阶':'装备等阶筛选关闭'}
         {overrides>0?'　· 手动 '+overrides+' 项':'　· 自动'}</summary>
       <div className="limitGrid">
-        {field('未切割技能','minSkill',p.skill,20)}
-        {field('未切割精魂','minSpirit',p.spirit,20)}
         {field('引路石阶级','minWaystone',p.waystone,16)}
         {field('金币堆叠','minGold',p.gold,5000,0)}
+        <label>装备最低等阶<select aria-label="装备最低等阶" value={prefs.minGearTier??''}
+          onChange={e=>change({minGearTier:Number(e.target.value)||undefined})}>
+          <option value="">关闭</option>
+          {[1,2,3,4,5].map(n=><option key={n} value={n}>{n} 阶及以上</option>)}
+        </select></label>
         <label>回收装备<select aria-label="回收装备" value={prefs.salvage==null?'':String(prefs.salvage)}
           onChange={e=>change({salvage:e.target.value?e.target.value==='true':undefined})}>
           <option value="">自动 · {p.salvage?'保留':'跳过'}</option><option value="true">保留</option><option value="false">跳过</option>
         </select></label>
       </div>
-      <small>留空恢复自动。开荒、起步和宽松档默认全留。成型其余档位{p.replace?
-        <>按各组启用宝石最低基础等级加一，最多提到 19。当前技能最低 {build.gemLevels.skill.length?Math.min(...build.gemLevels.skill):'未设'}，精魂最低 {build.gemLevels.spirit.length?Math.min(...build.gemLevels.spirit):'未设'}，缺项全留。</>:
-        '只看价值时默认保留 19 级及以上。'}血脉辅助宝石按全站行情筛选。</small>
+      <small>装备等阶只筛未鉴定的蓝、黄武器、副手、防具和首饰。达标保留，无阶或低阶隐藏，优先于关注、换装和回收。双重腐化、超品质、额外插槽和特殊基底仍保留。</small>
+      <small>留空恢复自动。宝石门槛在上方「宝石掉落」设置。</small>
       <small>{p.adaptiveMaps&&p.waystone===1?'区域 70 / 75 / 79 起，分别留 T3 / T6 / T'+(p.profile===4?12:9)+' 及以上。':''}引路石填 1 可全留。附魔、腐化和传奇优先。回收保留有孔或至少 10% 品质的装备。</small>
-      <button onClick={()=>change({minSkill:undefined,minSpirit:undefined,minGold:undefined,minWaystone:undefined,salvage:undefined})}>门槛恢复自动</button>
+      <button onClick={()=>change({minGearTier:undefined,minGold:undefined,minWaystone:undefined,salvage:undefined})}>门槛恢复自动</button>
     </details>
   </>
 }
@@ -116,7 +118,7 @@ export function SetOptions({build,prefs,change}:Omit<Options,'filter'>&{build:Fi
 export function DropLabel({rule:{style,hide},drop}:{rule:Rule,drop:Drop}){
   const color={普通:'#d6d6d6',魔法:'#9898ff',稀有:'#ffff77',传奇:'#e68d55'}[drop.rarity]
   return <span className="dropLabel" style={style?{
-    color:'rgb('+style.text+')',background:'rgb('+style.bg+')',borderColor:'rgb('+style.border+')',fontSize:style.size*.4
+    color:'rgb('+style.text+')',background:labelBackground(style),borderColor:'rgb('+style.border+')',fontSize:style.size*.4
   }:{color}}>{hide?'隐藏 · ':style?.band?style.band+' · ':style?.unpriced?'◆ ':''}{drop.name}
     {style?.step!=null&&<i className="dropMeter" style={{width:(style.step+1)*25+'%'}}/>}
   </span>
@@ -129,7 +131,7 @@ export function PriceOptions({filter,prefs,change,market,simulate}:Options&{mark
   const rows=[...marketItems].map(([en,item])=>({en,...item,q:filter.prices.get(en)}))
   const shown=rows.filter(({en,name,category})=>(en+' '+category+' '+name).toLowerCase().includes(term.trim().toLowerCase()))
     .sort((a,b)=>(b.q?.buy??0)*(full?b.cap:1)-(a.q?.buy??0)*(full?a.cap:1))
-  const latest=Math.max(0,...rows.map(r=>r.q?.at??0))
+  const latest=Math.max(0,...rows.map(r=>r.en==='Exalted Orb'?0:r.q?.at??0))
   const price=(n:number)=>Number(n.toFixed(3))+' E'
   return <section className="filterToolbar lootPrices">
     <div>
@@ -137,7 +139,7 @@ export function PriceOptions({filter,prefs,change,market,simulate}:Options&{mark
       <small>{market.region.league} · {market.priceStatus||(latest?filter.prices.size+' 项参考价 · 最近 '+beijing(latest)+' 北京时间':'暂无有效行情')}
         {filter.plan.minStack>0?' · 满堆低于 '+filter.plan.minStack+' E 隐藏':' · 已关闭低价隐藏'}</small>
     </div>
-    <small>按国服买入参考价换算。报价超过 3 小时或缺失时显示暂无估价。买盘不足时保留提示。点击一行可模拟实际掉落数量。导出文件不会自行刷新。</small>
+    <small>按国服买入参考价换算。按物品保留最近一次报价，刷新失败或缺项时继续用于分档和隐藏。无报价或买盘不足时保留掉落。点击一行可模拟实际掉落数量。导出文件不会自行刷新。</small>
     <div>
       <input type="search" placeholder="搜索物品或分类，如血脉辅助宝石" aria-label="搜索材料行情" value={term} onChange={e=>search(e.target.value)}/>
       <div className="filterSwitch" role="group" aria-label="行情掉落样式">
@@ -152,7 +154,7 @@ export function PriceOptions({filter,prefs,change,market,simulate}:Options&{mark
         const {rule}=inspectDrop(filter,d)
         return <button key={en} onClick={()=>simulate(d)}>
           <DropLabel rule={rule} drop={d}/><span>{category} · {q?price(q.buy)+(cap>1?' × '+cap+' = '+price(stackValue(q.buy,cap)):' / 件'):'暂无估价'}</span>
-          <small>{q?beijing(q.at):''}{rule.style?.sound&&filter.sound?' · 音效 '+rule.style.sound:''}{q&&!rule.hide&&(q.active===false||stackValue(q.buy,cap)<filter.plan.minStack)?' · 报价待核实':''}</small>
+          <small>{q?materialBook(q)+' · '+beijing(q.at):''}{rule.style?.sound&&filter.sound?' · 音效 '+rule.style.sound:''}{q&&!rule.hide&&(q.active===false||stackValue(q.buy,cap)<filter.plan.minStack)?' · 报价待核实':''}</small>
         </button>
       })}
       {!shown.length&&<small>没有匹配的物品</small>}

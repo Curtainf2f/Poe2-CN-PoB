@@ -275,7 +275,13 @@ test('过滤器按服务端期限自动刷新，休眠唤醒和立即导出共�
       if(reads===3)await new Promise(resolve=>{release=resolve})
       return Response.json({...feed,divine:{buy:400+reads,at:now},chaos:{buy:20+reads,at:now}})
     }
-    if(url==='/api/filter-prices'){items++;return Response.json({...feed,prices:{}})}
+    if(url==='/api/filter-prices'){
+      items++
+      if(items===3)throw Error('offline')
+      return Response.json({...feed,prices:items===1?{'Iron Rune':{
+        name:'钢铁符文',category:'符文',at:now-50*hour,buy:.5,raw:.5,unit:'e',active:true
+      }}:{}})
+    }
     if(url==='/api/trade'&&JSON.parse(options.body).action==='filterCache')return Response.json({league,quotes:{},white:{}})
     return Response.json({connected:false})
   }
@@ -307,6 +313,8 @@ test('过滤器按服务端期限自动刷新，休眠唤醒和立即导出共�
     reader.readAsText(blob)
   })
   assert.match(text,/1 D ≈ 403 E.*1 C ≈ 23 E/)
+  assert.match(text,/国服行情 1 项/)
+  assert.match(text,/# \d+ 行情物品 D\r\nShow\r\n    BaseType == "Iron Rune"/)
   assert.equal(reads,3)
   assert.equal(items,3)
 })

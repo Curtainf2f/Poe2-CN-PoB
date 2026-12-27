@@ -207,15 +207,15 @@ node Pob/pob.mjs help swap
 
 ## 生成物品过滤器
 
-`pob_filter` 按磁盘方案生成文本，可指定 `file`、`plan`、`mode`、`skill`，省略技能时沿用方案连招或启用的输出技能。助手可用该存档内未过期的行情、价格门槛、提示样式与关注列表。不会额外联网或读取浏览器未保存的设置。`prices:false` 跳过存档行情，`minPrice`、`minStack` 分别覆盖装备单件和全站行情满堆门槛，填 0 关闭对应门槛。`marketItems` 返回命中的站内报价数，`preview` 包含样式及提示音。
+`pob_filter` 按磁盘方案生成文本，可指定 `file`、`plan`、`mode`、`skill`，省略技能时沿用方案连招或启用的输出技能。助手可用该存档内上次采集的行情、价格门槛、提示样式与关注列表。不会额外联网或读取浏览器未保存的设置。`prices:false` 跳过存档行情，`minPrice`、`minStack` 分别覆盖装备单件和全站行情满堆门槛，填 0 关闭对应门槛。`marketItems` 返回命中的站内报价数，`preview` 包含样式及提示音。
 
 - `preset` 支持自动、开荒、成型。开荒默认找替换，成型默认只看价值。用 `replace` 控制总开关。开启时可传 `upgrade:{"2":"不换","3":"自动"}`，可选自动、找替换、不换。自动按手跳过实装传奇。返回 `sets` 列出可用武器组的判断，`loot.replace` 决定是否实际推荐。
-- `profile` 为 0–6 的整体严格度，`strategy` 单独覆盖装备策略。可传 `minSkill`、`minSpirit`（1–20）、`minWaystone`（1–16）、`minGold`（0–5000）和 `salvage`。省略跟随自动门槛。超品质、多孔、高阶未鉴定、热门底材和传奇独立保护。用 `sound:false` 关闭提示音。
+- `profile` 为 0–6 的整体严格度，`strategy` 单独覆盖装备策略。可传 `minSkill`、`minSpirit`（1–20）、`minWaystone`（1–16）、`minGold`（0–5000）和 `salvage`。省略跟随自动门槛。`minGearTier` 默认沿用方案，0 关闭，1–5 保留达标未鉴定蓝黄装备，隐藏无阶和低阶装备，优先于关注、换装与回收。超品质、多孔、高阶未鉴定、热门底材和传奇独立保护。用 `sound:false` 关闭提示音。
 - `watch` 和 `skip` 使用目录中的完整中英文基底名。前者优先，后者只取消推荐。用 `minLevel` 指定最低物等（1–100），`preview:true` 返回首条命中和原因。
 
 成型预设按各基底的最高阶有效词缀计算装备物等，手填值只能提高门槛。返回的 `targets` 和 `watchLevels` 逐项给出实际 `minLevel`，装备的 `tier` 列出词缀门槛、依据和决定门槛的词缀。顶层 `minLevel` 汇总当前装备基底中的最低门槛。成型各档默认隐藏非传奇药剂，严格档还隐藏非传奇咒符，手动关注可保留。开荒非严格档按实装分槽筛选药剂，空槽全显。所有档位均隐藏与实装同阶及以下的非传奇药剂，包括手动关注。
 
-导出时只把 `text` 的值写入新的 `.filter` 文件。返回的 JSON 外壳、引号和转义序列不属于过滤器。规则按首条命中生效，样本用于核对条件，国服客户端加载效果待实测。
+导出时只把 `text` 的值写入新的 `.filter` 文件。返回的 JSON 外壳、引号和转义序列不属于过滤器。带 `Continue` 的价值规则继续匹配紧随其后的类别规则，预览返回叠加后的样式。命中无 `Continue` 的规则后停止。国服客户端加载效果待实测。
 
 ## 对比时固定条件
 
@@ -299,3 +299,28 @@ node Pob/pob.mjs tree '{"file":"Pob/examples/双持测试.json","action":"rank",
 - `allocation` 可选 `shared`、`weapon1`、`weapon2`、`weapon3`、`ascendancy`。专用点按对应武器组比较。升华需要已有升华职业。沿途属性可用 `attribute` 指定力量、敏捷或智慧。单个节点用 `choices` 传节点 ID 到选项 ID 的映射。属性选项 0、1、2 分别对应力量、敏捷、智慧。
 - 珠宝插槽与基石只能分配给 `shared`。武器组可从已有共享节点继续加点。指定不合法的目标时，`pob_tree` 跳过目标并在 `notes` 中说明。使用 `pob_simulate` 或 `pob_save_plan` 替换独立天赋树时，所有启用组必须保留同一条连通的共享路径，沿途的属性选择也须一致。
 - 普通天赋的 `available` 等于本阶段填写的 `points`，升华另受剩余点数限制。`steps` 列出完整顺序，前 `availableSteps` 步是本阶段路线，收益见 `stage`。点数不足时还会返回缺少的点数 `shortfall` 和完整路线收益 `full`。两者均相对原方案计算。
+
+## 装备打造
+
+只读 MCP `pob_craft` 与 CLI `node Pob/pob.mjs craft` 共用页面的离线规则。运行 `node Pob/pob.mjs help craft` 读取完整输入。首次注册工具后，旧 stdio 连接要重新连接才能发现新工具。当前连接没有刷新时可直接用 CLI。
+
+```powershell
+node Pob/pob.mjs craft '{"action":"bases","query":"沙誓鞋履"}'
+node Pob/pob.mjs craft '{"base":"沙誓鞋履","level":81,"goal":"35移速"}'
+node Pob/pob.mjs craft '{"action":"materials","query":"结晶预兆"}'
+node Pob/pob.mjs craft '{"action":"pool","base":"沙誓鞋履","level":81,"query":"移速"}'
+$raw = Get-Content Pob/src/craftExamples.txt -Raw -Encoding utf8
+@{raw=$raw;limit=2} | ConvertTo-Json -Compress | node Pob/pob.mjs craft -
+$helmet = ($raw -split '(?m)(?=^物品类别:)')[2]
+$argsForCraft = @{raw=$helmet;mode='自用';goal='生命';keep='火抗';budget=5;prices=@{'强效身躯精华'=2}}
+$plan = $argsForCraft | ConvertTo-Json -Depth 6 -Compress | node Pob/pob.mjs craft - | ConvertFrom-Json
+$route = $plan.items[0].routes.rows | Where-Object { $_.tools[0] -eq '强效身躯精华' } | Select-Object -First 1
+if ($route.preview) {
+  $argsForCraft.path = @(@{material=$route.tools[0];id=$route.targets[0].id})
+  $argsForCraft | ConvertTo-Json -Depth 6 -Compress | node Pob/pob.mjs craft -
+}
+```
+
+示例价格仅演示输入。也可指定 `file` 和一基 `item` 读磁盘装备。不要混用 raw、item 和 base。plan 返回每件的占位、可达上限、注意事项和路线摘要。单件 action 选 routes、pool、sockets，分别查具体材料组合、常规词缀、插槽。query 支持中文关键词，offset 从 0 起；路线只预览前几条目标，可用 pool 查其余常规编号。仅 preview 为真的单步新增允许 path，保持原始 raw 和数据版本，最多六步。成本 stepCost 为已推演步骤之和，路线 cost 为下一步。售卖用 sale 与 alternative 填裸卖和成品替代价，未传入价格时不推断利润。预算按单件处理，共用预算先扣减此前支出。
+
+材料来源和所属分类用 materials 查询。国服材料价格通过 `pob_trade` 的 bulk 操作读取后手动传 prices，见[国服装备打造技能](../../.codex/skills/poe2-crafting/SKILL.md)。

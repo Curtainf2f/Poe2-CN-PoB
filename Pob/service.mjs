@@ -1,12 +1,15 @@
 import {createServer} from 'node:http'
 import {maxBytes,syncSnapshot} from './assistant/snapshot.ts'
 import {readFile} from 'node:fs/promises'
+import {readFileSync} from 'node:fs'
+import {saveMarketFile} from './marketFile.mjs'
+import {mergeCache} from './src/portableMarket.ts'
 import {fileURLToPath} from 'node:url'
 import {fetchPlan,WeGameError} from './wegame.mjs'
 import {createMarket} from './market.mjs'
 import {createExchangeRates,createFilterPrices} from './src/exchangeRates.ts'
 import {filterPricePath} from './src/filterPrices.ts'
-import {ratePath,hour} from './src/tradeRates.ts'
+import {rateLeague,ratePath,hour} from './src/tradeRates.ts'
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
@@ -36,7 +39,7 @@ function streamItems(res,watch){
   })
 }
 
-export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncSnapshot,market=createMarket()){
+export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncSnapshot,market=createMarket(),priceFile){
   let leagues,expires=0,pending
   async function getLeagues(){
     if(Date.now()<expires)return leagues
@@ -50,7 +53,13 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
     return pending
   }
   const exchange=createExchangeRates(getLeagues)
-  const filterPrices=createFilterPrices(exchange)
+  const saved={quotes:{}}
+  if(priceFile)try{
+    const materials=JSON.parse(readFileSync(priceFile,'utf8'))
+    mergeCache(saved,rateLeague,{materials})
+  }catch(e){if(e.code!=='ENOENT')console.error('读取过滤器行情缓存失败')}
+  const filterPrices=createFilterPrices(exchange,saved.materials,priceFile?
+    data=>saveMarketFile(priceFile,JSON.stringify(data)):undefined)
   const service=createServer(async(req,res)=>{
     const host='127.0.0.1:'+req.socket.localPort
     res.setHeader('Cache-Control','no-store')

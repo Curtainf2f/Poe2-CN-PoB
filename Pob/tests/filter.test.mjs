@@ -57,6 +57,37 @@ test('双传奇与双手传奇自动免换，混搭逐手检查，同类武器�
   assert.ok(mixed.suggestions.some(s=>s.topic==='weapon'&&s.reason.includes('Ⅱ')))
 })
 
+test('宝石与门票独立控制门槛、透明样式和静音，手动门票优先于行情',()=>{
+  const b=filterBuild(example())
+  const opts={minSkill:20,minSpirit:17,highlights:{
+    skill:{sound:0,tone:'mint'},spirit:{sound:15},support:{hide:true},barya:{min:80,sound:4},
+    ultimatum:{hide:true},logbook:{hide:true},breach:{hide:false,tone:'rose',sound:0}
+  }}
+  const f=generateFilter(b,opts),run=compile(f.text)
+  function hit(en,level=80,cls){
+    const d={en,level,gemLevel:level,cls,rarity:'普通'}
+    const h=inspectDrop(f,d)
+    assert.equal(run(d),h.index)
+    return h.rule
+  }
+  assert.ok(hit('Uncut Skill Gem',19).hide)
+  assert.equal(hit('Uncut Skill Gem',20).style.sound,undefined)
+  assert.equal(hit('Uncut Skill Gem',20).style.text,'108 255 192')
+  assert.ok(hit('Uncut Spirit Gem',16).hide)
+  assert.equal(hit('Uncut Spirit Gem',17).style.sound,15)
+  assert.ok(hit('Uncut Support Gem').hide)
+  assert.ok(hit('Example',1,'Support Gems').hide)
+  assert.ok(hit('Djinn Barya',79).hide)
+  assert.equal(hit('Djinn Barya',80).style.sound,4)
+  assert.equal(hit('Djinn Barya',80).style.bg,'0 0 0 0')
+  assert.ok(hit('Inscribed Ultimatum').hide)
+  assert.ok(hit('Expedition Logbook').hide)
+  assert.equal(hit('Breachstone').style.text,'255 136 207')
+  assert.ok(!hit('Djinn Barya',20,'Quest Items').hide)
+  assert.doesNotMatch(generateFilter(b,{...opts,sound:false}).text,/PlayAlertSound/)
+  assert.ok(inspectDrop(generateFilter(b),{en:'Breachstone',rarity:'普通'}).rule.style.unpriced)
+})
+
 test('未切割技能与精魂分开，忽略禁用组，手动门槛和七档首条命中独立回读',()=>{
   const p=group('电弧',90)
   p.skills.groups[0].level=17
@@ -309,8 +340,32 @@ test('不信任存档、装备词缀和浏览器设置中的任意文本',()=>{
   assert.equal(generateFilter(filterBuild(lib),{strategy:'基底优先',watch:[bad],minLevel:bad}).text,before.text)
   assert.deepEqual(settings({sound:3,preset:3,watch:123,skip:[null],minLevel:101}),settings())
   assert.ok(before.rules.filter(r=>r.hide).every(r=>r.name==='隐藏过时药剂'))
-  assert.doesNotMatch(before.text,/HasExplicitMod|Identified|Continue|SetFontSize 0/)
+  assert.doesNotMatch(before.text,/HasExplicitMod|Identified|SetFontSize 0/)
   assert.match(before.text,/\r\nShow\r\n$/)
+})
+
+test('装备最低等阶在关注和回收前筛未鉴定蓝黄装，保留特殊掉落',()=>{
+  const build=filterBuild(example())
+  for(const minGearTier of [0,6,2.5,'3'])assert.equal(settings({minGearTier}).minGearTier,undefined)
+  const base=baseDrop(byEnglish.get('Shortsword'),'稀有',85)
+  assert.ok(!generateFilter(build).text.includes('Identified False'))
+  for(const minGearTier of [1,3,4,5]){
+    const f=generateFilter(build,{minGearTier,profile:6,strategy:'只留好底',preset:'开荒',watch:[base.en],salvage:true})
+    const run=compile(f.text)
+    function check(d,hidden){
+      const hit=inspectDrop(f,d)
+      assert.equal(run(d),hit.index)
+      assert.equal(!!hit.rule.hide,hidden,JSON.stringify([d,hit.rule.name]))
+    }
+    for(const rarity of ['稀有','魔法']){
+      for(const tier of [undefined,1,2,3,4,5])
+        check({...base,rarity,tier,quality:10},!tier||tier<minGearTier)
+    }
+    for(const patch of [{identified:true},{quality:21},{twice:true},{rarity:'普通'},{rarity:'传奇'}])
+      check({...base,...patch},false)
+    for(const cls of ['Waystones','Jewels','Life Flasks','Charms'])
+      assert.notEqual(inspectDrop(f,{cls,rarity:'稀有',tier:1}).rule.name,'隐藏低阶未鉴定装备')
+  }
 })
 
 // Read back the actual emitted DSL independently of the UI's matching code.
@@ -319,9 +374,18 @@ function compile(text){
   for(const raw of text.split(/\r?\n/)){
     const line=raw.trim()
     if(!line||line.startsWith('#'))continue
-    if(line==='Show'||line==='Hide'){rules.push([]);continue}
+    if(line==='Show'||line==='Hide'){
+      const prev=rules.at(-1),rule=[]
+      rule.index=prev?.next?prev.index:(prev?.index??-1)+1
+      rule.actions={}
+      rule.hide=line==='Hide'
+      rules.push(rule)
+      continue
+    }
     const rule=rules.at(-1)
+    if(line==='Continue'){assert.ok(!rule.hide);rule.next=true;continue}
     const [,key,tail]=line.match(/^(\w+) (.+)$/)
+    if(/^(Set|Play|Minimap)/.test(key))rule.actions[key]=tail
     if(key==='Class'||key==='BaseType'){
       assert.match(tail,/^(== )?"[\p{L}0-9 '()-]+"( "[\p{L}0-9 '()-]+")*$/u)
       const values=[...tail.matchAll(/"([^"]+)"/g)].map(m=>m[1])
@@ -332,8 +396,8 @@ function compile(text){
       assert.match(tail,/^(?:>=|<) [1-9]\d{0,4}$/)
       const [op,n]=tail.split(' ')
       rule.push(d=>op==='<'?d[property]<+n:d[property]>=+n)
-    }else if(['Corrupted','Mirrored','AnyEnchantment','TwiceCorrupted','AlwaysShow','HasVaalUniqueMod','IsVaalUnique'].includes(key)){
-      const property={Corrupted:'corrupted',Mirrored:'mirrored',AnyEnchantment:'enchanted',TwiceCorrupted:'twice',
+    }else if(['Identified','Corrupted','Mirrored','AnyEnchantment','TwiceCorrupted','AlwaysShow','HasVaalUniqueMod','IsVaalUnique'].includes(key)){
+      const property={Identified:'identified',Corrupted:'corrupted',Mirrored:'mirrored',AnyEnchantment:'enchanted',TwiceCorrupted:'twice',
         AlwaysShow:'always',HasVaalUniqueMod:'vaal',IsVaalUnique:'vaalUnique'}[key]
       assert.match(tail,/^(True|False)$/)
       rule.push(d=>!!d[property]===(tail==='True'))
@@ -342,21 +406,53 @@ function compile(text){
       assert.ok(labels[tail])
       rule.push(d=>d.rarity===labels[tail])
     }else if(/^Set(Text|Border|Background)Color$/.test(key)){
-      assert.match(tail,/^\d+ \d+ \d+$/)
+      assert.match(tail,key==='SetBackgroundColor'?/^\d+ \d+ \d+( 0)?$/:/^\d+ \d+ \d+$/)
       assert.ok(tail.split(' ').every(n=>+n<=255))
     }else if(key==='SetFontSize')assert.ok(+tail>=1&&+tail<=45)
-    else if(key==='PlayAlertSound')assert.match(tail,/^[1-9] 180$/)
-    else if(key==='PlayEffect')assert.match(tail,/^(Orange|Red|Purple|Cyan)( Temp)?$/)
-    else if(key==='MinimapIcon')assert.match(tail,/^[012] (Orange|Red|Purple|Cyan|Blue|White) (Star|Diamond|Circle)$/)
+    else if(key==='PlayAlertSound')assert.match(tail,/^([1-9]|1[0-6]) 180$/)
+    else if(key==='PlayEffect')assert.match(tail,/^(Orange|Red|Purple|Cyan|Blue|Yellow|Pink)( Temp)?$/)
+    else if(key==='MinimapIcon')assert.match(tail,/^[012] (Orange|Red|Purple|Cyan|Blue|White|Green|Pink|Yellow) (Star|Diamond|Circle|Triangle|Hexagon|Square|Cross)$/)
     else assert.fail(line)
   }
-  return d=>{
+  return (d,output)=>{
     const input={stack:1,...d,BaseType:d.en,Class:d.cls}
-    return rules.findIndex(tests=>tests.every(fn=>fn(input)))
+    let pending
+    for(const tests of rules){
+      if(!tests.every(fn=>fn(input)))continue
+      if(pending!=null)assert.equal(tests.index,pending,'Continue 越过了配对的类别规则')
+      if(output)Object.assign(output,tests.actions)
+      if(!tests.next)return tests.index
+      pending=tests.index
+    }
+    assert.fail('没有最终匹配规则')
   }
 }
 
-test('回读全站各类物品从一件到满堆的全部数量，同价装备和堆叠物共用颜色、字号与提示音',()=>{
+test('门票强制显示仅越过低价隐藏，叠加不改价值层的地图、光柱和静音',()=>{
+  const now=Date.now(),en='Breachstone',b=filterBuild(example())
+  const feed={league,fetchedAt:now,nextUpdate:now+hour}
+  const rates={...feed,divine:{buy:400,at:now},chaos:{buy:20,at:now}}
+  const prices={[en]:{...marketItems.get(en),at:now,buy:30,raw:30,unit:'e',active:true}}
+  const market={league,now,rates,quotes:{},materials:{...feed,prices}}
+  for(const sound of [0,14]){
+    const f=generateFilter(b,{minStack:10000,unique:presentation({sounds:{B:sound}}),
+      highlights:{breach:{hide:false,sound:7,tone:'mint'}}},market)
+    const actual={},d={en,rarity:'普通'},i=compile(f.text)(d,actual)
+    assert.equal(i,inspectDrop(f,d).index)
+    assert.equal(actual.PlayAlertSound,sound?'14 180':undefined)
+    assert.equal(actual.MinimapIcon,'1 Blue Triangle')
+    assert.equal(actual.PlayEffect,'Blue Temp')
+    assert.equal(actual.SetBorderColor,'255 212 50')
+    const parts=f.blocks[i].split('Continue')
+    assert.equal(parts.length,2)
+    assert.match(parts[0],/SetBackgroundColor/)
+    assert.doesNotMatch(parts[0],/SetBorderColor|SetTextColor/)
+    assert.match(parts[1],/SetBorderColor.*\s+SetTextColor/)
+    assert.doesNotMatch(parts[1],/Play|MinimapIcon|SetBackgroundColor|SetFontSize/)
+  }
+})
+
+test('回读每种堆叠数量的两层规则，同价共用背景与提醒，类别决定字框',()=>{
   const now=Date.now(),feed={league,fetchedAt:now,nextUpdate:now+hour}
   const rates={...feed,divine:{buy:400,at:now},chaos:{buy:20,at:now}}
   const config=presentation({sounds:{SS:9,S:7,A:5,B:4,C:3,D:2}})
@@ -370,21 +466,32 @@ test('回读全站各类物品从一件到满堆的全部数量，同价装备�
   }
   const offers=[1,2,3].map(seller=>({name:'寒冬噬咬',unit:'exalted',amount:50,seller}))
   const f=generateFilter(filterBuild(example()),{unique:{...config,enabled:true},sound:true},
-    {league,now,rates,quotes:{'Glass Shank':{league,at:now,base:'玻璃利片',complete:true,offers}},materials:{...feed,prices}})
+    {league,now,rates,quotes:{'Glass Shank':{league,at:now,base:'玻璃利片',identifiedFloor:true,complete:true,offers}},materials:{...feed,prices}})
   const run=compile(f.text)
   for(const [en,{cap}] of marketItems){
     const {buy}=prices[en]
     for(let stack=1;stack<=cap;stack++){
       const drop={en,stack,rarity:'普通'}
-      const index=run(drop),rule=f.rules[index]
+      const output={},index=run(drop,output),rule=f.rules[index]
       assert.equal(index,inspectDrop(f,drop).index,en+' × '+stack)
       if(buy*cap<5){assert.ok(rule.hide);continue}
       const tier=scale.tier(buy*stack)
-      assert.deepEqual(rule.style,dropStyle(tier,config,scale.step(tier,buy*stack)),en+' × '+stack)
+      const value=dropStyle(tier,config,scale.step(tier,buy*stack))
+      const {text,border,category,...rest}=rule.style
+      assert.ok(category)
+      assert.deepEqual({...value,text,border},{...rest,text,border},en+' × '+stack)
+      assert.equal(output.SetBackgroundColor,value.bg)
+      assert.equal(output.SetTextColor,text)
+      assert.equal(output.SetBorderColor,border)
+      assert.equal(output.MinimapIcon,value.icon)
+      assert.equal(output.PlayEffect,value.beam)
+      assert.equal(output.PlayAlertSound,config.sounds[tier]+' 180')
       assert.ok(f.blocks[index].includes('PlayAlertSound '+config.sounds[tier]+' 180'))
     }
   }
-  assert.deepEqual(f.rules[run({en:'Adept Rune',stack:2})].style,f.rules[run({en:'Glass Shank',rarity:'传奇'})].style)
+  const rune=f.rules[run({en:'Adept Rune',stack:2})].style,unique=f.rules[run({en:'Glass Shank',rarity:'传奇'})].style
+  assert.equal(rune.bg,unique.bg)
+  assert.notEqual(rune.border,unique.border)
 })
 
 test('导出文本独立回读，两个预设对所有目录基底的首条命中与预览一致',()=>{
@@ -542,6 +649,28 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.dropResult').textContent.includes('传奇优先'))
   assert.match(el('.dropResult').textContent,/暂无估价/)
   assert.match(el('.dropInspect pre').textContent,/MinimapIcon 1 White Diamond/)
+  el('.utilityLegend summary').click()
+  const layered=[...el('.layerPreview').querySelectorAll('.dropLabel')]
+  assert.equal(new Set(layered.map(l=>l.style.backgroundColor)).size,1)
+  assert.equal(new Set(layered.map(l=>l.style.borderColor)).size,9)
+  change('[aria-label="叠加预览档位"]','A')
+  await wait(()=>layered[0].style.backgroundColor==='rgb(87, 15, 138)')
+  change('[aria-label="技能宝石最低等级"]','20')
+  change('[aria-label="技能宝石提示音"]','0')
+  change('[aria-label="辅助宝石显示方式"]','hide')
+  await wait(()=>el('.highlightSettings summary').textContent.includes('辅助隐藏'))
+  assert.match(el('.highlightSamples').textContent,/20 级 · 静音/)
+  click('恢复宝石默认设置')
+  await wait(()=>el('.highlightSettings summary').textContent.includes('辅助显示'))
+  const labels=[...el('.utilityGrid').querySelectorAll('.dropLabel')]
+  assert.equal(labels.length,11)
+  assert.equal(new Set(labels.map(l=>l.style.color)).size,labels.length)
+  assert.match(el('.utilityGrid [data-style="weapon"]').textContent,/粉色中十字 · 粉色短光柱/)
+  assert.ok(el('.utilityLegend').open)
+  assert.match(el('.utilityGrid [data-style="top"]').textContent,/重点材料.*青色大十字 · 青色短光柱/)
+  assert.match(el('.utilityGrid [data-style="pin"]').textContent,/手动关注.*黄色大方块/)
+  assert.match(el('.utilityGrid [data-style="subdued"]').textContent,/回收.*无地图标记/)
+  assert.equal(el('.utilityGrid [data-style="top"] .dropLabel').style.backgroundColor,'transparent')
   click('规则文件')
   await wait(()=>el('.filterCode'))
   const text=el('.filterCode').textContent
@@ -557,7 +686,7 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
     const exported=await new Promise(resolve=>{reader.onload=()=>resolve(reader.result);reader.readAsText(blob)})
     assert.equal(exported,el('.filterCode').textContent)
     assert.doesNotMatch(exported,/药剂升级/)
-    const blocks=exported.split(/\r?\n\r?\n/).slice(1)
+    const blocks=exported.split(/\r?\n\r?\n(?=# \d+ )/).slice(1)
     const run=compile(exported)
     for(const en of ['Transcendent Mana Flask','Ultimate Life Flask','Ultimate Mana Flask','Golden Charm']){
       const d=baseDrop(byEnglish.get(en),'魔法',85)
@@ -568,6 +697,16 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
     assert.match(exported,/手动关注[\s\S]*"Topaz Ring"\s+ItemLevel >= 82/)
   }
   assert.equal(w.localStorage.getItem(storageKey),raw)
+  const gearTier='[aria-label="装备最低等阶"]'
+  const gold=el('[aria-label="金币堆叠"]')
+  gold.focus();gold.value='4';gold.blur()
+  await wait(()=>el('.lootLimits summary').textContent.includes('金币 ≥ 4 枚　装备等阶筛选关闭'))
+  change(gearTier,'4')
+  await wait(()=>el('.filterCode').textContent.includes('UnidentifiedItemTier >= 4'))
+  assert.match(el('.lootLimits summary').textContent,/金币 ≥ 4 枚　装备 ≥ 4 阶/)
+  change(gearTier,'5')
+  await wait(()=>el('.filterCode').textContent.includes('UnidentifiedItemTier >= 5'))
+  assert.match(el('.filterCode').textContent,/Identified False/)
   const full=()=>el('[aria-label="行情满堆门槛"]')
   assert.equal(full().value,'5')
   full().focus();full().value='2.5';full().blur()
@@ -579,6 +718,7 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.filterCode').textContent.includes('通用低价门槛 7.5 E'))
   change('#plan','1')
   await wait(()=>el('.filterProfile').textContent.includes('电弧'))
+  assert.equal(el(gearTier).value,'')
   assert.equal(common().value,'7.5')
   assert.equal(full().value,'2.5')
   full().focus();full().value='5';full().blur()
@@ -592,6 +732,9 @@ test('单文件入口按方案记住关注项，测试稀有度、回放与导�
   await wait(()=>el('.filterPins'))
   click('规则文件')
   await wait(()=>el('.filterCode'))
+  assert.equal(el(gearTier).value,'5')
+  click('门槛恢复自动')
+  await wait(()=>el(gearTier).value==='')
   assert.equal(el('.filterCode').textContent,text)
   click('恢复默认')
   await wait(()=>!el('.filterPins'))

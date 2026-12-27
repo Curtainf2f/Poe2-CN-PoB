@@ -1,11 +1,12 @@
 import {usePreferences} from './usePreferences'
+import {mergeFilterRates} from './filterPrices'
 import {addCache} from './portableMarket'
 import {useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {localService} from './runtime'
 import {MarketFailure,tradeRequest,waitForMarket} from './tradeAuto'
 import {validLeague} from './tradeSearch'
-import {hour,rateLeague,readExchange,type Exchange} from './tradeRates'
-import {freshWhite,whiteStopped,whiteKey,whiteLevel,whiteBases,whiteQueue,type WhitePrices,type WhiteBook,type WhitePrefs,type WhiteTarget} from './whiteFilter'
+import {rateLeague,readExchange,type Exchange} from './tradeRates'
+import {freshWhite,validWhite,whiteKey,whiteLevel,whiteBases,whiteQueue,type WhitePrices,type WhiteBook,type WhitePrefs,type WhiteTarget} from './whiteFilter'
 import type {MarketData} from './uniqueFilter'
 import type {useUniqueMarket} from './UniquePanel'
 import {filterBases,type FilterBase} from './filterBuild'
@@ -28,17 +29,14 @@ function read(league:string,memory:WhiteBook={}):Snapshot{
   const white:WhiteBook={},now=Date.now()
   for(const source of [memory,stored])for(const [key,p] of Object.entries(source)){
     const base=whiteBases.get(p?.base)
-    // Keep recent history for ordering even across days. The queue and grading
-    // both enforce the selected lifetime and the 24-hour listing limit at use.
     if(base&&Number.isInteger(p.minLevel)&&p.minLevel>=1&&p.minLevel<=100&&key===whiteKey(base,p)&&
-      p.at<=now&&(now-p.at<7*24*hour||whiteStopped(p,{base,minLevel:p.minLevel,lower:p.lower},league,now,Infinity))&&p.at>(white[key]?.at??0)&&
-      freshWhite(p,{base,minLevel:p.minLevel,lower:p.lower},league,p.at))white[key]=p
+      p.at>(white[key]?.at??0)&&validWhite(p,{base,minLevel:p.minLevel,lower:p.lower},league,now))white[key]=p
   }
   return {league,white}
 }
 function combine(data:MarketData,s:Snapshot):MarketData{
   if(s.league!==data.league)return data
-  return {...data,white:s.white,rates:(s.rates?.fetchedAt??0)>(data.rates?.fetchedAt??0)?s.rates:data.rates}
+  return {...data,white:s.white,rates:s.rates?mergeFilterRates(data.rates,s.rates,Date.now()):data.rates}
 }
 
 // A user export owns the single market slot until it finishes or is cancelled.
@@ -105,7 +103,7 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
     try{
       report('正在核对市集连接与缓存…')
       if(needRates){
-        current={...current,rates:await readExchange(signal)}
+        current={...current,rates:mergeFilterRates(current.rates,await readExchange(signal),Date.now())}
         if(signal.aborted)return
         set(current)
       }
@@ -129,7 +127,8 @@ export function useWhiteExport(market:Market,prefs:WhitePrefs){
           return tradeRequest<WhitePrices>(body,signal)
         })
         if(signal.aborted)return
-        if(!freshWhite(p,t,league,Date.now()))throw Error('市集返回的白底样本无效')
+        if(!validWhite(p,t,league,Date.now()))throw Error('市集返回的白底样本无效')
+        if(p.at<(current.white[t.key]?.at??0))continue
         current={...read(league,{...current.white,[t.key]:p}),rates:current.rates}
         set(current)
         try{
@@ -180,7 +179,7 @@ export function FloorQuote({filter,base,level,job}:{filter:Filter,base:FilterBas
       {r.cappedBy&&' · 按 ≥ '+r.cappedBy+' 封顶'}</span>:
       r?.stopped?<span>{r.reason}</span>:<PendingQuote reason={r?.hint??(r?.at?r.reason:prior?'已知 ≥ '+prior.minLevel+' 估价 '+Number(prior.price!.toFixed(2))+' E':'暂无报价')}/>}
     {r?.at&&<small>{range&&'挂牌物等 '+range+' · '}{r.count} 位可比卖家 · {beijing.format(r.at)} 北京时间</small>}
-    {localService&&t&&!r?.at&&!r?.stopped&&<button disabled={job.busy}
+    {localService&&t&&(!r||r.due)&&<button disabled={job.busy}
       onClick={()=>job.run([t])}>查物等 ≥ {level}</button>}
   </>
 }
@@ -209,9 +208,9 @@ export function ChancePanel({filter,prefs,simulate,market,job}:{
           <b>{base.name}</b><span>{names.join('、')}</span>
           <small>{ref?.skip?'低于一颗机会石成本 · ':!ref?'仅供查询 · ':''}
             {q.price!=null?'白装 '+Number(q.price.toFixed(2))+' E · '+q.count+' 位卖家 · '+(q.below?'低于通用门槛':'达标'):
-              q.stopped?q.reason:!ref||ref.skip?'暂无报价':<PendingQuote reason={q.reason}/>}</small>
+              q.stopped?q.reason:!ref||ref.skip?'暂无报价':<PendingQuote reason={q.reason}/>}{q.at&&' · '+beijing.format(q.at)+' 北京时间'}</small>
         </button>
-        {localService&&!q.at&&!q.stopped&&<button disabled={market.exporting} onClick={()=>job.run([chanceTarget(base)])}>查白装</button>}
+        {localService&&q.due&&<button disabled={market.exporting} onClick={()=>job.run([chanceTarget(base)])}>查白装</button>}
       </div>
     })}{!matched.length&&<small>{needle?'没有匹配的同底传奇。':'暂无需要自动查价的白装。'}</small>}</div>
   </div>
@@ -224,7 +223,7 @@ export function WhitePanel({market,prefs,change,filter,job,supplement,skip,simul
 }){
   const {exporting}=market
   const rows=filter.whites,checked=rows.filter(r=>r.at).length,stopped=rows.filter(r=>r.stopped).length
-  const remaining=rows.filter(r=>!r.at&&!r.stopped).length
+  const remaining=rows.filter(r=>r.due).length
   const latest=Math.max(0,...rows.map(r=>r.at??0))
   const [term,search]=useState('')
   const normalized=term.normalize('NFKC').trim().toLowerCase()
@@ -247,7 +246,7 @@ export function WhitePanel({market,prefs,change,filter,job,supplement,skip,simul
       <input type="search" aria-label="搜索白底行情" placeholder="搜基底，可带物等，如 巨型护手 79" value={term} onChange={e=>search(e.target.value)}/>
       <label><input type="checkbox" checked={prefs.enabled} disabled={exporting}
         onChange={e=>change({enabled:e.target.checked})}/>白底后台查价</label>
-      {!localService?<small>离线版使用有效缓存和参考分组，查价请在本机服务中导出。</small>:prefs.enabled&&<>
+      {!localService?<small>离线版使用上次报价和参考分组，查价请在本机服务中导出。</small>:prefs.enabled&&<>
         <label><input type="checkbox" checked={prefs.watchOnly} disabled={exporting}
           onChange={e=>change({watchOnly:e.target.checked})}/>只查手动关注</label>
         <small role="status">已查 {checked}/{rows.length}
@@ -275,7 +274,7 @@ export function WhitePanel({market,prefs,change,filter,job,supplement,skip,simul
           <b>{r.base.name} · 物等 ≥ {r.minLevel}</b>
           {r.style.unpriced&&!r.excluded?<PendingQuote reason={r.reason}/>:
             <span title={whiteBasis(r)}>{r.price!=null&&'估价 '+Number(r.price.toFixed(2))+' E · '}{r.reason||r.tier+' 档'}</span>}
-          {r.at&&<small>{r.count} 位卖家 · {beijing.format(r.at)} 北京时间</small>}
+          {r.at&&<small>{r.count} 位卖家 · {beijing.format(r.at)} 北京时间{r.due&&' · 待更新'}</small>}
         </button>)}
         {other.map(b=><div className="craftSearchRow" key={b.en}>
           <button onClick={()=>simulate(baseDrop(b,'普通',filter.craftLevel(b)))}>

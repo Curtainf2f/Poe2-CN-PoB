@@ -5,6 +5,13 @@ export const consumableCategories:Record<string,string>={
 }
 const flasks=['flask.life','flask.mana']
 export const purchaseStats=[
+  {id:'explicit.stat_1181501418',text:'# 怒火上限',categories:['weapon.onemace']},
+  {id:'implicit.stat_2794334449',text:'强化猛击有 #% 的溢出几率造成一次余震',categories:['weapon.onemace']},
+  {id:'explicit.stat_1999113824',text:'闪避与能量护盾提高 #%',categories:['armour.helmet']},
+  {id:'explicit.stat_2375316951',text:'暴击率提高 #%',categories:['weapon.onesword']},
+  {id:'explicit.stat_587431675',text:'暴击率提高 #%',categories:['armour.gloves']},
+  {id:'explicit.stat_3362812763',text:'#% 的护甲同样作用于元素伤害',categories:['armour.gloves']},
+  {id:'explicit.stat_2916861134',text:'获得狂怒球时有 #% 的几率额外获得一个狂怒球',categories:['weapon.onesword']},
   {id:'explicit.stat_4163415912',text:'每个镶嵌的插槽使精魂 #',categories:['armour.chest']},
   {id:'explicit.stat_2593651571',text:'每个镶嵌的插槽使所有元素抗性 +#%',categories:['armour.chest']},
   {id:'explicit.stat_1123023256',text:'每个镶嵌的插槽使混沌抗性 #%',categories:['armour.chest']},

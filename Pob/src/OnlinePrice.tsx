@@ -61,7 +61,7 @@ export function useOnlinePrice(item?:Item){
   }
   useEffect(()=>{
     set(prev=>prev.key===key?{...prev,pending:false}:restore())
-    const timer=auto&&!reason&&parsed.draft&&(!fill||parsed.draft.unique||parsed.draft.baseFilter)?setTimeout(()=>request(),650):undefined
+    const timer=auto&&!reason&&parsed.draft&&(!fill||parsed.draft.unique||parsed.draft.baseFilter||parsed.draft.category==='jewel')?setTimeout(()=>request(),650):undefined
     return ()=>{clearTimeout(timer);stop()}
   },[key,auto,reason,fill])
   useEffect(()=>{
@@ -78,8 +78,8 @@ export function useOnlinePrice(item?:Item){
 function QuoteResult({quote:q}:{quote:Quote}){
   return <div className="estimate">
     {q.floor&&'error' in q.floor&&<small>{q.floor.error}</small>}
-    {q.floor&&'price' in q.floor&&<div><strong>同名即时交易最低 {q.floor.price} 崇高石</strong>
-      <small>按崇高石标价取前 {q.floor.requested} 条，核对已鉴定同基底，不限品质、腐化和词缀。</small>
+    {q.floor&&'price' in q.floor&&<div><strong>同名不限词条参考最低 {q.floor.price} 崇高石</strong>
+      <small>按崇高石标价取前 {q.floor.requested} 条，核对已鉴定同基底，不限品质、腐化和词缀。满值、超限和特定瓦词请看严格样本。</small>
       <a target="_blank" rel="noreferrer" href={marketURL+encodeURIComponent(q.league)+'/'+q.floor.queryId}>查看低价挂牌 ↗</a></div>}
     {q.floor===null&&<small>本次未找到已鉴定的同名崇高石即时挂牌。</small>}
     <b>{q.relaxed?'放宽样本':'严格样本'} · {q.league}</b>
@@ -155,6 +155,7 @@ function UniqueOffers({item,league,busy}:{item:Item,league:string,busy?:boolean}
 function Rules({draft:d}:{draft:Draft}){
   return <details>
     <summary>核对条件 · {d.used.length} 条已映射{d.review.length?' · '+d.review.length+' 条待核对':''}</summary>
+    {d.excludeSpeed&&<small>严格和放宽估价均排除带移速词缀的鞋子。</small>}
     {d.used.map(r=><small key={r.id} title={r.id}><b>{r.required?'必须':'可放宽'}{r.tier?' · T'+r.tier:''}</b>　{r.raw}
       <br/>{r.min}{r.max==null?' 以上':' – '+r.max} · {r.id}</small>)}
     {d.review.map((r,i)=><small key={i}>无法映射 · {r.tier?'T'+r.tier+' ':''}{r.raw} · {r.reason}</small>)}
@@ -188,6 +189,7 @@ export function OnlinePrice({item,slot,library,live}:Props){
         {Object.entries(gaps).filter(([,v])=>v>0).map(([k,v])=>k+' 缺 '+v+(k.endsWith('抗性')?'%':'')).join(' · ')}
         <br/>仅生成补缺口链接，未出现在装备上的缺口需另补。</small>:
         <small>近 48 小时 · 同基底与状态 · 词缀数值相差 20% 以内。按价格从低到高取前 30 条，参考挂牌中位数，成交价可能不同。</small>}
+      {draft.unique&&<small>严格样本核对孔数和腐化状态，正向数值不低于原物品，点伤逐端比较。附魔、固有和降低类数值须一致。{draft.checks.map(c=>c.label).join('、')}</small>}
       <Rules draft={active}/>
       {draft.unique&&localService&&validLeague(league)&&<UniqueOffers key={JSON.stringify([league,item.raw])} item={item} league={league} busy={current.pending}/>}
       <div className="quoteActions">

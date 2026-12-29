@@ -67,6 +67,36 @@ const ring={file,slot:'左戒',price:1,scope:'quick'}
 const item=(name,level=15)=>({price:'1 崇高石',raw:['物品类别: 戒指','稀有度: 稀有',name,'红玉戒指','--------',
   '物品等级: 20','等级: '+level,'{ 显式词缀 }','+90 生命上限','火焰抗性 +30%'].join('\n')})
 
+test('整套按预览轮次补搜，保留原编号、顺序、预算与部位',async t=>{
+  const sent=[]
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.endsWith('trade-leagues'))return Response.json({leagues:[league]})
+    const req=JSON.parse(body)
+    if(req.action==='status')return Response.json({connected:true,verified:true})
+    sent.push(req)
+    return Response.json({total:0,requested:0,items:[]})
+  })
+  const args={file,action:'preview',searchMode:'outfit',slots:['副手'],weaponType:'单手剑',
+    price:2,currency:'divine',equivalent:true,rate:400,chaosRate:null,mode:1}
+  const all=await run(args)
+  assert.deepEqual(all.rounds.map(r=>r.number),all.rounds.map((_,i)=>i+1))
+  const selected={...args,roundNumbers:[all.rounds.length,2]}
+  const preview=await run(selected)
+  assert.deepEqual(preview.rounds,[all.rounds[1],all.rounds.at(-1)])
+  assert.equal(preview.options.budget,800)
+  assert.deepEqual(preview.options.slots,['副手'])
+  for(const roundNumbers of [[1,1],[all.rounds.length+1]])
+    await assert.rejects(run({...args,roundNumbers}),/编号/)
+  for(const roundNumbers of [[],[0],[1.5]])
+    assert.throws(()=>trade.inputSchema.parse({...args,roundNumbers}))
+  await assert.rejects(run({...args,slots:['副手','左戒'],roundNumbers:[1]}),/至少选一轮/)
+  await assert.rejects(run({...ring,action:'preview',roundNumbers:[1]}),/仅用于整套/)
+  assert.equal(sent.length,0)
+  const result=await run({...selected,action:'search'})
+  assert.deepEqual(result.rounds.map(r=>r.number),preview.rounds.map(r=>r.number))
+  assert.deepEqual(sent,preview.rounds.map(({query,sort,limit})=>({action:'search',league,query,sort,limit})))
+})
+
 test('等价物跨模式按 E 搜索，原币保留，按手填汇率过滤和同分排序',async t=>{
   const rates={rate:415,chaosRate:25},params={...ring,price:415,...rates,equivalent:true}
   const items=['1 神圣石','17 混沌石','10 混沌石','120 崇高石','1 富豪石',''].map((price,i)=>({...item('候选'+i),price}))

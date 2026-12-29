@@ -69,8 +69,11 @@ for(const row of rows){
         types:['CommandsMinions','UsableWhileMoving',...action],minions:types(main,'skillTypes')}
       continue
     }
+    const skillTypes=types(main,'skillTypes')
+    // The pinned Lua predates 1.0.0c. https://poe2db.tw/us/Sand_of_the_Dunes
+    if(name==='Sand of the Dunes'&&!skillTypes.includes('CreatesSandDisk'))skillTypes.push('CreatesSandDisk')
     table[name]={id:skill.id,name:label,
-      types:types(main,'skillTypes'),minions:types(main,'minionSkillTypes'),req,stats}
+      types:skillTypes,minions:types(main,'minionSkillTypes'),req,stats}
   }
 }
 // Missing from the pinned Lua release. https://poe2db.tw/us/Queens_Procession

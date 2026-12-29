@@ -62,7 +62,9 @@ function readTrees(role,tree,warnings,read){
         r.choices[id]=key
       }else if(n.options){
         // The same grant can have different Chinese names in the two catalogues.
-        const skill=override?.grantedSkill?.split('/').pop()?.replace(/^SkillGemAscendancy/,'').toLowerCase()
+        // Sand of the Dunes still uses the old SandOfTheSlums metadata path.
+        const skill=override?.grantedSkill?.split('/').pop()?.replace(/^SkillGemAscendancy/,'')
+          .replace(/^SandOfTheSlums$/,'SandOfTheDunes').toLowerCase()
         const choice=n.options.find(o=>o.englishStats.some(s=>
           s.startsWith('Grants Skill: ')&&s.replace('Grants Skill: ','').replaceAll(' ','').toLowerCase()===skill))
         if(!choice)continue
@@ -199,7 +201,11 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
     const name=clean(gem.baseType||gem.typeLine||'')
     const implicit=gem.inventoryId==null&&gem.x==null&&rows.some(row=>row.skill.name===name)
     if(gem.inventoryId==='DefaultAttackSkills'||implicit){
-      const matches=rows.filter(row=>(implicit?(row.mode===1||read['weapon'+row.mode]):row.mode===gem.x+1)&&row.skill.name===name)
+      const byName=rows.filter(row=>(implicit?(row.mode===1||read['weapon'+row.mode]):row.mode===gem.x+1)&&row.skill.name===name)
+      // Both swords can grant Blood Pool. Only use explicit levels to disambiguate,
+      // never the order of the skill groups or a level inferred from item level.
+      const matches=byName.length>1?byName.filter(row=>row.level===value(gem,'等级')&&
+        row.item.skills.some(s=>s.trim()===`等级 ${row.level} ${name}`)):byName
       const row=matches[0]
       if(matches.length!==1||readLinks.includes(row.key)){
         warnings.push('未匹配武器技能 '+name+'（位置 '+gem.x+'）')
@@ -214,7 +220,8 @@ export function convert({role,equipments,tree,groups,spirit},warnings=[],read={}
       }
     }else if(gem.inventoryId==='AscendancySkills'){
       const row=grants.find(w=>w.skill.name===name||w.skill.en===name||
-        (name==='竞技场之血'&&w.skill.name==='斗场之血')||tree?.skill_overrides?.[w.node]?.stats?.some(s=>s.includes('{'+name+'}')))
+        (name==='竞技场之血'&&w.skill.name==='斗场之血')||(name==='沙丘之沙'&&w.id==='SandDiskPlayer')||
+        tree?.skill_overrides?.[w.node]?.stats?.some(s=>s.includes('{'+name+'}')))
       if(row&&name!=='恶魔术士'){
         if(!Array.isArray(gem.socketedItems))continue
         const group={id:row.id,supports:[]}

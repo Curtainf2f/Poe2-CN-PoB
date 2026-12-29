@@ -202,6 +202,33 @@ function weaponMaster(){
     ]}
 }
 
+test('WeGame 从旧路径识别大漠之沙，按明示等级区分两把剑的血池，同级时不猜手位',()=>{
+  const input=weaponMaster(),warnings=[],read={}
+  const route=allocate(allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),30726,0,0,52303),32349)
+  input.tree.hashes=route.ids
+  const overrides=input.tree.skill_overrides
+  for(const id of route.ids)if(node(id).kind==='attribute')overrides[id]={grantedStrength:5}
+  overrides[30726]={grantedSkill:'Metadata/Items/Gems/SkillGemAscendancySandOfTheSlums'}
+  input.role.level=93
+  input.equipments=['Weapon','Offhand'].map((inventoryId,i)=>({inventoryId,baseType:'先祖之剑',typeLine:'先祖之剑',
+    frameType:2,ilvl:81,properties:[{type:109,name:'双手剑'}],grantedSkills:[{values:[['等级 '+(19-i)+' 鲜血地面',25]]}]}))
+  const pool=(level,baseType)=>({baseType:'鲜血地面',properties:[{name:'等级',values:[[String(level)]]}],socketedItems:[{baseType}]})
+  input.groups=[{inventoryId:'AscendancySkills',baseType:'大漠之沙',socketedItems:[{baseType:'侵蚀之沙'}]},
+    pool(18,'侵蚀地面'),pool(19,'持久地面 II')]
+  const library=decode(encode(convert(input,warnings,read)))
+  assert.deepEqual(warnings,[])
+  assert.deepEqual(library.plans[0].skills.grantLinks,[{id:'SandDiskPlayer',supports:['SupportErodingSandsPlayer']}])
+  assert.deepEqual(library.plans[0].skills.weaponLinks.map(w=>[w.slot,w.supports]),
+    [['副手',['SupportEncroachingGroundPlayer']],['主手',['SupportPersistentGroundPlayerTwo']]])
+  input.equipments[1].grantedSkills=input.equipments[0].grantedSkills
+  input.groups[0].baseType='沙丘之沙'
+  input.groups[1]=pool(19,'侵蚀地面')
+  const ambiguous=convert(input,warnings,{})
+  assert.equal(ambiguous.plans[0].skills.weaponLinks,undefined)
+  assert.deepEqual(ambiguous.plans[0].skills.grantLinks,library.plans[0].skills.grantLinks)
+  assert.match(warnings.join(),/未匹配武器技能 鲜血地面/)
+})
+
 test('WeGame 斗场之血连接升华辅助，未读取时保留，明确空孔时清空',()=>{
   const input=weaponMaster(),read={},warnings=[]
   const gem=input.groups.find(g=>g.inventoryId==='AscendancySkills')

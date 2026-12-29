@@ -328,6 +328,34 @@ test('整套多轮补搜用显式精魂，元素军械双剑与双偷取手套�
   assert.ok(rounds.some(r=>r.part==='护甲'&&!has(r,3981240776)))
 })
 
+test('双持检查同组限一增幅器，兼容客户端与市集，重复苍空不能作为副手升级',()=>{
+  const lib=build(),plan=lib.plans[0]
+  const sky='获得等同于5%伤害的额外所有元素伤害'
+  const elemental='攻击技能的元素伤害提高 40%'
+  const main=offer('双手剑','原主',1,[],[sky+' (rune)',elemental+' (rune)'])
+  const other=offer('双手剑','原副',1,[])
+  const bad=offer('双手剑','重复',1,['{ 符文 }',sky.replace('5%', ' 5% '),elemental,'{ 后缀 }','所有近战技能等级 +5'])
+  const fixed=offer('双手剑','换孔',1,['{ 符文 }',elemental,elemental])
+  lib.items=[main.item,other.item,bad.item]
+  plan.gear={主手:0,副手:2}
+  plan.weapon2={主手:1,副手:2}
+  const p=character(lib)
+  assert.match(p.failures[0].message,/萨奇沃的苍空符文/)
+  assert.deepEqual(p.activeGear,{主手:0})
+  assert.equal(p.alternate().failures.length,0)
+  assert.equal(p.alternate().activeGear.副手,2)
+  plan.gear.副手=1
+  plan.weapon2={}
+  const result=run(lib,[bad,fixed],{slots:['副手']})
+  assert.deepEqual(result.rows.map(r=>r.purchases[0].listing.item.name),['换孔'])
+  for(const mod of [sky,'+150 命中值']){
+    const mods=mod===sky?[mod]:['{ 符文 }',mod]
+    lib.items=[main.item,offer('双手剑','非冲突',1,mods).item]
+    if(mod!==sky)lib.items[0]=offer('双手剑','命中',1,mods).item
+    assert.equal(character(lib).failures.length,0)
+  }
+})
+
 test('单换武器按原搭档逐件复核，面板靠后的高收益剑不会被截去',()=>{
   const lib=build(),plan=lib.plans[0]
   lib.items=[sword('原主',1).item,offer('双手剑','原副',1,['物理伤害的 8% 转化为生命偷取']).item]

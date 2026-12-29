@@ -15,7 +15,8 @@ const names={
   Impurity:'不净',LightningBolt:'闪电',Malice:'怨毒',ManaDrain:'魔力吸取',PowerSiphon:'力量抽取',
   PurityOfFire:'火焰净化',PurityOfIce:'冰霜净化',PurityOfLightning:'闪电净化',SigilOfPower:'威能法印',
   SummonSkeletalWarriors:'魔侍武士',SolarOrb:'日曜球',MetaSpellslinger:'法术节魔',SummonSpiralingConspiracy:'鸦群密谋',
-  Unleash:'释出',VolatileDead:'灵体火球',Wither:'死亡凋零',IceFragments:'冰霜碎片',Icestorm:'冰风暴'
+  Unleash:'释出',VolatileDead:'灵体火球',Wither:'死亡凋零',IceFragments:'冰霜碎片',Icestorm:'冰风暴',
+  TriggeredSandDiskBloodGround:'鲜血地面'
 }
 const sources={},skills={}
 mkdirSync(cache,{recursive:true})

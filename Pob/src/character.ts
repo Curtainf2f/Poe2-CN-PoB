@@ -4,6 +4,7 @@ import {gearFor,slots,weapons,weaponSets,type WeaponSet,type Gear,type Slot,type
 import {applyReservationSupports,combat,groupReservation} from './mechanics.ts'
 import {summarize} from './totals.ts'
 import {giantsBlood,restore,weaponTypes} from './equipment.ts'
+import {limitedAugments} from './equipmentLibrary.ts'
 import {treeFor} from './weaponTrees.ts'
 import {active,attributes,bondedActive,bonuses,profession,type Route} from './passives.ts'
 import {recipes} from './anointments.ts'
@@ -196,6 +197,12 @@ export function wearAttributes(p:ReturnType<typeof calculate>,slot:Slot,item:Ite
 }
 function wearFailures(items:Item[],gear:Gear,p:ReturnType<typeof calculate>,knownLevel:boolean,canKeep:(slot:Slot)=>boolean){
   const failures:WearFailure[]=[]
+  const main=items[gear.主手!],off=items[gear.副手!]
+  if(main&&off){
+    const used=limitedAugments(main)
+    if(used.size)for(const name of limitedAugments(off))if(used.has(name))
+      failures.push({slot:'副手',message:'主手和副手重复镶嵌「'+name+'」，仅限 1 枚，副手未计入。'})
+  }
   for(const slot of slots){
     const item=items[gear[slot]!]
     if(!item)continue

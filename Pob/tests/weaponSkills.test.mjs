@@ -253,10 +253,7 @@ test('武器组 Ⅲ 自带技能的推荐按独立颜色阈值评分，同色互
   assert.deepEqual(plan.skills.weaponLinks.map(w=>w.supports),[green,green,green])
 })
 
-test('离线成品从武器组 Ⅲ 的基础攻击补齐十绿，辅助筛选、满孔、移除和面板一致',async t=>{
-  const {library,plan}=sample()
-  addSixGreen(plan)
-  plan.weapon3={} // Explicitly unequip to exercise the manual copy action.
+async function openOffline(t,library){
   const {window:w}=new JSDOM(readFileSync('装备解析器.html','utf8'),{url:'https://test.local/',runScripts:'outside-only'})
   t.after(()=>w.close())
   const d=w.document,get=s=>d.querySelector(s)
@@ -272,6 +269,62 @@ test('离线成品从武器组 Ⅲ 的基础攻击补齐十绿，辅助筛选、
   w.localStorage.setItem(storageKey,encode(library))
   w.eval(get('script').textContent)
   await wait(()=>get('.weaponSets button'))
+  return {w,d,get,click,wait,saved}
+}
+
+test('离线成品给大漠之沙补侵蚀之沙，双剑鲜血地面各自保存四孔，切组和卸下只停用对应辅助',async t=>{
+  const route=allocate(allocate(allocate({...emptyRoute(),asc:'Duelist1'},50042),30726,0,0,52303),32349)
+  const items=[19,18].map(level=>item('双手剑','获得技能: 等级 '+level+' 鲜血地面'))
+  const existing=['SupportMagnifiedAreaPlayerTwo','SupportElementalArmamentPlayerTwo','SupportImpalePlayer','ProlongedDurationSupportPlayerTwo']
+  const plan={name:'双血池',gear:{主手:0,副手:1},weapon2:{},weapon3:{},route,skills:{...emptyLoadout(),level:93,
+    groups:[link(skills.get('EvisceratePlayer'))],grantLinks:[{id:'SandDiskPlayer',supports:existing}]}}
+  const library={items,active:0,plans:[plan]}
+  const {get,click,wait,saved}=await openOffline(t,library)
+  click('技能')
+  const button=name=>get('[aria-label="'+name+'"]')
+  await wait(()=>button('天赋授予 大漠之沙'))
+  button('天赋授予 大漠之沙').click()
+  await wait(()=>button('连接侵蚀之沙'))
+  assert.ok(button('连接沙暴'))
+  button('连接侵蚀之沙').click()
+  await wait(()=>saved().skills.grantLinks[0].supports.length===5)
+  assert.deepEqual(saved().skills.grantLinks[0].supports,[...existing,'SupportErodingSandsPlayer'])
+  const links=['持久地面 II','持续时间延长 II','侵蚀地面','范围扩大 II']
+  for(const [slot,level] of [['主手',19],['副手',18]]){
+    const row=button('武器组 Ⅰ '+slot+' 鲜血地面')
+    assert.ok(row.textContent.includes('等级 '+level))
+    row.click()
+    await wait(()=>get('.skillEditor [aria-label="已连接 0 / 4"]'))
+    assert.equal(button('连接侵蚀之沙'),null)
+    for(const [i,name] of links.entries()){
+      button('连接'+name).click()
+      await wait(()=>get('.skillEditor [aria-label="已连接 '+(i+1)+' / 4"]'))
+    }
+    assert.equal(get('.gemFinder .gemRow'),null)
+  }
+  await wait(()=>saved().skills.weaponLinks?.[1]?.supports.length===4)
+  const restored={...library,plans:[saved()]}
+  const report=describeBuild(selectPlan({mode:1},restored,{file:'测试',modified:''},''))
+  const pools=report.weaponSkills.filter(w=>w.name==='鲜血地面')
+  assert.deepEqual(pools.map(w=>[w.slot,w.level,w.sockets,w.counted,w.supports]),
+    [['主手',19,4,4,links],['副手',18,4,4,links]])
+  assert.deepEqual(restored.plans[0].skills.groups,plan.skills.groups)
+  const base=character(restored,0,2).colors
+  const colors=added=>({...base,red:base.red+added,blue:base.blue+added})
+  assert.deepEqual(character(restored).colors,colors(4))
+  delete restored.plans[0].gear.副手
+  assert.deepEqual(character(restored).colors,colors(2))
+  assert.equal(restored.plans[0].skills.weaponLinks.length,2)
+  get('.linkedSupport [aria-label="移除侵蚀地面"]').click()
+  await wait(()=>saved().skills.weaponLinks.find(w=>w.slot==='副手').supports.length===3)
+  assert.equal(saved().skills.weaponLinks.find(w=>w.slot==='主手').supports.length,4)
+})
+
+test('离线成品从武器组 Ⅲ 的基础攻击补齐十绿，辅助筛选、满孔、移除和面板一致',async t=>{
+  const {library,plan}=sample()
+  addSixGreen(plan)
+  plan.weapon3={} // Explicitly unequip to exercise the manual copy action.
+  const {w,d,get,click,wait,saved}=await openOffline(t,library)
   assert.equal(d.querySelectorAll('.weaponSets button').length,3)
   click('技能')
   await wait(()=>get('.weaponSkillRow'))

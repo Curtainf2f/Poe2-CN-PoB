@@ -237,6 +237,8 @@ pnpm test
 
 ## 武器组与自带技能
 
+「成长岁月」的[大漠之沙](https://poe2db.tw/us/Sand_of_the_Dunes)沿用旧存档的 `SandDiskPlayer`。国服名称和侵蚀之沙的兼容性已按客户端截图核对。固定版本的技能表早于 1.0.0c，生成授予技能时补上 `CreatesSandDisk`。双手剑的[鲜血地面](https://poe2db.tw/cn/Blood_Pool)按装备上「获得技能」的等级读取，主副手可各自连接辅助。两排辅助分开计数，不推断重叠血池的伤害或触发次数。
+
 第 9 版存档新增 `weapon3`、`route3` 和 `skills.weaponLinks`。武器大师的多面大师（50042）解锁第 Ⅲ 组。旧双树方案没有第三棵树时沿用 Ⅰ 的普通天赋和专精作为起点，之后可以分开编辑。未配置第三组主副手时沿用 Ⅰ 组，显式卸空则保留空组。各组共用职业、升华与预算，每组独立选一项免费专精。
 
 [武器自带技能](../src/weaponSkills.ts)按武器组、主副手和技能 ID 绑定，不依赖装备库编号。同类攻击共用相同的辅助兼容规则。基础攻击的等级和孔数参考[等级表](https://www.poe2wiki.net/wiki/Gem_socket)和[战弩射击](https://poe2db.tw/cn/Crossbow_Shot)。武器明示的「获得技能」按已收录的中文名匹配，优先取明示等级，缺失时按物品等级估算。未收录特殊授予技能和物品额外扩孔可能与游戏不同。用 `node scripts/weaponSkills.mjs --fetch` 从固定版本的社区 PoB 提取技能类型，`--check` 使用项目缓存校验。

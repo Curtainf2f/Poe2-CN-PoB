@@ -45,17 +45,20 @@ export function MarketFrequency(){
   },[])
   if(!localService)return null
   const t=state?.traffic
-  const status=t?.mode==='paused'?'仅使用缓存':state?.retryAfter?'冷却 '+state.retryAfter+' 秒':
+  const status=failure?'':t?.mode==='paused'?'仅使用缓存':state?.retryAfter?'冷却 '+state.retryAfter+' 秒':
     t?.queued?'等待 '+t.queued+' 项':t?.active?'查询中':t?.wait?'间隔 '+t.wait+' 秒':''
   return <div className="marketFrequency">
     <label title="本机所有标签页、助手和后台查价共享。每次搜索、读取详情、传送分别计时，市集限制更严时自动延长。">
-      市集频率
+      <span className="frequencyCaption">
+        市集频率
+        <small role="status" title={status}>{status}</small>
+      </span>
       <select aria-label="全局市集频率" value={t?.mode??''} disabled={!t||saving} onChange={e=>void sync(e.target.value as Frequency)}>
         {!t&&<option value="">读取中</option>}
         {Object.entries(frequencies).map(([key,{label,ms}])=>
           <option key={key} value={key}>{label}{ms?' · ≥'+ms/1000+' 秒':''}</option>)}
       </select>
     </label>
-    {failure?<small className="loss" role="alert">{failure}</small>:status&&<small role="status">{status}</small>}
+    {failure&&<small className="loss" role="alert">{failure}</small>}
   </div>
 }

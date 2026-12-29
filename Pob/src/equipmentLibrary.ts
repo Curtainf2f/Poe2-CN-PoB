@@ -1,5 +1,6 @@
 import snapshot from '../data/equipmentLibrary.json' with {type:'json'}
 import {parts,special} from './affixes.ts'
+import type {Item} from './equipment.ts'
 
 export const equipmentVersion=snapshot.version
 const english=(slug:string)=>decodeURIComponent(slug).replaceAll('_',' ')
@@ -23,6 +24,28 @@ export const runes=snapshot.runes.map(r=>{
 })
 export type Rune=typeof runes[number]
 export type RuneEffect=Rune['effects'][number]
+// Clipboard and market items give the socketed effect, not the augment ID.
+// An effect shared by several sources (e.g. +150 accuracy) cannot prove a limit.
+const socketKey=(category:string,text:string)=>category+'/'+text.normalize('NFKC')
+  .replace(/\s/g,'').replace(/\(rune\)$/i,'')
+const socketSources=new Map<string,Rune|null>()
+for(const rune of runes)for(const effect of rune.effects){
+  if(effect.kind!=='镶嵌效果'||effect.text.includes('\n'))continue
+  for(const category of effect.categories){
+    const key=socketKey(category,effect.text)
+    if(!socketSources.has(key))socketSources.set(key,rune)
+    else if(socketSources.get(key)!==rune)socketSources.set(key,null)
+  }
+}
+export function limitedAugments(item:Item){
+  const names=new Set<string>()
+  for(const mod of item.mods)if(mod.type==='rune')for(const stat of mod.stats){
+    const rune=socketSources.get(socketKey(item.category,stat.raw))
+    if(rune?.limit==='仅限: 1')names.add(rune.name)
+  }
+  return names
+}
+
 export const runeCategories=new Set(runes.flatMap(r=>r.effects.flatMap(e=>e.categories)))
 export function runeEffects(r:Rune,part='',kind=''){
   return r.effects.filter(e=>(!part||e.categories.includes(part))&&(!kind||e.kind===kind))

@@ -245,6 +245,20 @@
       ],
       "minions": []
     },
+    "TriggeredSandDiskBloodGround": {
+      "name": "鲜血地面",
+      "types": [
+        "Physical",
+        "Triggerable",
+        "Triggered",
+        "InbuiltTrigger",
+        "Area",
+        "Duration",
+        "CreatesGroundEffect",
+        "DamageOverTime"
+      ],
+      "minions": []
+    },
     "BoneBlast": {
       "name": "针刺爆发",
       "types": [

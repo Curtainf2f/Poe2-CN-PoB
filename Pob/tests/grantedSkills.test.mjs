@@ -62,7 +62,7 @@ test('成长岁月的辅助跟随选项，跨组三次读取均只计一次，�
     assert.equal(secondaryMetrics(p).find(r=>r.name==='消耗失血时基础生命偷取').value,21)
   }
   plan.route.choices[30726]=52303
-  assert.equal(profile().grantedSkills[0].skill.name,'沙丘之沙')
+  assert.equal(profile().grantedSkills[0].skill.name,'大漠之沙')
   assert.equal(profile().colors.blue,0)
   assert.equal(profile().spirit.used,0)
   plan.route.choices[30726]=49529

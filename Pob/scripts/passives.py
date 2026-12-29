@@ -138,7 +138,8 @@ def localize(en, tw, pages):
         choices = []
         for e, t in zip(en["variantEffects"], tw["variantEffects"], strict=True):
             assert e["effect"] == t["effect"]
-            labels = [line.replace("竞技场之血", "斗场之血") for line in lines(t["stats"], simplified)]
+            labels = [line.replace("竞技场之血", "斗场之血").replace("沙丘之沙", "大漠之沙")
+                      for line in lines(t["stats"], simplified)]
             choices.append(dict(id=t["effect"], stats=labels,
                                 englishStats=lines(e["stats"], clean)))
         localized["options"] = choices

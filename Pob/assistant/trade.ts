@@ -127,6 +127,7 @@ const input={
   weaponSort:z.enum(['dps','pdps','edps']).optional().describe('只看装备时按武器总、物理或元素 DPS 取样和排名，同分低价优先。'),
   searchMode:z.enum(['character','item','outfit','jewel']).optional().describe('默认 character 角色试穿。item 只看装备。outfit 按总预算搜索整套。jewel 按一个共享空孔试算非传奇珠宝，无需 slot，默认 30 崇高石。'),
   slots:z.array(z.enum(tradeSlots)).min(1).max(10).optional().describe('outfit 需要购买的部位，未选部位锁定。主副手可用 weaponType 指定同一类型。'),
+  roundNumbers:z.array(z.int().positive()).min(1).optional().describe('仅 outfit。按完整预览中从 1 开始的编号选取搜索轮次。保留原顺序，只比较本次取回的挂牌。'),
   lockAttributes:z.boolean().optional().describe('outfit 保持已选属性点不变，缺少的属性全部由装备补足。'),
   rate:z.number().positive().optional().describe('手动指定 1D 折多少 E。默认自动获取国服买入价，失败时标明参考值和原因。'),
   chaosRate:z.number().positive().nullable().optional().describe('手动指定 1C 折多少 E。默认自动获取，null 表示跳过混沌石。'),
@@ -170,6 +171,8 @@ const input={
 
 export const trade=tool('国服市集只读搜索和汇率查询。共用本机网页连接和每小时更新的国服汇率，按同步 BD 分批试穿并排名。禁止传入会话值。',input,async(args,signal=new AbortController().signal)=>{
   const {action='search',slot,scope='adaptive',limit=5}=args
+  if(args.roundNumbers&&(args.searchMode!=='outfit'||!['preview','search'].includes(action)))
+    throw Error('roundNumbers 仅用于整套选装的预览和搜索。')
   if(action==='bulk'){
     if(!args.bulk||args.league!==undefined&&args.league!==rateLeague)throw Error('请提供 bulk.category 和 bulk.names，仅支持国服当前普通赛季')
     return bulkQuotes(args.bulk.category,args.bulk.names)
@@ -236,7 +239,7 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
       }))}
   }
   if(args.searchMode==='outfit'){
-    const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','slots','rate','chaosRate','equivalent','dualLeech','perItem',
+    const allowed=['file','plan','mode','scene','target','conditions','action','searchMode','league','status','slots','roundNumbers','rate','chaosRate','equivalent','dualLeech','perItem',
       'price','currency','minResists','minSpeed','scope','limit','raw','weights','weaponBudget','keepWeapons','lockAttributes','weaponType','lifeArmour']
     const extra=Object.keys(args).filter(k=>!allowed.includes(k))
     if(extra.length)throw Error('整套选装不接受单件参数 '+extra.join('、'))
@@ -249,7 +252,13 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
       perItem:args.perItem,speed:args.minSpeed,minimum:args.minResists,weaponBudget:args.weaponBudget,keepWeapons:args.keepWeapons,
       lockAttributes:args.lockAttributes,weaponType:args.weaponType}
     const search={league,options,deep:scope!=='quick',status:args.status??'securable' as const}
-    const rounds=outfitRounds(library,search)
+    const full=outfitRounds(library,search).map((r,i)=>({...r,number:i+1}))
+    const selected=args.roundNumbers
+    if(selected&&(new Set(selected).size!==selected.length||selected.some(n=>n>full.length)))
+      throw Error('请按整套预览选择不重复的轮次编号，范围为 1 至 '+full.length+'。')
+    const rounds=selected?full.filter(r=>selected.includes(r.number)):full
+    if(selected&&full.some(r=>!rounds.some(p=>p.part===r.part)))
+      throw Error('每种待购装备类型至少选一轮。只补搜某种装备时请同时调整 slots 并重新预览。')
     const header={searchMode:args.searchMode,source,league,leagueSource,options,scene:info.scene,
       ...conversion,unit:'崇高石',dimensions,at:new Date().toISOString()}
     if(action==='preview')return {...header,need:outfitNeeds(library.items,plan,options).need,
@@ -260,7 +269,7 @@ export const trade=tool('国服市集只读搜索和汇率查询。共用本机�
     const {rows,future,...stats}=optimizeOutfit(start,info.weights,items,options,{group,choice})
     return {...header,...stats,partial,feasible:rows.length,
       future:future&&{issues:future.issues,cost:future.cost,items:future.purchases.map(p=>({slot:p.slot,...itemInfo(p.listing.item)}))},
-      rounds:history.map(({queryId,...r})=>({...r,url:link(league,queryId)})),
+      rounds:history.map(({queryId,...r},i)=>({...r,number:rounds[i].number,url:link(league,queryId)})),
       note:'仅比较已取回挂牌。referenceCost 存在时原方案有空武器栏或装备失效，评分相对首套可穿搭配。抗性列为未截断值。',
       rows:await Promise.all(outfitChoices(rows,limit).map(async({purchases,...r})=>{
         const paid=purchases.filter(p=>p.cost>0)

@@ -1,13 +1,14 @@
 import {hour,rateLeague,rateSeason,retryDelay,validQuote,type Exchange} from './tradeRates.ts'
-import {bookRate,mergeMaterials,parseMaterials,type FilterPrices} from './filterPrices.ts'
+import {bookRate,marketItems,mergeMaterials,parseMaterials,type FilterPrices} from './filterPrices.ts'
 
 // https://poecurrency.top/api.html#price — public OCR snapshots, for personal non-commercial use.
 // Only fixed public URLs are used here. No access to the market session or build.
 const api='https://poecurrency.top/api/'
 const positive=(n:number)=>Number.isFinite(n)&&n>0
-async function read(path:string){
+async function read(path:string,allowMissing=false){
   const r=await fetch(api+path,{redirect:'error',credentials:'omit',headers:{Accept:'application/json'},
     signal:AbortSignal.timeout(6000)})
+  if(allowMissing&&r.status===404&&(await r.text()).trim()==='no data found')return null
   if(!r.ok)throw Error()
   return r.json()
 }
@@ -18,10 +19,12 @@ export async function bulkQuotes(category:string,names:string[]){
   const quotes=[]
   for(const name of new Set(names)){
     const params=new URLSearchParams({version:'2',category_label:category,item_name:name})
-    const r=await read('db/latest?'+params).catch(()=>null)
+    const r=await read('db/latest?'+params,true).catch(()=>undefined)
     const at=Date.parse(String(r?.datetime).replace(' ','T')+'+08:00')
     if(!r){
-      quotes.push({name,warning:'未取得报价，请核对分类、名称和等级或稍后重试'})
+      const known=r===null&&Array.from(marketItems.values()).some(item=>item.category===category&&item.name===name)
+      quotes.push({name,warning:known?'本地目录已收录，行情站暂无报价，不能按零价估算':r===null?
+        '未取得报价，请核对分类、名称和等级':'行情请求失败，请稍后重试'})
       continue
     }
     if(r.item_name===name&&r.category_label===category&&Date.now()-at>3*hour){

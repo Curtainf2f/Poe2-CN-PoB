@@ -25,6 +25,22 @@ test('助手可读取本机全局档位，暂停时在发出筛选前停止，�
   await assert.rejects(run({...ring,action:'search'}),/全局暂停/)
   assert.deepEqual(actions,['status','status'])
 })
+test('已收录的材料无报价时与请求失败分开提示，均不计入快售',async t=>{
+  const {rateSeason}=await import('../src/tradeRates.ts')
+  t.mock.method(globalThis,'fetch',async url=>{
+    const u=new URL(url)
+    if(u.pathname==='/api/season_list')return Response.json([rateSeason])
+    return new Response('no data found\n',{status:u.searchParams.get('item_name')==='卓越维金'?503:404})
+  })
+  for(const [category,name] of [['合金通货','维金'],['先驱徽记','沃拉娜的镰刀徽记']]){
+    const {quotes,quickSell}=await run({action:'bulk',bulk:{category,names:[name]}})
+    assert.match(quotes[0].warning,/已收录.*暂无报价/)
+    assert.equal(quotes[0].buy,undefined)
+    assert.deepEqual(quickSell,[])
+  }
+  const failed=await run({action:'bulk',bulk:{category:'合金通货',names:['卓越维金']}})
+  assert.match(failed.quotes[0].warning,/请求失败/)
+})
 test('批量行情区分买入卖出，排除空盘和过期报价',async t=>{
   const {rateSeason}=await import('../src/tradeRates.ts')
   t.mock.method(globalThis,'fetch',async url=>{

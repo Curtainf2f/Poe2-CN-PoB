@@ -132,14 +132,14 @@ export function PriceOptions({filter,prefs,change,market,simulate}:Options&{mark
   const shown=rows.filter(({en,name,category})=>(en+' '+category+' '+name).toLowerCase().includes(term.trim().toLowerCase()))
     .sort((a,b)=>(b.q?.buy??0)*(full?b.cap:1)-(a.q?.buy??0)*(full?a.cap:1))
   const latest=Math.max(0,...rows.map(r=>r.en==='Exalted Orb'?0:r.q?.at??0))
-  const price=(n:number)=>Number(n.toFixed(3))+' E'
+  const price=(n:number,unit='E')=>(Number(n.toFixed(3))||n)+' '+unit
   return <section className="filterToolbar lootPrices">
     <div>
       <label><input type="checkbox" checked={prefs.prices} onChange={e=>change({prices:e.target.checked})}/>poecurrency.top 全分类</label>
       <small>{market.region.league} · {market.priceStatus||(latest?filter.prices.size+' 项参考价 · 最近 '+beijing(latest)+' 北京时间':'暂无有效行情')}
         {filter.plan.minStack>0?' · 满堆低于 '+filter.plan.minStack+' E 隐藏':' · 已关闭低价隐藏'}</small>
     </div>
-    <small>按国服买入参考价换算。按物品保留最近一次报价，刷新失败或缺项时继续用于分档和隐藏。无报价或买盘不足时保留掉落。点击一行可模拟实际掉落数量。导出文件不会自行刷新。</small>
+    <small>橙框表示报价已过期，背景和地图图标按最后买入价分档，过期价不触发低价隐藏。点击一行可模拟掉落数量。导出文件不会自行刷新。</small>
     <div>
       <input type="search" placeholder="搜索物品或分类，如血脉辅助宝石" aria-label="搜索材料行情" value={term} onChange={e=>search(e.target.value)}/>
       <div className="filterSwitch" role="group" aria-label="行情掉落样式">
@@ -150,11 +150,13 @@ export function PriceOptions({filter,prefs,change,market,simulate}:Options&{mark
     </div>
     <div className="uniqueRows">
       {shown.map(({en,name,category,cap,q})=>{
+        const old=filter.expired.get(en),book=old??q
+        const amount=old?.raw??q?.buy,unit=old?.unit.toUpperCase()??'E'
         const d:Drop={en,name,rarity:'普通',stack:cap>1?(full?cap:1):undefined}
         const {rule}=inspectDrop(filter,d)
         return <button key={en} onClick={()=>simulate(d)}>
-          <DropLabel rule={rule} drop={d}/><span>{category} · {q?price(q.buy)+(cap>1?' × '+cap+' = '+price(stackValue(q.buy,cap)):' / 件'):'暂无估价'}</span>
-          <small>{q?materialBook(q)+' · '+beijing(q.at):''}{rule.style?.sound&&filter.sound?' · 音效 '+rule.style.sound:''}{q&&!rule.hide&&(q.active===false||stackValue(q.buy,cap)<filter.plan.minStack)?' · 报价待核实':''}</small>
+          <DropLabel rule={rule} drop={d}/><span>{old&&<span className="expiredQuote">过期</span>}{category} · {amount?price(amount,unit)+(cap>1?' × '+cap+' = '+price(stackValue(amount,cap),unit):' / 件'):'暂无估价'}</span>
+          <small>{book?materialBook(book)+' · '+beijing(book.at):''}{rule.style?.sound&&filter.sound?' · 音效 '+rule.style.sound:''}{!old&&q&&!rule.hide&&(q.active===false||stackValue(q.buy,cap)<filter.plan.minStack)?' · 报价待核实':''}</small>
         </button>
       })}
       {!shown.length&&<small>没有匹配的物品</small>}

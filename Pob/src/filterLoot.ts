@@ -2,7 +2,8 @@ import {categoryStyle,gemRules,highlight,marketStyle,marketTickets,supportAction
 import {bands,dropBands,dropStyle,steps,type Presentation} from './filterPresentation.ts'
 import reference from '../data/filterReference.json' with {type:'json'}
 import {addNames,styles,type Rule,type Style} from './filterRules.ts'
-import {activePrices,marketItems,stackValue,type MaterialPrice} from './filterPrices.ts'
+import {activePrices,expiredPrices,marketItems,stackValue,type MaterialPrice,type HistoricalPrice} from './filterPrices.ts'
+import {hour} from './tradeRates.ts'
 import {filterRates,premium,noteworthy,type gradeUniques,type MarketData} from './uniqueFilter.ts'
 import {whiteRules,pendingFloorRules,type gradeWhites,type chanceItems} from './whiteFilter.ts'
 import type {FilterBuild} from './filterBuild.ts'
@@ -62,6 +63,8 @@ export function protectGear(rules:Rule[],plan:Plan,gear:string[],whites:ReturnTy
     {name:'超品质装备',when:[['quality','>=',21]],style:styles.pin,reason:'品质超过 20%，独立于 BD 和物等保护。'},
     {name:'额外插槽',classes:large,when:[['sockets','>=',3]],style:styles.pin},
     {name:'额外插槽',classes:small,when:[['sockets','>=',2]],style:styles.pin})
+  rules.push({name:'畸变项链',bases:['Twisted Amulet'],style:styles.special,
+    reason:'价值取决于实际基底词条，保留后查看词条，不按做装物等或同底均价过滤。'})
   whiteRules(rules,[...whites,...floors])
   whiteRules(rules,quotes,true)
   pendingFloorRules(rules,floors)
@@ -70,7 +73,8 @@ export function protectGear(rules:Rule[],plan:Plan,gear:string[],whites:ReturnTy
   const white:Rule={name:'机会石候选',rarity:'普通',when:[['mirrored',false],['corrupted',false]],style:unpriced,
     reason:'稀有传奇的普通底子。是否能点出目标和实际收益需另行核对。'}
   addNames(rules,white,candidates.map(r=>r.base.en))
-  addCraft({name:'特殊基底',style:styles.special,reason:'特殊来源的底子，白装按做装物等筛选。'},reference.exotic)
+  addCraft({name:'特殊基底',style:styles.special,reason:'特殊来源的底子，白装按做装物等筛选。'},
+    reference.exotic.filter(en=>en!=='Twisted Amulet'))
   rules.push({name:'高阶未鉴定装备',classes:gear,when:[['tier','>=',plan.minGearTier??(plan.profile>=5?4:3)]],style:styles.supply,
     reason:'仅依据掉落可见阶级，未推断具体词缀。'})
   // Qualifying tiers already matched above. Include unranked drops here.
@@ -118,18 +122,22 @@ export function progression(rules:Rule[],plan:Plan,opts:Highlights){
 // full stack always have the same visibility, but can have different styles.
 export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:MarketData,opts:Highlights={}){
   const prices=market?activePrices(market.materials,market.league,market.now):new Map<string,MaterialPrice>()
+  const expired=market?expiredPrices(market.materials,market.league,market.now):new Map<string,HistoricalPrice>()
   const {d,c,dAt,cAt}=market?filterRates(market):{d:undefined,c:undefined,dAt:undefined,cAt:undefined}
   const scale=dropBands(config,d,c)
   const groups=new Map<string,{rule:Rule,bases:string[],count:number}>()
   function group(en:string,rule:Rule,count=1){
     if(rule.style?.band||rule.style?.unpriced)
       rule.style=marketStyle(en,marketItems.get(en)!.category,rule.style,opts)
+    // Set the border after the category tint so the final Continue layer wins.
+    if(rule.style?.expired)rule.style.border='255 128 32'
     const key=JSON.stringify([rule.name,rule.style,count])
     if(!groups.has(key))groups.set(key,{rule,bases:[],count})
     groups.get(key)!.bases.push(en)
   }
   for(const [en,{cap}] of marketItems){
     let q=prices.get(en)
+    const original=q
     // Revalue D-denominated items using the same snapshot as the bands,
     // including when an exchange update arrives ahead of the item feed.
     if(q?.unit==='d'){
@@ -145,15 +153,22 @@ export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:M
     }
     // D, C and E can be labelled in their own denomination even offline.
     const nativeD=en==='Divine Orb',nativeC=en==='Chaos Orb'
-    const unit=(nativeD?d:nativeC?c:en==='Exalted Orb'?1:undefined)??q?.buy
+    let unit=(nativeD?d:nativeC?c:en==='Exalted Orb'?1:undefined)??q?.buy
     const at=nativeD?dAt:nativeC?cAt:undefined
     if(q&&unit&&at!=null)prices.set(en,{...q,buy:unit,raw:unit,unit:'e',at})
+    const latest=prices.get(en)??original
+    if(latest&&latest.at>=(expired.get(en)?.at??0)){
+      if(market&&en!=='Exalted Orb'&&market.now-latest.at>=24*hour)expired.set(en,latest)
+      else expired.delete(en)
+    }
+    const old=expired.get(en)
+    if(old)unit=old.unit==='d'&&d?stackValue(old.raw,d):old.raw
     const ticket=marketTickets.get(en),override=ticket?opts[ticket]?.hide:undefined
     if(override){
       group(en,{name:'手动隐藏门票',hide:true})
       continue
     }
-    if(override!==false&&q&&unit&&stackValue(unit,cap)<plan.minStack&&(q.active||q.ceiling!=null&&q.ceiling>=unit&&stackValue(q.ceiling,cap)<plan.minStack)){
+    if(!old&&override!==false&&q&&unit&&stackValue(unit,cap)<plan.minStack&&(q.active||q.ceiling!=null&&q.ceiling>=unit&&stackValue(q.ceiling,cap)<plan.minStack)){
       group(en,{name:'隐藏低价行情物品',hide:true,reason:'满堆价值（不可堆叠按一件）低于 '+plan.minStack+' E。'})
       continue
     }
@@ -166,7 +181,7 @@ export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:M
       group(en,{name:'行情物品',style:dropStyle('未知',config),reason:'缺少有效国服行情，保留掉落。'})
       continue
     }
-    const grading=native?dropBands(config,nativeD?1:undefined,nativeC?1:undefined):scale
+    const grading=old?.unit==='d'&&!d?dropBands(config,1):native?dropBands(config,nativeD?1:undefined,nativeC?1:undefined):scale
     let previous=''
     for(let count=1;count<=cap;count++){
       const price=stackValue(unit??1,count)
@@ -174,13 +189,15 @@ export function marketRules(rules:Rule[],plan:Plan,config:Presentation,market?:M
       const key=tier+step
       if(key===previous)continue
       previous=key
-      group(en,{name:'行情物品 '+tier,style:dropStyle(tier,config,step),
+      const style=dropStyle(tier,config,step)
+      if(old)style.expired=true
+      group(en,{name:(old?'过期行情 ':'行情物品 ')+tier,style,
         when:count>1?[['stack','>=',count]]:undefined},count)
     }
   }
   // First match wins. Larger stack boundaries must precede each base rule.
   for(const {rule,bases} of [...groups.values()].sort((a,b)=>b.count-a.count))addNames(rules,rule,bases)
-  return prices
+  return {prices,expired}
 }
 
 export function materialRules(rules:Rule[],plan:Plan,build:FilterBuild,opts:Highlights){

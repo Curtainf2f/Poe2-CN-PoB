@@ -116,7 +116,7 @@ function Preview({filter,library,selected,select,level,watch,replay,job}:{
         {hit.threshold.tier.affixes.length>0&&<> · 物等 {hit.threshold.tier.level} 解锁最高阶 · {hit.threshold.tier.affixes.join('、')}</>}
       </small>}
       {hit.misses.map(s=><em key={s}>{s}</em>)}
-      {hit.rule.style?.category&&<small>叠加顺序　{hit.rule.style.band?hit.rule.style.band+' 档':'暂无估价'}背景与提醒 → {hit.rule.style.category}边框与字色</small>}
+      {hit.rule.style?.category&&<small>叠加顺序　{hit.rule.style.band?hit.rule.style.band+' 档':'暂无估价'}背景与提醒 → {hit.rule.style.expired?'过期橙框与'+hit.rule.style.category+'字色':hit.rule.style.category+'边框与字色'}</small>}
       {!!hit.also.length&&<small>命中后停止，后续跳过 {hit.also.map(i=>'#'+(i+1)+' '+filter.rules[i].name).join('、')}</small>}
       <details><summary>查看命中规则</summary><pre>{filter.blocks[hit.index]}</pre></details>
     </div>}

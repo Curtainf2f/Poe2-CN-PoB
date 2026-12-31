@@ -16,7 +16,9 @@ const quote=z.object({buy:positive,at:num})
 const feed=z.object({league:z.literal(rateLeague),fetchedAt:num,nextUpdate:num})
 const currencies=z.object({divine:quote.optional(),chaos:quote.optional(),regal:quote.optional()})
 const rates=feed.extend({...currencies.shape,previous:currencies.optional()})
-const materials=feed.extend({prices:z.record(text,quote.extend({name:text,category:text,unit:z.enum(['e','d']),raw:positive,quotedAt:num.optional(),ceiling:num.optional(),active:z.boolean().optional()}))})
+const book=z.object({unit:z.enum(['e','d']),raw:positive,rawSell:positive.optional(),at:positive})
+const materials=feed.extend({history:z.record(text,book).optional(),
+  prices:z.record(text,quote.extend({...book.shape,name:text,category:text,quotedAt:num.optional(),ceiling:num.optional(),active:z.boolean().optional()}))})
 const online=z.object({league:text,relaxed:z.boolean(),total:count,requested:count,collected:num,
   queryId:text.optional(),floor:z.object({price:positive,queryId:text,requested:count}).nullish().catch(undefined),
   excluded:z.record(text,count),groups:z.object({unit:text,currency:text,byListing:count,

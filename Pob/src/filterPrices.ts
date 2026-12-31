@@ -1,5 +1,5 @@
 import catalogue from '../data/filterStacks.json' with {type:'json'}
-import {rateLeague,type Exchange,type Quote} from './tradeRates.ts'
+import {hour,rateLeague,type Exchange,type Quote} from './tradeRates.ts'
 
 export const filterPricePath='/api/filter-prices'
 export const marketItems=new Map<string,{name:string,category:string,cap:number}>(Object.entries(catalogue))
@@ -7,12 +7,31 @@ export const stackLimit=(en?:string)=>marketItems.get(en??'')?.cap
 // Remove floating point noise at exact price boundaries (e.g. 0.29 × 20 = 5.8).
 export const stackValue=(unit:number,count:number)=>Number((unit*count).toPrecision(14))
 export type MaterialPrice=Quote&{name:string,category:string,unit:'e'|'d',raw:number,rawSell?:number,ceiling?:number,active?:boolean,quotedAt?:number}
-export function materialBook(q:MaterialPrice){
+export type HistoricalPrice=Pick<MaterialPrice,'unit'|'raw'|'rawSell'|'at'>
+export function materialBook(q:HistoricalPrice){
   const unit=q.unit.toUpperCase()
   const sell=q.rawSell
   return '买入 '+q.raw+unit+(sell!=null&&Number.isFinite(sell)&&sell>0&&sell<=q.raw?' · 卖出 '+sell+unit:'')+' / 件'
 }
-export type FilterPrices={league:string,fetchedAt:number,nextUpdate:number,prices:Record<string,MaterialPrice>,warning?:string}
+export type FilterPrices={league:string,fetchedAt:number,nextUpdate:number,prices:Record<string,MaterialPrice>,history?:Record<string,HistoricalPrice>,warning?:string}
+// These snapshots can style drops but cannot authorize a low-price hide.
+export function historicalPrices(rows:unknown,now:number){
+  const history:Record<string,HistoricalPrice>={}
+  if(!Array.isArray(rows))return history
+  for(const group of rows){
+    if(!Array.isArray(group?.items))continue
+    for(const r of group.items){
+      const item=marketItems.get(r?.engname)
+      if(!item||item.name!==r.item_name||item.category!==group.category_label||
+        r.error!==true||r.error_info!=='数据已过时超过24h')continue
+      const {currency_unit:unit,latest_buy1:raw,latest_sell1:sell}=r
+      const at=Date.parse(String(r.latest_datetime).replace(' ','T')+'+08:00')
+      if((unit!=='e'&&unit!=='d')||!filterQuote({buy:raw,at},now)||now-at<24*hour||sell>raw)continue
+      history[r.engname]={unit,raw,at,...(Number.isFinite(sell)&&sell>0?{rawSell:sell}:{})}
+    }
+  }
+  return history
+}
 // Refresh deadlines belong to the reader, never to a drop rule.
 // Trading still uses validQuote and its own rate freshness checks.
 export function filterQuote(q:Quote|undefined,now:number):q is Quote{
@@ -20,6 +39,15 @@ export function filterQuote(q:Quote|undefined,now:number):q is Quote{
 }
 function currentFeed(feed:FilterPrices|undefined,league:string,now:number){
   return feed&&league===rateLeague&&feed.league===league&&feed.fetchedAt<=now?feed.prices:undefined
+}
+export function expiredPrices(feed:FilterPrices|undefined,league:string,now:number){
+  const result=new Map<string,HistoricalPrice>()
+  if(currentFeed(feed,league,now)){
+    for(const [en,q] of Object.entries(feed?.history??{})){
+      if(marketItems.has(en)&&now-q.at>=24*hour&&q.raw>0&&Number.isFinite(q.raw))result.set(en,q)
+    }
+  }
+  return result
 }
 function checked(en:string,q:MaterialPrice|undefined,now:number){
   const item=marketItems.get(en)
@@ -71,7 +99,15 @@ export function mergeMaterials(previous:FilterPrices|undefined,next:FilterPrices
       if(!old||(q.quotedAt??q.at)>=(old.quotedAt??old.at))prices[en]=q
     }
   }
-  return {...newest,prices}
+  const history:Record<string,HistoricalPrice>={}
+  for(const feed of [previous,next]){
+    if(!currentFeed(feed,rateLeague,now))continue
+    for(const [en,q] of Object.entries(feed?.history??{})){
+      const price=prices[en]
+      if(marketItems.has(en)&&q.at<=now&&q.at>Math.max(price?.quotedAt??price?.at??0,history[en]?.at??0))history[en]=q
+    }
+  }
+  return {...newest,prices,history}
 }
 
 // The site's summary can mix days, units and stale OCR rows. Only exact names

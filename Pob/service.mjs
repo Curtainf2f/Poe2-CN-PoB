@@ -1,4 +1,5 @@
 import {createServer} from 'node:http'
+import catalog from './data/trade.json' with {type:'json'}
 import {maxBytes,syncSnapshot} from './assistant/snapshot.ts'
 import {readFile} from 'node:fs/promises'
 import {readFileSync} from 'node:fs'
@@ -52,7 +53,9 @@ export function app(importRole=fetchPlan,vite=null,watch=startWatcher,sync=syncS
       }).finally(()=>{pending=undefined})
     return pending
   }
-  const exchange=createExchangeRates(getLeagues)
+  // Public OCR refreshes never enqueue a Tencent request. Use the latest
+  // known league list and check the provider's season on every refresh.
+  const exchange=createExchangeRates(async()=>Date.now()<expires?leagues:catalog.leagues)
   const saved={quotes:{}}
   if(priceFile)try{
     const materials=JSON.parse(readFileSync(priceFile,'utf8'))

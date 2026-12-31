@@ -189,6 +189,7 @@
   .lootDensity button{padding-inline:2px}
 }
 .lootPrices .uniqueRows .dropLabel{min-width:148px;text-align:center}
+.expiredQuote{margin-right:8px;padding:1px 5px;border-radius:3px;background:#493220;color:#ffc384;font-size:12px}
 .highlightSettings{border-top:var(--loot-line);padding-top:8px}
 .layerPreview{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;padding:10px 0;border-block:var(--loot-line)}
 .layerPreview small{flex-basis:100%}

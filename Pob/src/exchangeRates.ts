@@ -1,5 +1,5 @@
 import {hour,rateLeague,rateSeason,retryDelay,validQuote,type Exchange} from './tradeRates.ts'
-import {bookRate,marketItems,mergeMaterials,parseMaterials,type FilterPrices} from './filterPrices.ts'
+import {bookRate,historicalPrices,marketItems,mergeMaterials,parseMaterials,type FilterPrices} from './filterPrices.ts'
 
 // https://poecurrency.top/api.html#price — public OCR snapshots, for personal non-commercial use.
 // Only fixed public URLs are used here. No access to the market session or build.
@@ -89,7 +89,8 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
   persist?:(data:FilterPrices)=>void){
   let cached=initial,pending:Promise<FilterPrices>|undefined
   async function fetchPrices(now:number):Promise<FilterPrices>{
-    const result={league:rateLeague,fetchedAt:now,nextUpdate:now+hour,prices:{}}
+    const boundary=now-now%hour
+    const result={league:rateLeague,fetchedAt:now,nextUpdate:Math.min(boundary+hour,now+retryDelay),prices:{}}
     try{
       const rates=await exchange.get()
       result.nextUpdate=Math.min(rates.nextUpdate,result.nextUpdate)
@@ -97,7 +98,7 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
         return {...result,warning:rates.warning??'无法确认国服赛季'}
       // All PoE2 categories, not just the currency tab. The summary may lag
       // behind the paginated item feed by hours. Never request individual items.
-      const items:unknown[]=[]
+      const items:{eng_name:string,latest_buy1?:number}[]=[]
       for(let page=1;page<=10;page++){
         const data=await read('db/items?version=2&page='+page+'&limit=600').catch(()=>null)
         if(!Array.isArray(data?.items)||!data.items.length||data.page!==page)break
@@ -115,7 +116,20 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
         return divine?parseMaterials(rows,{...rates,divine},now,detail):parsed
       }
       let prices=parse(items,true)
-      if(!Object.keys(prices).length)prices=parse(await read('summary?version=2'),false)
+      const empty=!Object.keys(prices).length
+      const summary=empty||items.some(r=>marketItems.has(r?.eng_name)&&r.latest_buy1==null)
+        ?await read('summary?version=2').catch(()=>null):null
+      if(summary){
+        for(const [en,q] of Object.entries(parse(summary,false))){
+          if(!prices[en]||prices[en].at<q.at)prices[en]=q
+        }
+      }
+      const history=historicalPrices(summary,now)
+      // OCR publication can lag the hour. A few discontinued items should
+      // not keep the entire catalogue on the faster retry schedule.
+      const batch=Object.values(prices)
+      if(batch.length&&batch.filter(q=>q.at<boundary).length>batch.length/2)
+        result.nextUpdate=Math.min(result.nextUpdate,now+60_000)
       if(Object.keys(prices).length){
         // The site's price unit has no order book against itself.
         prices['Exalted Orb']={name:'崇高石',category:'通货仓库',unit:'e',raw:1,buy:1,ceiling:1,at:now}
@@ -127,12 +141,12 @@ export function createFilterPrices(exchange:ReturnType<typeof createExchangeRate
         }
       }
       if(!Object.keys(prices).length)result.nextUpdate=Math.min(result.nextUpdate,now+retryDelay)
-      return {...result,prices,warning:Object.keys(prices).length?undefined:'暂无有效国服报价'}
+      return {...result,prices,history,warning:Object.keys(prices).length?undefined:'暂无有效国服报价'}
     }catch{return {...result,nextUpdate:now+retryDelay,warning:'国服物价暂不可用'}}
   }
   return async()=>{
     const now=Date.now()
-    if(cached&&cached.nextUpdate>now)return cached
+    if(cached&&cached.nextUpdate>now&&cached.nextUpdate<=cached.fetchedAt+retryDelay)return cached
     pending??=fetchPrices(now).then(data=>{
       cached=mergeMaterials(cached,data,now)
       if(persist&&Object.keys(data.prices).length){

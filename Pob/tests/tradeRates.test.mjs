@@ -45,12 +45,11 @@ test('公开汇率接口只接受同源空 POST，市集未登录也能查，多
   assert.equal(a.nextUpdate,a.divine.at+hour)
   assert.ok(a.nextUpdate<a.fetchedAt+hour)
   assert.deepEqual(await (await post()).json(),a)
-  assert.equal(calls.length,5)
+  assert.equal(calls.length,4)
   for(const {u,opts} of calls){
     assert.equal(opts.redirect,'error')
     assert.equal(new Headers(opts.headers).has('cookie'),false)
     assert.equal(opts.body,undefined)
-    if(u.hostname==='poe.game.qq.com')continue
     assert.equal(u.origin,'https://poecurrency.top')
     assert.equal(opts.credentials,'omit')
     assert.equal(u.searchParams.get('version'),u.pathname==='/api/season_list'?'poe2':'2')
@@ -314,7 +313,7 @@ test('过滤器按服务端期限自动刷新，休眠唤醒和立即导出共�
   })
   assert.match(text,/1 D ≈ 403 E.*1 C ≈ 23 E/)
   assert.match(text,/国服行情 1 项/)
-  assert.match(text,/# \d+ 行情物品 D\r\nShow\r\n    BaseType == "Iron Rune"/)
+  assert.match(text,/# \d+ 过期行情 D\r\nShow\r\n    BaseType == "Iron Rune"/)
   assert.equal(reads,3)
   assert.equal(items,3)
 })

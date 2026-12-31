@@ -1,7 +1,7 @@
 export const rarities=['普通','魔法','稀有','传奇'] as const
 export type Rarity=typeof rarities[number]
 const tokens={普通:'Normal',魔法:'Magic',稀有:'Rare',传奇:'Unique'}
-export type Style={text:string,border:string,bg:string,size:number,icon?:string,beam?:string,sound?:number,unpriced?:boolean,band?:string,step?:number,category?:string}
+export type Style={text:string,border:string,bg:string,size:number,icon?:string,beam?:string,sound?:number,unpriced?:boolean,band?:string,step?:number,category?:string,expired?:boolean}
 export const clearBg='0 0 0 0'
 export const labelBackground=(style:Style)=>style.bg===clearBg?'transparent':'rgb('+style.bg+')'
 // Square and cross markers are reserved for non-market drops.

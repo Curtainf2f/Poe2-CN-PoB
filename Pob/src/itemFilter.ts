@@ -77,7 +77,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
     {name:'强制显示物品',when:[['always',true]],style:styles.special})
   const unpriced=dropStyle('未知',prefs.unique)
   rules.push(...ticketRules(prefs.highlights))
-  const prices=marketRules(rules,plan,prefs.unique,prefs.prices?market:undefined,prefs.highlights)
+  const {prices,expired}=marketRules(rules,plan,prefs.unique,prefs.prices?market:undefined,prefs.highlights)
   uniqueRules(rules,worn,unpriced,grades)
   const gear=Object.values(gearGroups).flat()
   // Separate Normal drops from magic/rare upgrades whenever the full
@@ -182,7 +182,7 @@ export function generateFilter(build:FilterBuild,options:Partial<FilterSettings>
     ...whites.length?['# 白底已查 '+whites.filter(r=>r.at).length+'/'+whites.length]:[],
     '# Reference groups adapted from NeverSink PoE2 1.0.1a',notice].join('\r\n')
   const text=[header,...blocks].join('\r\n\r\n')+'\r\n'
-  return {plan,prices,grades,whites,floors,candidates,chance,chanceQuotes,craftLevel,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
+  return {plan,prices,expired,grades,whites,floors,candidates,chance,chanceQuotes,craftLevel,preset,strategy,suggestions,supplyNote,preferBases,hiddenGroups,hiddenCurrency,keepGroups,minLevel,thresholds,watched,targets,rules,blocks,text,sound:prefs.sound}
 }
 
 export function inspectDrop(filter:Filter,drop:Drop){
@@ -210,7 +210,10 @@ export function inspectDrop(filter:Filter,drop:Drop){
   const grade=drop.rarity==='传奇'&&filter.grades?.rows.find(r=>r.base.en===drop.en)
   const quote=filter.prices.get(drop.en??'')
   const cap=stackLimit(drop.en)
-  const money=quote&&cap?' · 国服买入参考 '+Number(quote.buy.toFixed(3))+' E × '+(drop.stack??1)+' ≈ '+
+  const old=filter.expired.get(drop.en??'')
+  const money=old?' · 过期买入价 '+old.raw+' '+old.unit.toUpperCase()+' × '+(drop.stack??1)+' = '+
+    stackValue(old.raw,drop.stack??1)+' '+old.unit.toUpperCase()+' · '+beijingRateTime(old.at)+' 北京时间':
+    quote&&cap?' · 国服买入参考 '+Number(quote.buy.toFixed(3))+' E × '+(drop.stack??1)+' ≈ '+
     Number(stackValue(quote.buy,drop.stack??1).toFixed(2))+' E · 满堆 '+cap+' 件 ≈ '+Number(stackValue(quote.buy,cap).toFixed(2))+' E'+
     ' · '+beijingRateTime(quote.at)+' 北京时间'+(quote.active===false?' · 报价待核实，保留掉落':''):''
   const info=grade?grade.names.join('、')+' · '+grade.reason+(grade.price?' · 分级估价 '+grade.price.toFixed(2)+' E':''):''

@@ -164,6 +164,23 @@ test('按 D、C、E 划分六档，每档在四级中渐亮，兼容旧音效并
   }
 })
 
+test('明细缺价时只展示汇总的过期报价，离线保留且不参与过滤',async t=>{
+  t.mock.timers.enable({apis:['Date'],now})
+  const en='Preserved Vertebrae',category_label='深渊通货'
+  const row={engname:en,item_name:'遗存椎骨',error:true,error_info:'数据已过时超过24h',
+    latest_datetime:stamp(now-84*hour),currency_unit:'e',latest_buy1:54,latest_sell1:0}
+  t.mock.method(globalThis,'fetch',async url=>new URL(url).pathname==='/api/summary'
+    ?Response.json([{category_label,items:[row,{...row,engname:'Preserved Rib',item_name:'遗存肋骨',error_info:'OCR错误'}]}])
+    :Response.json({page:1,total_pages:1,items:[{eng_name:en},{...item,name:item.item_name,eng_name:item.engname,category_label:'通货仓库'}]}))
+  const materials=await createFilterPrices({get:async()=>rates})()
+  const cache={quotes:{}}
+  mergeCache(cache,league,{materials},now)
+  assert.equal(cache.materials.prices['Regal Orb'].buy,.25)
+  assert.equal(cache.materials.prices[en],undefined)
+  assert.deepEqual(Object.keys(cache.materials.history),[en])
+  assert.equal(materialBook(cache.materials.history[en]),'买入 54E / 件')
+})
+
 test('公开全分类明细按页批量读取并复用，不为单个物品访问市集',async t=>{
   t.mock.timers.enable({apis:['Date'],now})
   const calls=[]
@@ -230,11 +247,25 @@ test('已确认赛季时，实时汇率缺失不阻止读取材料，空表五�
   t.mock.timers.tick(300000)
   const recovered=await get()
   assert.equal(recovered.prices[item.engname].buy,2)
-  assert.equal(recovered.nextUpdate,now+hour)
+  assert.equal(recovered.nextUpdate,Date.now()+300000)
   assert.equal(recovered.warning,undefined)
 })
 
-test('公开物价服务按小时复用，无需市集凭据，拒绝跨站与请求体',async t=>{
+test('全站行情整点复查，延迟一分钟再查，更新后五分钟复查',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:now-10000})
+  let at=now-hour
+  t.mock.method(globalThis,'fetch',async()=>Response.json({page:1,total_pages:1,items:[
+    {...item,name:item.item_name,eng_name:item.engname,category_label:'通货仓库',latest_datetime:stamp(at)}]}))
+  const get=createFilterPrices({get:async()=>rates})
+  assert.equal((await get()).nextUpdate,now)
+  t.mock.timers.tick(10000)
+  assert.equal((await get()).nextUpdate,now+60000)
+  at=now
+  t.mock.timers.tick(60000)
+  assert.equal((await get()).nextUpdate,now+360000)
+})
+
+test('公开物价服务独立复用，无需市集凭据，拒绝跨站与请求体',async t=>{
   const service=app().listen(0,'127.0.0.1')
   await once(service,'listening')
   t.after(()=>service.close())
@@ -361,7 +392,7 @@ test('共享底子按最高价提示，样本不足仍保护，当前 BD 和特�
   assert.equal(inspectDrop(f,{en:'Heavy Belt',rarity:'传奇'}).rule.name,'传奇 S')
 })
 
-test('钢铁符文、高级蜕变石、深渊回响预兆按最后报价分档，跨天不改变隐藏、堆叠和音效',()=>{
+test('缓存跨天后按最后报价分档，过期橙框保留堆叠和音效，停用低价隐藏',()=>{
   const rows=[['Iron Rune',.5,6],['Greater Orb of Transmutation',.2,26],['Omen of Abyssal Echoes',720,1]]
     .map(([eng_name,latest_buy1,age])=>{
       const {name,category}=marketItems.get(eng_name)
@@ -373,12 +404,12 @@ test('钢铁符文、高级蜕变石、深渊回响预兆按最后报价分档�
   const make=(time,minStack=5)=>generateFilter(b,{profile:6,minStack},{...data,now:time})
   const later=now+60*24*hour
   const f=make(later)
-  assert.equal(f.text,make(now).text)
   const hit=(f,en,stack=1)=>inspectDrop(f,{en,rarity:'普通',stack}).rule
+  assert.equal(hit(make(now,10),'Iron Rune').hide,true)
   for(const [en,count] of [['Iron Rune',2],['Greater Orb of Transmutation',5]]){
     assert.equal(hit(f,en).style.band,'D')
     assert.equal(hit(f,en,count).style.band,'C')
-    assert.equal(hit(make(later,10),en).hide,true)
+    assert.equal(hit(make(later,10),en).style.border,'255 128 32')
   }
   assert.equal(hit(f,'Omen of Abyssal Echoes').style.band,'S')
   assert.equal(hit(f,'Omen of Abyssal Echoes',8).style.band,'SS')

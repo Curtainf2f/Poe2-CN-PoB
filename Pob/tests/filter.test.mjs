@@ -301,6 +301,20 @@ test('终局达标的推荐白蓝底材优先于自动隐藏，直接换装和�
   }
 })
 
+test('畸变项链按基底词条保留，预览和导出均不受物等和阶级限制',()=>{
+  const build=filterBuild(example())
+  for(const preset of ['开荒','成型']){
+    const f=generateFilter(build,{preset,strategy:'只留好底',minLevel:100,minGearTier:5,profile:6})
+    const run=compile(f.text)
+    for(const rarity of ['普通','魔法','稀有'])for(const level of [1,82,100]){
+      const drop=baseDrop(byEnglish.get('Twisted Amulet'),rarity,level)
+      assert.match(inspectDrop(f,drop).reason,/基底词条/)
+      assert.match(f.blocks[run(drop)],/\nShow/)
+    }
+    assert.ok(result(f,'Amber Amulet','普通',1).rule.hide)
+  }
+})
+
 test('成型空槽也过滤非目标白蓝黄装，标准放行黄装，宽松全显',()=>{
   const build={...filterBuild(example()),ready:[],suggestions:[],endgame:true}
   for(const strategy of ['自动','只留好底','保留黄装','基底优先']){
@@ -427,6 +441,28 @@ function compile(text){
     assert.fail('没有最终匹配规则')
   }
 }
+
+test('过期行情只换橙框，实际导出按堆叠保留各档地图标、光柱与音效',()=>{
+  const now=Date.now(),b=filterBuild(example()),at=now-80*hour
+  const feed={league,fetchedAt:now,nextUpdate:now+hour}
+  const rates={...feed,divine:{buy:900,at:now},chaos:{buy:68,at:now}}
+  const prices={},history={}
+  for(const [en,raw,unit] of [['Preserved Vertebrae',54,'e'],['Iron Rune',.5,'e'],['Omen of Abyssal Echoes',8,'d']]){
+    history[en]={unit,at,raw}
+    prices[en]={...marketItems.get(en),unit,raw,buy:unit==='d'?raw*900:raw,at:now,active:true}
+  }
+  const build=(prices,history,minStack)=>generateFilter(b,{minStack},{league,now,rates,quotes:{},materials:{...feed,prices,history}})
+  const current=build(prices,{},0),old=build({},history,10000)
+  const normal=compile(current.text),expired=compile(old.text)
+  for(const [en,stack,band] of [['Iron Rune',1,'D'],['Preserved Vertebrae',1,'C'],['Preserved Vertebrae',2,'B'],
+    ['Preserved Vertebrae',9,'A'],['Preserved Vertebrae',20,'S'],['Omen of Abyssal Echoes',1,'SS']]){
+    const drop={en,stack,rarity:'普通'},a={},z={}
+    normal(drop,a)
+    expired(drop,z)
+    assert.equal(inspectDrop(old,drop).rule.style.band,band)
+    assert.deepEqual(z,{...a,SetBorderColor:'255 128 32'})
+  }
+})
 
 test('门票强制显示仅越过低价隐藏，叠加不改价值层的地图、光柱和静音',()=>{
   const now=Date.now(),en='Breachstone',b=filterBuild(example())
@@ -568,7 +604,7 @@ test('自动拾取以章节优先，缺剧情才按等级，双戒均达标才�
   assert.equal(result(strict,'Topaz Ring','普通').rule.name,'手动关注')
   for(const b of filterBases)for(const r of rarities){
     const hide=['普通','魔法'].includes(r)&&!['Charms','Life Flasks','Mana Flasks'].includes(b.cls)&&b.en!=='Topaz Ring'&&
-      !(r==='魔法'&&reference.exotic.includes(b.en))&&!(r==='普通'&&reference.chance.includes(b.en))
+      b.en!=='Twisted Amulet'&&!(r==='魔法'&&reference.exotic.includes(b.en))&&!(r==='普通'&&reference.chance.includes(b.en))
     assert.equal(!!result(strict,b.en,r).rule.hide,hide,b.en)
   }
 })
